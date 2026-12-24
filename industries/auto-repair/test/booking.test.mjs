@@ -84,7 +84,7 @@ it('⛔ the front desk books in a car by phone, also at a time that is taken, bu
 
 it('⛔ one link: the car comes in, and the page that showed the booking shows how it is doing, then the price, and takes the yes', async () => {
   const { id } = (await anna.run('see-bookings', {})).rows.find((row) => row.plate === '1234 KLM'); await desk.booking(id); await desk.page.locator('.thing button', { hasText: 'The car is here' }).click(); await desk.page.waitForSelector('dialog.sheet'); await desk.fill({ mileage: '84200' }, 'dialog.sheet'); await desk.page.click('dialog.sheet .main');
-  await desk.page.waitForFunction((id) => location.hash.includes(`/car/${id}`) && document.querySelector('.thing-top .chip.accent')?.textContent === 'Waiting for inspection', id); const { lines } = await anna.see(id); assert.deepEqual(lines.map((line) => [line.what, Number(line.price)]), [['Oil and filter', 89]]);
+  await desk.page.waitForFunction((id) => location.hash.includes(`/car/${id}`) && document.querySelector('.thing-top .chip.accent')?.textContent === 'Waiting for inspection', id); const { lines } = await anna.see(id); assert.deepEqual(lines.map((line) => [line.what, Number(line.total)]), [['Oil and filter', 89]]);
   await lola.page.reload(); await lola.page.waitForSelector('.way'); assert.equal(await lola.page.getAttribute('.way-bar', 'aria-label'), 'Step 1 of 5'); assert.match(await lola.page.textContent('.way'), /Your car is with us/); assert.equal(await lola.page.locator('.booked').count(), 0);
   await desk.action(id, 'Move to “Ready to quote”'); const link = await desk.send(id); assert.equal(link, lolas.link, 'the driver has it already');
   await lola.open(link);

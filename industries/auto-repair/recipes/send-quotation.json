@@ -116,12 +116,16 @@
       "args": {
         "id": "shop"
       },
-      "cache": "fresh"
+      "cache": "fresh",
+      "fail_on": "{{step.rates.record}} is_null",
+      "fail_reason": "The owner sets the hourly rate and the tax first, in Recued: “Your repair shop’s rates”."
     },
     {
-      "id": "rates_needed",
-      "guard": "{{step.rates.record}} is_null",
-      "fail_reason": "The owner sets the hourly rate and VAT first, in Recued: “Your repair shop’s rates”."
+      "id": "tax_added",
+      "transform": "compare",
+      "left": "{{step.rates.record.prices}}",
+      "operator": "equal",
+      "right": "are before tax, and it is added at the end"
     },
     {
       "id": "tap_needed",
@@ -318,6 +322,7 @@
         "quantity": "{{item.quantity}}",
         "price": "{{item.price}}",
         "total": "{{item.total}}",
+        "tax": "{{item.tax}}",
         "promised": "{{item.promised_on}}"
       }
     },
@@ -334,6 +339,7 @@
         "quantity": "{{item.quantity}}",
         "price": "{{item.price}}",
         "total": "{{item.total}}",
+        "tax": "{{item.tax}}",
         "promised": "{{item.promised_on}}"
       }
     },
@@ -438,7 +444,11 @@
         "pictures": "{{step.picture_rows}}",
         "note": "{{config.note}}",
         "shop": "{{step.rates.record.shop_name}}",
-        "phone": "{{step.rates.record.shop_phone}}"
+        "phone": "{{step.rates.record.shop_phone}}",
+        "tax": {
+          "name": "{{step.rates.record.tax_name}}",
+          "added": "{{step.tax_added}}"
+        }
       }
     },
     {
@@ -602,7 +612,6 @@
                 "lines": "{{step.lines_text}}",
                 "shown": "{{step.shown_text}}",
                 "number": "{{step.number}}",
-                "vat_percent": "{{step.rates.record.vat_percent}}",
                 "total": "{{step.total}}",
                 "valid_until": "{{step.valid_until}}",
                 "extra": "{{step.extra}}"

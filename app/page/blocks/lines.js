@@ -1,17 +1,18 @@
 /** Work, parts, hours and prices, and what the customer is sent. The prices that count are the recipe's: the page only adds up
  *  what the recipe answered. */
 import { makeFields, newTap } from '../fields.js';
-import { cents, fromCents } from '../format.js';
+import { makeSums } from '../format.js';
 import { share, typedAddress } from '../share.js';
 import { button, group, h, icon, note, sheet, working } from '../ui.js';
 import { stateTone, toneOf } from './page.js';
 
 export const parsed = (value) => { if (typeof value !== 'string') return value ?? null; try { return JSON.parse(value); } catch { return null; } };
 const UNDECIDED = new Set(['open', 'offered']);
-const sumOf = (lines) => fromCents(lines.reduce((sum, line) => sum + cents(line.total), 0));
 
 export const lines = (ctx) => {
   const { app, say, fmt, layout, layoutId, screen, id } = ctx, el = h('div', { class: 'work' });
+  /** As the shop shows tax now, or as it did in the version `shown` is of. */
+  const sums = (shown) => makeSums({ say, fmt, currency: ctx.thing()?.money?.currency, tax: shown?.tax ?? ctx.thing()?.money?.tax }), above = (rows) => rows.map(([what, value]) => h('p', { class: 'part-sum' }, h('span', {}, what), h('span', { class: 'amount' }, value)));
   const money = (value) => fmt.money(value, ctx.thing()?.money?.currency), fact = (name) => ctx.thing()?.facts?.find((one) => one.name === name)?.value ?? '';
   const kindOf = (value) => screen.kinds.find((kind) => kind.value === value) ?? screen.kinds[0];
   const save = async (args, what) => { const did = await ctx.tap({ recipe: screen.runs, args: { id, ...args }, what }); if (did.done || did.first) await ctx.reload(); return did; };
@@ -50,7 +51,7 @@ export const lines = (ctx) => {
         const args = { id, seen: thing.revision, lines_seen: thing.lines_revision, tap, pictures: chosen(), note: word.value.trim(), ...(until.value ? { valid_until: until.value } : {}) };
         const sent = await ctx.offer('send', args, say('offer_send')); if (sent.done || sent.first) { await ctx.reload(); close(sent); }
       }), { kind: 'main' });
-      return h('div', { class: 'form' }, h('p', { class: 'lead' }, `${say('total')}: ${money(sumOf((thing.lines ?? []).filter((line) => UNDECIDED.has(line.state))))}`),
+      return h('div', { class: 'form' }, h('p', { class: 'lead' }, `${say('total')}: ${money(sums().total((thing.lines ?? []).filter((line) => UNDECIDED.has(line.state))))}`),
         picks.length > 0 && group(say('offer_pictures'), h('div', { class: 'picks' }, picks.map(({ one, input }) => h('label', { class: 'pick' }, input, h('img', { src: `/p/${layoutId}/${one.id}/small`, alt: '', loading: 'lazy' }), one.kind === 'video' && h('span', { class: 'thumb-play' }, icon('play')), h('span', { class: 'pick-name' }, one.caption))))),
         h('div', { class: 'field' }, h('label', { for: 'offer-note' }, say('offer_note')), word), h('div', { class: 'field' }, h('label', { for: 'offer-until' }, say('offer_until')), until),
         h('div', { class: 'row end' }, button(say('cancel'), () => close()), go));
@@ -77,15 +78,15 @@ export const lines = (ctx) => {
 
   /** An answer given face to face or by phone. It goes by the same rules as one on the customer's own page. */
   const record = (offer) => {
-    const all = parsed(offer.lines) ?? [], picks = all.map((line) => ({ line, input: h('input', { type: 'checkbox', checked: true, onchange: () => add() }) })), total = h('strong', {});
-    const chosen = () => picks.filter((pick) => pick.input.checked).map((pick) => pick.line), add = () => { total.textContent = money(sumOf(chosen())); };
+    const all = parsed(offer.lines) ?? [], picks = all.map((line) => ({ line, input: h('input', { type: 'checkbox', checked: true, onchange: () => add() }) })), total = h('strong', {}), parts = h('div', { class: 'parts' }), own = sums(parsed(offer.shown));
+    const chosen = () => picks.filter((pick) => pick.input.checked).map((pick) => pick.line), add = () => { total.textContent = money(own.total(chosen())); parts.replaceChildren(...above(own.above(chosen()))); };
     const how = makeFields({ ...ctx, tool: ctx.tool(screen.records), names: ['how'] });
     add();
     return sheet(say('answer_record'), (close) => {
-      const answer = (yes) => async () => { const picked = yes ? chosen() : []; const did = await ctx.tap({ recipe: screen.records, args: { id, offer: offer.id, yes, chosen: picked.map((line) => line.id), total: sumOf(picked), ...how.read().args }, what: say('answer_record') }); if (did.done || did.first) { await ctx.reload(); close(); } };
+      const answer = (yes) => async () => { const picked = yes ? chosen() : []; const did = await ctx.tap({ recipe: screen.records, args: { id, offer: offer.id, yes, chosen: picked.map((line) => line.id), total: own.total(picked), ...how.read().args }, what: say('answer_record') }); if (did.done || did.first) { await ctx.reload(); close(); } };
       const yes = button(say('answer_yes'), () => void working(yes, answer(true)), { kind: 'main' }), no = button(say('answer_no'), () => void working(no, answer(false)));
-      return h('div', { class: 'form' }, h('p', {}, say('answer_choose')), h('ul', { class: 'choose' }, picks.map(({ line, input }) => h('li', {}, h('label', {}, input, h('span', {}, line.what), h('span', { class: 'amount' }, money(line.total)))))),
-        h('p', { class: 'sum' }, say('total'), total), how.el(), h('div', { class: 'row end' }, no, yes));
+      return h('div', { class: 'form' }, h('p', {}, say('answer_choose')), h('ul', { class: 'choose' }, picks.map(({ line, input }) => h('li', {}, h('label', {}, input, h('span', {}, line.what), h('span', { class: 'amount' }, own.amount(line)))))),
+        parts, h('p', { class: 'sum' }, say('total'), total), how.el(), h('div', { class: 'row end' }, no, yes));
     });
   };
 
@@ -93,11 +94,12 @@ export const lines = (ctx) => {
   const row = (line) => {
     const free = UNDECIDED.has(line.state) && !ctx.thing().closed, next = ctx.thing().closed ? [] : (screen.follow ?? []).filter((step) => step.states.includes(line.state) && (!step.kinds || step.kinds.includes(line.kind)));
     const inside = [h('span', { class: 'line-what' }, h('strong', {}, line.what), line.words && h('span', { class: 'help' }, line.words), h('span', { class: 'help' }, [kindOf(line.kind).name, line.part, amounts(line), line.promised && say('due', { day: fmt.day(line.promised) })].filter(Boolean).join(' · '))),
-      h('span', { class: 'line-end' }, h('span', { class: 'amount' }, line.total === null ? say('no_price') : money(line.total)), h('span', { class: `chip ${stateTone(line.state)}` }, say(`state_${line.state}`)))];
+      h('span', { class: 'line-end' }, h('span', { class: 'amount' }, line.total === null ? say('no_price') : sums().amount(line)), h('span', { class: `chip ${stateTone(line.state)}` }, say(`state_${line.state}`)))];
     return h('li', { class: `line ${line.state}`, data: { line: line.id } }, free ? h('button', { type: 'button', class: 'line-open', onclick: () => void edit(kindOf(line.kind), line) }, inside) : h('div', { class: 'line-open' }, inside),
       next.length > 0 && h('div', { class: 'row' }, next.map((step) => { const one = button(step.name, () => void working(one, () => save({ line: line.id, seen: line.revision, kind: line.kind, do: step.do }, step.name))); return one; })));
   };
   const idea = (text, help, start) => h('li', { class: 'idea' }, h('span', {}, h('strong', {}, text), help && h('span', { class: 'help' }, help)), h('span', { class: 'row' }, screen.kinds.map((kind) => button(kind.name, () => void edit(kind, null, { ...start, help }), { icon: 'plus' }))));
+  const leftOut = (offer, line) => offer.state === 'accepted' && !(parsed(offer.chosen) ?? []).includes(line.id);
   const section = (name, ...inside) => (inside.flat().filter(Boolean).length > 0 ? h('section', {}, h('h2', {}, name), inside) : null);
 
   const draw = (thing) => {
@@ -112,13 +114,14 @@ export const lines = (ctx) => {
       current && h('div', { class: 'with-customer' }, h('div', {}, h('strong', {}, say('waiting_answer')), h('p', { class: 'help' }, [say('version', { n: current.version }), money(current.total), say('offer_valid', { day: fmt.day(current.valid_until) })].join(' · '))),
         h('div', { class: 'row' }, screen.sends && button(say('offer_link'), () => void shareOffer(), { icon: 'share' }), screen.records && button(say('answer_record'), () => void record(current)))),
       section(say('from_checks'), ideas.length > 0 && h('ul', { class: 'ideas' }, ideas.map((mark) => { const { name } = toneOf(layout, mark.checklist, mark.mark); return idea(mark.label || mark.point, [name, mark.reading, mark.note].filter(Boolean).join(' · '), { what: mark.label || mark.point, check: mark.id }); }))),
-      section(say('add_again'), again.length > 0 && h('ul', { class: 'ideas' }, again.map((line) => idea(line.what, [line.total === null ? '' : money(line.total), fmt.day(line.at)].filter(Boolean).join(' · '), { what: line.what })))),
+      section(say('add_again'), again.length > 0 && h('ul', { class: 'ideas' }, again.map((line) => idea(line.what, [line.total === null ? '' : sums().amount(line), fmt.day(line.at)].filter(Boolean).join(' · '), { what: line.what })))),
       h('section', {}, h('h2', {}, screen.name), undecided.length > 0 ? h('ul', { class: 'lines' }, undecided.map(row)) : decided.length === 0 && h('p', { class: 'empty' }, say('lines_none')),
-        undecided.length > 0 && h('p', { class: 'sum' }, say('total'), h('strong', {}, money(sumOf(undecided)))), undecided.length > 0 && h('p', { class: 'help end' }, [say('total_with_vat'), unpriced > 0 && say('lines_unpriced', { count: unpriced })].filter(Boolean).join(' · ')),
+        above(sums().above(undecided)), undecided.length > 0 && h('p', { class: 'sum' }, say('total'), h('strong', {}, money(sums().total(undecided)))), undecided.length > 0 && h('p', { class: 'help end' }, [sums().below(undecided), unpriced > 0 && say('lines_unpriced', { count: unpriced })].filter(Boolean).join(' · ')),
         !thing.closed && h('div', { class: 'row' }, screen.kinds.map((kind) => button(say('line_add', { kind: kind.name }), () => void edit(kind, null), { icon: 'plus' })), words), sendIt && h('div', { class: 'actions' }, sendIt)),
       section(say('decided'), decided.length > 0 && h('ul', { class: 'lines' }, decided.map(row))),
       section(say('versions'), offers.length > 0 && h('ul', { class: 'versions' }, offers.map((offer) => h('li', {}, h('details', {}, h('summary', {}, h('span', {}, say('version', { n: offer.version })), h('span', { class: `chip ${{ sent: 'warning', accepted: 'success' }[offer.state] ?? 'quiet'}` }, say(`version_${offer.state}`)), h('span', { class: 'amount' }, money(offer.state === 'accepted' ? offer.chosen_total : offer.total))),
-        h('ul', { class: 'choose' }, (parsed(offer.lines) ?? []).map((line) => h('li', { class: offer.state === 'accepted' && !(parsed(offer.chosen) ?? []).includes(line.id) ? 'left-out' : '' }, h('span', {}, line.what), h('span', { class: 'amount' }, money(line.total))))),
+        h('ul', { class: 'choose' }, (parsed(offer.lines) ?? []).map((line) => h('li', { class: leftOut(offer, line) ? 'left-out' : '' }, h('span', {}, line.what), h('span', { class: 'amount' }, sums(parsed(offer.shown)).amount(line))))),
+        above(sums(parsed(offer.shown)).above((parsed(offer.lines) ?? []).filter((line) => !leftOut(offer, line)))),
         h('p', { class: 'help' }, [offer.sent_by, fmt.when(offer.sent_at), offer.answered_by && `${offer.answered_by}, ${offer.how}`].filter(Boolean).join(' · '))))))),
     ].filter(Boolean));
   };

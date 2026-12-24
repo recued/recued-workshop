@@ -21,18 +21,18 @@ export const sample = (layout, toolOf = () => undefined, now = Date.now()) => {
   };
   const checklist = Object.entries(layout.checklists)[0], marks = screenOf('checklist')?.marks ?? [], kinds = screenOf('lines')?.kinds ?? [];
   const points = (checklist?.[1] ?? []).flatMap((group) => group.points);
-  const lines = (kinds.length > 0 ? kinds : [{ value: '', name: title(1) }]).slice(0, 2).map((kind, n) => ({ id: `l${n}`, kind: kind.value, what: `${kind.name} ${n + 1}`, words: '', hours: null, quantity: '1.0000', price: `${40 + n * 25}.0000`, total: `${40 + n * 25}.0000`, state: 'open', by: PEOPLE[n], at: now, revision: 0 }));
-  const total = `${lines.reduce((sum, line) => sum + Number(line.total), 0)}.0000`;
+  const lines = (kinds.length > 0 ? kinds : [{ value: '', name: title(1) }]).slice(0, 2).map((kind, n) => ({ id: `l${n}`, kind: kind.value, what: `${kind.name} ${n + 1}`, words: '', hours: null, quantity: '1.0000', price: `${40 + n * 25}.0000`, total: `${40 + n * 25}.0000`, tax: n === 0 ? '6.9400' : '11.2800', state: 'open', by: PEOPLE[n], at: now, revision: 0 }));
+  const TAX = { name: 'VAT', added: false }, total = `${lines.reduce((sum, line) => sum + Number(line.total), 0)}.0000`;
   const thing = {
     id: 'sample-1', title: title(1), stage: stages[0] ?? null, counts_as: stages[0] ?? null, revision: 0, closed: false, text: long ? named(long) : '', question: '', waiting: false, agreed: null,
     facts: Object.entries(layout.fields).slice(0, 4).map(([name]) => ({ name, label: named(name), value: '…' })),
     marks: points.slice(0, 5).map(({ point, label }, n) => ({ id: `m${n}`, checklist: checklist[0], point, label, mark: marks[n % Math.max(1, marks.length)]?.value ?? '', note: n === 1 ? '…' : '', reading: '', by: PEOPLE[n % 4], at: now, revision: 0 })),
     lines: kinds.length > 0 ? lines : [], pictures: [], offers: [], story: PEOPLE.slice(0, 2).map((who, n) => ({ id: `s${n}`, who, what: '…', at: now - n * 600_000 })), before: { visits: [], lines: [] },
-    money: { currency: 'EUR', hourly_rate: null, vat_percent: 21, prices_include_vat: true, mailbox: '' },
+    money: { currency: 'EUR', tax: TAX, mailbox: '' },
   };
   const message = { id: 'sample-1', title: title(1), revision: 0, closed: false, say: '', phone: '+00 000 000', email: '', text: 'Hello {customer}.\n…\n{shop}', facts: thing.facts, about: null, told: null, offer: true, money: thing.money, values: { customer: PEOPLE[0], shop: layout.name } };
-  const offer = { offer: 'sample', version: 1, state: 'sent', title: title(1), customer: PEOPLE[0], lines, total, currency: 'EUR', vat_percent: 21, valid_until: new Date(now + 14 * 86_400_000).toISOString().slice(0, 10),
-    over: false, changing: false, extra: false, chosen: [], chosen_total: null, answered_at: null, shown: { pictures: [], note: '…', shop: layout.name, phone: '' }, closed: false, asked: '' };
+  const offer = { offer: 'sample', version: 1, state: 'sent', title: title(1), customer: PEOPLE[0], lines, total, currency: 'EUR', valid_until: new Date(now + 14 * 86_400_000).toISOString().slice(0, 10),
+    over: false, changing: false, extra: false, chosen: [], chosen_total: null, answered_at: null, shown: { pictures: [], note: '…', shop: layout.name, phone: '', tax: TAX }, closed: false, asked: '' };
   /** The next days, of which one is full and one is closed. */
   const dayAt = (n) => new Date(now + n * 86_400_000).toISOString().slice(0, 10), times = ['08:30', '10:00', '16:00'];
   const free = { open: true, today: dayAt(0), days_before: 1, days_ahead: 9, note: '…', confirms: false, currency: 'EUR', shop: layout.name, phone: '', days: Array.from({ length: 8 }, (_, n) => ({ day: dayAt(n + 1), away: n + 1, closed: n === 4, why: '', times, full: n === 1 ? times : n === 2 ? ['10:00'] : null, left: n === 1 ? 0 : 5 })),

@@ -8,8 +8,8 @@
 import {
   ANSWER, BY, CLEAR, SHOP, all, any, asNumber, either, entity, filled, first, fresh, guard, logged, notGone, numbers, object, operation, orElse, pageOnly, recipe, settings, staffOnly, sure, text, yesNo,
 } from '../../shared/parts.mjs';
-import { C, DEPENDS, DETAILS, LINK, SEEN, SLUG, TAP, THING, VERSION, count, is, linkGiven, linkOp, needed, now, printOf, staff, stays, tapped, theDoor, today } from './steps.mjs';
-import { NEW_SERVICE, TIMES } from './usual.mjs';
+import { C, DEPENDS, DETAILS, LINK, SEEN, SLUG, TAP, THING, VERSION, count, is, linkGiven, linkOp, needed, now, priced, printOf, staff, stays, tapped, theDoor, today } from './steps.mjs';
+import { NEW_SERVICE, PRICES, TIMES } from './usual.mjs';
 
 /* ── The tables ───────────────────────────────────────────────────────────────────────────────────────────────────── */
 
@@ -134,6 +134,8 @@ const map = (id, array, expression) => ({ id, transform: 'map', array: `{{step.$
 const join = (id, array, with_, key, with_key, fields) => ({ id, transform: 'enrich_by', array: `{{step.${array}}}`, with: Array.isArray(with_) ? with_ : `{{step.${with_}}}`, key, ...(with_key === key ? {} : { with_key }), fields });
 const group = (id, array, field, aggregate) => ({ id, transform: 'group_by', array: `{{step.${array}}}`, field, aggregate });
 const CARS = { operator: 'count' };
+/** What a driver reads next to a price that does not have the tax in it yet. A service is work, so it is the tax on work. */
+export const plusTax = [is('tax_added', '{{step.rates.record.prices}}', PRICES.after), all('more_to_pay', '{{step.tax_added}} equal true', '{{step.rates.record.tax_percent}} greater 0'), either('plus', '{{step.more_to_pay}}', '{{step.rates.record.tax_name}}', '')];
 
 const seeFreeTimes = recipe({
   id: 'see-free-times', pack: SLUG, name: 'See the free times', tags: ['customer', 'staff', 'shop', 'booking'], depends_on: [DEPENDS[0]],
@@ -162,8 +164,9 @@ const seeFreeTimes = recipe({
     group('by_service_day', 'taken', 'service_day', { cars: CARS, day: { operator: 'first', field: 'day' }, service: { operator: 'first', field: 'service' } }), join('with_most', 'by_service_day', 'offers', 'service', 'ref', { most: 'most' }),
     { id: 'with_room', transform: 'map', array: '{{step.with_most}}', expression: '{{item.most}} - {{item.cars}}', output_field: 'left' }, { id: 'service_full', transform: 'filter', array: '{{step.with_room}}', conditions: [{ field: 'most', operator: 'is_not_null' }, { field: 'left', operator: 'less_or_equal', value: 0 }] },
     group('full_by_service', 'service_full', 'service', { full: { operator: 'values', field: 'day' } }), join('rows', 'offers', 'full_by_service', 'ref', 'service', { full: 'full' }),
+    ...plusTax,
     object('answer', { done: true, open: true, today: '{{step.today}}', clock: '{{step.clock}}', days_before: '{{step.hours.record.days_before}}', days_ahead: '{{step.hours.record.days_ahead}}', days: '{{step.days}}', rows: '{{step.rows}}', note: '{{step.hours.record.note}}', confirms: '{{step.hours.record.confirms}}', books: '{{step.hours.record.online}}',
-      currency: '{{step.rates.record.currency}}', shop: '{{step.rates.record.shop_name}}', phone: '{{step.rates.record.shop_phone}}' })],
+      currency: '{{step.rates.record.currency}}', plus: '{{step.plus}}', shop: '{{step.rates.record.shop_name}}', phone: '{{step.rates.record.shop_phone}}' })],
   output: ANSWER,
 });
 
@@ -293,8 +296,11 @@ const receiveBooked = recipe({
     { id: 'needs', transform: 'map', array: ['{{step.booking.record}}'], expression: { $concat: { parts: ['{{item.service}}', '{{item.wrong}}'], separator: ': ' } } },
     // A line needs the shop's rates, and a price that is only the lowest one is no price yet.
     all('fixed_price', '{{step.booking.record.price}} is_not_null', '{{step.booking.record.price_from}} equal false', '{{step.rates.record}} is_not_null'),
+    // The driver was told this price: with the tax in it, or before tax where that is added at the end. The line's own price is as the shop types its prices.
+    ...[['added', PRICES.after], ['before', PRICES.shown]].map(([id, which]) => ({ id, transform: 'switch', input: '{{step.rates.record.prices}}', cases: { [which]: '{{step.rates.record.tax_percent}}' }, default: 0 })),
+    priced('money', { units: 1, price: '{{step.booking.record.price}}', percent: '{{step.rates.record.tax_percent}}', added: '{{step.added}}', before: '{{step.before}}' }),
     either('line_ops', '{{step.fixed_price}}', [{ entity: 'line', action: 'create', args: { id: '{{step.booking.record.id}}-service', values: { visit_ref: 'visit/{{step.booking.record.id}}', kind: 'work', what: '{{step.booking.record.service}}', state: 'open', plate: '{{step.booking.record.plate}}', plate_print: '{{step.booking.record.plate_print}}', car: '{{step.booking.record.car}}',
-      quantity: '1', price: '{{step.booking.record.price}}', total: '{{step.booking.record.price}}', ...BY } } }], []),
+      quantity: '1', price: '{{step.money.price}}', total: '{{step.money.total}}', tax: '{{step.money.tax}}', tax_percent: '{{step.rates.record.tax_percent}}', ...BY } } }], []),
     ...together([{ entity: 'booking', action: 'update', args: change({ state: 'here', open: false, listed: false, news: false, ...BY, last_change: 'The car is here' }) }],
       [{ entity: 'visit', action: 'create', args: { id: '{{step.booking.record.id}}', values: { ...Object.fromEntries(['plate', 'plate_print', 'car', 'customer_name', 'customer_phone', 'customer_email'].map((f) => [f, `{{step.booking.record.${f}}}`])), wrong: '{{step.needs.0}}', mileage: '{{step.miles}}', promised_on: '{{step.promised}}',
         stage: 'received', counts_as: 'received', ...BY, last_change: 'Received the car', question: '', archived: false, waiting: false, cancelled: false } } }], '{{step.line_ops}}'), ...settled('{{step.saved.results.0.record}}', `${TITLE} is in.`)],
@@ -375,7 +381,7 @@ const saveService = recipe({
   description: 'It adds or changes one service on the drivers’ booking page: its name, what it includes, its price, and limits of its own, such as four a day and only until noon. What you leave empty stays as it was. A fixed price becomes the first line of work when the car comes in.',
   variables: {
     service: { label: 'Service', type: 'string', default: '', help: 'Its id, from “Services drivers can book”. Leave it empty to add one, or to change the one with this name.' }, name: { label: 'Name', type: 'string', default: '' }, help: { label: 'What it includes', type: 'long_text', default: '' },
-    price: { label: 'Price', type: 'number', optional: true, help: 'Without one, drivers read that it depends on the car.' }, price_from: yesNo('This is the lowest price'), a_day: { label: 'At most so many a day', type: 'number', optional: true }, until: { label: 'Only until', type: 'string', default: '', help: 'The last time of the day for this work, such as 12:00.' },
+    price: { label: 'Price', type: 'number', optional: true, help: 'With the tax in it, or before tax where yours is added at the end. Without a price, drivers read that it depends on the car.' }, price_from: yesNo('This is the lowest price'), a_day: { label: 'At most so many a day', type: 'number', optional: true }, until: { label: 'Only until', type: 'string', default: '', help: 'The last time of the day for this work, such as 12:00.' },
     asks_first: yesNo('The shop confirms it first'), off: yesNo('Stop offering it'), clear: CLEAR,
   },
   steps: [
@@ -390,7 +396,7 @@ const saveService = recipe({
     ...asNumber('price_was', '{{step.before.record.price}}'), { id: 'stored', transform: 'merge', sources: ['{{step.before.record}}', { price: '{{step.price_was}}' }] },
     ...settings('step.stored', NEW_SERVICE), all('by_name', '{{config.service}} is_empty', '{{step.namesake}} is_not_null'), either('name_meant', '{{step.by_name}}', '{{step.namesake.name}}', '{{step.next.name}}'), sure({ id: 'name_typed', transform: 'trim', input: '{{step.name_meant}}' }, '{{step.name_typed}} is_empty', 'Give the service a name.'),
     ...numbers({ price_read: ['{{step.next.price}}', 2], many: ['{{step.next.a_day}}', 0] }, 'Write the price as a number such as 89 or 89.90, and how many a day as a whole number.'), ...asNumber('many_now', '{{step.many}}'),
-    fresh('rates', C('rates.get'), { id: 'shop' }), sure(all('no_rates', '{{step.price_read}} is_not_empty', '{{step.rates.record}} is_null'), '{{step.no_rates}} equal true', 'Fill in “Your repair shop’s rates” first. A price needs its currency and its VAT.'),
+    fresh('rates', C('rates.get'), { id: 'shop' }), sure(all('no_rates', '{{step.price_read}} is_not_empty', '{{step.rates.record}} is_null'), '{{step.no_rates}} equal true', 'Fill in “Your repair shop’s rates” first. A price needs its currency and its tax.'),
     guard('some_a_day', '{{step.many_now}} less 1', 'At most none a day means not at all: use “Stop offering it” instead.'), ...clock, ...asClock('until_typed', '{{step.next.until}}'), { id: 'until_trimmed', transform: 'trim', input: '{{step.until_typed}}' }, { id: 'until_row', transform: 'find', array: '{{step.clock}}', field: 'typed', operator: 'equal', value: '{{step.until_trimmed}}' },
     sure(all('until_unread', '{{step.until_trimmed}} is_not_empty', '{{step.until_row}} is_null'), '{{step.until_unread}} equal true', 'Write the last time like 12:00, in steps of five minutes.'), filled('last', { last_time: ['{{step.until_row.time}}'], last_at: ['{{step.until_row.at}}'] }),
     object('values', { name: '{{step.name_typed}}', help: '{{step.next.help}}', price: '{{step.price_read}}', price_from: '{{step.price_from_now}}', a_day: '{{step.many_now}}', until: '{{step.last.last_time}}', until_at: '{{step.last.last_at}}', asks_first: '{{step.asks_first_now}}', off: '{{step.off_now}}' }),

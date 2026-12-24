@@ -114,7 +114,7 @@
             "quantity": "Quantity",
             "price": {
               "label": "Price",
-              "help": "For one hour or one part. Leave it empty on work to use the shop’s hourly rate."
+              "help": "For one hour or one part, or for the whole job when you leave the hours empty. Without a price, work goes by the shop’s hourly rate."
             },
             "words": {
               "label": "In the driver’s words",

@@ -1,7 +1,8 @@
 /** Numbers as people type them and amounts as they are shown: in their own language, and never a wrong amount for a mark. */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { cents, fromCents, makeFormat, today, typedNumber } from '../app/page/format.js';
+import { cents, costOf, fromCents, makeFormat, makeSums, today, typedNumber } from '../app/page/format.js';
+import { makeSay } from '../app/page/words.js';
 
 describe('a typed number', () => {
   it('⛔ is what the person meant, whichever mark they use', () => {
@@ -12,6 +13,26 @@ describe('a typed number', () => {
   it('nothing typed is nothing; what is no number is not 0', () => { assert.equal(typedNumber('  '), null); for (const text of ['abc', '12a', '1,2,3,4', '.', '--1', '1e5']) assert.equal(typedNumber(text), undefined, text); });
 });
 it('amounts add up in hundredths', () => { assert.equal(fromCents(cents('0.10') + cents('0.20')), '0.30'); assert.equal(fromCents(cents('1.005') + cents(null)), '1.00'); });
+
+describe('what some lines come to', () => {
+  const say = makeSay({ lang: 'en' }), fmt = makeFormat(say), lines = [{ total: '180.0000', tax: '0.0000' }, { total: '86.6000', tax: '6.6000' }, { total: '64.9200', tax: '4.9500' }];
+  const sumsOf = (tax) => makeSums({ say, fmt, currency: 'USD', tax });
+  it('⛔ tax added at the end: each line without it, then the sum, the tax and the whole amount, which add up', () => {
+    const sums = sumsOf({ name: 'Sales tax', added: true }); assert.deepEqual(lines.map(sums.amount), ['$180.00', '$80.00', '$59.97']); assert.equal(sums.total(lines), '331.52');
+    assert.deepEqual(sums.above(lines), [['Before tax', '$319.97'], ['Sales tax', '$11.55']]); assert.equal(sums.below(lines), '');
+  });
+  it('tax inside the prices: each line as it is paid, and below the total what of it is tax', () => {
+    const sums = sumsOf({ name: 'VAT', added: false }); assert.deepEqual(lines.map(sums.amount), ['$180.00', '$86.60', '$64.92']); assert.deepEqual(sums.above(lines), []); assert.equal(sums.below(lines), 'including $11.55 VAT');
+  });
+  it('nothing is said of tax where there is none', () => {
+    for (const [tax, some] of [[{ name: 'VAT', added: true }, lines.slice(0, 1)], [{ name: 'VAT', added: false }, lines.slice(0, 1)], [{ name: 'VAT', added: true }, []], [undefined, [{ total: '20.0000' }]]]) { const sums = sumsOf(tax); assert.deepEqual([sums.above(some), sums.below(some)], [[], '']); }
+    assert.equal(sumsOf(undefined).amount({ total: '20.0000' }), '$20.00');
+  });
+  it('a price to book says what comes on top of it, and nothing where there is none', () => {
+    const cost = (row, plus) => costOf({ say, fmt }, row, 'USD', plus); assert.equal(cost({ price: '89.0000' }), '$89.00'); assert.equal(cost({ price: '89.0000', price_from: true }, ''), 'from $89.00');
+    assert.equal(cost({ price: '89.0000' }, 'Sales tax'), '$89.00 plus Sales tax'); assert.equal(cost({ price: '89.0000', price_from: true }, 'VAT'), 'from $89.00 plus VAT'); assert.equal(cost({ price: null }, 'VAT'), ''); assert.equal(cost({ price: '0.0000' }), '$0.00');
+  });
+});
 
 describe('what the person reads', () => {
   const fmt = (lang) => makeFormat((name) => (name === 'lang' ? lang : name));

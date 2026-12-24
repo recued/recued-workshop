@@ -612,6 +612,28 @@
       }
     },
     {
+      "id": "tax_added",
+      "transform": "compare",
+      "left": "{{step.rates.record.prices}}",
+      "operator": "equal",
+      "right": "are before tax, and it is added at the end"
+    },
+    {
+      "id": "more_to_pay",
+      "transform": "all",
+      "conditions": [
+        "{{step.tax_added}} equal true",
+        "{{step.rates.record.tax_percent}} greater 0"
+      ]
+    },
+    {
+      "id": "plus",
+      "transform": "ternary",
+      "if": "{{step.more_to_pay}}",
+      "then": "{{step.rates.record.tax_name}}",
+      "else": ""
+    },
+    {
       "id": "answer",
       "transform": "merge",
       "sources": [
@@ -628,6 +650,7 @@
           "confirms": "{{step.hours.record.confirms}}",
           "books": "{{step.hours.record.online}}",
           "currency": "{{step.rates.record.currency}}",
+          "plus": "{{step.plus}}",
           "shop": "{{step.rates.record.shop_name}}",
           "phone": "{{step.rates.record.shop_phone}}"
         }

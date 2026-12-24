@@ -83,7 +83,7 @@
       "label": "Price",
       "type": "number",
       "optional": true,
-      "help": "For one hour or one part. Work takes the shop’s hourly rate when this is empty."
+      "help": "For one hour or one part. Work takes the shop’s hourly rate when this is empty. A price without hours is for the whole job."
     },
     "promised_on": {
       "label": "Ready on",
@@ -168,12 +168,9 @@
       "args": {
         "id": "shop"
       },
-      "cache": "fresh"
-    },
-    {
-      "id": "rates_needed",
-      "guard": "{{step.rates.record}} is_null",
-      "fail_reason": "The owner sets the hourly rate and VAT first, in Recued: “Your repair shop’s rates”."
+      "cache": "fresh",
+      "fail_on": "{{step.rates.record}} is_null",
+      "fail_reason": "The owner sets the hourly rate and the tax first, in Recued: “Your repair shop’s rates”."
     },
     {
       "id": "line_id",
@@ -396,13 +393,6 @@
       "right": "work"
     },
     {
-      "id": "usual_price",
-      "transform": "ternary",
-      "if": "{{step.is_work}}",
-      "then": "{{step.rates.record.hourly_rate}}",
-      "else": null
-    },
-    {
       "id": "was",
       "transform": "defaults",
       "fields": {
@@ -443,6 +433,28 @@
       "fields": "{{config.clear}}"
     },
     {
+      "id": "hours_said",
+      "transform": "coalesce",
+      "values": [
+        "{{step.typed_hours}}",
+        "{{step.stays.hours}}"
+      ]
+    },
+    {
+      "id": "hours_now",
+      "transform": "ternary",
+      "if": "{{step.is_work}}",
+      "then": "{{step.hours_said}}",
+      "else": null
+    },
+    {
+      "id": "usual_price",
+      "transform": "ternary",
+      "if": "{{step.hours_now}}",
+      "then": "{{step.rates.record.hourly_rate}}",
+      "else": null
+    },
+    {
       "id": "usual",
       "transform": "defaults",
       "fields": {
@@ -473,8 +485,8 @@
           "fallback": "{{step.stays.part}}"
         },
         "hours": {
-          "value": "{{step.typed_hours}}",
-          "fallback": "{{step.stays.hours}}"
+          "value": "{{step.hours_now}}",
+          "fallback": null
         },
         "quantity": {
           "value": "{{step.typed_quantity}}",
@@ -497,51 +509,83 @@
     },
     {
       "id": "units",
-      "transform": "ternary",
-      "if": "{{step.is_work}}",
-      "then": "{{step.next.hours}}",
-      "else": "{{step.next.quantity}}"
-    },
-    {
-      "id": "vat_added",
-      "transform": "ternary",
-      "if": "{{step.rates.record.prices_include_vat}}",
-      "then": 0,
-      "else": "{{step.rates.record.vat_percent}}"
-    },
-    {
-      "id": "worked_out_exact",
-      "transform": "math",
-      "expression": "{{step.units}} * {{step.next.price}} * (100 + {{step.vat_added}}) / 100 + 0.0000001"
-    },
-    {
-      "id": "worked_out_rounded",
-      "transform": "round",
-      "input": "{{step.worked_out_exact}}",
-      "precision": 2
-    },
-    {
-      "id": "worked_out",
-      "transform": "decimal_math",
-      "left": "{{step.worked_out_rounded}}",
-      "operator": "add",
-      "right": 0,
-      "decimal_places": 2
-    },
-    {
-      "id": "unpriced",
-      "transform": "any",
-      "conditions": [
-        "{{step.units}} is_null",
-        "{{step.next.price}} is_null"
+      "transform": "coalesce",
+      "values": [
+        "{{step.next.hours}}",
+        "{{step.next.quantity}}"
       ]
     },
     {
-      "id": "total",
+      "id": "parts_tax",
       "transform": "ternary",
-      "if": "{{step.unpriced}}",
+      "if": "{{step.is_work}}",
       "then": null,
-      "else": "{{step.worked_out}}"
+      "else": "{{step.rates.record.parts_tax_percent}}"
+    },
+    {
+      "id": "tax_percent",
+      "transform": "coalesce",
+      "values": [
+        "{{step.parts_tax}}",
+        "{{step.rates.record.tax_percent}}"
+      ]
+    },
+    {
+      "id": "added",
+      "transform": "switch",
+      "input": "{{step.rates.record.prices}}",
+      "cases": {
+        "include tax": 0
+      },
+      "default": "{{step.tax_percent}}"
+    },
+    {
+      "id": "worked_out",
+      "transform": "project",
+      "object": {
+        "units": "{{step.units}}",
+        "price": "{{step.next.price}}",
+        "percent": "{{step.tax_percent}}",
+        "added": "{{step.added}}",
+        "before": 0
+      },
+      "expression": {
+        "total": {
+          "$concat": {
+            "parts": [
+              "round({{item.units}} * {{item.price}} * (100 + {{item.added}}) / 100 + 0.0000001, 2)"
+            ]
+          }
+        },
+        "tax": {
+          "$concat": {
+            "parts": [
+              "round(round({{item.units}} * {{item.price}} * (100 + {{item.added}}) / 100 + 0.0000001, 2) * {{item.percent}} / (100 + {{item.percent}}) + 0.0000001, 2)"
+            ]
+          }
+        },
+        "price": {
+          "$concat": {
+            "parts": [
+              "round({{item.price}} * 100 / (100 + {{item.before}}), 4)"
+            ]
+          }
+        },
+        "exact": {
+          "total": "round({{item.units}} * {{item.price}} * (100 + {{item.added}}) / 100 + 0.0000001, 2)",
+          "tax": "round(round({{item.units}} * {{item.price}} * (100 + {{item.added}}) / 100 + 0.0000001, 2) * {{item.percent}} / (100 + {{item.percent}}) + 0.0000001, 2)"
+        }
+      }
+    },
+    {
+      "id": "money",
+      "transform": "ternary",
+      "if": "{{step.next.price}}",
+      "then": "{{step.worked_out}}",
+      "else": {
+        "total": null,
+        "tax": null
+      }
     },
     {
       "id": "unchanged",
@@ -555,7 +599,9 @@
         "{{step.next.hours}} equal {{step.was.hours}}",
         "{{step.next.quantity}} equal {{step.was.quantity}}",
         "{{step.next.price}} equal {{step.was.price}}",
-        "{{step.next.promised_on}} equal {{step.was.promised_on}}"
+        "{{step.next.promised_on}} equal {{step.was.promised_on}}",
+        "{{step.money.exact.total}} equal {{step.line.record.total}}",
+        "{{step.money.exact.tax}} equal {{step.line.record.tax}}"
       ]
     },
     {
@@ -623,7 +669,9 @@
           "quantity": "{{step.next.quantity}}",
           "price": "{{step.next.price}}",
           "promised_on": "{{step.next.promised_on}}",
-          "total": "{{step.total}}",
+          "total": "{{step.money.total}}",
+          "tax": "{{step.money.tax}}",
+          "tax_percent": "{{step.tax_percent}}",
           "plate": "{{step.visit.record.plate}}",
           "plate_print": "{{step.visit.record.plate_print}}",
           "car": "{{step.visit.record.car}}",
@@ -634,11 +682,29 @@
       }
     },
     {
-      "id": "next_state",
+      "id": "set",
       "transform": "ternary",
       "if": "{{step.keeps}}",
-      "then": "open",
-      "else": "{{config.do}}"
+      "then": {
+        "what": "{{step.next.what}}",
+        "words": "{{step.next.words}}",
+        "part": "{{step.next.part}}",
+        "hours": "{{step.next.hours}}",
+        "quantity": "{{step.next.quantity}}",
+        "price": "{{step.next.price}}",
+        "promised_on": "{{step.next.promised_on}}",
+        "total": "{{step.money.total}}",
+        "tax": "{{step.money.tax}}",
+        "tax_percent": "{{step.tax_percent}}",
+        "state": "open",
+        "changed_by": "{{step.person.record.name}}",
+        "changed_by_id": "{{step.person.record.id}}"
+      },
+      "else": {
+        "state": "{{config.do}}",
+        "changed_by": "{{step.person.record.name}}",
+        "changed_by_id": "{{step.person.record.id}}"
+      }
     },
     {
       "id": "no_change",
@@ -656,19 +722,7 @@
         "id": "{{step.line_id}}",
         "expected_version": 1,
         "expected_revision": "{{step.line.record._record.revision}}",
-        "set": {
-          "what": "{{step.next.what}}",
-          "words": "{{step.next.words}}",
-          "part": "{{step.next.part}}",
-          "hours": "{{step.next.hours}}",
-          "quantity": "{{step.next.quantity}}",
-          "price": "{{step.next.price}}",
-          "promised_on": "{{step.next.promised_on}}",
-          "total": "{{step.total}}",
-          "state": "{{step.next_state}}",
-          "changed_by": "{{step.person.record.name}}",
-          "changed_by_id": "{{step.person.record.id}}"
-        },
+        "set": "{{step.set}}",
         "unset": []
       }
     },

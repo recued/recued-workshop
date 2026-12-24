@@ -2,7 +2,7 @@
  *  comes in without anything being typed again. */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { LONG, closeShop, linkOf, repairShop, secretOf } from './repair-day.js';
+import { LONG, PRICES, closeShop, linkOf, repairShop, secretOf } from './repair-day.js';
 
 vi.setConfig(LONG);
 type Day = Awaited<ReturnType<typeof repairShop>>;
@@ -54,7 +54,7 @@ describe('the owner’s times', () => {
 
   it('the shop’s rates keep what is not sent too', async () => {
     expect((await shop.owner('set-repair-shop-rates', { hourly_rate: 62 })).errors).toEqual([]);
-    expect(rowOf('rates', 'shop')).toMatchObject({ vat_percent: 21, prices_include_vat: false, shop_name: 'Taller Rueda', shop_phone: '+34 600 000 000' });
+    expect(rowOf('rates', 'shop')).toMatchObject({ tax_name: 'VAT', tax_percent: 21, parts_tax_percent: null, prices: PRICES.shown, shop_name: 'Taller Rueda', shop_phone: '+34 600 000 000' });
     expect(Number(rowOf('rates', 'shop')!.hourly_rate)).toBe(62);
   });
 
@@ -261,7 +261,7 @@ describe('the car is here', () => {
     // Another day or another car is still the same work. Other work has its own price, or none.
     await change({ when: `${day} 09:30`, car: 'Seat León' }); expect(bookingOf('price-1')).toMatchObject({ price: '95.0000', price_from: false }); await change({ service: 'unknown' }); expect(bookingOf('price-1').price ?? null).toBeNull();
     await change({ service: 'brakes' }); expect(bookingOf('price-1')).toMatchObject({ price: '120.0000' }); await price(95);
-    expect((await anna.tap('receive-booked-car', { id: 'price-1', seen: bookingOf('price-1')._record.revision })).errors).toEqual([]); expect((await anna.call('see-car', { id: 'price-1' })).answer.lines).toMatchObject([{ what: 'Brakes', price: '120.0000', total: '120.0000' }]);
+    expect((await anna.tap('receive-booked-car', { id: 'price-1', seen: bookingOf('price-1')._record.revision })).errors).toEqual([]); expect((await anna.call('see-car', { id: 'price-1' })).answer.lines).toMatchObject([{ what: 'Brakes', price: '99.1736', total: '120.0000', tax: '20.8300' }]);
   });
 
   it('a price that is only the lowest one, or none, is no line of work', async () => {

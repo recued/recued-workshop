@@ -177,6 +177,7 @@
         "quantity": "{{item.quantity}}",
         "price": "{{item.price}}",
         "total": "{{item.total}}",
+        "tax": "{{item.tax}}",
         "state": "{{item.state}}",
         "of": "{{item.check_ref}}",
         "promised": "{{item.promised_on}}",
@@ -343,6 +344,7 @@
         "what": "{{item.what}}",
         "state": "{{item.state}}",
         "total": "{{item.total}}",
+        "tax": "{{item.tax}}",
         "at": "{{item._record.updated_at}}"
       }
     },
@@ -425,6 +427,13 @@
       "else": null
     },
     {
+      "id": "tax_added",
+      "transform": "compare",
+      "left": "{{step.rates.record.prices}}",
+      "operator": "equal",
+      "right": "are before tax, and it is added at the end"
+    },
+    {
       "id": "thing",
       "transform": "merge",
       "sources": [
@@ -455,9 +464,10 @@
           },
           "money": {
             "currency": "{{step.rates.record.currency}}",
-            "hourly_rate": "{{step.rates.record.hourly_rate}}",
-            "vat_percent": "{{step.rates.record.vat_percent}}",
-            "prices_include_vat": "{{step.rates.record.prices_include_vat}}",
+            "tax": {
+              "name": "{{step.rates.record.tax_name}}",
+              "added": "{{step.tax_added}}"
+            },
             "mailbox": "{{step.rates.record.mailbox}}"
           }
         }

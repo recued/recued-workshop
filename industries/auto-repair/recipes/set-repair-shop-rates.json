@@ -5,7 +5,7 @@
   "ttl": 0,
   "metadata": {
     "name": "Your repair shop’s rates",
-    "description": "Use “Your repair shop’s rates” in Recued. It sets what every quotation is worked out with: the hourly rate, VAT and whether your prices include it, how long a quotation is valid, and the mailbox and phone number the driver sees. What you leave empty stays as it was. Lines already saved keep their price.",
+    "description": "Use “Your repair shop’s rates” in Recued. It sets what every quotation is worked out with: the hourly rate, the tax on work and on parts, whether your prices include it, how long a quotation is valid, and the mailbox and phone number the driver sees. What you leave empty stays as it was. Lines already saved keep their price.",
     "author": "recued-workshop",
     "supported_platforms": [],
     "recipe_bundle": "recued-workshop/auto-repair",
@@ -14,6 +14,7 @@
       "shop",
       "prices",
       "rates",
+      "tax",
       "vat",
       "quotations"
     ],
@@ -28,27 +29,40 @@
       "type": "number",
       "optional": true
     },
-    "vat_percent": {
-      "label": "VAT, in percent",
-      "type": "number",
-      "optional": true,
-      "help": "The usual is 21."
-    },
-    "prices_include_vat": {
-      "label": "The prices you type already include VAT",
-      "type": "enum",
-      "options": [
-        "leave as it is",
-        "yes",
-        "no"
-      ],
-      "default": "leave as it is"
-    },
     "currency": {
       "label": "Currency",
       "type": "string",
       "default": "",
       "help": "Its three letters. The usual is EUR."
+    },
+    "tax_name": {
+      "label": "What the tax is called",
+      "type": "string",
+      "default": "",
+      "help": "Such as VAT, IVA, GST or Sales tax. Drivers read it on a quotation."
+    },
+    "tax_percent": {
+      "label": "Tax on work, in percent",
+      "type": "number",
+      "optional": true,
+      "help": "The usual is 21. Write 0 where work is not taxed."
+    },
+    "parts_tax_percent": {
+      "label": "Tax on parts, in percent",
+      "type": "number",
+      "optional": true,
+      "help": "Only if it is another than on work."
+    },
+    "prices": {
+      "label": "The prices you type",
+      "type": "enum",
+      "options": [
+        "leave as it is",
+        "include tax",
+        "are before tax, and drivers see them with it",
+        "are before tax, and it is added at the end"
+      ],
+      "default": "leave as it is"
     },
     "valid_days": {
       "label": "A quotation is valid for how many days",
@@ -98,17 +112,25 @@
           "value": "{{step.before.record.hourly_rate}}",
           "fallback": null
         },
-        "vat_percent": {
-          "value": "{{step.before.record.vat_percent}}",
-          "fallback": 21
-        },
-        "prices_include_vat": {
-          "value": "{{step.before.record.prices_include_vat}}",
-          "fallback": true
-        },
         "currency": {
           "value": "{{step.before.record.currency}}",
           "fallback": "EUR"
+        },
+        "tax_name": {
+          "value": "{{step.before.record.tax_name}}",
+          "fallback": "VAT"
+        },
+        "tax_percent": {
+          "value": "{{step.before.record.tax_percent}}",
+          "fallback": 21
+        },
+        "parts_tax_percent": {
+          "value": "{{step.before.record.parts_tax_percent}}",
+          "fallback": null
+        },
+        "prices": {
+          "value": "{{step.before.record.prices}}",
+          "fallback": "include tax"
         },
         "valid_days": {
           "value": "{{step.before.record.valid_days}}",
@@ -142,13 +164,21 @@
           "value": "{{config.hourly_rate}}",
           "fallback": "{{step.stays.hourly_rate}}"
         },
-        "vat_percent": {
-          "value": "{{config.vat_percent}}",
-          "fallback": "{{step.stays.vat_percent}}"
-        },
         "currency": {
           "value": "{{config.currency}}",
           "fallback": "{{step.stays.currency}}"
+        },
+        "tax_name": {
+          "value": "{{config.tax_name}}",
+          "fallback": "{{step.stays.tax_name}}"
+        },
+        "tax_percent": {
+          "value": "{{config.tax_percent}}",
+          "fallback": "{{step.stays.tax_percent}}"
+        },
+        "parts_tax_percent": {
+          "value": "{{config.parts_tax_percent}}",
+          "fallback": "{{step.stays.parts_tax_percent}}"
         },
         "valid_days": {
           "value": "{{config.valid_days}}",
@@ -169,16 +199,18 @@
       }
     },
     {
-      "id": "prices_include_vat_now",
+      "id": "prices_now",
       "transform": "switch",
-      "input": "{{config.prices_include_vat}}",
+      "input": "{{config.prices}}",
       "cases": {
-        "yes": true,
-        "no": false,
-        "true": true,
-        "false": false
+        "leave as it is": "{{step.was.prices}}",
+        "include tax": "include tax",
+        "are before tax, and drivers see them with it": "are before tax, and drivers see them with it",
+        "are before tax, and it is added at the end": "are before tax, and it is added at the end"
       },
-      "default": "{{step.was.prices_include_vat}}"
+      "default": null,
+      "fail_on": "{{step.prices_now}} is_null",
+      "fail_reason": "The prices you type: say one of “include tax”, “are before tax, and drivers see them with it”, “are before tax, and it is added at the end”."
     },
     {
       "id": "hourly",
@@ -189,9 +221,17 @@
       "decimal_places": 4
     },
     {
-      "id": "vat",
+      "id": "tax",
       "transform": "decimal_math",
-      "left": "{{step.next.vat_percent}}",
+      "left": "{{step.next.tax_percent}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 4
+    },
+    {
+      "id": "parts_tax",
+      "transform": "decimal_math",
+      "left": "{{step.next.parts_tax_percent}}",
       "operator": "add",
       "right": 0,
       "decimal_places": 4
@@ -213,8 +253,12 @@
           "read": "{{step.hourly}}"
         },
         {
-          "typed": "{{step.next.vat_percent}}",
-          "read": "{{step.vat}}"
+          "typed": "{{step.next.tax_percent}}",
+          "read": "{{step.tax}}"
+        },
+        {
+          "typed": "{{step.next.parts_tax_percent}}",
+          "read": "{{step.parts_tax}}"
         },
         {
           "typed": "{{step.next.valid_days}}",
@@ -238,14 +282,15 @@
       "conditions": [
         "{{step.unread}} is_not_empty",
         "{{step.hourly}} less 0",
-        "{{step.vat}} less 0",
+        "{{step.tax}} less 0",
+        "{{step.parts_tax}} less 0",
         "{{step.days}} less 0"
       ]
     },
     {
       "id": "numbers_ok",
       "guard": "{{step.numbers_off}} equal true",
-      "fail_reason": "Write the hourly rate, VAT and days as numbers, the days as a whole number."
+      "fail_reason": "Write the hourly rate, the tax and the days as numbers, the days as a whole number."
     },
     {
       "id": "hourly_needed",
@@ -253,9 +298,21 @@
       "fail_reason": "Write the hourly rate, such as 65."
     },
     {
-      "id": "vat_n",
+      "id": "tax_n",
       "transform": "to_number",
-      "input": "{{step.vat}}"
+      "input": "{{step.tax}}"
+    },
+    {
+      "id": "parts_n_read",
+      "transform": "to_number",
+      "input": "{{step.parts_tax}}"
+    },
+    {
+      "id": "parts_n",
+      "transform": "ternary",
+      "if": "{{step.parts_tax}}",
+      "then": "{{step.parts_n_read}}",
+      "else": null
     },
     {
       "id": "days_n",
@@ -263,17 +320,23 @@
       "input": "{{step.days}}"
     },
     {
-      "id": "vat_off",
+      "id": "tax_off",
       "transform": "any",
       "conditions": [
-        "{{step.vat}} is_null",
-        "{{step.vat_n}} greater 100"
+        "{{step.tax}} is_null",
+        "{{step.tax_n}} greater 100",
+        "{{step.parts_n}} greater 100"
       ]
     },
     {
-      "id": "vat_check",
-      "guard": "{{step.vat_off}} equal true",
-      "fail_reason": "VAT is a percentage between 0 and 100."
+      "id": "tax_check",
+      "guard": "{{step.tax_off}} equal true",
+      "fail_reason": "Tax is a percentage between 0 and 100. Write 0 where there is none."
+    },
+    {
+      "id": "tax_named",
+      "guard": "{{step.next.tax_name}} is_empty",
+      "fail_reason": "Write what the tax is called, such as VAT or Sales tax."
     },
     {
       "id": "days_needed",
@@ -304,10 +367,12 @@
           "shop_name": "{{step.next.shop_name}}",
           "shop_phone": "{{step.next.shop_phone}}",
           "mailbox": "{{step.next.mailbox}}",
+          "tax_name": "{{step.next.tax_name}}",
           "hourly_rate": "{{step.hourly}}",
-          "vat_percent": "{{step.vat_n}}",
-          "valid_days": "{{step.days_n}}",
-          "prices_include_vat": "{{step.prices_include_vat_now}}"
+          "tax_percent": "{{step.tax_n}}",
+          "parts_tax_percent": "{{step.parts_n}}",
+          "prices": "{{step.prices_now}}",
+          "valid_days": "{{step.days_n}}"
         }
       ]
     },
@@ -335,9 +400,11 @@
       "transform": "all",
       "conditions": [
         "{{step.rate_was}} equal {{step.rate_now}}",
-        "{{step.values.vat_percent}} equal {{step.before.record.vat_percent}}",
-        "{{step.values.prices_include_vat}} equal {{step.before.record.prices_include_vat}}",
         "{{step.values.currency}} equal {{step.before.record.currency}}",
+        "{{step.values.tax_name}} equal {{step.before.record.tax_name}}",
+        "{{step.values.tax_percent}} equal {{step.before.record.tax_percent}}",
+        "{{step.values.parts_tax_percent}} equal {{step.before.record.parts_tax_percent}}",
+        "{{step.values.prices}} equal {{step.before.record.prices}}",
         "{{step.values.valid_days}} equal {{step.before.record.valid_days}}",
         "{{step.values.shop_name}} equal {{step.before.record.shop_name}}",
         "{{step.values.shop_phone}} equal {{step.before.record.shop_phone}}",
@@ -379,9 +446,12 @@
       "input": "{{step.rates.hourly_rate}}"
     },
     {
-      "id": "vat_shown",
-      "transform": "to_number",
-      "input": "{{step.rates.vat_percent}}"
+      "id": "parts_shown",
+      "transform": "coalesce",
+      "values": [
+        "{{step.rates.parts_tax_percent}}",
+        "{{step.rates.tax_percent}}"
+      ]
     },
     {
       "id": "card",
@@ -392,12 +462,16 @@
           "value": "{{step.rate_shown}} {{step.rates.currency}}"
         },
         {
-          "label": "VAT",
-          "value": "{{step.vat_shown}} %"
+          "label": "Tax on work",
+          "value": "{{step.rates.tax_percent}} % {{step.rates.tax_name}}"
         },
         {
-          "label": "Prices include VAT",
-          "value": "{{step.rates.prices_include_vat}}"
+          "label": "Tax on parts",
+          "value": "{{step.parts_shown}} % {{step.rates.tax_name}}"
+        },
+        {
+          "label": "The prices you type",
+          "value": "{{step.rates.prices}}"
         },
         {
           "label": "Quotations valid",

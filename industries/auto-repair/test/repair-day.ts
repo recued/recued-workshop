@@ -16,8 +16,11 @@ const DESK = ['set-up-shop-phone', 'see-cars', 'see-car', 'receive-car', 'save-l
   'see-free-times', 'see-bookings', 'see-booking', 'book-car', 'change-booking', 'notice-booking', 'end-booking', 'receive-booked-car', 'see-message', 'note-contact', 'email-message'];
 const WORKSHOP = ['see-message', 'note-contact', 'set-up-shop-phone', 'see-cars', 'see-car', 'save-check', 'save-line', 'move-car', 'add-car-picture', 'change-car-picture'];
 export const PAGE = ['see-my-visit', 'answer-quotation', 'ask-the-shop', 'see-free-times', 'book-online', 'change-my-booking'];
-/** A case is ten to thirty calls, one after another. On a busy computer that took up to 26 s, too near the usual 30. */
-export const LONG = { testTimeout: 90_000, hookTimeout: 60_000 };
+/** What an owner can say of the prices they type, in the words of the form. */
+export const PRICES = { inside: 'include tax', shown: 'are before tax, and drivers see them with it', after: 'are before tax, and it is added at the end' };
+/** A case is ten to thirty calls, one after another, and opening a shop is more. On a computer that is busy with other things as well, one took over
+ *  90 s, so there is time enough: slow is not wrong. */
+export const LONG = { testTimeout: 240_000, hookTimeout: 240_000 };
 export const secretOf = (secret: string) => createHash('sha256').update(secret).digest('hex');
 /** The fingerprint of a driver's link, as the app makes it from the thing the link is for. */
 export const linkOf = (thing: string) => secretOf(`link of ${thing}`);
@@ -29,7 +32,7 @@ export const repairShop = async ({ rates = true } = {}) => {
   const shop = await shopFloor(PACKS);
   const anna = await shop.member('Anna', DESK), ben = await shop.member('Ben', WORKSHOP);
   const board = await shop.member('Board', ['see-cars', 'see-bookings', 'see-who-to-contact', 'shop-layouts', 'auto-repair-layout']), page = await shop.member('Customer page', PAGE);
-  if (rates) await shop.owner('set-repair-shop-rates', { hourly_rate: 60, vat_percent: 21, prices_include_vat: 'no', shop_name: 'Taller Rueda', shop_phone: '+34 600 000 000' });
+  if (rates) await shop.owner('set-repair-shop-rates', { hourly_rate: 60, tax_percent: 21, prices: PRICES.shown, shop_name: 'Taller Rueda', shop_phone: '+34 600 000 000' });
   await anna.tap('set-up-shop-phone', { name: 'Anna' }); await ben.tap('set-up-shop-phone', { name: 'Ben' });
 
   const rowOf = (entity: string, id: string) => shop.storage.recordsStore!.ownerGet(CAR, entity, id) as Record<string, any> | null;

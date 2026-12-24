@@ -124,6 +124,28 @@
       "skip_when": "{{step.booking.record}} is_null"
     },
     {
+      "id": "tax_added",
+      "transform": "compare",
+      "left": "{{step.rates.record.prices}}",
+      "operator": "equal",
+      "right": "are before tax, and it is added at the end"
+    },
+    {
+      "id": "more_to_pay",
+      "transform": "all",
+      "conditions": [
+        "{{step.tax_added}} equal true",
+        "{{step.rates.record.tax_percent}} greater 0"
+      ]
+    },
+    {
+      "id": "plus",
+      "transform": "ternary",
+      "if": "{{step.more_to_pay}}",
+      "then": "{{step.rates.record.tax_name}}",
+      "else": ""
+    },
+    {
       "id": "booked",
       "transform": "ternary",
       "if": "{{step.visit.record}}",
@@ -137,6 +159,7 @@
         "ref": "{{step.booking.record.service_ref}}",
         "price": "{{step.booking.record.price}}",
         "price_from": "{{step.booking.record.price_from}}",
+        "plus": "{{step.plus}}",
         "currency": "{{step.rates.record.currency}}",
         "wrong": "{{step.booking.record.wrong}}"
       }
@@ -281,7 +304,6 @@
           "lines": "{{step.lines}}",
           "total": "{{step.current.total}}",
           "currency": "{{step.current.currency}}",
-          "vat_percent": "{{step.current.vat_percent}}",
           "valid_until": "{{step.current.valid_until}}",
           "over": "{{step.over}}",
           "changing": "{{step.changing}}",

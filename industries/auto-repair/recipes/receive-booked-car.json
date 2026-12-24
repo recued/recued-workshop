@@ -222,6 +222,62 @@
       ]
     },
     {
+      "id": "added",
+      "transform": "switch",
+      "input": "{{step.rates.record.prices}}",
+      "cases": {
+        "are before tax, and it is added at the end": "{{step.rates.record.tax_percent}}"
+      },
+      "default": 0
+    },
+    {
+      "id": "before",
+      "transform": "switch",
+      "input": "{{step.rates.record.prices}}",
+      "cases": {
+        "are before tax, and drivers see them with it": "{{step.rates.record.tax_percent}}"
+      },
+      "default": 0
+    },
+    {
+      "id": "money",
+      "transform": "project",
+      "object": {
+        "units": 1,
+        "price": "{{step.booking.record.price}}",
+        "percent": "{{step.rates.record.tax_percent}}",
+        "added": "{{step.added}}",
+        "before": "{{step.before}}"
+      },
+      "expression": {
+        "total": {
+          "$concat": {
+            "parts": [
+              "round({{item.units}} * {{item.price}} * (100 + {{item.added}}) / 100 + 0.0000001, 2)"
+            ]
+          }
+        },
+        "tax": {
+          "$concat": {
+            "parts": [
+              "round(round({{item.units}} * {{item.price}} * (100 + {{item.added}}) / 100 + 0.0000001, 2) * {{item.percent}} / (100 + {{item.percent}}) + 0.0000001, 2)"
+            ]
+          }
+        },
+        "price": {
+          "$concat": {
+            "parts": [
+              "round({{item.price}} * 100 / (100 + {{item.before}}), 4)"
+            ]
+          }
+        },
+        "exact": {
+          "total": "round({{item.units}} * {{item.price}} * (100 + {{item.added}}) / 100 + 0.0000001, 2)",
+          "tax": "round(round({{item.units}} * {{item.price}} * (100 + {{item.added}}) / 100 + 0.0000001, 2) * {{item.percent}} / (100 + {{item.percent}}) + 0.0000001, 2)"
+        }
+      }
+    },
+    {
       "id": "line_ops",
       "transform": "ternary",
       "if": "{{step.fixed_price}}",
@@ -240,8 +296,10 @@
               "plate_print": "{{step.booking.record.plate_print}}",
               "car": "{{step.booking.record.car}}",
               "quantity": "1",
-              "price": "{{step.booking.record.price}}",
-              "total": "{{step.booking.record.price}}",
+              "price": "{{step.money.price}}",
+              "total": "{{step.money.total}}",
+              "tax": "{{step.money.tax}}",
+              "tax_percent": "{{step.rates.record.tax_percent}}",
               "changed_by": "{{step.person.record.name}}",
               "changed_by_id": "{{step.person.record.id}}"
             }

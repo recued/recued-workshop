@@ -144,6 +144,9 @@ button.card:hover { border-color: var(--accent); }
 .line.declined strong, .line.returned strong { font-weight: 400; color: var(--color-text-secondary); }
 .sum { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
 .sum strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.part-sum { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin: 0; }
+.parts { display: grid; gap: .2rem; }
+.parts:empty, .help:empty { display: none; }
 .ideas { display: grid; gap: .5rem; }
 .idea { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: .6rem var(--gap); border: 1px dashed var(--color-border-primary); border-radius: var(--border-radius-md); }
 .idea > span:first-child { display: grid; min-width: 9rem; flex: 1; }

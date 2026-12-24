@@ -11,7 +11,7 @@ import { closeShopFloors, shopFloor } from '../helpers/shop-floor.js';
 
 /* A case here is a piece of a working day: ten to thirty calls, one after another, through the server's own door. On a busy
  * computer that took up to 26 s (2026-12-23), too near the usual 30. */
-vi.setConfig({ testTimeout: 90_000 });
+vi.setConfig({ testTimeout: 240_000 });
 
 const DESK = { publisher: 'recued-core', pack_slug: 'queue-desk' } as const;
 const DOOR = ['set-up-shop-phone', 'see-waiting-line', 'see-queue-number', 'give-queue-number', 'finish-queue-number', 'pass-queue-number', 'put-queue-number-back', 'pick-waiting-line'];
@@ -36,7 +36,7 @@ beforeAll(async () => {
   anna = await desk.member('Anna', DOOR); ben = await desk.member('Ben', COUNTER); carla = await desk.member('Carla', COUNTER);
   wall = await desk.member('Wall', ['see-waiting-line', 'now-calling', 'queue-desk-layout']);
   for (const [member, name] of [[anna, 'Anna'], [ben, 'Ben'], [carla, 'Carla']] as const) await member.tap('set-up-shop-phone', { name });
-}, 60_000);
+}, 240_000);
 afterAll(async () => { await closeShopFloors(); await closeComposedServers(); });
 
 describe('a number, the same wherever it is read', () => {

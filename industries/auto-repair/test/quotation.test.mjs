@@ -7,6 +7,7 @@ import { makeDevice, makeNetwork, signIn } from '../../../test/helpers/browser.m
 import { customer, hands } from './hands.mjs';
 import { makePerson, tap } from '../../../test/helpers/person.mjs';
 import { REPAIR_SHOP, startShop } from '../../../test/helpers/shop.mjs';
+import { PRICES } from '../usual.mjs';
 
 const plan = { ...REPAIR_SHOP, mailbox: 'taller', runs: [['set-repair-shop-rates', { ...REPAIR_SHOP.runs[0][1], mailbox: 'taller' }]], people: { ...REPAIR_SHOP.people, Anna: [...REPAIR_SHOP.people.Anna, 'put-in-customer-words', 'email-quotation'], Ben: [...REPAIR_SHOP.people.Ben, 'change-car-picture'], Cara: REPAIR_SHOP.people.Ben } };
 const DRIVER = { customer_name: 'Lola Ruiz', customer_phone: '+34 600 111 222', customer_email: 'lola@elsewhere.example' };
@@ -45,7 +46,7 @@ describe('a quotation, on the screens people use', () => {
     await lola.open(link); assert.match(await lola.page.textContent('.offer-note'), /The video shows it/);
     // The video the mechanic took of that point goes along without anyone looking for it.
     await lola.page.locator('.offer .thumb', { has: lola.page.locator('.thumb-play') }).click(); await lola.page.waitForFunction(() => { const video = document.querySelector('dialog.sheet video'); return video && video.videoWidth > 0 && video.currentTime > 1; }); await lola.page.click('dialog.sheet header button');
-    assert.equal(await lola.total(), '€254.10'); await lola.leaveOut('Wiper blades'); assert.equal(await lola.total(), '€205.70');
+    assert.equal(await lola.total(), '€254.10'); await lola.leaveOut('Wiper blades'); assert.equal(await lola.total(), '€205.70'); assert.match(await lola.page.textContent('.offer'), /including €35\.70 VAT/);
     // A yes needs a name, and the shop hears nothing before it has one.
     await lola.yes(); assert.match(await lola.page.textContent('.note'), /Your name/);
     await desk.board(); const card = desk.page.locator('.column[data-stage="approved"] .card', { hasText: '1234 KLM' }); assert.equal(await card.count(), 0);
@@ -187,6 +188,18 @@ describe('the quotation by email', () => {
     const args = { id, tap: 'mail-twice', offer: (await anna.see(id)).offers[0].id, to: DRIVER.customer_email, subject: 'Your quotation', body: link };
     assert.equal((await anna.offer('quotation', 'email', args)).say, 'Emailed to lola@elsewhere.example.'); assert.equal((await shop.floor.emails()).length, 2);
     assert.equal((await anna.offer('quotation', 'email', args)).say, 'This email already went to lola@elsewhere.example.'); assert.equal((await shop.floor.emails()).length, 2);
+  });
+});
+
+describe('tax that is added at the end', () => {
+  it('⛔ stands between the lines and the total, on the driver’s page and at the desk, and changes with what is left out', async () => {
+    const { id, link } = await quoted('6161 TAX'), rates = (values) => shop.floor.ownerRuns('set-repair-shop-rates', values), sums = (page, where) => page.locator(`${where} .part-sum`).allTextContents();
+    await rates({ tax_name: 'Sales tax', tax_percent: 0, parts_tax_percent: 10, prices: PRICES.after }); for (const { id: line, revision, what } of (await anna.see(id)).lines) await anna.run('save-line', { id, line, seen: revision, what });
+    // The driver has the quotation as it was sent until there is a new one.
+    await lola.open(link); assert.deepEqual([await lola.total(), await sums(lola.page, '.offer')], ['€254.10', []]); await desk.quotation(id); assert.deepEqual(await sums(desk.page, '.work'), ['Before tax€210.00', 'Sales tax€12.00']); assert.match(await desk.page.textContent('.work'), /Front pads.*€80\.00/);
+    await desk.send(id); await lola.open(link); assert.deepEqual(await lola.page.locator('.offer-lines .amount').allTextContents(), ['€90.00', '€80.00', '€40.00']); assert.deepEqual([await lola.total(), await sums(lola.page, '.offer')], ['€222.00', ['Before tax€210.00', 'Sales tax€12.00']]);
+    await lola.leaveOut('Wiper blades'); assert.deepEqual([await lola.total(), await sums(lola.page, '.offer')], ['€178.00', ['Before tax€170.00', 'Sales tax€8.00']]); await lola.yes('Lola Ruiz'); await lola.told('Thank you'); assert.deepEqual([await lola.total(), await sums(lola.page, '.offer')], ['€178.00', ['Before tax€170.00', 'Sales tax€8.00']]);
+    await rates({ tax_name: 'VAT', tax_percent: 21, prices: PRICES.shown, clear: ['parts_tax_percent'] });
   });
 });
 

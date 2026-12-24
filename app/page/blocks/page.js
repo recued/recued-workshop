@@ -1,6 +1,6 @@
 /** One thing: what it needs, what can be done next, what was found, its pictures and its story. */
 import { labelOf, makeFields, namesOf, newTap } from '../fields.js';
-import { isDay, isDayTime } from '../format.js';
+import { isDay, isDayTime, makeSums } from '../format.js';
 import { strip, takePictures } from '../pictures.js';
 import { stagesOf } from '../screens.js';
 import { share } from '../share.js';
@@ -58,6 +58,7 @@ export const page = (ctx) => {
     const telling = marks.filter((mark) => toneOf(layout, mark.checklist, mark.mark).tone !== 'success' || mark.note), fine = marks.length - telling.length;
     const answers = screen.answers && ctx.can(screen.answers.runs) ? screen.answers : null;
     const picturesOf = (mark) => (thing.pictures ?? []).filter((p) => p.of === `${mark.checklist}/${mark.point}`), told = new Set(telling.flatMap(picturesOf).map((p) => p.id));
+    const sums = makeSums({ say, fmt, currency: thing.money?.currency, tax: thing.money?.tax }), { amount } = sums, above = sums.above(thing.lines ?? []);
     el.replaceChildren(...[
       h('header', { class: 'thing-top' }, h('h2', { class: 'thing-title' }, thing.title), h('div', { class: 'row' }, stage && h('span', { class: 'chip accent' }, stage.name), thing.waiting && h('span', { class: 'chip warning' }, icon('waiting'), say('waiting_answer')), thing.agreed === true && h('span', { class: 'chip success' }, icon('check'), say('said_yes')), thing.agreed === false && !thing.waiting && h('span', { class: 'chip warning' }, icon('close'), say('said_no')), thing.closed && h('span', { class: 'chip' }, say('closed')))),
       thing.question && h('div', { class: 'asked' }, h('h3', {}, screen.answers?.title ?? say('question')), h('p', {}, thing.question), answers && actionButton({ name: say('answered'), ...answers, fields: [] }, thing, 'plain')),
@@ -65,9 +66,9 @@ export const page = (ctx) => {
       (loud.length > 0 || screen.link) && h('div', { class: 'actions' }, loud.map((action, i) => actionButton(action, thing, i === 0 ? 'main large' : 'large')), linkTo(thing)),
       section(say('facts'), factList(ctx, thing)),
       section(say('found'), telling.map((mark) => { const { name, tone } = toneOf(layout, mark.checklist, mark.mark); return h('div', { class: 'found' }, h('p', {}, h('span', { class: `chip ${tone}` }, name), h('strong', {}, mark.label ?? mark.point), mark.reading && h('span', { class: 'reading' }, mark.reading)), mark.note && h('p', { class: 'help' }, mark.note), strip(ctx, picturesOf(mark), [])); }), fine > 0 && h('p', { class: 'help' }, `${fine} × ${marks.filter((mark) => !telling.includes(mark)).map((mark) => toneOf(layout, mark.checklist, mark.mark).name)[0]}`)),
-      section(layout.screens.find((s) => s.block === 'lines')?.name ?? say('total'), (thing.lines ?? []).length > 0 && h('ul', { class: 'lines short' }, thing.lines.map((line) => h('li', {}, h('span', {}, line.what), h('span', { class: `chip ${stateTone(line.state)}` }, say(`state_${line.state}`)), h('span', { class: 'amount' }, line.total === null ? say('no_price') : fmt.money(line.total, thing.money?.currency)))))),
+      section(layout.screens.find((s) => s.block === 'lines')?.name ?? say('total'), above.length > 0 && h('p', { class: 'help end' }, say('before_tax')), (thing.lines ?? []).length > 0 && h('ul', { class: 'lines short' }, thing.lines.map((line) => h('li', {}, h('span', {}, line.what), h('span', { class: `chip ${stateTone(line.state)}` }, say(`state_${line.state}`)), h('span', { class: 'amount' }, line.total === null ? say('no_price') : amount(line)))))),
       section(say('pictures'), strip(ctx, (thing.pictures ?? []).filter((p) => !told.has(p.id)), pictures), layout.pictures && Array.isArray(thing.pictures) && !thing.closed && button(say('picture_take'), async () => { await takePictures(app, { title: thing.title, about: () => ({ layout: layoutId, thing: id, of: '' }), count: async () => (await app.store.all('pictures')).filter((p) => p.thing === id).length }); await app.waitingChanged(); }, { icon: 'camera' })),
-      section(say('before'), (thing.before?.visits ?? []).map((visit) => h('p', {}, h('strong', {}, fmt.day(visit.at)), ` ${visit.wrong ?? ''}`)), (thing.before?.lines ?? []).filter((line) => ['declined', 'done'].includes(line.state)).map((line) => h('p', { class: 'help' }, `${say(line.state === 'declined' ? 'before_no' : 'before_done')}: ${line.what}${line.total ? `, ${fmt.money(line.total, thing.money?.currency)}` : ''} (${fmt.day(line.at)})`))),
+      section(say('before'), (thing.before?.visits ?? []).map((visit) => h('p', {}, h('strong', {}, fmt.day(visit.at)), ` ${visit.wrong ?? ''}`)), (thing.before?.lines ?? []).filter((line) => ['declined', 'done'].includes(line.state)).map((line) => h('p', { class: 'help' }, `${say(line.state === 'declined' ? 'before_no' : 'before_done')}: ${line.what}${line.total ? `, ${amount(line)}` : ''} (${fmt.day(line.at)})`))),
       section(say('what_happened'), (thing.story ?? []).length > 0 && h('ol', { class: 'story' }, thing.story.map((one) => h('li', {}, h('p', {}, h('strong', {}, one.who), ` ${one.what}`), timeOf(fmt, one.at))))),
       quiet.length > 0 && h('section', { class: 'quiet-actions' }, h('h2', {}, say('more')), h('div', { class: 'row' }, quiet.map((action) => actionButton(action, thing, 'quiet')))),
       checks.length > 0 && h('p', { class: 'help' }, say('to_send', { count: checks.length })),

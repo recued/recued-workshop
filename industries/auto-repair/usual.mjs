@@ -1,5 +1,8 @@
 /** What the owner's settings are until they say otherwise. The recipes start from these, and the setup page shows them. */
-export const RATES = { hourly_rate: null, vat_percent: 21, prices_include_vat: true, currency: 'EUR', valid_days: 14, shop_name: '', shop_phone: '', mailbox: '' };
+/** What is true of the prices a shop types. It also says how a driver sees them: with the tax in each one, or with the tax added at the end. */
+export const PRICES = { inside: 'include tax', shown: 'are before tax, and drivers see them with it', after: 'are before tax, and it is added at the end' };
+/** Tax on parts is said only where it is another than on work. */
+export const RATES = { hourly_rate: null, currency: 'EUR', tax_name: 'VAT', tax_percent: 21, parts_tax_percent: null, prices: PRICES.inside, valid_days: 14, shop_name: '', shop_phone: '', mailbox: '' };
 /** A service nobody has said anything about yet. */
 export const NEW_SERVICE = { name: '', help: '', price: null, a_day: null, until: '', price_from: false, asks_first: false, off: false };
 export const TIMES = { weekdays: '8:00, 8:30, 9:00, 9:30, 10:00', saturday: '', sunday: '', at_once: 1, a_day: 8, days_before: 1, days_ahead: 30, online: true, confirms: false, note: '' };

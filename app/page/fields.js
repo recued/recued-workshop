@@ -1,6 +1,6 @@
 /** A recipe's own fields as a form. What each one is comes from the recipe; what it is called and how it is typed, from the
  *  layout. The app fills some by itself: which thing, the version on the screen, and an id for this tap. */
-import { typedNumber } from './format.js';
+import { costOf, typedNumber } from './format.js';
 import { stagesOf } from './screens.js';
 import { makeTimes } from './times.js';
 import { fullAt, h } from './ui.js';
@@ -21,13 +21,12 @@ export const namesOf = (tool) => Object.keys(tool.fields).filter((name) => !BY_A
 const makeCards = ({ say, fmt, id, first, onchange }) => {
   // Nothing is chosen for them, not even that it is something else.
   let wanted = first || undefined; const el = h('div', { class: 'offers', id, role: 'radiogroup', tabindex: -1 });
-  const priced = (row) => row.price !== null && row.price !== undefined && row.price !== '';
-  const card = (row, currency, says_open) => h('label', { class: 'choice' }, h('input', { type: 'radio', name: id, value: row.id, checked: row.id === wanted, onchange: () => { wanted = row.id; onchange(); } }),
-    h('span', { class: 'choice-what' }, h('strong', {}, row.name), row.help && h('span', { class: 'help' }, row.help), says_open && !priced(row) && h('span', { class: 'help' }, say('price_open')), row.asks_first === true && h('span', { class: 'help' }, say('book_confirms_this'))),
-    priced(row) && h('span', { class: 'choice-price' }, row.price_from ? say('price_from', { price: fmt.money(row.price, currency) }) : fmt.money(row.price, currency)));
+  const card = (row, costs, says_open) => h('label', { class: 'choice' }, h('input', { type: 'radio', name: id, value: row.id, checked: row.id === wanted, onchange: () => { wanted = row.id; onchange(); } }),
+    h('span', { class: 'choice-what' }, h('strong', {}, row.name), row.help && h('span', { class: 'help' }, row.help), says_open && !costs && h('span', { class: 'help' }, say('price_open')), row.asks_first === true && h('span', { class: 'help' }, say('book_confirms_this'))),
+    costs && h('span', { class: 'choice-price' }, costs));
   return { el, value: () => wanted ?? '', set: (value) => { wanted = value || undefined; for (const input of el.querySelectorAll('input')) input.checked = input.value === wanted; }, focus: () => (el.querySelector('input') ?? el).focus(),
     // What is not offered any more is not chosen either.
-    show: (given) => { const rows = given?.rows ?? []; if (given && !rows.some((row) => row.id === wanted)) wanted = wanted === '' ? '' : undefined; el.replaceChildren(...rows.map((row) => card(row, given.currency, rows.some(priced))), ...(rows.length > 0 ? [card({ id: '', name: say('book_other') })] : [])); el.closest('.field')?.toggleAttribute('hidden', rows.length === 0); } };
+    show: (given) => { const rows = given?.rows ?? [], costs = rows.map((row) => costOf({ say, fmt }, row, given.currency, given.plus)); if (given && !rows.some((row) => row.id === wanted)) wanted = wanted === '' ? '' : undefined; el.replaceChildren(...rows.map((row, i) => card(row, costs[i], costs.some(Boolean))), ...(rows.length > 0 ? [card({ id: '', name: say('book_other') })] : [])); el.closest('.field')?.toggleAttribute('hidden', rows.length === 0); } };
 };
 
 /** `el` to put on the page, and `read` for what was typed: its values, or a word about what is missing. `look` reads a recipe that a field's choices

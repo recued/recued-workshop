@@ -21,6 +21,15 @@ export const linkOp = (thing) => ({ entity: 'link', action: 'create', args: { id
 export const is = (id, left, right) => ({ id, transform: 'compare', left, operator: 'equal', right });
 export const known = (id, value) => ({ id, transform: 'compare', left: value, operator: 'is_not_empty' });
 export const count = (id, input) => ({ id, transform: 'count', input });
+/** The tiny addition settles an exact half cent upwards, where binary numbers fall short. The store takes an amount only as text. */
+const asText = (expression) => ({ $concat: { parts: [expression] } }), inCents = (expression) => `round(${expression} + 0.0000001, 2)`, TOTAL = inCents('{{item.units}} * {{item.price}} * (100 + {{item.added}}) / 100'),
+  TAX_IN = inCents(`${TOTAL} * {{item.percent}} / (100 + {{item.percent}})`);
+/** What some units of something come to, as `total`, and the `tax` within it, both in whole cents. `percent` is the tax on it. `added` is the same percentage where the
+ *  price typed is before tax, and 0 where it is not; total less tax is then exactly what was typed. `price` is one unit's price as the shop types it: with
+ *  `before`, the tax in it is taken out, with enough decimals to come to the same total again. `exact` has total and tax as numbers, since the store
+ *  writes an amount with more decimals than this does, and as text the two would differ. */
+export const priced = (id, { before = 0, ...from }) => ({ id, transform: 'project', object: { ...from, before }, expression: { total: asText(TOTAL), tax: asText(TAX_IN),
+  price: asText('round({{item.price}} * 100 / (100 + {{item.before}}), 4)'), exact: { total: TOTAL, tax: TAX_IN } } });
 /** One number for a plate however it is written: “1234 BCD”, “1234-BCD” and “1234BCD” are one car. A car without a plate has none,
  *  so it is never taken for another. It is a number because a visit has no field for text left. */
 export const printOf = (plate) => [

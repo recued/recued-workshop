@@ -2,7 +2,7 @@
  *  nothing, so every recipe has to see that before it writes. Here each one runs twice, the second time on what the first one left. */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { LONG, closeShop, linkOf, repairShop } from './repair-day.js';
+import { LONG, PRICES, closeShop, linkOf, repairShop } from './repair-day.js';
 
 vi.setConfig(LONG);
 let day: Awaited<ReturnType<typeof repairShop>>;
@@ -19,7 +19,7 @@ const workday = (n: number) => { let d = 7 + n; while ([0, 6].includes(new Date(
 
 describe('the owner saves a form again', () => {
   it.each<[string, Record<string, unknown>]>([
-    ['set-repair-shop-rates', { hourly_rate: 60, vat_percent: 21, prices_include_vat: 'no', shop_name: 'Taller Rueda' }],
+    ['set-repair-shop-rates', { hourly_rate: 60, tax_percent: 21, prices: PRICES.shown, shop_name: 'Taller Rueda' }],
     ['set-booking-times', { weekdays: '8:00, 8:30, 9:30', a_day: 6, note: 'Leave the key at the desk.', online: 'yes' }],
     ['save-booking-service', { service: 'brakes', name: 'Brakes', price: 80, asks_first: 'no' }], ['save-booking-service', { service: 'service' }], ['save-booking-service', { name: 'Air conditioning', a_day: 2, until: '12:00' }],
     ['close-days', { from: inDays(30), to: inDays(31), why: 'Holiday' }], ['close-days', { from: inDays(30), to: inDays(31), open: true }],
@@ -59,7 +59,7 @@ describe('somebody at the shop saves it again', () => {
 describe('the owner opens a form and fills in nothing', () => {
   it('⛔ what is stored is taken back as it is', async () => {
     const { shop, rowOf } = day, everything: [string, Record<string, unknown>, string, string, string?][] = [
-      ['set-repair-shop-rates', { hourly_rate: 61.5, vat_percent: 21, valid_days: 14, prices_include_vat: 'yes', shop_name: 'Taller Rueda', shop_phone: '+34 600 000 000' }, 'rates', 'shop'],
+      ['set-repair-shop-rates', { hourly_rate: 61.5, tax_name: 'IVA', tax_percent: 21, parts_tax_percent: 10.5, valid_days: 14, prices: PRICES.after, shop_name: 'Taller Rueda', shop_phone: '+34 600 000 000' }, 'rates', 'shop'],
       ['set-booking-times', { weekdays: '8:00, 9:30', saturday: '9:00', sunday: 'closed', at_once: 2, a_day: 6, days_before: 2, days_ahead: 40, note: 'Leave the key.', confirms: 'yes', online: 'yes' }, 'hours', 'shop'],
       ['save-booking-service', { service: 'brakes', help: 'Front or rear', price: 89.9, price_from: 'yes', a_day: 2, until: '12:00', asks_first: 'yes' }, 'service', 'brakes', 'service'],
       ['set-driver-messages', { ready: 'Your car is ready.', tomorrow: 'See you tomorrow.', review: 'https://example.com/taller' }, 'wording', 'shop'],
@@ -74,7 +74,7 @@ describe('the owner opens a form and fills in nothing', () => {
 
   it('⛔ only what was said changes, also where all the rest is empty', async () => {
     const { shop, rowOf } = day, little: [string, Record<string, unknown>, string, Record<string, unknown>, string, string][] = [
-      ['set-repair-shop-rates', { hourly_rate: 60, clear: ['shop_name', 'shop_phone', 'mailbox'] }, 'shop_name', { shop_name: 'Taller Rueda' }, 'rates', 'shop'],
+      ['set-repair-shop-rates', { hourly_rate: 60, clear: ['shop_name', 'shop_phone', 'mailbox', 'parts_tax_percent'] }, 'shop_name', { shop_name: 'Taller Rueda' }, 'rates', 'shop'],
       ['set-booking-times', { weekdays: '8:00', clear: ['saturday', 'sunday', 'note'] }, 'note', { note: 'Leave the key.' }, 'hours', 'shop'],
       ['save-booking-service', { service: 'brakes', clear: ['help', 'price', 'a_day', 'until'] }, 'help', { service: 'brakes', help: 'Front or rear' }, 'service', 'brakes'],
       ['set-driver-messages', { clear: ['ready', 'tomorrow', 'quotation', 'review'] }, 'ready', { ready: 'Your car is ready.' }, 'wording', 'shop'],
@@ -91,7 +91,7 @@ describe('the owner opens a form and fills in nothing', () => {
   it('⛔ a number the shop cannot do without is asked for when it was emptied, never taken as 0', async () => {
     const { shop, rowOf } = day, needed: [string, string, string[], string][] = [
       ['set-booking-times', 'hours', ['at_once', 'a_day', 'days_before', 'days_ahead'], 'Write whole numbers from 1 on'], ['set-repair-shop-rates', 'rates', ['hourly_rate'], 'Write the hourly rate'],
-      ['set-repair-shop-rates', 'rates', ['vat_percent'], 'VAT is a percentage'], ['set-repair-shop-rates', 'rates', ['valid_days'], 'Write for how many days'],
+      ['set-repair-shop-rates', 'rates', ['tax_percent'], 'Tax is a percentage'], ['set-repair-shop-rates', 'rates', ['tax_name'], 'Write what the tax is called'], ['set-repair-shop-rates', 'rates', ['valid_days'], 'Write for how many days'],
     ];
     for (const [recipe, table, fields, asks] of needed) for (const field of fields) {
       const before = rowOf(table, 'shop'); expect((await shop.owner(recipe, { clear: [field] })).errors.join(), field).toContain(asks); expect(rowOf(table, 'shop'), field).toEqual(before);

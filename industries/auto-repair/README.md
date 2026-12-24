@@ -76,7 +76,7 @@ time. What counts as a signed order differs by country, so ask what yours needs.
 
 | To change | Do this |
 |:--|:--|
-| Hourly rate, VAT, currency, the shop's name and phone | “Your repair shop’s rates”, on the setup page |
+| Hourly rate, currency, tax on work and on parts, whether your prices include it, the shop's name and phone | “Your repair shop’s rates”, on the setup page |
 | When cars can come in, what drivers can book, the days you are closed, and whether drivers book online at all | “Your booking times”, “What drivers can book” and “Days you are closed” |
 | The address of the booking page, and its code to print | “A page for your customers” |
 | Who works here | “People and screens”. Someone at the front desk, a mechanic and a wall screen each have their own list |

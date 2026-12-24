@@ -79,8 +79,8 @@ it('the rates are typed as people type them, and then work has a price', async (
   const save = '.fold[open] >> text=Save', rate = async () => { await page.reload(); await fold('Your repair shop’s rates'); return page.inputValue('#ask-0-hourly_rate'); };
   await page.fill('#ask-0-hourly_rate', 'sixty'); await page.click(save); await says(page, 'Hourly rate is not a number.', '.note.danger'); assert.equal(await page.evaluate(() => document.activeElement.id), 'ask-0-hourly_rate');
   await page.fill('#ask-0-hourly_rate', '1,250'); await page.click(save); await says(page, 'Saved'); assert.equal(await rate(), '1250');
-  await page.fill('#ask-0-hourly_rate', '62,50'); await page.fill('#ask-0-vat_percent', '21'); await page.uncheck('#ask-0-prices_include_vat'); await page.fill('#ask-0-shop_name', 'Taller Rueda'); await page.fill('#ask-0-shop_phone', '+34 600 000 000'); await page.click(save); await says(page, 'Saved');
-  assert.deepEqual([await rate(), await page.inputValue('#ask-0-vat_percent')], ['62.50', '21']); await fits('the rates');
+  await page.fill('#ask-0-hourly_rate', '62,50'); await page.fill('#ask-0-tax_percent', '21'); await page.selectOption('#ask-0-prices', 'are before tax, and drivers see them with it'); await page.fill('#ask-0-shop_name', 'Taller Rueda'); await page.fill('#ask-0-shop_phone', '+34 600 000 000'); await page.click(save); await says(page, 'Saved');
+  assert.deepEqual([await rate(), await page.inputValue('#ask-0-tax_percent')], ['62.50', '21']); await fits('the rates');
   await anna.line(car, 'Work', { what: 'Fit front pads', hours: '2' }); assert.match(await anna.page.textContent('.work'), /2 h × €62\.50€151\.25/); assert.deepEqual(await floor.asks(), []);
 });
 

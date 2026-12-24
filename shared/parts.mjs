@@ -47,18 +47,21 @@ export const asNumber = (id, value) => [{ id: `${id}_read`, transform: 'to_numbe
 /** One step that fills many fields: what was typed, or else what was there. Read them as `step.<id>.<field>`: the runtime also
  *  publishes each field as a step of its own, over any step of that name, so `recipe` refuses a field named like a step. */
 export const filled = (id, fields) => ({ id, transform: 'defaults', fields: Object.fromEntries(Object.entries(fields).map(([k, [value, fallback = null]]) => [k, { value, fallback }])) });
-/** A yes or no that can also stay as it was. A checkbox cannot say that. */
+/** One of a few, or a yes or no, that can also stay as it was. A checkbox cannot say that. */
 const AS_IT_IS = 'leave as it is';
-export const yesNo = (label, more = {}) => ({ label, type: 'enum', options: [AS_IT_IS, 'yes', 'no'], default: AS_IT_IS, ...more });
+export const oneOf = (label, options, more = {}) => ({ label, type: 'enum', options: [AS_IT_IS, ...options], default: AS_IT_IS, ...more });
+export const yesNo = (label, more = {}) => oneOf(label, ['yes', 'no'], more);
 export const CLEAR = { label: 'Fields to empty', type: 'array', default: [], help: 'The names of fields the person emptied. Any other field left empty keeps what was there.' };
 /** What the owner's settings come to: what was sent, or else what was there, or else the usual; and nothing where it was emptied. So
- *  somebody who only says “70 an hour” keeps their VAT and their shop's name. Read them as `step.next.<field>`, and a yes or no as
- *  `step.<field>_now`. */
-export const settings = (before, usual) => {
-  const fields = Object.keys(usual), either_or = fields.filter((f) => typeof usual[f] === 'boolean'), typed = fields.filter((f) => typeof usual[f] !== 'boolean');
+ *  somebody who only says “70 an hour” keeps their tax and their shop's name. Read them as `step.next.<field>`, and a yes or no, or
+ *  one of the `choices`, as `step.<field>_now`. Of those Recued itself refuses nothing that is not among them, so the recipe does. */
+export const settings = (before, usual, choices = {}) => {
+  const fields = Object.keys(usual), either_or = fields.filter((f) => typeof usual[f] === 'boolean'), typed = fields.filter((f) => typeof usual[f] !== 'boolean' && !Object.hasOwn(choices, f));
   return [filled('was', Object.fromEntries(fields.map((f) => [f, [`{{${before}.${f}}}`, usual[f]]]))), { id: 'stays', transform: 'omit', source: '{{step.was}}', fields: '{{config.clear}}' },
     filled('next', Object.fromEntries(typed.map((f) => [f, [`{{config.${f}}}`, `{{step.stays.${f}}}`]]))),
-    ...either_or.map((f) => ({ id: `${f}_now`, transform: 'switch', input: `{{config.${f}}}`, cases: { yes: true, no: false, true: true, false: false }, default: `{{step.was.${f}}}` }))];
+    ...either_or.map((f) => ({ id: `${f}_now`, transform: 'switch', input: `{{config.${f}}}`, cases: { yes: true, no: false, true: true, false: false }, default: `{{step.was.${f}}}` })),
+    ...Object.entries(choices).map(([f, { label, options }]) => sure({ id: `${f}_now`, transform: 'switch', input: `{{config.${f}}}`, cases: { ...Object.fromEntries(options.map((one) => [one, one])), [AS_IT_IS]: `{{step.was.${f}}}` }, default: null },
+      `{{step.${f}_now}} is_null`, `${label}: say one of “${options.slice(1).join('”, “')}”.`))];
 };
 /** Numbers as a person types them, read as exact text with at most `places` decimals, or `null` where nothing was typed.
  *  One check refuses any that is not a number, or is below zero. */

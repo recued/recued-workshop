@@ -26,4 +26,4 @@ it('⛔ every screen that needs nothing first opens in an empty shop, and only f
     expect((await board.call(recipe.recipe_id)).errors, recipe.recipe_id).toEqual([]);
     expect(JSON.stringify((await shop.owner(recipe.recipe_id)).errors), recipe.recipe_id).toContain(stepsOf(recipe)[0]!.fail_reason);
   }
-}, 90_000);
+}, 240_000);

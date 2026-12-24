@@ -120,12 +120,9 @@
       "args": {
         "id": "shop"
       },
-      "cache": "fresh"
-    },
-    {
-      "id": "rates_needed",
-      "guard": "{{step.rates.record}} is_null",
-      "fail_reason": "The owner sets the hourly rate and VAT first, in Recued: “Your repair shop’s rates”."
+      "cache": "fresh",
+      "fail_on": "{{step.rates.record}} is_null",
+      "fail_reason": "The owner sets the hourly rate and the tax first, in Recued: “Your repair shop’s rates”."
     },
     {
       "id": "quotation",

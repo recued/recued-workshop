@@ -40,6 +40,21 @@ export const makeFormat = (say) => {
 /** Amounts are added in hundredths, never as binary numbers. */
 export const cents = (value) => Math.round(Number(value ?? 0) * 100);
 export const fromCents = (amount) => (amount / 100).toFixed(2);
+/** What some lines come to. A shop shows tax in one of two ways: inside every price, or added at the end (`tax.added`). A line's `total` always has it. */
+export const makeSums = ({ say, fmt, currency, tax }) => {
+  const sum = (lines, field) => lines.reduce((all, line) => all + cents(line[field]), 0), money = (amount) => fmt.money(fromCents(amount), currency), added = tax?.added === true;
+  return {
+    total: (lines) => fromCents(sum(lines, 'total')),
+    /** What is written next to one line. */
+    amount: (line) => money(cents(line.total) - (added ? cents(line.tax) : 0)),
+    /** What comes above the total, as names with amounts. Without tax there is nothing to say of it. */
+    above: (lines) => { const of = sum(lines, 'tax'); return added && of > 0 ? [[say('before_tax'), money(sum(lines, 'total') - of)], [tax.name, money(of)]] : []; },
+    /** What comes below it. */
+    below: (lines) => { const of = sum(lines, 'tax'); return !added && of > 0 ? say('tax_within', { amount: money(of), tax: tax?.name ?? '' }) : ''; },
+  };
+};
+/** What something that can be booked costs, or nothing where that is not known. `plus` is the tax that comes on top. */
+export const costOf = ({ say, fmt }, { price, price_from }, currency, plus) => { const amount = fmt.money(price, currency); return amount && [price_from ? say('price_from', { price: amount }) : amount, plus && say('price_plus', { tax: plus })].filter(Boolean).join(' '); };
 /** What this language writes between a number and its fraction. */
 export const decimalOf = (lang) => new Intl.NumberFormat(lang || undefined).formatToParts(1.1).find((part) => part.type === 'decimal')?.value ?? '.';
 /** A number as a person types it, in their own way or the other: "12,5", "12.5", "1.250,50 €". `null` for nothing typed,

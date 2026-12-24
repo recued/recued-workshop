@@ -15,7 +15,7 @@ export const logoIn = (folder) => NAMES.map((name) => join(folder, name)).find((
 /** What an AI sends back often has a fence around it, and a word before it. */
 const jsonIn = (text) => { const found = /```(?:json)?\s*([\s\S]*?)```/.exec(text)?.[1] ?? text, from = found.indexOf('{'), to = found.lastIndexOf('}'); return from === -1 || to < from ? undefined : parsed(found.slice(from, to + 1)) ?? undefined; };
 
-/** A recipe of ours has a yes or no that can also stay as it was, and takes the names of the fields somebody emptied: to it, one left empty is one
+/** A recipe of ours has a yes or no, or a choice, that can also stay as it was, and takes the names of the fields somebody emptied: to it, one left empty is one
  *  nobody spoke of. The page has a box to tick, and shows what is saved, so there every field says what it should be. */
 const isYesNo = ({ options }) => options?.includes('yes') === true && options.includes('no'), EMPTIED = 'clear';
 /** What a run says it did, by name, from the card it ends with. */
@@ -93,7 +93,8 @@ export const makeYours = ({ settings, kitNow, shop, format, folder, save, get = 
       const from = list ? id !== '' && { ...list, id } : ask.saved, saved = from ? await savedNow(line, kitNow(), from) : null; if (list && id !== '' && saved === null) throw new OwnerError('other');
       return { ...about, fields: fieldsOf(ask, variables).map((name) => {
         const one = variables[name], { label, help } = one, yes = isYesNo(one), usual = ask.usual?.[name] ?? (yes ? false : one.default);
-        return { name, label, help, type: yes ? 'boolean' : one.type, options: yes ? undefined : one.options, value: saved?.[name] ?? usual ?? '' };
+        // Of a few to choose from, the recipe's own default is “as it was” wherever something else is usual.
+        return { name, label, help, type: yes ? 'boolean' : one.type, options: yes ? undefined : one.options?.filter((option) => option === usual || option !== one.default), value: saved?.[name] ?? usual ?? '' };
       }) };
     },
     'POST /api/setup/ask': async ({ owner, body: { i, id = '', undo, values = {} } }) => {

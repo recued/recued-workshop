@@ -15,7 +15,7 @@ import { leavePass } from '../app/server/pass.mjs';
 import { makeSecrets } from '../app/server/secrets.mjs';
 import { makeOwner } from './helpers/owner.mjs';
 import { ALL_THREE, blocked, endAll, FORMS, HERE, keyOf, KIT, MARKET, MINUTE, NEW, passOf, slowly, standInOf, start, THERE, until } from './helpers/setup.mjs';
-import { RATES } from '../industries/auto-repair/usual.mjs';
+import { PRICES, RATES } from '../industries/auto-repair/usual.mjs';
 import { isClosed } from './helpers/strangers.mjs';
 
 afterEach(endAll);
@@ -267,13 +267,13 @@ describe('making it yours', () => {
   it('a form is the recipe’s own, with what is saved now, and takes a number only as a number', async () => {
     const { at, owner, page } = await whole(), values = async (path) => (await page.ask(path)).fields.map(({ name, value }) => [name, value]), said = await page.ask('/ask?i=0'); assert.equal(said.name, 'Your repair shop’s rates');
     // Until something is saved it shows the usual, and never the recipe's “leave as it is”: to the page a yes or no is a box to tick.
-    assert.deepEqual(await values('/ask?i=0'), Object.entries(RATES).map(([name, value]) => [name, value ?? ''])); assert.deepEqual(said.fields.filter(({ type }) => type === 'boolean').map(({ name, options }) => [name, options]), [['prices_include_vat', undefined]]);
+    assert.deepEqual(await values('/ask?i=0'), Object.entries(RATES).map(([name, value]) => [name, value ?? ''])); assert.deepEqual(said.fields.filter(({ options }) => options).map(({ name, options }) => [name, options]), [['prices', Object.values(PRICES)]]);
     // ⛔ To the recipe an empty field is one nobody spoke of, so what somebody emptied is named.
-    assert.equal((await page.ask('/ask', { i: 0, values: { hourly_rate: 62.5, vat_percent: 21, prices_include_vat: false, shop_name: ' Taller Rueda ', mailbox: ' ', other: 'x', clear: ['shop_name'] } })).ok, true); assert.deepEqual(at.ran, ['set-repair-shop-rates', { hourly_rate: 62.5, vat_percent: 21, prices_include_vat: 'no', shop_name: 'Taller Rueda', clear: ['mailbox'] }]);
+    assert.equal((await page.ask('/ask', { i: 0, values: { hourly_rate: 62.5, tax_percent: 21, parts_tax_percent: '', prices: PRICES.after, shop_name: ' Taller Rueda ', mailbox: ' ', other: 'x', clear: ['shop_name'] } })).ok, true); assert.deepEqual(at.ran, ['set-repair-shop-rates', { hourly_rate: 62.5, tax_percent: 21, prices: PRICES.after, shop_name: 'Taller Rueda', clear: ['parts_tax_percent', 'mailbox'] }]);
     // The page has read it by then. What "1,250" means depends on the shop's language, so here it would be a guess.
     at.ran = null; for (const typed of ['1,250', '62.5', 'twenty', null, true]) assert.deepEqual(await page.ask('/ask', { i: 0, values: { hourly_rate: typed } }), { ok: false, why: 'number', say: 'Hourly rate', unfinished: [] }); assert.equal(at.ran, null);
-    owner.records['auto-repair/rates/shop'] = { hourly_rate: '62.5000', prices_include_vat: false, shop_name: 'Garage 7.50' }; assert.deepEqual(Object.fromEntries(await values('/ask?i=0')), { ...RATES, hourly_rate: '62.5000', prices_include_vat: false, shop_name: 'Garage 7.50' }); assert.equal((await page.ask('/ask?i=9')).why, 'other');
-    owner.onRun = () => ({ success: false, errors: [{ message: 'VAT is a number.' }] }); assert.deepEqual(await page.ask('/ask', { i: 0, values: {} }), { ok: false, why: 'said', say: 'VAT is a number.', unfinished: [] });
+    owner.records['auto-repair/rates/shop'] = { hourly_rate: '62.5000', parts_tax_percent: 8.25, prices: PRICES.shown, shop_name: 'Garage 7.50' }; assert.deepEqual(Object.fromEntries(await values('/ask?i=0')), { ...RATES, hourly_rate: '62.5000', parts_tax_percent: 8.25, prices: PRICES.shown, shop_name: 'Garage 7.50' }); assert.equal((await page.ask('/ask?i=9')).why, 'other');
+    owner.onRun = () => ({ success: false, errors: [{ message: 'Tax is a number.' }] }); assert.deepEqual(await page.ask('/ask', { i: 0, values: {} }), { ok: false, why: 'said', say: 'Tax is a number.', unfinished: [] });
   });
   it('⛔ several of a kind: which there are, one of them or an empty one, and one that can be undone', async () => {
     const { at, owner, page } = await whole(), at_ = (recipe) => KIT.asks.findIndex((ask) => ask.recipe === recipe), services = at_('save-booking-service'), days = at_('close-days'), rows = async (i) => (await page.ask(`/ask?i=${i}`)).rows; assert.deepEqual((await page.ask('')).asks.map(({ several }) => several), [false, false, true, true, false, false]);

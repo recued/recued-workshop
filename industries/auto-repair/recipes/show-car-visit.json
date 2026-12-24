@@ -155,6 +155,7 @@
         "quantity": "{{item.quantity}}",
         "price": "{{item.price}}",
         "total": "{{item.total}}",
+        "tax": "{{item.tax}}",
         "state": "{{item.state}}",
         "of": "{{item.check_ref}}",
         "promised": "{{item.promised_on}}",
@@ -294,6 +295,7 @@
         "hours": "{{item.hours | number}}",
         "quantity": "{{item.quantity | number}}",
         "total": "{{item.total | number}}",
+        "tax": "{{item.tax | number}}",
         "state": "{{item.state}}"
       }
     },
@@ -415,7 +417,11 @@
         },
         {
           "field": "total",
-          "label": "Price"
+          "label": "Price with tax"
+        },
+        {
+          "field": "tax",
+          "label": "Tax in it"
         },
         {
           "field": "state",

@@ -152,7 +152,7 @@ fingerprint of the customer's link, for the thing with this `id` or the one this
   `days_ahead` (the first and the last day a customer can book), `days` and `rows`. A day has `day`, `away` (how many days from today), `times` (`["08:30"]`),
   `full` (those that are taken), `left` (places on that day), `closed` and `why`. The rows are what can be booked: `id`, `ref` (how a booking names it), `name`, `help`, `price`,
   `price_from` (the price is the lowest one), `until` (its last time of a day), `full` (days without a place for it) and `asks_first`. Beside them `note`,
-  `confirms` (the shop confirms each booking), `books` (false where only the shop books: customers are shown none of this), `currency`, `shop` and `phone`. Everybody can read it, so it names nobody. When it takes `link`, that booking's
+  `confirms` (the shop confirms each booking), `books` (false where only the shop books: customers are shown none of this), `currency`, `plus` (the tax that comes on top of a price, by its name, where there is one), `shop` and `phone`. Everybody can read it, so it names nobody. When it takes `link`, that booking's
   own place counts as free.
 - **A booking** is made with a day and a time as one text, `2026-12-28 08:30`, and with `tap` and `link`. When the place is gone, the recipe answers
   `{ "done": false, "why": "full", "say": "…" }`; `why` can also be `closed`, `time`, `until`, `past`, `soon`, `late`, `service` for what is not offered any more, `offline` where customers do not book by themselves or, for too many of one customer, `enough`.
@@ -161,10 +161,10 @@ fingerprint of the customer's link, for the thing with this `id` or the one this
   industry has them: `counts_as` (the pack's stage that the shop's own one follows), `closed`, `text`, `question`, `waiting` (the customer
   has an offer they have not answered), `agreed` (what they said last), `lines_revision` (a number that any change to the lines raises);
   `facts` (`name`, `label`, `value`); `marks` (`id`, `checklist`, `point`, `label`, `mark`, `note`, `reading`, `by`, `revision`); `lines` (`id`,
-  `kind`, `what`, `words`, `part`, `hours`, `quantity`, `price`, `total`, `state`, `promised`, `of`, `revision`); `pictures` (`id`, `kind`, `of`,
+  `kind`, `what`, `words`, `part`, `hours`, `quantity`, `price`, `total`, `tax` (what of the total is tax), `state`, `promised`, `of`, `revision`); `pictures` (`id`, `kind`, `of`,
   `caption`, `seconds`, `shown`, `by`, `revision`; a list with nothing in it too, where some can be taken); `offers` (`id`, `version`, `state`, `total`, `currency`, `valid_until`, `lines`, `shown`, `chosen`,
   `chosen_total`, `sent_by`, `sent_at`, `answered_by`, `how`); `story` (`who`, `what`, `at`); `before` (`visits`, `lines`); `money`
-  (`currency`); `values`, what a form about it starts with where that is not a fact. Times are milliseconds, a day with a time `2026-12-28 08:30`, plain dates `YYYY-MM-DD`, amounts text with a point. A line's `state` is `open`, `offered`,
+  (`currency`, `tax`: its `name`, and `added`, which is true where a customer sees prices before tax and the tax as a line of its own at the end); `values`, what a form about it starts with where that is not a fact. Times are milliseconds, a day with a time `2026-12-28 08:30`, plain dates `YYYY-MM-DD`, amounts text with a point. A line's `state` is `open`, `offered`,
   `accepted`, `declined`, `ordered`, `done`, `returned` or `kept`.
 - **A message** is read by `id` and answers `id`, `title`, `stage`, `revision`, `phone`, `email`, `facts`, `text` (the shop's words, with names in
   braces), `values` (what the names stand for; the app adds `{link}`, the page of the thing that `about` names, `{book}`, the page where anybody books,
@@ -180,9 +180,9 @@ fingerprint of the customer's link, for the thing with this `id` or the one this
 - **An offer** is sent with `id`, `seen`, `lines_seen` (the `lines_revision` on the screen, so no line goes out unseen), `tap`, `pictures`,
   `note`, `valid_until` and `link`, a fingerprint of the customer's link.
   The customer's page is read by `link` alone and answers `offer`, `version`, `state`, `title`, `customer`, `lines`, `total`, `currency`,
-  `valid_until`, `over`, `changing`, `extra`, `closed`, `chosen`, `chosen_total` and `shown` (`pictures`, `note`, `shop`, `phone`). The answer
+  `valid_until`, `over`, `changing`, `extra`, `closed`, `chosen`, `chosen_total` and `shown` (`pictures`, `note`, `shop`, `phone`, and `tax` as it was when this was sent). The answer
   comes back as `link`, `offer`, `yes`, `chosen`, `total` and, if the recipe has it, `name`, which the customer types; a question of up to 500 characters as `link`, `offer` and `question`.
-  The same recipe can also answer `shop`, `phone`, `booking` (`state`, which can be `asked` or `cancelled`, `open`, `when`, `starts_at` in milliseconds, `service`, `ref` (its row of the free times), `price`, `price_from`, `currency`, `wrong`) and `visit`
+  The same recipe can also answer `shop`, `phone`, `booking` (`state`, which can be `asked` or `cancelled`, `open`, `when`, `starts_at` in milliseconds, `service`, `ref` (its row of the free times), `price`, `price_from`, `plus`, `currency`, `wrong`) and `visit`
   (`stage`, `counts_as`, `promised`, `closed`, `cancelled`), with `offer` null while nothing was sent, and `"books": false` where a customer can cancel and not move. The page then shows the booking, how far the thing is, and the
   offer, whichever there is. `changes` takes `link`, `do` (`move` or `cancel`), `when` and `was`, the time that was on the page: when the shop has moved the booking since,
   it changes nothing and answers `"why": "first"`. `times` gives the free times for it.
@@ -320,7 +320,8 @@ Values in braces are put in by the app, so keep them. `{thing}`, `{things}`, `{c
   "from_checks": "From the check",
   "add_again": "Declined last time",
   "total": "Total",
-  "total_with_vat": "VAT included",
+  "before_tax": "Before tax",
+  "tax_within": "including {amount} {tax}",
   "no_price": "no price",
   "lines_unpriced": "{count} without a price",
   "hours": "{n} h",
@@ -406,6 +407,7 @@ Values in braces are put in by the app, so keep them. `{thing}`, `{things}`, `{c
   "book_no_more": "The shop does not offer this any more. Choose something else.",
   "book_private": "What you write here goes to the shop’s own computer, and to nobody else.",
   "price_from": "from {price}",
+  "price_plus": "plus {tax}",
   "price_open": "The price depends on the {thing}.",
   "field_full": "No more than {most} characters fit here.",
   "booking_booked": "You are booked.",

@@ -5,14 +5,14 @@
  *
  *  A key may be given a recipe of at most 64 steps, so many fields are read in one step. */
 import {
-  ANSWER, BY, CLEAR, PUBLISHER, SHOP, all, any, asNumber, canary, either, entity, filled, first, fresh, guard, logged, notGone, numbers, object, operation, orElse, pack,
-  pageOnly, recipe, settings, staffOnly, sure, yesNo,
+  ANSWER, BY, CLEAR, PUBLISHER, SHOP, all, any, asNumber, canary, either, entity, filled, first, fresh, guard, logged, notGone, numbers, object, oneOf, operation, orElse, pack,
+  pageOnly, recipe, settings, staffOnly, sure,
 } from '../../shared/parts.mjs';
 import * as booking from './booking.mjs';
 import * as contact from './contact.mjs';
-import { C, DEPENDS, DETAILS, LINK, OWNER_INSTEAD, SEEN, SLUG, TAP, TEXTS, THING, VERSION, complete, count, is, known, linkGiven, linkOp, needed, now, ops, printOf, staff, stays, tapped, theDoor, today, typedDetails } from './steps.mjs';
+import { C, DEPENDS, DETAILS, LINK, OWNER_INSTEAD, SEEN, SLUG, TAP, TEXTS, THING, VERSION, complete, count, is, known, linkGiven, linkOp, needed, now, ops, printOf, priced, staff, stays, tapped, theDoor, today, typedDetails } from './steps.mjs';
 import * as owner from './today.mjs';
-import { RATES } from './usual.mjs';
+import { PRICES, RATES } from './usual.mjs';
 
 const entities = {
   visit: entity('visit', [
@@ -31,13 +31,13 @@ const entities = {
   line: entity('line', [
     ['id', 'pk', 'pii:external_id'], ['visit_ref', 'r1', 'pii:external_id'], ['check_ref', 'r2', 'optional', 'pii:external_id'], ['quotation_ref', 'r3', 'optional', 'pii:external_id'],
     ['kind', 's1'], ['what', 's2', 'pii:content'], ['words', 's3', 'optional', 'pii:content'], ['state', 's4'], ['part', 's5', 'optional'], ['plate', 's6', 'optional', 'pii:external_id'],
-    ['changed_by', 's7', 'pii:name'], ['changed_by_id', 's8', 'optional', 'pii:external_id'], ['car', 's9', 'optional', 'pii:content'], ['plate_print', 'n1', 'optional', 'pii:external_id'], ['hours', 'dec1', 'optional'], ['quantity', 'dec2', 'optional'],
-    ['price', 'dec3', 'optional'], ['total', 'dec4', 'optional'], ['promised_on', 'd1', 'optional'], ['decided_at', 'dt1', 'optional'],
+    ['changed_by', 's7', 'pii:name'], ['changed_by_id', 's8', 'optional', 'pii:external_id'], ['car', 's9', 'optional', 'pii:content'], ['plate_print', 'n1', 'optional', 'pii:external_id'], ['tax_percent', 'n2', 'optional'], ['hours', 'dec1', 'optional'], ['quantity', 'dec2', 'optional'],
+    ['price', 'dec3', 'optional'], ['total', 'dec4', 'optional'], ['tax', 'dec5', 'optional'], ['promised_on', 'd1', 'optional'], ['decided_at', 'dt1', 'optional'],
   ]),
   quotation: entity('quotation', [
     ['id', 'pk', 'pii:external_id'], ['visit_ref', 'r1', 'pii:external_id'], ['state', 's1'], ['title', 's2', 'optional', 'pii:content'],
     ['customer_name', 's3', 'optional', 'pii:name'], ['currency', 's4'], ['sent_by', 's5', 'pii:name'], ['answered_by', 's6', 'optional', 'pii:name'], ['how', 's7', 'optional'],
-    ['lines', 't1', 'pii:content'], ['shown', 't2', 'pii:content'], ['chosen', 's8', 'optional'], ['number', 'n1'], ['vat_percent', 'n2'], ['total', 'dec1'],
+    ['lines', 't1', 'pii:content'], ['shown', 't2', 'pii:content'], ['chosen', 's8', 'optional'], ['number', 'n1'], ['total', 'dec1'],
     ['chosen_total', 'dec2', 'optional'], ['valid_until', 'd1'], ['answered_at', 'dt1', 'optional'], ['extra', 'b1'],
   ]),
   picture: entity('picture', [
@@ -45,8 +45,8 @@ const entities = {
     ['caption', 's5', 'optional', 'pii:content'], ['taken_by', 's6', 'pii:name'], ['changed_by', 's7', 'pii:name'], ['changed_by_id', 's8', 'optional', 'pii:external_id'], ['bytes', 'n1', 'optional'], ['seconds', 'n2', 'optional'], ['shown', 'b1'], ['gone', 'b2'],
   ]),
   rates: entity('rates', [
-    ['id', 'pk'], ['currency', 's1'], ['shop_name', 's2', 'optional'], ['shop_phone', 's3', 'optional', 'pii:phone'], ['mailbox', 's4', 'optional'],
-    ['hourly_rate', 'dec1'], ['vat_percent', 'n1'], ['valid_days', 'n2'], ['prices_include_vat', 'b1'],
+    ['id', 'pk'], ['currency', 's1'], ['shop_name', 's2', 'optional'], ['shop_phone', 's3', 'optional', 'pii:phone'], ['mailbox', 's4', 'optional'], ['tax_name', 's5'], ['prices', 's6'],
+    ['hourly_rate', 'dec1'], ['tax_percent', 'n1'], ['valid_days', 'n2'], ['parts_tax_percent', 'n3', 'optional'],
   ]),
   ...booking.entities, ...contact.entities,
 };
@@ -71,9 +71,9 @@ const operations = [
   operation(SLUG, 'picture.create', 'Record a picture or video of a car. Its file name, fingerprint and what it shows; the file itself stays in the shop’s folder.'),
   operation(SLUG, 'picture.get', 'Read what is recorded about one picture or video.'),
   operation(SLUG, 'picture.update', 'Change a picture’s caption, who may see it, or take it off a car. The file itself stays in the shop’s folder until the app deletes it.'),
-  operation(SLUG, 'rates.get', 'Read the shop’s hourly rate, VAT and the words on its quotations.'),
-  operation(SLUG, 'rates.create', 'Set the shop’s hourly rate, VAT and quotation settings for the first time.'),
-  operation(SLUG, 'rates.update', 'Change the shop’s hourly rate, VAT and quotation settings.'),
+  operation(SLUG, 'rates.get', 'Read the shop’s hourly rate, tax and the words on its quotations.'),
+  operation(SLUG, 'rates.create', 'Set the shop’s hourly rate, tax and quotation settings for the first time.'),
+  operation(SLUG, 'rates.update', 'Change the shop’s hourly rate, tax and quotation settings.'),
   ...booking.operations, ...contact.operations,
 ];
 
@@ -91,11 +91,6 @@ const REV = '{{step.visit.record._record.revision}}';
 const VISIT_REF = 'visit/{{step.visit.record.id}}';
 const TITLE = '{{step.title}}';
 const ID = { label: 'Car', type: 'string', help: 'The visit’s id, as the board shows it.' };
-/** Money as text with two decimals. The tiny addition settles an exact half cent upwards, where binary numbers fall short. */
-const cents = (id, expression) => [
-  { id: `${id}_exact`, transform: 'math', expression: `${expression} + 0.0000001` }, { id: `${id}_rounded`, transform: 'round', input: `{{step.${id}_exact}}`, precision: 2 },
-  { id, transform: 'decimal_math', left: `{{step.${id}_rounded}}`, operator: 'add', right: 0, decimal_places: 2 },
-];
 /** What lines come to together. Each is in whole cents already, so only the binary sum is put right. */
 const sumOf = (id, array) => [{ id: `${id}_sum`, transform: 'sum', array, field: 'total' }, { id: `${id}_rounded`, transform: 'round', input: `{{step.${id}_sum}}`, precision: 2 },
   { id, transform: 'decimal_math', left: `{{step.${id}_rounded}}`, operator: 'add', right: 0, decimal_places: 2 }];
@@ -103,8 +98,9 @@ const theVisit = [fresh('visit', C('visit.get'), { id: '{{config.id}}' }), guard
 const stillHere = guard('left', '{{step.visit.record.archived}} equal true', 'This car has left the shop, so its visit cannot change any more.');
 const title = orElse('title', '{{step.visit.record.plate}}', '{{step.visit.record.car}}');
 const plateAndCar = (id) => ({ id, transform: 'trim', input: '{{step.visit.record.plate}} {{step.visit.record.car}}' });
-const rates = [fresh('rates', C('rates.get'), { id: 'shop' }),
-  guard('rates_needed', '{{step.rates.record}} is_null', 'The owner sets the hourly rate and VAT first, in Recued: “Your repair shop’s rates”.')];
+const rates = sure(fresh('rates', C('rates.get'), { id: 'shop' }), '{{step.rates.record}} is_null', 'The owner sets the hourly rate and the tax first, in Recued: “Your repair shop’s rates”.');
+/** How the shop shows tax to a driver: `added` at the end as a line of its own, or else inside every price. */
+const taxAdded = is('tax_added', '{{step.rates.record.prices}}', PRICES.after), TAX = { name: '{{step.rates.record.tax_name}}', added: '{{step.tax_added}}' };
 /** The visit has changed since the screen showed it, and not into what this tap asks for: nothing changes, and the person
  *  reads who was first. A reason to stop is printed as it is written, so this is an answer, not a failure. */
 const someoneFirst = [
@@ -172,7 +168,7 @@ const wholeVisit = [
   { id: 'marks', transform: 'map', array: '{{step.checks.records}}', expression: { id: '{{item.id}}', checklist: '{{item.checklist}}', point: '{{item.point}}', label: '{{item.label}}',
     mark: '{{item.mark}}', note: '{{item.note}}', reading: '{{item.reading}}', by: '{{item.changed_by}}', at: '{{item._record.updated_at}}', revision: '{{item._record.revision}}' } },
   { id: 'lines', transform: 'map', array: '{{step.lines_kept}}', expression: { id: '{{item.id}}', kind: '{{item.kind}}', what: '{{item.what}}', words: '{{item.words}}', part: '{{item.part}}',
-    hours: '{{item.hours}}', quantity: '{{item.quantity}}', price: '{{item.price}}', total: '{{item.total}}', state: '{{item.state}}', of: '{{item.check_ref}}', promised: '{{item.promised_on}}',
+    hours: '{{item.hours}}', quantity: '{{item.quantity}}', price: '{{item.price}}', total: '{{item.total}}', tax: '{{item.tax}}', state: '{{item.state}}', of: '{{item.check_ref}}', promised: '{{item.promised_on}}',
     by: '{{item.changed_by}}', at: '{{item._record.updated_at}}', revision: '{{item._record.revision}}' } },
   { id: 'pictures', transform: 'map', array: '{{step.pictures_kept}}', expression: { id: '{{item.id}}', file: '{{item.file}}', kind: '{{item.kind}}', of: '{{item.of}}', caption: '{{item.caption}}',
     seconds: '{{item.seconds}}', shown: '{{item.shown}}', by: '{{item.taken_by}}', at: '{{item._record.created_at}}', revision: '{{item._record.revision}}' } },
@@ -196,7 +192,7 @@ const beforeThis = [
   fresh('earlier_found', C('visit.search'), { filters: { plate_print: '{{step.visit.record.plate_print}}', archived: true }, sort: '-closed_at', limit: 10 }, { skip_when: '{{step.no_plate}} equal true' }),
   fresh('plate_lines', C('line.search'), { filters: { plate_print: '{{step.visit.record.plate_print}}' }, sort: '-_record.created_at', limit: 200 }, { skip_when: '{{step.no_plate}} equal true' }),
   { id: 'other_lines', transform: 'filter', array: '{{step.plate_lines.records}}', field: 'visit_ref', operator: 'not_equal', value: VISIT_REF },
-  { id: 'earlier_lines', transform: 'map', array: '{{step.other_lines}}', expression: { what: '{{item.what}}', state: '{{item.state}}', total: '{{item.total}}', at: '{{item._record.updated_at}}' } },
+  { id: 'earlier_lines', transform: 'map', array: '{{step.other_lines}}', expression: { what: '{{item.what}}', state: '{{item.state}}', total: '{{item.total}}', tax: '{{item.tax}}', at: '{{item._record.updated_at}}' } },
   { id: 'earlier', transform: 'map', array: '{{step.earlier_found.records}}', expression: { id: '{{item.id}}', wrong: '{{item.wrong}}', cancelled: '{{item.cancelled}}', at: '{{item.closed_at}}', mileage: '{{item.mileage}}' } },
 ];
 const story = [
@@ -209,12 +205,12 @@ const seeCar = recipe({
   variables: { id: ID },
   steps: [...staff, ...theVisit, plateAndCar('title'), ...wholeVisit, ...linesVersion('lines_revision'), ...beforeThis, ...story,
     // The next service said at an earlier visit is still right, unless it was what this visit is for.
-    now, today, { id: 'last_said', transform: 'find', array: '{{step.earlier_found.records}}', field: 'next_due', operator: 'is_not_null' }, { id: 'days_to_it', transform: 'date_diff', from: '{{step.today}}', to: '{{step.last_said.next_due}}', unit: 'days' }, { id: 'still_far', transform: 'compare', left: '{{step.days_to_it}}', operator: 'greater', right: 30 }, either('next_due', '{{step.still_far}}', '{{step.last_said.next_due}}', null),
+    now, today, { id: 'last_said', transform: 'find', array: '{{step.earlier_found.records}}', field: 'next_due', operator: 'is_not_null' }, { id: 'days_to_it', transform: 'date_diff', from: '{{step.today}}', to: '{{step.last_said.next_due}}', unit: 'days' }, { id: 'still_far', transform: 'compare', left: '{{step.days_to_it}}', operator: 'greater', right: 30 }, either('next_due', '{{step.still_far}}', '{{step.last_said.next_due}}', null), taxAdded,
     object('thing', { id: '{{step.visit.record.id}}', title: TITLE, stage: '{{step.visit.record.stage}}', counts_as: '{{step.visit.record.counts_as}}', revision: REV, closed: '{{step.visit.record.archived}}',
       text: '{{step.visit.record.wrong}}', question: '{{step.visit.record.question}}', waiting: '{{step.visit.record.waiting}}', agreed: '{{step.visit.record.agreed}}', facts: '{{step.facts}}',
       marks: '{{step.marks}}', lines: '{{step.lines}}', lines_revision: '{{step.lines_revision}}', pictures: '{{step.pictures}}', offers: '{{step.quotations}}', story: '{{step.story}}',
       before: { visits: '{{step.earlier}}', lines: '{{step.earlier_lines}}' }, values: { next_due: '{{step.next_due}}' },
-      money: { currency: '{{step.rates.record.currency}}', hourly_rate: '{{step.rates.record.hourly_rate}}', vat_percent: '{{step.rates.record.vat_percent}}', prices_include_vat: '{{step.rates.record.prices_include_vat}}', mailbox: '{{step.rates.record.mailbox}}' } })],
+      money: { currency: '{{step.rates.record.currency}}', tax: TAX, mailbox: '{{step.rates.record.mailbox}}' } })],
   output: [{ type: 'json', source: 'step.thing' }],
 });
 const ownerCar = recipe({
@@ -223,7 +219,7 @@ const ownerCar = recipe({
   variables: { id: { ...ID, help: 'The visit’s id, from “Cars in the shop”.' } },
   steps: [...theVisit, plateAndCar('title'), ...wholeVisit, ...story,
     // The store keeps four decimals ("72.6000"); the owner reads 72.6, and nothing where there is no price yet.
-    { id: 'lines_read', transform: 'map', array: '{{step.lines}}', expression: { id: '{{item.id}}', what: '{{item.what}}', kind: '{{item.kind}}', hours: '{{item.hours | number}}', quantity: '{{item.quantity | number}}', total: '{{item.total | number}}', state: '{{item.state}}' } },
+    { id: 'lines_read', transform: 'map', array: '{{step.lines}}', expression: { id: '{{item.id}}', what: '{{item.what}}', kind: '{{item.kind}}', hours: '{{item.hours | number}}', quantity: '{{item.quantity | number}}', total: '{{item.total | number}}', tax: '{{item.tax | number}}', state: '{{item.state}}' } },
     { id: 'offers_read', transform: 'map', array: '{{step.quotations}}', expression: { id: '{{item.id}}', version: '{{item.version}}', state: '{{item.state}}', total: '{{item.total | number}}', chosen_total: '{{item.chosen_total | number}}',
       answered_by: '{{item.answered_by}}', valid_until: '{{item.valid_until}}' } },
     { id: 'sums', transform: 'project', object: '{{step.visit.record}}', expression: { agreed: '{{item.agreed_total | number}}' } },
@@ -232,7 +228,7 @@ const ownerCar = recipe({
       { label: 'Agreed', value: '{{step.sums.agreed}}' }, { label: 'Next service', value: '{{step.visit.record.next_due}}' }, { label: 'Question', value: '{{step.visit.record.question}}' }] },
     { id: 'marks_table', transform: 'to_table', array: '{{step.marks}}', columns: [{ field: 'label', label: 'Point' }, { field: 'mark', label: 'Mark' }, { field: 'reading', label: 'Reading' }, { field: 'note', label: 'Note' }, { field: 'by', label: 'By' }, { field: 'id', label: 'Id' }] },
     { id: 'lines_table', transform: 'to_table', array: '{{step.lines_read}}', columns: [{ field: 'what', label: 'Work or part' }, { field: 'kind', label: 'Kind' }, { field: 'hours', label: 'Hours' }, { field: 'quantity', label: 'Quantity' },
-      { field: 'total', label: 'Price' }, { field: 'state', label: 'State' }, { field: 'id', label: 'Id' }] },
+      { field: 'total', label: 'Price with tax' }, { field: 'tax', label: 'Tax in it' }, { field: 'state', label: 'State' }, { field: 'id', label: 'Id' }] },
     { id: 'offers_table', transform: 'to_table', array: '{{step.offers_read}}', columns: [{ field: 'version', label: 'Version' }, { field: 'state', label: 'State' }, { field: 'total', label: 'Total' }, { field: 'chosen_total', label: 'Said yes to' },
       { field: 'answered_by', label: 'Answered by' }, { field: 'valid_until', label: 'Valid until' }, { field: 'id', label: 'Id' }] },
     { id: 'story_table', transform: 'to_table', array: '{{step.story}}', columns: [{ field: 'at', label: 'When', format: 'relative' }, { field: 'who', label: 'Who' }, { field: 'what', label: 'What' }, { field: 'id', label: 'Line' }] }],
@@ -350,6 +346,8 @@ const changePicture = recipe({
 
 const DO = { keep: 'as it is', ordered: 'ordered', done: 'done', returned: 'returned', kept: 'kept', removed: 'removed' };
 const LINE_FIELDS = ['what', 'words', 'part', 'hours', 'quantity', 'price', 'promised_on'];
+/** A line keeps the tax it was priced with, so nothing sent or agreed to changes when the shop's tax does. */
+const MONEY_OF_LINE = { total: '{{step.money.total}}', tax: '{{step.money.tax}}', tax_percent: '{{step.tax_percent}}' };
 const saveLine = recipe({
   id: 'save-line', pack: SLUG, name: 'Save a line of work or parts', tags: ['staff', 'shop', 'quotation'], depends_on: DEPENDS,
   description: 'Only for the shop app: it adds or changes one line of work or one part, priced with the shop’s rates. A line the driver said yes to keeps its price; a changed line has to be sent again before a yes counts.',
@@ -359,11 +357,11 @@ const saveLine = recipe({
     kind: { label: 'Kind', type: 'enum', options: ['work', 'part'], default: 'work' }, what: { label: 'What', type: 'string', default: '' },
     words: { label: 'In the driver’s words', type: 'long_text', default: '' }, part: { label: 'Part number', type: 'string', default: '' },
     hours: { label: 'Hours', type: 'number', optional: true }, quantity: { label: 'Quantity', type: 'number', optional: true },
-    price: { label: 'Price', type: 'number', optional: true, help: 'For one hour or one part. Work takes the shop’s hourly rate when this is empty.' },
+    price: { label: 'Price', type: 'number', optional: true, help: 'For one hour or one part. Work takes the shop’s hourly rate when this is empty. A price without hours is for the whole job.' },
     promised_on: { label: 'Ready on', type: 'date', optional: true }, check: { label: 'From the check', type: 'string', default: '', help: 'The inspected point that asks for this.' },
     clear: CLEAR, do: { label: 'What happened to it', type: 'enum', options: Object.values(DO), default: DO.keep },
   },
-  steps: [...staff, ...theVisit, stillHere, ...rates,
+  steps: [...staff, ...theVisit, stillHere, rates,
     orElse('line_id', '{{config.line}}', 'l-{{config.tap}}'), all('no_id', '{{config.line}} is_empty', '{{config.tap}} is_empty'), guard('tap_needed', '{{step.no_id}} equal true', 'The app gives each new line an id of its own, and this one came without it.'),
     fresh('line', C('line.get'), { id: '{{step.line_id}}' }), { id: 'is_new', transform: 'compare', left: '{{step.line.record}}', operator: 'is_null' },
     all('lost', '{{step.is_new}} equal true', '{{config.line}} is_not_empty'), all('other_car', '{{step.is_new}} equal false', `{{step.line.record.visit_ref}} not_equal ${VISIT_REF}`),
@@ -374,28 +372,31 @@ const saveLine = recipe({
     { id: 'state_fits', transform: 'compare', left: '{{step.line.record.state}}', operator: 'in', right: '{{step.may}}' }, any('allowed', '{{step.is_new}} equal true', '{{step.state_fits}} equal true', '{{step.repeat}} equal true'),
     is('keeps', '{{config.do}}', DO.keep), all('locked', '{{step.allowed}} equal false', '{{step.keeps}} equal true'), guard('line_open', '{{step.locked}} equal true', 'The driver has already answered this line, so it stays as it is. Add a new line for anything more.'),
     guard('line_ready', '{{step.allowed}} equal false', 'A line is ordered or done once the driver has said yes to it, and only an ordered part goes back or stays with the shop.'),
-    // Each value is the one just typed, or else the one the line has. Work takes the shop's hourly rate.
+    // Each value is the one just typed, or else the one the line has. Work goes by its hours, at the shop's hourly rate unless it has a price of its own.
+    // A price without hours is for the whole job, and with neither there is no price yet.
     ...numbers({ typed_hours: ['{{config.hours}}'], typed_quantity: ['{{config.quantity}}'], typed_price: ['{{config.price}}'] }, 'Write hours, quantities and prices as numbers, such as 1.5 or 12.50.'),
-    either('kind', '{{step.is_new}}', '{{config.kind}}', '{{step.line.record.kind}}'), is('is_work', '{{step.kind}}', 'work'), either('usual_price', '{{step.is_work}}', '{{step.rates.record.hourly_rate}}', null),
-    filled('was', Object.fromEntries(LINE_FIELDS.map((f) => [f, [`{{step.line.record.${f}}}`]]))), stays('{{step.was}}'),
+    either('kind', '{{step.is_new}}', '{{config.kind}}', '{{step.line.record.kind}}'), is('is_work', '{{step.kind}}', 'work'), filled('was', Object.fromEntries(LINE_FIELDS.map((f) => [f, [`{{step.line.record.${f}}}`]]))), stays('{{step.was}}'),
+    first('hours_said', '{{step.typed_hours}}', '{{step.stays.hours}}'), either('hours_now', '{{step.is_work}}', '{{step.hours_said}}', null), either('usual_price', '{{step.hours_now}}', '{{step.rates.record.hourly_rate}}', null),
     filled('usual', { quantity: ['{{step.stays.quantity}}', '1'], price: ['{{step.stays.price}}', '{{step.usual_price}}'] }),
-    filled('next', { what: ['{{config.what}}', '{{step.stays.what}}'], words: ['{{config.words}}', '{{step.stays.words}}'], part: ['{{config.part}}', '{{step.stays.part}}'], hours: ['{{step.typed_hours}}', '{{step.stays.hours}}'],
+    filled('next', { what: ['{{config.what}}', '{{step.stays.what}}'], words: ['{{config.words}}', '{{step.stays.words}}'], part: ['{{config.part}}', '{{step.stays.part}}'], hours: ['{{step.hours_now}}'],
       quantity: ['{{step.typed_quantity}}', '{{step.usual.quantity}}'], price: ['{{step.typed_price}}', '{{step.usual.price}}'], promised_on: ['{{config.promised_on}}', '{{step.stays.promised_on}}'] }),
     guard('what_needed', '{{step.next.what}} is_empty', 'Write what the work or the part is.'),
-    either('units', '{{step.is_work}}', '{{step.next.hours}}', '{{step.next.quantity}}'), either('vat_added', '{{step.rates.record.prices_include_vat}}', 0, '{{step.rates.record.vat_percent}}'),
-    ...cents('worked_out', '{{step.units}} * {{step.next.price}} * (100 + {{step.vat_added}}) / 100'),
-    any('unpriced', '{{step.units}} is_null', '{{step.next.price}} is_null'), either('total', '{{step.unpriced}}', null, '{{step.worked_out}}'),
-    all('unchanged', '{{step.is_new}} equal false', '{{step.keeps}} equal true', ...LINE_FIELDS.map((f) => `{{step.next.${f}}} equal {{step.was.${f}}}`)),
+    first('units', '{{step.next.hours}}', '{{step.next.quantity}}'), either('parts_tax', '{{step.is_work}}', null, '{{step.rates.record.parts_tax_percent}}'), first('tax_percent', '{{step.parts_tax}}', '{{step.rates.record.tax_percent}}'),
+    { id: 'added', transform: 'switch', input: '{{step.rates.record.prices}}', cases: { [PRICES.inside]: 0 }, default: '{{step.tax_percent}}' },
+    priced('worked_out', { units: '{{step.units}}', price: '{{step.next.price}}', percent: '{{step.tax_percent}}', added: '{{step.added}}' }), either('money', '{{step.next.price}}', '{{step.worked_out}}', { total: null, tax: null }),
+    // Also when only the shop's tax has changed since, saving it again prices it again.
+    all('unchanged', '{{step.is_new}} equal false', '{{step.keeps}} equal true', ...LINE_FIELDS.map((f) => `{{step.next.${f}}} equal {{step.was.${f}}}`), ...['total', 'tax'].map((f) => `{{step.money.exact.${f}}} equal {{step.line.record.${f}}}`)),
     any('already', '{{step.unchanged}} equal true', '{{step.repeat}} equal true'),
     all('beaten', '{{step.is_new}} equal false', '{{step.already}} equal false', '{{config.seen}} not_equal {{step.line.record._record.revision}}'),
     object('refused', { done: false, why: 'first', who: '{{step.line.record.changed_by}}', what: '{{step.line.record.what}}', at: '{{step.line.record._record.updated_at}}', id: '{{step.line.record.id}}', revision: '{{step.line.record._record.revision}}',
       say: '{{step.line.record.changed_by}} changed “{{step.line.record.what}}” first.' }, { skip_when: '{{step.beaten}} equal false', stop_when: '{{step.beaten}} equal true' }),
     known('has_check', '{{config.check}}'), either('check_ref', '{{step.has_check}}', 'check/{{config.check}}', null),
     { id: 'made', op: C('line.create'), skip_when: '{{step.is_new}} equal false', args: { id: '{{step.line_id}}', values: { visit_ref: VISIT_REF, check_ref: '{{step.check_ref}}', kind: '{{step.kind}}', ...Object.fromEntries(LINE_FIELDS.map((f) => [f, `{{step.next.${f}}}`])),
-      total: '{{step.total}}', plate: '{{step.visit.record.plate}}', plate_print: '{{step.visit.record.plate_print}}', car: '{{step.visit.record.car}}', state: 'open', ...BY } } },
-    either('next_state', '{{step.keeps}}', 'open', '{{config.do}}'), any('no_change', '{{step.is_new}} equal true', '{{step.already}} equal true'),
+      ...MONEY_OF_LINE, plate: '{{step.visit.record.plate}}', plate_print: '{{step.visit.record.plate_print}}', car: '{{step.visit.record.car}}', state: 'open', ...BY } } },
+    // What the driver said yes to is only moved on: its words and its price stay what they were, whatever comes along and whatever the shop asks by now.
+    either('set', '{{step.keeps}}', { ...Object.fromEntries(LINE_FIELDS.map((f) => [f, `{{step.next.${f}}}`])), ...MONEY_OF_LINE, state: 'open', ...BY }, { state: '{{config.do}}', ...BY }), any('no_change', '{{step.is_new}} equal true', '{{step.already}} equal true'),
     { id: 'changed', op: C('line.update'), skip_when: '{{step.no_change}} equal true', args: { id: '{{step.line_id}}', expected_version: VERSION, expected_revision: '{{step.line.record._record.revision}}',
-      set: { ...Object.fromEntries(LINE_FIELDS.map((f) => [f, `{{step.next.${f}}}`])), total: '{{step.total}}', state: '{{step.next_state}}', ...BY }, unset: [] } },
+      set: '{{step.set}}', unset: [] } },
     first('after', '{{step.made.record}}', '{{step.changed.record}}', '{{step.line.record}}'), title,
     { id: 'verb', transform: 'switch', input: '{{config.do}}', cases: { [DO.removed]: 'Took out', [DO.ordered]: 'Ordered', [DO.done]: 'Finished', [DO.returned]: 'Sent back', [DO.kept]: 'Kept' }, default: 'Wrote' },
     logged({ key: `${SLUG}-line-{{step.after.id}}-r{{step.after._record.revision}}`, from: 'step.after', industry: SLUG, thing: '{{step.visit.record.id}}', title: TITLE, what: '{{step.verb}} “{{step.after.what}}”', skip_when: '{{step.already}} equal true' }),
@@ -442,7 +443,7 @@ const sendQuotation = recipe({
     pictures: { label: 'Pictures to show', type: 'array', default: [], help: 'The ids of the pictures the driver sees with it.' },
     note: { label: 'A word to the driver', type: 'long_text', default: '' }, valid_until: { label: 'Valid until', type: 'date', optional: true },
   },
-  steps: [...staff, ...theVisit, stillHere, ...rates, tapped, linkGiven, now, today,
+  steps: [...staff, ...theVisit, stillHere, rates, taxAdded, tapped, linkGiven, now, today,
     fresh('versions', C('quotation.search'), { filters: { visit_ref: VISIT_REF }, sort: '-number', limit: 50 }), { id: 'this_version', transform: 'find', array: '{{step.versions.records}}', field: 'id', operator: 'equal', value: 'q-{{config.tap}}' },
     { id: 'already', transform: 'compare', left: '{{step.this_version}}', operator: 'is_not_null' }, ...someoneFirst,
     fresh('lines_found', C('line.search'), { filters: { visit_ref: VISIT_REF }, sort: '_record.created_at', limit: 200 }),
@@ -457,13 +458,13 @@ const sendQuotation = recipe({
     // What the driver reads: the words written for them, or else the line as the shop wrote it.
     { id: 'worded', transform: 'partition', array: '{{step.to_send}}', field: 'words', operator: 'is_not_empty' },
     ...['matched', 'unmatched'].map((side, i) => ({ id: `side_${i}`, transform: 'map', array: `{{step.worded.${side}}}`, expression: { id: '{{item.id}}', at: '{{item._record.created_at}}', kind: '{{item.kind}}', what: i === 0 ? '{{item.words}}' : '{{item.what}}',
-      hours: '{{item.hours}}', quantity: '{{item.quantity}}', price: '{{item.price}}', total: '{{item.total}}', promised: '{{item.promised_on}}' } })),
+      hours: '{{item.hours}}', quantity: '{{item.quantity}}', price: '{{item.price}}', total: '{{item.total}}', tax: '{{item.tax}}', promised: '{{item.promised_on}}' } })),
     { id: 'sides', transform: 'flatten', array: ['{{step.side_0}}', '{{step.side_1}}'] }, { id: 'version_lines', transform: 'sort', array: '{{step.sides}}', fields: [{ field: 'at', direction: 'asc' }, { field: 'id', direction: 'asc' }] },
     { id: 'lines_text', transform: 'json_stringify', input: '{{step.version_lines}}' }, ...sumOf('total', '{{step.version_lines}}'),
     fresh('pictures_found', C('picture.search'), { filters: { visit_ref: VISIT_REF }, sort: '_record.created_at', limit: 200 }),
     { id: 'pictures', transform: 'filter', array: '{{step.pictures_found.records}}', conditions: [{ field: 'id', operator: 'in', value: '{{config.pictures}}' }, { field: 'shown', operator: 'equal', value: true }, { field: 'gone', operator: 'equal', value: false }] },
     { id: 'picture_rows', transform: 'map', array: '{{step.pictures}}', expression: { id: '{{item.id}}', kind: '{{item.kind}}', of: '{{item.of}}', caption: '{{item.caption}}', seconds: '{{item.seconds}}' } },
-    { id: 'shown_text', transform: 'json_stringify', input: { pictures: '{{step.picture_rows}}', note: '{{config.note}}', shop: '{{step.rates.record.shop_name}}', phone: '{{step.rates.record.shop_phone}}' } },
+    { id: 'shown_text', transform: 'json_stringify', input: { pictures: '{{step.picture_rows}}', note: '{{config.note}}', shop: '{{step.rates.record.shop_name}}', phone: '{{step.rates.record.shop_phone}}', tax: TAX } },
     orElse('last_number', '{{step.versions.records.0.number}}', 0), { id: 'number', transform: 'math', expression: '{{step.last_number}} + 1' },
     { id: 'open_versions', transform: 'filter', array: '{{step.versions.records}}', field: 'state', operator: 'equal', value: 'sent' },
     { id: 'usual_until', transform: 'date_add', date: '{{step.today}}', amount: '{{step.rates.record.valid_days}}', unit: 'days' }, { id: 'usual_day', transform: 'date_format', date: '{{step.usual_until}}', format: 'YYYY-MM-DD', time_zone: 'UTC' }, orElse('valid_until', '{{config.valid_until}}', '{{step.usual_day}}'),
@@ -474,7 +475,7 @@ const sendQuotation = recipe({
     ops('line', 'line_ops', '{{step.to_send}}', { state: 'offered', quotation_ref: 'quotation/q-{{config.tap}}', ...BY }), ops('quotation', 'old_ops', '{{step.open_versions}}', { state: 'replaced' }),
     { id: 'main_ops', transform: 'flatten', array: [[visitOp({ stage: '{{step.place.stage}}', counts_as: '{{step.place.counts_as}}', waiting: true, ...BY, last_change: `{{step.place.words}}: ${MONEY}` })],
       [{ entity: 'quotation', action: 'create', args: { id: 'q-{{config.tap}}', values: { visit_ref: VISIT_REF, state: 'sent', title: '{{step.full_title}}', customer_name: '{{step.visit.record.customer_name}}', currency: '{{step.rates.record.currency}}', sent_by: '{{step.person.record.name}}',
-        lines: '{{step.lines_text}}', shown: '{{step.shown_text}}', number: '{{step.number}}', vat_percent: '{{step.rates.record.vat_percent}}', total: '{{step.total}}', valid_until: '{{step.valid_until}}', extra: '{{step.extra}}' } } }, linkOp('{{step.visit.record.id}}')]] },
+        lines: '{{step.lines_text}}', shown: '{{step.shown_text}}', number: '{{step.number}}', total: '{{step.total}}', valid_until: '{{step.valid_until}}', extra: '{{step.extra}}' } } }, linkOp('{{step.visit.record.id}}')]] },
     ...settleTogether(['line_ops', 'old_ops'], `{{step.place.words}}: ${MONEY}. Now give the driver the link.`, { offer: 'q-{{config.tap}}' })],
   output: [ANSWER[0], { type: 'json', source: 'step.refused_lines' }, ANSWER[1]],
 });
@@ -487,7 +488,7 @@ const emailQuotation = recipe({
     url: { label: 'The link', type: 'url' }, to: { label: 'To', type: 'string', default: '', help: 'Leave it empty for the driver’s own address.' },
     subject: { label: 'Subject', type: 'string' }, body: { label: 'Text', type: 'long_text', help: 'The app writes it in the shop’s words. It must hold the link.' },
   },
-  steps: [...staff, tapped, ...theVisit, stillHere, ...rates,
+  steps: [...staff, tapped, ...theVisit, stillHere, rates,
     fresh('quotation', C('quotation.get'), { id: '{{config.offer}}' }), guard('quotation_here', `{{step.quotation.record.visit_ref}} not_equal ${VISIT_REF}`, 'This quotation is not one of this car’s.'),
     { id: 'print', transform: 'sha256', input: '{{config.secret}}' }, fresh('door', C('link.get'), { id: '{{step.print}}' }),
     any('not_this_link', `${THING} not_equal {{step.visit.record.id}}`, '{{config.body}} not_contains {{config.url}}', '{{config.url}} not_contains {{config.secret}}'), guard('link_right', '{{step.not_this_link}} equal true', 'This link does not open this quotation, so it was not sent.'),
@@ -578,8 +579,9 @@ const seeMine = recipe({
   steps: [pageOnly, ...theDoor, now, today, fresh('rates', C('rates.get'), { id: 'shop' }), fresh('hours', C('hours.get'), { id: 'shop' }), fresh('booking', C('booking.get'), { id: THING }), fresh('visit', C('visit.get'), { id: THING }),
     sure(first('thing', '{{step.visit.record}}', '{{step.booking.record}}'), '{{step.thing}} is_null', 'This link does not open anything.'), { id: 'title', transform: 'trim', input: '{{step.thing.plate}} {{step.thing.car}}' },
     { id: 'starts_at', transform: 'date_parse', input: '{{step.booking.record.day}}T{{step.booking.record.time}}:00', time_zone: '{{context.server.time_zone}}', skip_when: '{{step.booking.record}} is_null' },
+    ...booking.plusTax,
     // Once the car is in the shop its visit goes on where the booking ended.
-    either('booked', '{{step.visit.record}}', null, { state: '{{step.booking.record.state}}', open: '{{step.booking.record.open}}', when: '{{step.booking.record.day}} {{step.booking.record.time}}', starts_at: '{{step.starts_at}}', service: '{{step.booking.record.service}}', ref: '{{step.booking.record.service_ref}}', price: '{{step.booking.record.price}}', price_from: '{{step.booking.record.price_from}}', currency: '{{step.rates.record.currency}}', wrong: '{{step.booking.record.wrong}}' }),
+    either('booked', '{{step.visit.record}}', null, { state: '{{step.booking.record.state}}', open: '{{step.booking.record.open}}', when: '{{step.booking.record.day}} {{step.booking.record.time}}', starts_at: '{{step.starts_at}}', service: '{{step.booking.record.service}}', ref: '{{step.booking.record.service_ref}}', price: '{{step.booking.record.price}}', price_from: '{{step.booking.record.price_from}}', plus: '{{step.plus}}', currency: '{{step.rates.record.currency}}', wrong: '{{step.booking.record.wrong}}' }),
     either('visited', '{{step.visit.record}}', { stage: '{{step.visit.record.stage}}', counts_as: '{{step.visit.record.counts_as}}', promised: '{{step.visit.record.promised_on}}', closed: '{{step.visit.record.archived}}', cancelled: '{{step.visit.record.cancelled}}' }, null),
     fresh('versions', C('quotation.search'), { filters: { visit_ref: `visit/${THING}` }, sort: '-number', limit: 50 }),
     { id: 'open_ones', transform: 'filter', array: '{{step.versions.records}}', field: 'state', operator: 'equal', value: 'sent' }, { id: 'answered_ones', transform: 'filter', array: '{{step.versions.records}}', field: 'state', operator: 'in', value: ['accepted', 'declined'] },
@@ -590,7 +592,7 @@ const seeMine = recipe({
     count('still_count', '{{step.still_offered}}'), count('sent_count', '{{step.lines}}'), all('changing', '{{step.current.state}} equal sent', '{{step.still_count}} less {{step.sent_count}}'),
     object('answer', { done: true, title: '{{step.title}}', customer: '{{step.thing.customer_name}}', shop: '{{step.rates.record.shop_name}}', phone: '{{step.rates.record.shop_phone}}', booking: '{{step.booked}}', visit: '{{step.visited}}', asked: '{{step.visit.record.question}}',
       offer: '{{step.current.id}}', version: '{{step.current.number}}', state: '{{step.current.state}}', lines: '{{step.lines}}', total: '{{step.current.total}}', currency: '{{step.current.currency}}',
-      vat_percent: '{{step.current.vat_percent}}', valid_until: '{{step.current.valid_until}}', over: '{{step.over}}', changing: '{{step.changing}}', extra: '{{step.current.extra}}', chosen: '{{step.chosen}}', chosen_total: '{{step.current.chosen_total}}', answered_at: '{{step.current.answered_at}}',
+      valid_until: '{{step.current.valid_until}}', over: '{{step.over}}', changing: '{{step.changing}}', extra: '{{step.current.extra}}', chosen: '{{step.chosen}}', chosen_total: '{{step.current.chosen_total}}', answered_at: '{{step.current.answered_at}}',
       shown: '{{step.shown}}', closed: '{{step.visit.record.archived}}', books: '{{step.hours.record.online}}' })],
   output: ANSWER,
 });
@@ -670,28 +672,31 @@ const cancelVisit = recipe({
 
 /* ── The owner ────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
+const WAYS = oneOf('The prices you type', Object.values(PRICES));
 const setRates = recipe({
-  id: 'set-repair-shop-rates', pack: SLUG, name: 'Your repair shop’s rates', tags: ['shop', 'prices', 'rates', 'vat', 'quotations'], depends_on: [DEPENDS[0]],
-  description: 'It sets what every quotation is worked out with: the hourly rate, VAT and whether your prices include it, how long a quotation is valid, and the mailbox and phone number the driver sees. What you leave empty stays as it was. Lines already saved keep their price.',
+  id: 'set-repair-shop-rates', pack: SLUG, name: 'Your repair shop’s rates', tags: ['shop', 'prices', 'rates', 'tax', 'vat', 'quotations'], depends_on: [DEPENDS[0]],
+  description: 'It sets what every quotation is worked out with: the hourly rate, the tax on work and on parts, whether your prices include it, how long a quotation is valid, and the mailbox and phone number the driver sees. What you leave empty stays as it was. Lines already saved keep their price.',
   variables: {
-    hourly_rate: { label: 'Hourly rate', type: 'number', optional: true }, vat_percent: { label: 'VAT, in percent', type: 'number', optional: true, help: `The usual is ${RATES.vat_percent}.` }, prices_include_vat: yesNo('The prices you type already include VAT'),
-    currency: { label: 'Currency', type: 'string', default: '', help: `Its three letters. The usual is ${RATES.currency}.` }, valid_days: { label: 'A quotation is valid for how many days', type: 'number', optional: true, help: `The usual is ${RATES.valid_days}.` },
+    hourly_rate: { label: 'Hourly rate', type: 'number', optional: true }, currency: { label: 'Currency', type: 'string', default: '', help: `Its three letters. The usual is ${RATES.currency}.` },
+    tax_name: { label: 'What the tax is called', type: 'string', default: '', help: 'Such as VAT, IVA, GST or Sales tax. Drivers read it on a quotation.' }, tax_percent: { label: 'Tax on work, in percent', type: 'number', optional: true, help: `The usual is ${RATES.tax_percent}. Write 0 where work is not taxed.` },
+    parts_tax_percent: { label: 'Tax on parts, in percent', type: 'number', optional: true, help: 'Only if it is another than on work.' }, prices: WAYS, valid_days: { label: 'A quotation is valid for how many days', type: 'number', optional: true, help: `The usual is ${RATES.valid_days}.` },
     shop_name: { label: 'Shop name', type: 'string', default: '' }, shop_phone: { label: 'Shop phone', type: 'string', default: '' }, mailbox: { label: 'Send emails from', type: 'string', default: '', help: 'A mailbox set up in Recued that can send. Without one, links go out by text message only.' }, clear: CLEAR,
   },
   steps: [
-    fresh('before', C('rates.get'), { id: 'shop' }), ...settings('step.before.record', RATES),
-    ...numbers({ hourly: ['{{step.next.hourly_rate}}'], vat: ['{{step.next.vat_percent}}'], days: ['{{step.next.valid_days}}', 0] }, 'Write the hourly rate, VAT and days as numbers, the days as a whole number.'),
-    guard('hourly_needed', '{{step.hourly}} is_null', 'Write the hourly rate, such as 65.'), { id: 'vat_n', transform: 'to_number', input: '{{step.vat}}' }, { id: 'days_n', transform: 'to_number', input: '{{step.days}}' },
-    any('vat_off', '{{step.vat}} is_null', '{{step.vat_n}} greater 100'), guard('vat_check', '{{step.vat_off}} equal true', 'VAT is a percentage between 0 and 100.'), guard('days_needed', '{{step.days}} is_null', 'Write for how many days a quotation is valid.'),
+    fresh('before', C('rates.get'), { id: 'shop' }), ...settings('step.before.record', RATES, { prices: WAYS }),
+    ...numbers({ hourly: ['{{step.next.hourly_rate}}'], tax: ['{{step.next.tax_percent}}'], parts_tax: ['{{step.next.parts_tax_percent}}'], days: ['{{step.next.valid_days}}', 0] }, 'Write the hourly rate, the tax and the days as numbers, the days as a whole number.'),
+    guard('hourly_needed', '{{step.hourly}} is_null', 'Write the hourly rate, such as 65.'), { id: 'tax_n', transform: 'to_number', input: '{{step.tax}}' }, ...asNumber('parts_n', '{{step.parts_tax}}'), { id: 'days_n', transform: 'to_number', input: '{{step.days}}' },
+    any('tax_off', '{{step.tax}} is_null', '{{step.tax_n}} greater 100', '{{step.parts_n}} greater 100'), guard('tax_check', '{{step.tax_off}} equal true', 'Tax is a percentage between 0 and 100. Write 0 where there is none.'),
+    guard('tax_named', '{{step.next.tax_name}} is_empty', 'Write what the tax is called, such as VAT or Sales tax.'), guard('days_needed', '{{step.days}} is_null', 'Write for how many days a quotation is valid.'),
     { id: 'currency_code', transform: 'uppercase', input: '{{step.next.currency}}' }, { id: 'currency_length', transform: 'string_length', input: '{{step.currency_code}}' }, guard('currency_check', '{{step.currency_length}} not_equal 3', 'Write the currency’s three letters, such as EUR.'),
-    object('values', { currency: '{{step.currency_code}}', ...Object.fromEntries(['shop_name', 'shop_phone', 'mailbox'].map((f) => [f, `{{step.next.${f}}}`])), hourly_rate: '{{step.hourly}}', vat_percent: '{{step.vat_n}}', valid_days: '{{step.days_n}}', prices_include_vat: '{{step.prices_include_vat_now}}' }),
+    object('values', { currency: '{{step.currency_code}}', ...Object.fromEntries(['shop_name', 'shop_phone', 'mailbox', 'tax_name'].map((f) => [f, `{{step.next.${f}}}`])), hourly_rate: '{{step.hourly}}', tax_percent: '{{step.tax_n}}', parts_tax_percent: '{{step.parts_n}}', prices: '{{step.prices_now}}', valid_days: '{{step.days_n}}' }),
     { id: 'made', op: C('rates.create'), skip_when: '{{step.before.record}} is_not_null', args: { id: 'shop', values: '{{step.values}}' } },
     { id: 'rate_was', transform: 'to_number', input: '{{step.before.record.hourly_rate}}' }, { id: 'rate_now', transform: 'to_number', input: '{{step.hourly}}' },
     all('same', '{{step.rate_was}} equal {{step.rate_now}}', ...Object.keys(RATES).filter((f) => f !== 'hourly_rate').map((f) => `{{step.values.${f}}} equal {{step.before.record.${f}}}`)), any('no_change', '{{step.before.record}} is_null', '{{step.same}} equal true'),
     { id: 'changed', op: C('rates.update'), skip_when: '{{step.no_change}} equal true', args: { id: 'shop', expected_version: VERSION, expected_revision: '{{step.before.record._record.revision}}', set: '{{step.values}}', unset: [] } },
     first('rates', '{{step.made.record}}', '{{step.changed.record}}', '{{step.before.record}}'),
-    { id: 'rate_shown', transform: 'to_number', input: '{{step.rates.hourly_rate}}' }, { id: 'vat_shown', transform: 'to_number', input: '{{step.rates.vat_percent}}' },
-    { id: 'card', transform: 'to_summary', fields: [{ label: 'Hourly rate', value: '{{step.rate_shown}} {{step.rates.currency}}' }, { label: 'VAT', value: '{{step.vat_shown}} %' }, { label: 'Prices include VAT', value: '{{step.rates.prices_include_vat}}' },
+    { id: 'rate_shown', transform: 'to_number', input: '{{step.rates.hourly_rate}}' }, first('parts_shown', '{{step.rates.parts_tax_percent}}', '{{step.rates.tax_percent}}'),
+    { id: 'card', transform: 'to_summary', fields: [{ label: 'Hourly rate', value: '{{step.rate_shown}} {{step.rates.currency}}' }, { label: 'Tax on work', value: '{{step.rates.tax_percent}} % {{step.rates.tax_name}}' }, { label: 'Tax on parts', value: '{{step.parts_shown}} % {{step.rates.tax_name}}' }, { label: 'The prices you type', value: '{{step.rates.prices}}' },
       { label: 'Quotations valid', value: '{{step.rates.valid_days}} days' }, { label: 'Shop', value: '{{step.rates.shop_name}}' }, { label: 'Phone', value: '{{step.rates.shop_phone}}' }, { label: 'Mailbox', value: '{{step.rates.mailbox}}' }] },
   ],
   output: [{ type: 'summary', source: 'step.card' }],
@@ -726,7 +731,7 @@ export const LAYOUT = {
     customer_name: 'Driver', customer_phone: { label: 'Phone', keyboard: 'tel' }, customer_email: { label: 'Email', keyboard: 'email' },
     wrong: { label: 'What is wrong', long: true, help: 'In the driver’s words.' }, promised_on: 'Promised for', deposit: 'Deposit', agreed_total: 'Agreed',
     next_due: { label: 'Next service or inspection', help: 'If you know the day. A month before it, the driver is on the list “To contact”.' }, work: 'Work', on_day: 'When', total: 'Total', valid_until: 'Valid until',
-    what: 'What', hours: 'Hours', quantity: 'Quantity', price: { label: 'Price', help: 'For one hour or one part. Leave it empty on work to use the shop’s hourly rate.' },
+    what: 'What', hours: 'Hours', quantity: 'Quantity', price: { label: 'Price', help: 'For one hour or one part, or for the whole job when you leave the hours empty. Without a price, work goes by the shop’s hourly rate.' },
     words: { label: 'In the driver’s words', long: true, help: 'This is what the driver reads. Leave it empty to show the line as you wrote it.' }, part: 'Part number',
     stage: 'Stage', reason: 'Why', how: 'How did they say it?',
     service: { label: 'What for', choices: 'see-free-times' }, when: { label: 'Day and time', times: 'see-free-times', of: 'service', over: 'anyway' }, anyway: 'Also when it is full or closed',

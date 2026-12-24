@@ -430,6 +430,13 @@
                     "pii": "external_id"
                   },
                   {
+                    "maps_to": "tax_percent",
+                    "field_path": "n2",
+                    "type": "number",
+                    "optional": true,
+                    "source_operation": "line.get"
+                  },
+                  {
                     "maps_to": "hours",
                     "field_path": "dec1",
                     "type": "string",
@@ -453,6 +460,13 @@
                   {
                     "maps_to": "total",
                     "field_path": "dec4",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "line.get"
+                  },
+                  {
+                    "maps_to": "tax",
+                    "field_path": "dec5",
                     "type": "string",
                     "optional": true,
                     "source_operation": "line.get"
@@ -565,12 +579,6 @@
                   {
                     "maps_to": "number",
                     "field_path": "n1",
-                    "type": "number",
-                    "source_operation": "quotation.get"
-                  },
-                  {
-                    "maps_to": "vat_percent",
-                    "field_path": "n2",
                     "type": "number",
                     "source_operation": "quotation.get"
                   },
@@ -748,13 +756,25 @@
                     "source_operation": "rates.get"
                   },
                   {
+                    "maps_to": "tax_name",
+                    "field_path": "s5",
+                    "type": "string",
+                    "source_operation": "rates.get"
+                  },
+                  {
+                    "maps_to": "prices",
+                    "field_path": "s6",
+                    "type": "string",
+                    "source_operation": "rates.get"
+                  },
+                  {
                     "maps_to": "hourly_rate",
                     "field_path": "dec1",
                     "type": "string",
                     "source_operation": "rates.get"
                   },
                   {
-                    "maps_to": "vat_percent",
+                    "maps_to": "tax_percent",
                     "field_path": "n1",
                     "type": "number",
                     "source_operation": "rates.get"
@@ -766,9 +786,10 @@
                     "source_operation": "rates.get"
                   },
                   {
-                    "maps_to": "prices_include_vat",
-                    "field_path": "b1",
-                    "type": "boolean",
+                    "maps_to": "parts_tax_percent",
+                    "field_path": "n3",
+                    "type": "number",
+                    "optional": true,
                     "source_operation": "rates.get"
                   }
                 ]
@@ -1900,7 +1921,7 @@
             "ingredient": "auto-repair-records",
             "risk": "read",
             "approval": "never",
-            "description": "Read the shop’s hourly rate, VAT and the words on its quotations.",
+            "description": "Read the shop’s hourly rate, tax and the words on its quotations.",
             "args": [
               {
                 "key": "id",
@@ -1920,7 +1941,7 @@
             "ingredient": "auto-repair-records",
             "risk": "write",
             "approval": "never",
-            "description": "Set the shop’s hourly rate, VAT and quotation settings for the first time.",
+            "description": "Set the shop’s hourly rate, tax and quotation settings for the first time.",
             "args": [
               {
                 "key": "id",
@@ -1943,7 +1964,7 @@
             "ingredient": "auto-repair-records",
             "risk": "write",
             "approval": "never",
-            "description": "Change the shop’s hourly rate, VAT and quotation settings.",
+            "description": "Change the shop’s hourly rate, tax and quotation settings.",
             "args": [
               {
                 "key": "id",
