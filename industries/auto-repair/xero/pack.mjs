@@ -36,11 +36,11 @@ const makeInvoice = invoiceRecipe({
     TaxType: { $ternary: { if: '{{item.taxed}}', then: TYPE, else: { $ternary: { if: byKind(BOOK('work_free'), BOOK('parts_free')), then: TYPE, else: 'NONE' } } } } },
   customer: [
     // Xero has a name only once, however it is written, so it is compared that way.
-    fresh('contacts', X('contact.search'), { 'query.searchTerm': '{{step.bill_to}}', ...IN }), { id: 'named', transform: 'map', array: '{{step.contacts.result.Contacts}}', apply: 'lowercase', field: 'Name', output_field: 'name_low' },
-    { id: 'asked_low', transform: 'lowercase', input: '{{step.bill_to}}' }, { id: 'contact', transform: 'find', array: '{{step.named}}', field: 'name_low', operator: 'equal', value: '{{step.asked_low}}' },
+    fresh('contacts', X('contact.search'), { 'query.searchTerm': '{{step.name_there}}', ...IN }), { id: 'named', transform: 'map', array: '{{step.contacts.result.Contacts}}', apply: 'lowercase', field: 'Name', output_field: 'name_low' },
+    { id: 'asked_low', transform: 'lowercase', input: '{{step.name_there}}' }, { id: 'contact', transform: 'find', array: '{{step.named}}', field: 'name_low', operator: 'equal', value: '{{step.asked_low}}' },
     ...samePerson(SERVICE, '{{step.contact.EmailAddress}}'), known('there_already', '{{step.contact.ContactID}}'),
     // Of somebody it does not have yet, Xero makes a contact along with the invoice.
-    { id: 'whom', transform: 'project', object: { id: '{{step.contact.ContactID}}', name: '{{step.bill_to}}', email: '{{step.email.Address}}' }, expression: { id: asSaid('{{item.id}}'),
+    { id: 'whom', transform: 'project', object: { id: '{{step.contact.ContactID}}', name: '{{step.name_there}}', email: '{{step.email.Address}}' }, expression: { id: asSaid('{{item.id}}'),
       sent: { $ternary: { if: '{{step.there_already}}', then: { ContactID: '{{item.id}}' }, else: { $ternary: { if: '{{step.for_driver}}', then: { Name: '{{item.name}}', EmailAddress: '{{item.email}}' }, else: { Name: '{{item.name}}' } } } } },
       status: { $ternary: { if: BOOK('approved'), then: 'AUTHORISED', else: 'DRAFT' } } } },
   ],

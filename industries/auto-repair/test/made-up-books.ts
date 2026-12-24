@@ -1,5 +1,7 @@
-/** A made-up QuickBooks, and below it a made-up Xero, for the tests of the shop's invoices. Nothing here has seen the real ones: they are written from what each
- *  says of its API, and refuse what that says is refused, so a call that the real one would not take does not pass here either. */
+/** A made-up QuickBooks, and below it a made-up Xero, for the tests of the shop's invoices. They refuse what the real ones refuse, so a call that the real one
+ *  would not take does not pass here either. The QuickBooks was held against a test company of Intuit's in the United States on 24 December 2026: how it answers a
+ *  request that comes twice, rounds a tax, takes one it is told, compares names, and the words it refuses with. What it does for other countries, and all of Xero,
+ *  has only been read in what each says of its API. */
 type Row = Record<string, any>;
 export const TOKEN = 'a-key-of-the-shops';
 const cents = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
@@ -30,48 +32,70 @@ export const connectionTo = (vendor: string, base_url: string, name = vendor) =>
 export const QUICKBOOKS = 'https://quickbooks.api.intuit.com/v3/company/123';
 /** `rates`: its tax codes, each with a percentage. `automatic`: what a company in the United States adds by itself. */
 export const quickBooks = ({ country = 'ES', currency = 'EUR', rates = { 'IVA 21%': 21, 'IVA 10%': 10 } as Record<string, number>, automatic = 0, numbers = true, name = 'Taller Rueda SL' } = {}) => {
-  const us = country === 'US', codes = [...(us ? [{ Id: 'TAX', Name: 'TAX', rate: 0 }, { Id: 'NON', Name: 'NON', rate: 0 }] : []), ...Object.entries(rates).map(([Name, rate], i) => ({ Id: String(i + 2), Name, rate }))].map((one) => ({ ...one, Active: true }));
-  const items: Row[] = [['Labour', 'Service'], ['Parts', 'NonInventory'], ['Workshop', 'Category']].map(([Name, Type], i) => ({ Id: String(i + 11), Name, Type, Active: true }));
+  // The first three are always on its list, and it does not say of them that they are in use. The third is no tax that an invoice can have.
+  const us = country === 'US', codes: Row[] = [...(us ? ['TAX', 'NON', 'CustomSalesTax'].map((Id) => ({ Id, Name: Id, rate: 0 })) : []), ...Object.entries(rates).map(([Name, rate], i) => ({ Id: String(i + 2), Name, rate, Active: true }))];
+  const items: Row[] = [['Labour', 'Service'], ['Parts', 'NonInventory'], ['Workshop', 'Category'], ['Pump', 'Inventory']].map(([Name, Type], i) => ({ Id: String(i + 11), Name, Type, Active: true }));
   const customers: Row[] = [], invoices: Row[] = [], answered = new Map<string, Row>(), asked: Array<{ method: string; what: string; body?: Row }> = [], others: string[] = [];
   /** `lose`: the next invoice is made, and its answer never comes. `refuse`: the next one is refused, as with a period that was closed. `status`: until it is 0
    *  again, nothing is done and this is the answer, as when the sign-in was ended there (401), there were too many calls (429), or it is out of order (500).
-   *  `ended`: it does not renew the sign-in any more. `away`: nobody reaches it. */
-  const next = { lose: false, refuse: '', status: 0, ended: false, away: false };
+   *  `ended`: it does not renew the sign-in any more. `away`: nobody reaches it. `busy`: somebody saves the invoice there just before the next change of one. */
+  const next = { lose: false, refuse: '', status: 0, ended: false, away: false, busy: false };
   const fault = (code: string, Message: string, Detail: string) => json({ Fault: { Error: [{ Message, Detail, code, element: '' }], type: 'ValidationFault' }, time: '2026-12-24T09:00:00.000-08:00' }, 400);
   const only = (row: Row) => { const { rate: _rate, ...shown } = row; return shown; };
+  /** Capitals do not count in a name, and a space at the end of one that is looked for does. */
+  const low = (value: unknown) => (typeof value === 'string' ? value.toLowerCase() : value);
   const query = (text: string): Response => {
     const [, entity, where] = /^SELECT \* FROM (\w+)(?: WHERE (.+?))?(?: ORDERBY MetaData\.CreateTime DESC)?(?: MAXRESULTS \d+)?$/.exec(text) ?? [];
-    const rows = ({ Customer: customers, Item: items, Invoice: [...invoices].reverse(), TaxCode: codes, CompanyInfo: [{ CompanyName: name, Country: country }], Preferences: [{ CurrencyPrefs: { HomeCurrency: { value: currency } } }] } as Record<string, Row[]>)[entity ?? ''];
+    const rows = ({ Customer: customers, Item: items, Invoice: [...invoices].reverse(), TaxCode: codes, CompanyInfo: [{ CompanyName: name, Country: country }], Preferences: [{ CurrencyPrefs: { HomeCurrency: { value: currency } }, TaxPrefs: { UsingSalesTax: true, ...(automatic > 0 ? { PartnerTaxEnabled: true } : {}) } }] } as Record<string, Row[]>)[entity ?? ''];
     if (rows === undefined) return fault('4000', 'Error parsing query', `QueryParserError: ${text}`);
     if (where === undefined) return json({ QueryResponse: rows.length > 0 ? { [entity!]: rows.map(only) } : {} });
     if (where === 'Active = true') return json({ QueryResponse: { [entity!]: rows.filter((row) => row.Active !== false).map(only) } });
     // Between two apostrophes, and one that is part of the name has a backslash before it.
     const [, field, value] = /^(\w+) = '((?:[^'\\]|\\.)*)'$/.exec(where) ?? [];
     if (field === undefined) return fault('4000', 'Error parsing query', `QueryParserError: ${where}`);
-    const wanted = value!.replace(/\\(.)/g, '$1'), found = rows.filter((row) => row.Active !== false && (field === 'CustomerRef' ? row.CustomerRef.value : row[field]) === wanted);
+    const wanted = low(value!.replace(/\\(.)/g, '$1')), found = rows.filter((row) => row.Active !== false && low(field === 'CustomerRef' ? row.CustomerRef.value : row[field]) === wanted);
     return json({ QueryResponse: found.length > 0 ? { [entity!]: found.map(only) } : {} });
   };
   const hasNull = (value: unknown): boolean => value === null || (typeof value === 'object' && Object.values(value as Row).some(hasNull));
+  /** What there is to pay, or why QuickBooks does not take it. */
+  const sums = (body: Row): Row | Response => {
+    const told = body.TxnTaxDetail?.TxnTaxCodeRef?.value; if (told === 'CustomSalesTax') return fault('6160', 'Invalid TaxCodeRef Error', 'CustomSalesTax id cannot be used for creating a transaction.');
+    if (us && body.GlobalTaxCalculation !== undefined) return fault('6000', 'A business validation error has occurred while processing your request', 'GlobalTaxCalculation is not for companies in the United States.');
+    if (!us && !['TaxExcluded', 'NotApplicable'].includes(body.GlobalTaxCalculation)) return fault('6000', 'A business validation error has occurred while processing your request', 'GlobalTaxCalculation is needed.');
+    let net = 0, tax = 0; const perCode = new Map<string, number>();
+    for (const line of (body.Line as Row[]).filter((one) => one.DetailType !== 'SubTotalLineDetail')) {
+      const code = line.SalesItemLineDetail?.TaxCodeRef?.value;
+      if (line.DetailType !== 'SalesItemLineDetail' || typeof line.Amount !== 'number' || cents(line.Amount) !== line.Amount) return fault('2020', 'Required param missing, need to supply the required value for the API', 'Amount');
+      // A line that names nothing the company sells counts for nothing.
+      const item = items.find((one) => one.Id === line.SalesItemLineDetail?.ItemRef?.value && one.Type !== 'Category'); if (item === undefined) return fault('2500', 'Invalid Reference Id', 'Invalid Reference Id : Item');
+      if (item.Type === 'Inventory' && line.SalesItemLineDetail.Qty === undefined) return fault('6520', 'Missing Inventory Item Quantity', 'Quantity required for inventory item');
+      if (us ? !['TAX', 'NON'].includes(code) : (body.GlobalTaxCalculation === 'TaxExcluded') !== codes.some((one) => one.Id === code)) return fault('6000', 'A business validation error has occurred while processing your request', 'Make sure all your transactions have a tax rate before you save.');
+      net = cents(net + line.Amount); if (code !== undefined && code !== 'NON') perCode.set(code, cents((perCode.get(code) ?? 0) + line.Amount));
+    }
+    // On the sum of what has one rate, not line by line.
+    for (const [code, sum] of perCode) tax = cents(tax + sum * (us ? codes.find((one) => one.Id === told)?.rate ?? automatic : codes.find((one) => one.Id === code)!.rate) / 100);
+    // It takes the tax that it is told, however much that is, but only along with a tax code. Zero is as if nobody had told it.
+    if (us && told !== undefined && tax > 0) tax = cents(Number(body.TxnTaxDetail.TotalTax ?? 0)) || tax;
+    return { Line: [...(body.Line as Row[]).filter((one) => one.DetailType !== 'SubTotalLineDetail').map((one, i) => ({ Id: String(i + 1), ...one })), { Amount: net, DetailType: 'SubTotalLineDetail', SubTotalLineDetail: {} }],
+      TxnTaxDetail: { ...(us && automatic > 0 && perCode.size > 0 ? { TxnTaxCodeRef: { value: '91' } } : {}), ...body.TxnTaxDetail, TotalTax: tax }, TotalAmt: cents(net + tax) };
+  };
+  /** A change of one that is there. Without its lines it says yes, and leaves what there is to pay as it was. */
+  const change = (body: Row): Response => {
+    const old = invoices.find((one) => one.Id === body.Id); if (old === undefined) return fault('610', 'Object Not Found', `Object Not Found : ${body.Id}`);
+    if (next.busy) { next.busy = false; old.SyncToken = String(Number(old.SyncToken) + 1); }
+    if (body.SyncToken !== old.SyncToken) return fault('5010', 'Stale Object Error', 'Stale Object Error : You and Craig Carlson were working on this at the same time. Craig Carlson finished before you did, so your work was not saved.');
+    if (body.sparse !== true || hasNull(body)) return fault('2010', 'Request has invalid or unsupported property', 'A property has no value.');
+    const now = body.Line === undefined ? {} : sums({ ...old, ...body }); if (now instanceof Response) return now;
+    Object.assign(old, now, { SyncToken: String(Number(old.SyncToken) + 1) }); return json({ Invoice: old });
+  };
   const invoice = (body: Row, requestid: string | null): Response => {
     if (requestid !== null && requestid.length > 50) return fault('2050', 'Invalid String Length', 'The request id is too long.');
     if (requestid !== null && answered.has(requestid)) return json({ Invoice: answered.get(requestid) });
     if (next.refuse !== '') { const why = next.refuse; next.refuse = ''; return fault('6210', 'Account Period Closed, Cannot Update Through Services API', why); }
     if (hasNull(body)) return fault('2010', 'Request has invalid or unsupported property', 'A property has no value.');
-    if (!customers.some((one) => one.Id === body.CustomerRef?.value)) return fault('610', 'Object Not Found', 'Object Not Found : CustomerRef');
-    if (us && body.GlobalTaxCalculation !== undefined) return fault('6000', 'A business validation error has occurred while processing your request', 'GlobalTaxCalculation is not for companies in the United States.');
-    if (!us && !['TaxExcluded', 'NotApplicable'].includes(body.GlobalTaxCalculation)) return fault('6000', 'A business validation error has occurred while processing your request', 'GlobalTaxCalculation is needed.');
-    let net = 0, tax = 0; const perCode = new Map<string, number>();
-    for (const line of body.Line as Row[]) {
-      const code = line.SalesItemLineDetail?.TaxCodeRef?.value;
-      if (line.DetailType !== 'SalesItemLineDetail' || typeof line.Amount !== 'number' || cents(line.Amount) !== line.Amount) return fault('2020', 'Required param missing, need to supply the required value for the API', 'Amount');
-      // A line that names nothing the company sells counts for nothing.
-      if (!items.some((one) => one.Id === line.SalesItemLineDetail?.ItemRef?.value && one.Type !== 'Category')) return fault('2500', 'Invalid Reference Id', 'Invalid Reference Id : Item');
-      if (us ? !['TAX', 'NON'].includes(code) : (body.GlobalTaxCalculation === 'TaxExcluded') !== codes.some((one) => one.Id === code)) return fault('6000', 'A business validation error has occurred while processing your request', 'Make sure all your transactions have a tax rate before you save.');
-      net = cents(net + line.Amount); if (code !== undefined && code !== 'NON') perCode.set(code, cents((perCode.get(code) ?? 0) + line.Amount));
-    }
-    // On the sum of what has one rate, not line by line.
-    for (const [code, sum] of perCode) tax = cents(tax + sum * (us ? codes.find((one) => one.Id === body.TxnTaxDetail?.TxnTaxCodeRef?.value)?.rate ?? automatic : codes.find((one) => one.Id === code)!.rate) / 100);
-    const made: Row = { ...body, Id: String(invoices.length + 145), ...(numbers ? { DocNumber: String(invoices.length + 1043) } : {}), TxnTaxDetail: { ...body.TxnTaxDetail, TotalTax: tax }, TotalAmt: cents(net + tax), CurrencyRef: { value: currency } };
+    if (!customers.some((one) => one.Id === body.CustomerRef?.value)) return fault('2500', 'Invalid Reference Id', `Invalid Reference Id : Names element id ${body.CustomerRef?.value} not found`);
+    const pay = sums(body); if (pay instanceof Response) return pay;
+    const made: Row = { ...body, ...pay, Id: String(invoices.length + 145), SyncToken: '0', ...(numbers ? { DocNumber: String(invoices.length + 1043) } : {}), CurrencyRef: { value: currency } };
     invoices.push(made); if (requestid !== null) answered.set(requestid, made);
     if (next.lose) { next.lose = false; throw new TypeError('fetch failed'); }
     return json({ Invoice: made });
@@ -84,11 +108,13 @@ export const quickBooks = ({ country = 'ES', currency = 'EUR', rates = { 'IVA 21
     if (headers.get('authorization') !== `Bearer ${TOKEN}`) return json({ fault: { type: 'AUTHENTICATION' } }, 401);
     if (next.status > 0) return json({}, next.status);
     if (method === 'GET' && what === '/query') return query(text ?? '');
-    if (method === 'POST' && what === '/invoice') return invoice(body!, url.searchParams.get('requestid'));
+    if (method === 'POST' && what === '/invoice') return body!.Id === undefined ? invoice(body!, url.searchParams.get('requestid')) : change(body!);
     if (method === 'POST' && what === '/customer') {
       if (hasNull(body)) return fault('2010', 'Request has invalid or unsupported property', 'A property has no value.');
-      if ([...customers.map((one) => one.DisplayName), ...others].includes(body!.DisplayName)) return fault('6240', 'Duplicate Name Exists Error', 'The name supplied already exists. : Another customer, vendor or employee is already using this name.');
-      const made = { ...body!, Id: String(customers.length + 58), Active: true }; customers.push(made); return json({ Customer: made });
+      const called = String(body!.DisplayName).trim(); if (called.includes(':')) return fault('2040', 'Invalid String. The String may contain unsupported or illegal chars', `Element contains invalid characters. ${called}`);
+      // Customers, suppliers and employees share one list of names. These are its own words, to the last one.
+      if ([...customers.map((one) => one.DisplayName), ...others].some((one) => low(one) === low(called))) return fault('6240', 'Duplicate Name Exists Error', 'The name supplied already exists. : null');
+      const made = { ...body!, DisplayName: called, Id: String(customers.length + 58), Active: true }; customers.push(made); return json({ Customer: made });
     }
     return fault('500', 'Unsupported Operation', `${method} ${what}`);
   });

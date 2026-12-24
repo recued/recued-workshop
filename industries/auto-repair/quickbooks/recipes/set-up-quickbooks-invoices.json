@@ -35,7 +35,7 @@
       "label": "Product or service for parts",
       "type": "string",
       "default": "",
-      "help": "Only if it is another than for work."
+      "help": "Only if it is another than for work. It stands for all your parts, so it cannot be one that QuickBooks counts as stock."
     },
     "tax_code": {
       "label": "Tax code for work",
@@ -243,8 +243,7 @@
       "operator": "in",
       "value": [
         "Service",
-        "NonInventory",
-        "Inventory"
+        "NonInventory"
       ]
     },
     {
@@ -260,7 +259,7 @@
         "{{step.work_count}} not_equal 1"
       ],
       "fail_on": "{{step.work_unknown}} equal true",
-      "fail_reason": "QuickBooks has no product or service with exactly this name for work, or has more than one. Look under Products and services there."
+      "fail_reason": "QuickBooks has no product or service with exactly this name for work, or has more than one, or counts it as stock. Look under Products and services there."
     },
     {
       "id": "part_asked",
@@ -287,8 +286,7 @@
       "operator": "in",
       "value": [
         "Service",
-        "NonInventory",
-        "Inventory"
+        "NonInventory"
       ]
     },
     {
@@ -304,7 +302,7 @@
         "{{step.part_count}} not_equal 1"
       ],
       "fail_on": "{{step.part_unknown}} equal true",
-      "fail_reason": "QuickBooks has no product or service with exactly this name for parts, or has more than one. Look under Products and services there."
+      "fail_reason": "QuickBooks has no product or service with exactly this name for parts, or has more than one, or counts it as stock. Look under Products and services there."
     },
     {
       "id": "codes",
@@ -313,9 +311,30 @@
       "cache": "fresh"
     },
     {
+      "id": "codes_used",
+      "transform": "filter",
+      "array": "{{step.codes.result.QueryResponse.TaxCode}}",
+      "conditions": [
+        {
+          "field": "Active",
+          "operator": "not_equal",
+          "value": false
+        },
+        {
+          "field": "Id",
+          "operator": "not_in",
+          "value": [
+            "TAX",
+            "NON",
+            "CustomSalesTax"
+          ]
+        }
+      ]
+    },
+    {
       "id": "code_found",
       "transform": "find",
-      "array": "{{step.codes.result.QueryResponse.TaxCode}}",
+      "array": "{{step.codes_used}}",
       "field": "Name",
       "operator": "equal",
       "value": "{{step.next.tax_code}}"
@@ -333,7 +352,7 @@
     {
       "id": "parts_code_found",
       "transform": "find",
-      "array": "{{step.codes.result.QueryResponse.TaxCode}}",
+      "array": "{{step.codes_used}}",
       "field": "Name",
       "operator": "equal",
       "value": "{{step.next.parts_tax_code}}"
@@ -366,6 +385,18 @@
       ],
       "fail_on": "{{step.code_missing}} equal true",
       "fail_reason": "Your rates have a tax, so write which tax code in QuickBooks it is."
+    },
+    {
+      "id": "code_unsaid",
+      "transform": "all",
+      "conditions": [
+        "{{step.us}} equal true",
+        "{{step.taxes}} equal true",
+        "{{step.code_found}} is_null",
+        "{{step.preferences.result.QueryResponse.Preferences.0.TaxPrefs.PartnerTaxEnabled}} not_equal true"
+      ],
+      "fail_on": "{{step.code_unsaid}} equal true",
+      "fail_reason": "Your rates have a tax, and QuickBooks does not work out the sales tax by itself in this company. Write which tax code there it is. If it has none yet, set up sales tax there first."
     },
     {
       "id": "has_codes",

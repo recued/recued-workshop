@@ -3,7 +3,9 @@
  *
  *  Every line names one of the company's products or services, or its amount counts for nothing. How it says its tax depends on the company's country: in
  *  the United States a line is taxed or not, and QuickBooks works out how much; anywhere else a line names a tax code. So what the invoice comes to is
- *  read back and held against what the driver agreed to. */
+ *  read back and held against what the driver agreed to.
+ *
+ *  Tried with a test company of Intuit's in the United States on 24 December 2026. What it does elsewhere has only been read in what Intuit says of it. */
 import { CLEAR, PUBLISHER, RECUED, all, any, canary, either, entity, first, fresh, guard, numbers, object, operation, pack, recipe, refuse, settings, sure } from '../../../shared/parts.mjs';
 import { NET, SAYS, TAXES, TRY, asSaid, byKind, invoiceRecipe, keepBooks, samePerson } from '../invoice.mjs';
 import { C, SLUG as SHOP_PACK, count, is } from '../steps.mjs';
@@ -32,18 +34,30 @@ const inQuestion = (id, input) => ({ id, transform: 'replace', input, pattern: '
 const BOOK = (field) => `{{step.books.record.${field}}}`;
 const SOLD = { value: byKind(BOOK('work_item_id'), BOOK('part_item_id')) };
 const TAXED = { value: { $ternary: { if: BOOK('us'), then: { $ternary: { if: '{{item.taxed}}', then: 'TAX', else: 'NON' } }, else: byKind(BOOK('tax_code_id'), BOOK('parts_tax_code_id')) } } };
+/** The shop works the tax out on each line, and QuickBooks on all taxed ones together, so with several small parts the two are a cent or more apart. In the United States it can then be told
+ *  the tax that was agreed to: along with its tax code and with the lines, or it says yes and changes nothing. More than rounding explains is another percentage, and is left as it is, to be
+ *  read: half a cent for each line, and two cents for the parts a tax there can have. Only the run that made the invoice does this. If it fails, the next one finds the invoice and says what
+ *  it comes to, so nobody is held up by a cent. */
+const AWAY = 'round(abs({{step.agreed}} - {{item.TotalAmt}}) * 100, 0)';
+const toTheCent = [
+  { id: 'cents', transform: 'project', object: '{{step.got}}', expression: { away: AWAY, beyond: `${AWAY} - {{step.agreed_lines.length}} / 2 - 2`, tax: 'round({{item.TxnTaxDetail.TotalTax}} + {{step.agreed}} - {{item.TotalAmt}}, 2)' } },
+  all('off_by_cents', '{{step.left_there}} is_null', '{{step.got.TxnTaxDetail.TxnTaxCodeRef.value}} is_not_empty', '{{step.cents.away}} greater 0', '{{step.cents.beyond}} less_or_equal 0'),
+  { id: 'settled', op: Q('invoice.update'), skip_when: '{{step.off_by_cents}} equal false', prompt: 'Change the tax on the invoice for {{step.bill_to}} in QuickBooks by a few cents, so that it comes to {{step.agreed}} {{step.rates.record.currency}} as agreed?',
+    args: { 'body.Id': '{{step.got.Id}}', 'body.SyncToken': '{{step.got.SyncToken}}', 'body.sparse': true, 'body.Line': '{{step.got.Line}}', 'body.TxnTaxDetail': { TxnTaxCodeRef: { value: '{{step.got.TxnTaxDetail.TxnTaxCodeRef.value}}' }, TotalTax: '{{step.cents.tax}}' } } },
+  first('made', '{{step.settled.result.Invoice}}', '{{step.got}}'),
+];
 const makeInvoice = invoiceRecipe({
   id: 'make-invoice-quickbooks', pack: SLUG, service: SERVICE, books: B('books.get'), core: CORE, requires,
   // Only the amount: with hours and a price for each as well, QuickBooks refuses a line where the two do not come to it to the cent.
   line: { Amount: NET, Description: SAYS, DetailType: 'SalesItemLineDetail', SalesItemLineDetail: { $ternary: { if: BOOK('coded'), then: { ItemRef: SOLD, TaxCodeRef: TAXED }, else: { ItemRef: SOLD } } } },
   customer: [
-    inQuestion('asked_name', '{{step.bill_to}}'), fresh('customers', Q('customer.by_name.search'), { display_name: '{{step.asked_name}}' }), ...samePerson(SERVICE, '{{step.customers.result.QueryResponse.Customer.0.PrimaryEmailAddr.Address}}'),
+    inQuestion('asked_name', '{{step.name_there}}'), fresh('customers', Q('customer.by_name.search'), { display_name: '{{step.asked_name}}' }), ...samePerson(SERVICE, '{{step.customers.result.QueryResponse.Customer.0.PrimaryEmailAddr.Address}}'),
     // A name that a supplier has there, or somebody who works for the shop, is refused, and the person reads that.
-    { id: 'new_customer', op: Q('customer.create'), skip_when: '{{step.customers.result.QueryResponse.Customer.0}} is_not_null', args: { 'body.DisplayName': '{{step.bill_to}}', 'body.PrimaryEmailAddr': '{{step.email}}' } },
+    { id: 'new_customer', op: Q('customer.create'), skip_when: '{{step.customers.result.QueryResponse.Customer.0}} is_not_null', args: { 'body.DisplayName': '{{step.name_there}}', 'body.PrimaryEmailAddr': '{{step.email}}' } },
     sure(first('customer', '{{step.new_customer.result.Customer.Id}}', '{{step.customers.result.QueryResponse.Customer.0.Id}}'), '{{step.customer}} is_null',
       'QuickBooks did not say that it made the customer. Look there, then press again.'),
   ],
-  customer_id: '{{step.customer}}', taxes_itself: BOOK('us'),
+  customer_id: '{{step.customer}}', taxes_itself: BOOK('us'), names: 'If QuickBooks says the name exists already, a supplier or an employee has it: add the number plate to it.',
   look: [
     fresh('theirs_all', Q('invoice.by_customer.search'), { customer_id: '{{step.invoice.record.customer_id}}' }, { skip_when: '{{step.invoice.record}} is_null' }),
     { id: 'left_there', transform: 'find', array: '{{step.theirs_all.result.QueryResponse.Invoice}}', field: 'PrivateNote', operator: 'contains', value: '{{step.visit.record.id}}' },
@@ -53,23 +67,26 @@ const makeInvoice = invoiceRecipe({
   make: [{ id: 'try', transform: 'truncate', input: TRY, max_length: 50, suffix: '' }, { op: Q('invoice.create'), prompt: 'Make an invoice for {{step.bill_to}} in QuickBooks: {{step.agreed}} {{step.rates.record.currency}}?', args: {
     'body.CustomerRef': { value: '{{step.customer}}' }, 'body.Line': '{{step.billed}}', 'body.TxnDate': '{{step.today}}', 'body.DueDate': '{{step.due}}', 'body.BillEmail': '{{step.email}}', 'body.CustomerMemo': { value: '{{step.about.car}}' },
     'body.PrivateNote': 'From the shop app, for visit {{step.visit.record.id}}', 'body.TxnTaxDetail': '{{step.tax_detail}}', 'body.GlobalTaxCalculation': BOOK('tax_way'), 'query.requestid': '{{step.try}}' } }],
-  theirs: '{{step.created.result.Invoice}}',
+  theirs: '{{step.created.result.Invoice}}', settle: toTheCent,
   reads: { id: '{{item.Id}}', number: asSaid('{{item.DocNumber}}'), total: 'round({{item.TotalAmt}}, 2)', text: asSaid('round({{item.TotalAmt}}, 2)'),
     currency: { $concat: { parts: ['{{item.CurrencyRef.value}}'], fallback: '{{step.rates.record.currency}}' } } },
 });
 
 /* ── The owner ────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
-const COUNTRY = '{{step.company.result.QueryResponse.CompanyInfo.0.Country}}', HOME = '{{step.preferences.result.QueryResponse.Preferences.0.CurrencyPrefs.HomeCurrency.value}}';
-/** What can stand on an invoice: QuickBooks lists its categories and bundles among the items. */
-const sold = (id, array) => ({ id, transform: 'filter', array, field: 'Type', operator: 'in', value: ['Service', 'NonInventory', 'Inventory'] });
+const COUNTRY = '{{step.company.result.QueryResponse.CompanyInfo.0.Country}}', PREFERS = (what) => `{{step.preferences.result.QueryResponse.Preferences.0.${what}}}`, HOME = PREFERS('CurrencyPrefs.HomeCurrency.value');
+/** What can stand for work or for parts: QuickBooks lists its categories and bundles among the items too. And of one that it counts as stock it wants to know how many
+ *  were sold, which nobody can say of all parts together: it refuses every invoice that has one without. */
+const sold = (id, array) => ({ id, transform: 'filter', array, field: 'Type', operator: 'in', value: ['Service', 'NonInventory'] });
+/** The tax codes an invoice can have. In the United States the list has three more: two say of a line whether it is taxed, and the third QuickBooks refuses on an invoice. */
+const codes = [fresh('codes', Q('tax_code.search'), {}), { id: 'codes_used', transform: 'filter', array: '{{step.codes.result.QueryResponse.TaxCode}}', conditions: [{ field: 'Active', operator: 'not_equal', value: false }, { field: 'Id', operator: 'not_in', value: ['TAX', 'NON', 'CustomSalesTax'] }] }];
 const company = [fresh('company', Q('company.read'), {}), fresh('preferences', Q('preferences.read'), {}), is('us', COUNTRY, 'US')];
 /** What the form on the setup page offers to choose from. It changes nothing there. */
 const choices = recipe({
   id: 'list-quickbooks-choices', pack: SLUG, name: 'What QuickBooks has for an invoice', tags: ['shop', 'invoices', 'quickbooks'], depends_on: [`${PUBLISHER}.${SLUG}`, `${RECUED}.${CORE}`], requires,
   description: 'It lists the names you can choose from for the shop’s invoices: the products and services your QuickBooks has, and its tax codes. It only reads.',
   steps: [...company, fresh('items', Q('item.active.search'), {}), sold('sold', '{{step.items.result.QueryResponse.Item}}'), { id: 'item_names', transform: 'pluck', array: '{{step.sold}}', field: 'Name' },
-    fresh('codes', Q('tax_code.search'), {}), { id: 'codes_used', transform: 'filter', array: '{{step.codes.result.QueryResponse.TaxCode}}', conditions: [{ field: 'Active', operator: 'not_equal', value: false }, { field: 'Id', operator: 'not_in', value: ['TAX', 'NON'] }] }, { id: 'code_names', transform: 'pluck', array: '{{step.codes_used}}', field: 'Name' },
+    ...codes, { id: 'code_names', transform: 'pluck', array: '{{step.codes_used}}', field: 'Name' },
     object('answer', { company: '{{step.company.result.QueryResponse.CompanyInfo.0.CompanyName}}', currency: HOME, us: '{{step.us}}', items: '{{step.item_names}}', codes: '{{step.code_names}}' })],
   output: [{ type: 'json', source: 'step.answer' }],
 });
@@ -79,7 +96,7 @@ const looked = (id, field, none) => [
   refuse(`${id}_unknown`, none, `{{step.next.${field}}} is_not_empty`, `{{step.${id}_count}} not_equal 1`),
 ];
 const coded = (id, field, none) => [
-  { id: `${id}_found`, transform: 'find', array: '{{step.codes.result.QueryResponse.TaxCode}}', field: 'Name', operator: 'equal', value: `{{step.next.${field}}}` },
+  { id: `${id}_found`, transform: 'find', array: '{{step.codes_used}}', field: 'Name', operator: 'equal', value: `{{step.next.${field}}}` },
   refuse(`${id}_unknown`, none, `{{step.next.${field}}} is_not_empty`, `{{step.${id}_found}} is_null`),
 ];
 const setUp = recipe({
@@ -87,7 +104,7 @@ const setUp = recipe({
   description: 'It sets what the shop’s invoices say in QuickBooks: which of your products or services stand for work and for parts, their tax codes, and how many days there are to pay. What you leave empty stays as it was. An invoice made before does not change.',
   variables: {
     work_item: { label: 'Product or service for work', type: 'string', default: '', help: 'Its name, as it is in QuickBooks. What you sell there decides which income account the money goes to.' },
-    part_item: { label: 'Product or service for parts', type: 'string', default: '', help: 'Only if it is another than for work.' },
+    part_item: { label: 'Product or service for parts', type: 'string', default: '', help: 'Only if it is another than for work. It stands for all your parts, so it cannot be one that QuickBooks counts as stock.' },
     tax_code: { label: 'Tax code for work', type: 'string', default: '', help: 'Its name in QuickBooks, the one with the percentage your rates have. In the United States leave it empty where QuickBooks works out the sales tax by itself.' },
     parts_tax_code: { label: 'Tax code for parts', type: 'string', default: '', help: 'Only if it is another than for work. In the United States there is one for the whole invoice.' },
     days: { label: 'Days to pay', type: 'number', optional: true, help: 'The usual is 0: due the day it is made.' }, clear: CLEAR,
@@ -97,11 +114,14 @@ const setUp = recipe({
     sure(fresh('rates', C('rates.get'), { id: 'shop' }), '{{step.rates.record}} is_null', 'Fill in “Your repair shop’s rates” first: an invoice has their currency and their tax.'),
     ...company, guard('one_currency', `${HOME} not_equal {{step.rates.record.currency}}`, 'QuickBooks keeps your books in another currency than “Your repair shop’s rates” has. They have to be the same.'),
     guard('work_needed', '{{step.next.work_item}} is_empty', 'Write which product or service in QuickBooks stands for work.'),
-    ...looked('work', 'work_item', 'QuickBooks has no product or service with exactly this name for work, or has more than one. Look under Products and services there.'), ...looked('part', 'part_item', 'QuickBooks has no product or service with exactly this name for parts, or has more than one. Look under Products and services there.'),
-    fresh('codes', Q('tax_code.search'), {}), ...coded('code', 'tax_code', 'QuickBooks has no tax code with exactly this name for work. Look under Taxes there.'), ...coded('parts_code', 'parts_tax_code', 'QuickBooks has no tax code with exactly this name for parts. Look under Taxes there.'),
+    ...looked('work', 'work_item', 'QuickBooks has no product or service with exactly this name for work, or has more than one, or counts it as stock. Look under Products and services there.'), ...looked('part', 'part_item', 'QuickBooks has no product or service with exactly this name for parts, or has more than one, or counts it as stock. Look under Products and services there.'),
+    ...codes, ...coded('code', 'tax_code', 'QuickBooks has no tax code with exactly this name for work. Look under Taxes there.'), ...coded('parts_code', 'parts_tax_code', 'QuickBooks has no tax code with exactly this name for parts. Look under Taxes there.'),
     // Without a tax code a company outside the United States would have to be one that charges no tax at all.
     any('taxes', '{{step.rates.record.tax_percent}} greater 0', '{{step.rates.record.parts_tax_percent}} greater 0'),
-    refuse('code_missing', 'Your rates have a tax, so write which tax code in QuickBooks it is.', '{{step.us}} equal false', '{{step.taxes}} equal true', '{{step.code_found}} is_null'), any('has_codes', '{{step.us}} equal true', '{{step.code_found}} is_not_null'), all('one_code', '{{step.us}} equal true', '{{step.code_found}} is_not_null'),
+    refuse('code_missing', 'Your rates have a tax, so write which tax code in QuickBooks it is.', '{{step.us}} equal false', '{{step.taxes}} equal true', '{{step.code_found}} is_null'),
+    // In the United States it takes a taxed line without one, and puts no tax on it where it does not work the sales tax out by itself.
+    refuse('code_unsaid', 'Your rates have a tax, and QuickBooks does not work out the sales tax by itself in this company. Write which tax code there it is. If it has none yet, set up sales tax there first.',
+      '{{step.us}} equal true', '{{step.taxes}} equal true', '{{step.code_found}} is_null', `${PREFERS('TaxPrefs.PartnerTaxEnabled')} not_equal true`), any('has_codes', '{{step.us}} equal true', '{{step.code_found}} is_not_null'), all('one_code', '{{step.us}} equal true', '{{step.code_found}} is_not_null'),
     either('way_there', '{{step.has_codes}}', 'TaxExcluded', 'NotApplicable'), either('tax_way', '{{step.us}}', null, '{{step.way_there}}'),
     first('part_id', '{{step.part_sold.0.Id}}', '{{step.work_sold.0.Id}}'), first('code_id', '{{step.code_found.Id}}', null), first('parts_code_id', '{{step.parts_code_found.Id}}', '{{step.code_found.Id}}', null),
     object('values', { currency: '{{step.rates.record.currency}}', ...Object.fromEntries(['work_item', 'part_item', 'tax_code', 'parts_tax_code'].map((f) => [f, `{{step.next.${f}}}`])), work_item_id: '{{step.work_sold.0.Id}}', part_item_id: '{{step.part_id}}',

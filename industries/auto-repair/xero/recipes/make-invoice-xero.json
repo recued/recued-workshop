@@ -98,13 +98,6 @@
       "cache": "fresh"
     },
     {
-      "id": "already",
-      "transform": "compare",
-      "left": "{{step.invoice.record.made}}",
-      "operator": "equal",
-      "right": true
-    },
-    {
       "id": "there",
       "transform": "project",
       "object": "{{step.invoice.record}}",
@@ -130,16 +123,8 @@
           }
         }
       },
-      "skip_when": "{{step.already}} equal false",
-      "stop_when": "{{step.already}} equal true"
-    },
-    {
-      "id": "beaten",
-      "transform": "all",
-      "conditions": [
-        "{{step.already}} equal false",
-        "{{config.seen}} not_equal {{step.visit.record._record.revision}}"
-      ]
+      "skip_when": "{{step.invoice.record.made}} not_equal true",
+      "stop_when": "{{step.invoice.record.made}} equal true"
     },
     {
       "id": "refused",
@@ -156,8 +141,8 @@
           "say": "{{step.visit.record.changed_by}} was first: {{step.visit.record.last_change}}."
         }
       ],
-      "skip_when": "{{step.beaten}} equal false",
-      "stop_when": "{{step.beaten}} equal true"
+      "skip_when": "{{config.seen}} equal {{step.visit.record._record.revision}}",
+      "stop_when": "{{config.seen}} not_equal {{step.visit.record._record.revision}}"
     },
     {
       "id": "place",
@@ -264,6 +249,14 @@
       "input": "{{config.bill_to}}",
       "fail_on": "{{step.bill_to}} is_empty",
       "fail_reason": "Write whom the invoice is for."
+    },
+    {
+      "id": "name_there",
+      "transform": "replace",
+      "input": "{{step.bill_to}}",
+      "pattern": "’",
+      "replacement": "'",
+      "all": true
     },
     {
       "id": "for_driver",
@@ -485,7 +478,7 @@
       "id": "contacts",
       "op": "recued-core.accounting-xero.contact.search",
       "args": {
-        "query.searchTerm": "{{step.bill_to}}",
+        "query.searchTerm": "{{step.name_there}}",
         "header.xero-tenant-id": "{{step.books.record.organisation_id}}"
       },
       "cache": "fresh"
@@ -501,7 +494,7 @@
     {
       "id": "asked_low",
       "transform": "lowercase",
-      "input": "{{step.bill_to}}"
+      "input": "{{step.name_there}}"
     },
     {
       "id": "contact",
@@ -549,7 +542,7 @@
       "transform": "project",
       "object": {
         "id": "{{step.contact.ContactID}}",
-        "name": "{{step.bill_to}}",
+        "name": "{{step.name_there}}",
         "email": "{{step.email.Address}}"
       },
       "expression": {

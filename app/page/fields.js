@@ -13,6 +13,9 @@ export const labelOf = (layout, name, field) => {
   const own = layout.fields?.[name], text = typeof own === 'string' ? own : own?.label;
   return text ?? (field?.description && field.description.length <= 32 && !field.description.endsWith('.') ? field.description : pretty(name));
 };
+/** What stands below a field: what the layout says of it, or else what the recipe does. Recued sends the recipe's help, or the field's own name when it has none, so only a sentence is
+ *  shown, and only a short one. Of a field that is picked from a list it is about ids, for whoever calls the recipe without a page. */
+export const helpOf = (own, field) => own.help ?? (!own.choices && !own.times && /[.!?…]$/.test(field.description ?? '') && field.description.length < 140 ? field.description : undefined);
 const canShow = (field) => field !== undefined && ['string', 'number', 'integer', 'boolean'].includes(field.type);
 export const namesOf = (tool) => Object.keys(tool.fields).filter((name) => !BY_APP.has(name) && canShow(tool.fields[name]));
 
@@ -67,9 +70,7 @@ export const makeFields = ({ say, fmt, layout, screen, tool, look, cards = false
       input.value = number && first !== '' && first !== null ? fmt.plain(first) : String(first ?? '');
       read = number ? () => typedNumber(input.value, fmt.decimal) : () => input.value.trim();
     }
-    // Recued sends a field's help, or its own name when it has none. Only a help text, which is a sentence, is shown as one. Of a field that is
-    // picked from a list it is about ids, for whoever calls the recipe without a page.
-    const help = own.help ?? (!own.choices && !own.times && /[.!?…]$/.test(field.description ?? '') && field.description.length < 140 ? field.description : undefined), under = !group && own.help !== null && help && h('p', { class: 'help' }, help);
+    const help = helpOf(own, field), under = !group && own.help !== null && help && h('p', { class: 'help' }, help);
     const el = field.type === 'boolean' ? h('label', { class: 'field check', for: id }, input, h('span', {}, label)) : group ? h('div', { class: 'field', role: 'group', 'aria-label': label }, h('span', { class: 'label' }, label), input) : h('div', { class: 'field' }, h('label', { for: id }, label), input, under);
     return { name, label, own, el, input, read, typed, set, show, focus, first, start: typed(), required: tool.required.includes(name) || own.times !== undefined };
   });

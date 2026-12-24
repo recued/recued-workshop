@@ -38,7 +38,7 @@
     "bill_to": {
       "label": "Invoice to",
       "type": "string",
-      "help": "The driver, or whoever pays. A customer QuickBooks has under exactly this name is used, and otherwise it makes one."
+      "help": "The driver, or whoever pays. If QuickBooks says the name exists already, a supplier or an employee has it: add the number plate to it."
     },
     "same_customer": {
       "label": "It is the same customer, though their email there is another",
@@ -98,13 +98,6 @@
       "cache": "fresh"
     },
     {
-      "id": "already",
-      "transform": "compare",
-      "left": "{{step.invoice.record.made}}",
-      "operator": "equal",
-      "right": true
-    },
-    {
       "id": "there",
       "transform": "project",
       "object": "{{step.invoice.record}}",
@@ -130,16 +123,8 @@
           }
         }
       },
-      "skip_when": "{{step.already}} equal false",
-      "stop_when": "{{step.already}} equal true"
-    },
-    {
-      "id": "beaten",
-      "transform": "all",
-      "conditions": [
-        "{{step.already}} equal false",
-        "{{config.seen}} not_equal {{step.visit.record._record.revision}}"
-      ]
+      "skip_when": "{{step.invoice.record.made}} not_equal true",
+      "stop_when": "{{step.invoice.record.made}} equal true"
     },
     {
       "id": "refused",
@@ -156,8 +141,8 @@
           "say": "{{step.visit.record.changed_by}} was first: {{step.visit.record.last_change}}."
         }
       ],
-      "skip_when": "{{step.beaten}} equal false",
-      "stop_when": "{{step.beaten}} equal true"
+      "skip_when": "{{config.seen}} equal {{step.visit.record._record.revision}}",
+      "stop_when": "{{config.seen}} not_equal {{step.visit.record._record.revision}}"
     },
     {
       "id": "place",
@@ -264,6 +249,14 @@
       "input": "{{config.bill_to}}",
       "fail_on": "{{step.bill_to}} is_empty",
       "fail_reason": "Write whom the invoice is for."
+    },
+    {
+      "id": "name_there",
+      "transform": "replace",
+      "input": "{{step.bill_to}}",
+      "pattern": "’",
+      "replacement": "'",
+      "all": true
     },
     {
       "id": "for_driver",
@@ -486,7 +479,7 @@
     {
       "id": "asked_name",
       "transform": "replace",
-      "input": "{{step.bill_to}}",
+      "input": "{{step.name_there}}",
       "pattern": "'",
       "replacement": "\\'",
       "all": true
@@ -531,7 +524,7 @@
       "op": "recued-core.accounting-quickbooks.customer.create",
       "skip_when": "{{step.customers.result.QueryResponse.Customer.0}} is_not_null",
       "args": {
-        "body.DisplayName": "{{step.bill_to}}",
+        "body.DisplayName": "{{step.name_there}}",
         "body.PrimaryEmailAddr": "{{step.email}}"
       }
     },
@@ -669,11 +662,57 @@
       "skip_when": "{{step.left_there}} is_not_null"
     },
     {
-      "id": "made",
+      "id": "got",
       "transform": "coalesce",
       "values": [
         "{{step.created.result.Invoice}}",
         "{{step.left_there}}"
+      ]
+    },
+    {
+      "id": "cents",
+      "transform": "project",
+      "object": "{{step.got}}",
+      "expression": {
+        "away": "round(abs({{step.agreed}} - {{item.TotalAmt}}) * 100, 0)",
+        "beyond": "round(abs({{step.agreed}} - {{item.TotalAmt}}) * 100, 0) - {{step.agreed_lines.length}} / 2 - 2",
+        "tax": "round({{item.TxnTaxDetail.TotalTax}} + {{step.agreed}} - {{item.TotalAmt}}, 2)"
+      }
+    },
+    {
+      "id": "off_by_cents",
+      "transform": "all",
+      "conditions": [
+        "{{step.left_there}} is_null",
+        "{{step.got.TxnTaxDetail.TxnTaxCodeRef.value}} is_not_empty",
+        "{{step.cents.away}} greater 0",
+        "{{step.cents.beyond}} less_or_equal 0"
+      ]
+    },
+    {
+      "id": "settled",
+      "op": "recued-core.accounting-quickbooks.invoice.update",
+      "skip_when": "{{step.off_by_cents}} equal false",
+      "prompt": "Change the tax on the invoice for {{step.bill_to}} in QuickBooks by a few cents, so that it comes to {{step.agreed}} {{step.rates.record.currency}} as agreed?",
+      "args": {
+        "body.Id": "{{step.got.Id}}",
+        "body.SyncToken": "{{step.got.SyncToken}}",
+        "body.sparse": true,
+        "body.Line": "{{step.got.Line}}",
+        "body.TxnTaxDetail": {
+          "TxnTaxCodeRef": {
+            "value": "{{step.got.TxnTaxDetail.TxnTaxCodeRef.value}}"
+          },
+          "TotalTax": "{{step.cents.tax}}"
+        }
+      }
+    },
+    {
+      "id": "made",
+      "transform": "coalesce",
+      "values": [
+        "{{step.settled.result.Invoice}}",
+        "{{step.got}}"
       ]
     },
     {

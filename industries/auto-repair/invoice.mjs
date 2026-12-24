@@ -6,7 +6,7 @@
  *  once the service has said so. When a run was cut off, or its answer never came, the next one waits until that one is over for certain,
  *  looks for its invoice in the service, and only asks for one again if there is none. */
 import { ANSWER, BY, PUBLISHER, RECUED, SHOP, all, any, either, first, fresh, guard, logged, object, orElse, recipe, refuse, sure } from '../../shared/parts.mjs';
-import { C, ID, SEEN, SLUG, VERSION, VISIT_REF, is, now, someoneFirst, staff, sumOf, theVisit, today } from './steps.mjs';
+import { C, ID, REV, SEEN, SLUG, VERSION, VISIT_REF, now, someoneFirst, staff, sumOf, theVisit, today } from './steps.mjs';
 
 /** The shop's row for this car's invoice, if there was one before this run. */
 const BEFORE = '{{step.invoice.record}}';
@@ -40,21 +40,23 @@ export const keepBooks = (op, table) => [
   { id: 'changed', op: op('books.update'), skip_when: '{{step.no_change}} equal true', args: { id: 'shop', expected_version: 1, expected_revision: '{{step.before.record._record.revision}}', set: '{{step.values}}', unset: [] } },
 ];
 
-/** The recipe that makes it. `line`: one line as the service takes it. `customer`: the steps that find or make the customer there, and `customer_id` where their id is
- *  then, if they have one yet. `look`: the steps that find an invoice that was asked for before, as `step.left_there`, and `for_whom` whose id that one has. `make`: the
- *  call, after any steps that need the shop's own row. `theirs`: where its answer has the invoice, `reads` what this reads of it, and `asides` what else a person should know.
- *  `taxes_itself`: whether the service works out how much tax there is, and is told no percentage. */
-export const invoiceRecipe = ({ id, pack, service, books, core, requires, line, customer, customer_id, look, for_whom, make, theirs, reads, asides = [], taxes_itself = false }) => recipe({
+/** The recipe that makes it. `line`: one line as the service takes it. `customer`: the steps that find or make the customer there, whose name is `step.name_there`, and
+ *  `customer_id` where their id is then, if they have one yet. `names`: what else to know about whose name can be written. `look`: the steps that find an invoice that was
+ *  asked for before, as `step.left_there`, and `for_whom` whose id that one has. `make`: the call, after any steps that need the shop's own row. `theirs`: where its answer
+ *  has the invoice, `reads` what this reads of it, and `asides` what else a person should know. `settle`: the steps that put something right there afterwards, from
+ *  `step.got` to `step.made`. `taxes_itself`: whether the service works out how much tax there is, and is told no percentage. */
+export const invoiceRecipe = ({ id, pack, service, books, core, requires, line, customer, customer_id, names = `A customer ${service} has under exactly this name is used, and otherwise it makes one.`, look, for_whom, make, theirs, settle = [], reads, asides = [], taxes_itself = false }) => recipe({
   id, pack, name: `Make the invoice in ${service}`, tags: ['staff', 'shop', 'invoice', service.toLowerCase()], depends_on: [`${PUBLISHER}.${pack}`, `${PUBLISHER}.${SLUG}`, SHOP, `${RECUED}.${core}`], requires, budget_ms: BUDGET_MS,
   description: `Only for the shop app: it makes one invoice in ${service} for the work and parts the driver said yes to, and keeps its number with the car. ${service} gets the name and email it is for, the car, its number plate, and each line with its price. Nothing is sent to the driver.`,
   variables: {
-    id: ID, seen: SEEN, bill_to: { label: 'Invoice to', type: 'string', help: `The driver, or whoever pays. A customer ${service} has under exactly this name is used, and otherwise it makes one.` },
+    id: ID, seen: SEEN, bill_to: { label: 'Invoice to', type: 'string', help: `The driver, or whoever pays. ${names}` },
     same_customer: { label: 'It is the same customer, though their email there is another', type: 'boolean', default: false },
   },
-  steps: [...staff, ...theVisit, fresh('invoice', C('invoice.get'), { id: '{{step.visit.record.id}}' }), is('already', '{{step.invoice.record.made}}', true),
+  steps: [...staff, ...theVisit, fresh('invoice', C('invoice.get'), { id: '{{step.visit.record.id}}' }),
     { id: 'there', transform: 'project', object: BEFORE, expression: { done: true, already: true, id: '{{item.id}}', say: { $concat: { parts: [{ $concat: { parts: ['This car has its invoice already:', '{{item.made_in}}', '{{item.number}}'], separator: ' ' } }, '.'] } } },
-      skip_when: '{{step.already}} equal false', stop_when: '{{step.already}} equal true' },
-    ...someoneFirst, sure(orElse('place', '{{step.invoice.record.made_in}}', service), `{{step.place}} not_equal ${service}`, 'The invoice for this car was started in another service. Finish it there.'),
+      skip_when: '{{step.invoice.record.made}} not_equal true', stop_when: '{{step.invoice.record.made}} equal true' },
+    // Whoever has got this far has a car without an invoice, so all there is to ask is whether their screen is old. Steps are counted, and this has no room for one more.
+    { ...someoneFirst.at(-1), skip_when: `{{config.seen}} equal ${REV}`, stop_when: `{{config.seen}} not_equal ${REV}` }, sure(orElse('place', '{{step.invoice.record.made_in}}', service), `{{step.place}} not_equal ${service}`, 'The invoice for this car was started in another service. Finish it there.'),
     sure({ id: 'age', transform: 'date_diff', from: '{{step.invoice.record.asked_at}}', to: 'now', unit: 'seconds' }, `{{step.age}} less ${OVER}`,
       'This invoice was asked for less than two minutes ago, and it may still be on its way. Press again in two minutes: it is looked for first, so there are never two.'),
     // A car that was handed over without one can still get it.
@@ -68,6 +70,8 @@ export const invoiceRecipe = ({ id, pack, service, books, core, requires, line, 
     sure(either('taxes', taxes_itself, '{{step.books.record.taxes}}', TAXES), '{{step.taxes}} not_equal {{step.books.record.taxes}}', `The tax in the shop’s rates was changed, and ${service} has not been told which one it is now. The owner does that in the app’s setup, under “Invoices in ${service}”.`),
     // Their email goes along only when it is the driver who pays: whose it would be otherwise, nobody has said.
     sure({ id: 'bill_to', transform: 'trim', input: '{{config.bill_to}}' }, '{{step.bill_to}} is_empty', 'Write whom the invoice is for.'),
+    // A phone writes another apostrophe than a computer does, and to a service “O’Hara” and “O'Hara” are two people.
+    { id: 'name_there', transform: 'replace', input: '{{step.bill_to}}', pattern: '’', replacement: '\'', all: true },
     all('for_driver', '{{step.bill_to}} equal {{step.visit.record.customer_name}}', '{{step.visit.record.customer_email}} is_not_empty'), either('email', '{{step.for_driver}}', { Address: '{{step.visit.record.customer_email}}' }, null),
     { id: 'paid', transform: 'compare', left: '{{step.visit.record.deposit}}', operator: 'greater', right: 0 },
     { id: 'about', transform: 'project', object: '{{step.visit.record}}', expression: { title: { $concat: { parts: ['{{item.plate}}'], fallback: '{{item.car}}' } }, car: { $concat: { parts: ['{{item.plate}}', '{{item.car}}'], separator: ' ' } }, deposit: '{{item.deposit | number}}' } },
@@ -80,7 +84,7 @@ export const invoiceRecipe = ({ id, pack, service, books, core, requires, line, 
     { id: 'again', op: C('invoice.update'), skip_when: '{{step.once_more}} equal false', args: { id: '{{step.visit.record.id}}', expected_version: VERSION, expected_revision: '{{step.invoice.record._record.revision}}', unset: [],
       set: { customer_name: '{{step.bill_to}}', customer_id, asked_at: '{{step.now}}', ...BY } } },
     first('row', '{{step.again.record}}', '{{step.started.record}}', BEFORE),
-    ...make.slice(0, -1), { ...make.at(-1), id: 'created', skip_when: '{{step.left_there}} is_not_null' }, first('made', theirs, '{{step.left_there}}'),
+    ...make.slice(0, -1), { ...make.at(-1), id: 'created', skip_when: '{{step.left_there}} is_not_null' }, first(settle.length > 0 ? 'got' : 'made', theirs, '{{step.left_there}}'), ...settle,
     sure({ id: 'theirs', transform: 'project', object: '{{step.made}}', expression: { ...reads, called: { $concat: { parts: [reads.number], fallback: 'without a number' } } } }, '{{step.theirs.id}} is_null', `${service} did not say that it made the invoice. Look there first.`),
     any('differs', '{{step.theirs.total}} not_equal {{step.agreed}}', '{{step.theirs.currency}} not_equal {{step.rates.record.currency}}'),
     { id: 'words', transform: 'project', object: '{{step.theirs}}', expression: Object.fromEntries([['say', ['Invoice', '{{item.called}}', `is in ${service}.`]], ['what', ['Made invoice', '{{item.called}}', `in ${service}.`]]].map(([name, parts]) => [name, { $concat: { separator: ' ', parts: [...parts,

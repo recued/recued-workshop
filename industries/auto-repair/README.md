@@ -75,20 +75,29 @@ each thing the driver said yes to, with its tax, and the car keeps its number. T
 - **Nothing goes to the driver by itself.** You send the invoice from QuickBooks or Xero, and note there what was paid. In Xero it is a draft until somebody
   approves it, unless you choose otherwise.
 - **A car never gets two.** When an answer was lost on the way, the next tap looks there for the invoice first.
+- **It comes to what the driver agreed to.** QuickBooks works out the tax on the whole invoice, not line by line, and that can make a cent or two of difference. In
+  the United States the app then puts the tax right there. In other countries it tells you about the difference and changes nothing.
 - **It says what does not fit:** another total than was agreed to, a deposit that is not taken off yet, or a customer of that name with another email address.
 - **Somebody else can pay,** such as an insurance company. The front desk writes their name on it instead of the driver's.
 - **What happens there later is not seen here.** Delete an invoice there, and the car still shows it. Work the driver agrees to after the invoice is not on it.
-  Put both right there, by hand.
-- **When your tax changes,** say once more which tax code or tax rate it is there. No invoice is made before that. Where QuickBooks works out the sales tax by
-  itself, as it does in the United States, you need not.
+  Put both right there, by hand. And if you ever put back a backup of your Recued, look there first for the cars of the days since.
+- **When your tax changes,** say once more which tax code or tax rate it is there. No invoice is made before that. In the United States you need not: the app tells
+  you when QuickBooks comes to something else.
 
 **To connect it,** press “Turn it on” first. That puts the packs for it on your Recued, and the page says what is missing. Then open “Accounting & Bookkeeping” for
 QuickBooks or Xero in Recued, and set up a connection under “Access”. For that you register an app of your own at [Intuit](https://developer.intuit.com) or
 [Xero](https://developer.xero.com). Where Xero's connection asks for scopes, these are enough: `offline_access accounting.invoices accounting.contacts
-accounting.settings.read`. Back on the setup page, say what stands for work and for parts there, and which tax code or tax rate is yours.
+accounting.settings.read`. Back on the setup page, say what stands for work and for parts there, and which tax code or tax rate is yours. In QuickBooks that cannot be
+a product it counts as stock, because it would want to know how many were sold.
 
-⚠ So far this was tried with a made-up QuickBooks and a made-up Xero, written from what each says of its API, and not with a real one. Look at your first invoices
-there before you send them.
+**For QuickBooks, Intuit gives your app two pairs of keys.** The ones for development work at once, but only with a test company, which Intuit gives you as well. The
+ones for production, for your real books, come after you fill in the details of your app and Intuit approves a questionnaire. With those it sends the sign-in back only
+to an address that begins with `https`. So your Recued needs one, either from Recued Pro or on a domain of your own. A Recued that opens only on its own computer can
+connect a test company and nothing else.
+
+⚠ QuickBooks was tried on 24 December 2026, with a test company in the United States whose sales tax is set up by hand. Companies where QuickBooks works it out by
+itself, companies in other countries, and Xero were only tried with made-up ones, written from what each says of its API. Look at your first invoices there before you
+send them.
 
 ## What it leaves out
 

@@ -44,7 +44,7 @@ describe('the invoice', () => {
     expect((await invoice('a')).errors.join()).toContain('Xero has a customer of this name with another email address'); expect(books.sent()).toEqual([]);
     books.next.refuse = 'The document date cannot be before the period lock date.'; expect((await invoice('a', { same_customer: true })).errors.join()).toContain('The document date cannot be before the period lock date.');
     minutesLater(3); expect((await invoice('a', { same_customer: true })).answer).toMatchObject({ done: true }); expect(books.invoices[0]!.Contact).toEqual({ ContactID: 'their-own', Name: 'LOLA' });
-    expect((await invoice('b', { bill_to: 'Lola 5 + 3 {{item.id}}' })).answer).toMatchObject({ done: true }); expect(books.sent().at(-1)!.Contact).toEqual({ Name: 'Lola 5 + 3 {{item.id}}' });
+    expect((await invoice('b', { bill_to: 'Lola’s 5 + 3 {{item.id}}' })).answer).toMatchObject({ done: true }); expect(books.sent().at(-1)!.Contact, 'with the apostrophe of a computer, whoever typed it').toEqual({ Name: 'Lola\'s 5 + 3 {{item.id}}' });
   });
 
   it('names no tax on a line that has none, or the rate of 0% that the owner named', async () => {

@@ -60,8 +60,7 @@
       "operator": "in",
       "value": [
         "Service",
-        "NonInventory",
-        "Inventory"
+        "NonInventory"
       ]
     },
     {
@@ -91,7 +90,8 @@
           "operator": "not_in",
           "value": [
             "TAX",
-            "NON"
+            "NON",
+            "CustomSalesTax"
           ]
         }
       ]

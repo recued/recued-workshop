@@ -63,9 +63,12 @@ describe('the invoice', () => {
     expect((await invoice('b', { bill_to: 'Lola B-1' })).answer).toMatchObject({ done: true }); expect(books.invoices[1]!.CustomerRef).toEqual({ value: '59' });
     // Whose email nobody knows is asked about nothing.
     expect((await invoice('c')).answer).toMatchObject({ done: true }); expect(books.invoices[2]!.CustomerRef).toEqual({ value: '7' });
-    const taken = await invoice('d', { bill_to: 'Brake Supplies' }); expect(taken.errors.join()).toContain('already using this name');
+    const taken = await invoice('d', { bill_to: 'Brake Supplies' }); expect(taken.errors.join()).toContain('The name supplied already exists.'); expect(taken.errors.join()).not.toContain('null');
     expect((await invoice('d', { bill_to: 'Pat O\'Brien' })).answer).toMatchObject({ done: true }); expect(books.customers.at(-1)).toMatchObject({ DisplayName: 'Pat O\'Brien', PrimaryEmailAddr: { Address: 'lola@example.com' } });
     await agreed('e', { customer_name: 'Pat O\'Brien' }); expect((await invoice('e', { bill_to: ' Pat O\'Brien ' })).answer).toMatchObject({ done: true }); expect(books.customers).toHaveLength(3);
+    // A phone writes another apostrophe than a computer does, and to QuickBooks that is another name. Capitals are not.
+    await agreed('f'); expect((await invoice('f', { bill_to: 'pat o’brien' })).answer).toMatchObject({ done: true }); expect(books.customers).toHaveLength(3); expect(books.invoices.at(-1)!.CustomerRef).toEqual(books.invoices.at(-2)!.CustomerRef);
+    await agreed('g', { customer_name: 'Ana D’Angelo' }); expect((await invoice('g', { bill_to: 'Ana D’Angelo' })).answer).toMatchObject({ done: true }); expect(books.customers.at(-1)).toMatchObject({ DisplayName: 'Ana D\'Angelo', PrimaryEmailAddr: { Address: 'lola@example.com' } });
   });
 
   it('waits for the driver, and says what is missing', async () => {
@@ -84,6 +87,29 @@ describe('the invoice', () => {
 });
 
 describe('the tax on it', () => {
+  const US = { country: 'US', currency: 'USD' }, PARTS_ONLY = { currency: 'USD', tax_percent: 0, parts_tax_percent: 8, prices: PRICES.after }, SOLD = { work_item: 'Labour', part_item: 'Parts' };
+  /** Three small parts. The shop rounds the tax of each, 0.27 in all, and QuickBooks that of the three together, 0.26. */
+  const small = async ({ receive, add, yes }: Pick<Awaited<ReturnType<typeof shopWithBooks>>, 'receive' | 'add' | 'yes'>, id: string) => {
+    await receive(id); for (const what of ['Bolt', 'Washer', 'Clip']) await add(id, { kind: 'part', what, quantity: 1, price: 1.07 }); await yes(id, `${id}-1`);
+  };
+
+  it('⛔ in the United States: what QuickBooks rounds the other way is put right there, to the cent that was agreed to', async () => {
+    const day = await shopWithBooks({ company: { ...US, rates: { California: 8 } }, rates: PARTS_ONLY, setUp: { ...SOLD, tax_code: 'California' } }), { books, invoice, invoiceOf } = day; await small(day, 'a');
+    expect((await invoice('a')).answer).toMatchObject({ done: true, number: '1043', say: 'Invoice 1043 is in QuickBooks.' }); expect(books.invoices).toHaveLength(1);
+    const [made, change, ...more] = books.sent('invoice'); expect(more).toEqual([]); expect(made!.TxnTaxDetail).toEqual({ TxnTaxCodeRef: { value: '2' } });
+    // With all its lines, as QuickBooks has them: without them it says yes and changes nothing.
+    expect(change).toMatchObject({ Id: '145', SyncToken: '0', sparse: true, TxnTaxDetail: { TxnTaxCodeRef: { value: '2' }, TotalTax: 0.27 } }); expect(change!.Line).toHaveLength(4); expect((change!.Line as any[])[0]).toMatchObject({ Id: '1', Amount: 1.07, Description: 'Bolt' });
+    expect(books.invoices[0]).toMatchObject({ TotalAmt: 3.48, TxnTaxDetail: { TotalTax: 0.27 } }); expect(invoiceOf('a')).toMatchObject({ made: true, agreed: '3.4800', total: '3.4800' });
+  });
+
+  it('⛔ and when that does not get through, the next tap finds the invoice and says the cent, so nobody is held up by it', async () => {
+    const day = await shopWithBooks({ company: { ...US, automatic: 8, rates: {} }, rates: PARTS_ONLY, setUp: SOLD }), { books, invoice, invoiceOf } = day; await small(day, 'a');
+    books.next.busy = true; expect((await invoice('a')).errors.join()).toContain('were working on this at the same time'); expect(books.next.busy).toBe(false); expect(invoiceOf('a')).toMatchObject({ made: false });
+    // This company works the sales tax out by itself, and its answer says which tax code it took.
+    expect(books.sent('invoice').at(-1)!.TxnTaxDetail).toEqual({ TxnTaxCodeRef: { value: '91' }, TotalTax: 0.27 }); minutesLater(3);
+    expect((await invoice('a')).answer).toMatchObject({ done: true, number: '1043', say: 'Invoice 1043 is in QuickBooks. It comes to 3.47 USD there, and 3.48 USD was agreed to.' }); expect(books.invoices).toHaveLength(1); expect(books.sent('invoice')).toHaveLength(2); expect(invoiceOf('a')).toMatchObject({ made: true, total: '3.4700' });
+  });
+
   it('in the United States: a line is taxed or not, and a total that QuickBooks makes another is said', async () => {
     const { books, shop, settle, agreed, invoice, invoiceOf, visitOf, anna, seen } = await shopWithBooks({ company: { country: 'US', currency: 'USD', rates: { 'New York': 8.875 }, automatic: 8 }, rates: { currency: 'USD', tax_percent: 0, parts_tax_percent: 8, prices: PRICES.after }, setUp: { work_item: 'Labour', part_item: 'Parts' } });
     await agreed('a'); await agreed('b'); expect((await anna.tap('correct-car', { id: 'b', seen: seen('b'), deposit: 50 })).errors).toEqual([]);
@@ -95,7 +121,7 @@ describe('the tax on it', () => {
     expect((await settle({ tax_code: 'New York' })).errors).toEqual([]);
     // How much tax there is, QuickBooks says there, so it does not matter to an invoice that the shop's own is another one by now.
     expect((await shop.owner('set-repair-shop-rates', { parts_tax_percent: 9 })).errors).toEqual([]); const other = await invoice('b');
-    expect(books.sent('invoice')[1]!.TxnTaxDetail).toEqual({ TxnTaxCodeRef: { value: '2' } });
+    expect(books.sent('invoice')[1]!.TxnTaxDetail).toEqual({ TxnTaxCodeRef: { value: '2' } }); expect(books.sent('invoice'), 'more than cents is nobody’s rounding').toHaveLength(2);
     expect(other.answer.say).toBe('Invoice 1044 is in QuickBooks. It comes to 144 USD there, and 143.57 USD was agreed to. The deposit of 50 USD is not taken off there yet.');
     expect(visitOf('b')!.last_change).toBe('Made invoice 1044 in QuickBooks. It comes to 144 USD there, and 143.57 USD was agreed to. The deposit of 50 USD is not taken off there yet.'); expect(invoiceOf('b')).toMatchObject({ agreed: '143.5700', total: '144.0000' });
   });
@@ -131,6 +157,8 @@ describe('what the owner says of their QuickBooks', () => {
     const { books, shop, settle } = await shopWithBooks({ setUp: null }), row = () => shop.storage.recordsStore!.ownerGet({ publisher: 'recued-workshop', pack_slug: 'auto-repair-quickbooks' }, 'books', 'shop') as Record<string, any> | null;
     const no = async (config: Record<string, unknown>, why: string) => { const reply = await settle(config); expect(reply.errors.join()).toContain(why); };
     await no({}, 'which product or service in QuickBooks stands for work'); await no({ work_item: 'Labor' }, 'no product or service with exactly this name for work'); await no({ work_item: 'Workshop' }, 'no product or service with exactly this name for work');
+    // It would refuse every invoice with one of these: it wants to know how many of them were sold.
+    await no({ work_item: 'Pump' }, 'or counts it as stock'); await no({ work_item: 'Labour', part_item: 'Pump' }, 'or counts it as stock');
     await no({ work_item: 'Labour', part_item: 'Bolts' }, 'with exactly this name for parts'); await no({ work_item: 'Labour' }, 'write which tax code in QuickBooks it is'); await no({ work_item: 'Labour', tax_code: 'IVA' }, 'no tax code with exactly this name for work');
     await no({ ...NAMES, parts_tax_code: 'IVA 4%' }, 'no tax code with exactly this name for parts'); await no({ ...NAMES, days: -1 }, 'days to pay as a whole number'); await no({ ...NAMES, days: 1.5 }, 'days to pay as a whole number'); expect(row()).toBeNull();
     expect((await settle(NAMES)).errors).toEqual([]); expect(row()).toMatchObject({ currency: 'EUR', work_item: 'Labour', work_item_id: '11', part_item: 'Parts', part_item_id: '12', tax_code: 'IVA 21%', tax_code_id: '2', parts_tax_code: '', parts_tax_code_id: '2', tax_way: 'TaxExcluded', days: 0, us: false, coded: true, one_code: false });
@@ -139,6 +167,16 @@ describe('what the owner says of their QuickBooks', () => {
     expect((await settle({ days: 30 })).errors).toEqual([]); expect(row()).toMatchObject({ work_item: 'Labour', part_item: 'Parts', days: 30 }); expect((await settle({ clear: ['part_item'] })).errors).toEqual([]); expect(row()).toMatchObject({ part_item: null, part_item_id: '11', days: 30 }); expect((await settle()).errors).toEqual([]);
     books.items.push({ Id: '40', Name: 'Labour', Type: 'Service', Active: true }); await no({ days: 10 }, 'or has more than one');
     const { errors, answer } = await shop.owner('list-quickbooks-choices'); expect(errors).toEqual([]); expect(answer).toEqual({ company: 'Taller Rueda SL', currency: 'EUR', us: false, items: ['Labour', 'Parts', 'Labour'], codes: ['IVA 21%', 'IVA 10%'] });
+  });
+
+  it('⛔ in the United States: which tax it is, where QuickBooks does not work it out by itself', async () => {
+    const { books, shop, settle, agreed, invoice } = await shopWithBooks({ company: { country: 'US', currency: 'USD', rates: { California: 8, Tucson: 9.1 } }, rates: { currency: 'USD', tax_percent: 0, parts_tax_percent: 8, prices: PRICES.after }, setUp: null }), sold = { work_item: 'Labour', part_item: 'Parts' };
+    // Three on its list are no tax that an invoice can have.
+    expect((await shop.owner('list-quickbooks-choices')).answer).toMatchObject({ us: true, codes: ['California', 'Tucson'] });
+    expect((await settle(sold)).errors.join()).toContain('QuickBooks does not work out the sales tax by itself in this company'); for (const tax_code of ['TAX', 'NON', 'CustomSalesTax']) expect((await settle({ ...sold, tax_code })).errors.join()).toContain('no tax code with exactly this name for work');
+    expect((await settle({ ...sold, tax_code: 'California' })).errors).toEqual([]); await agreed('a'); expect((await invoice('a')).answer).toMatchObject({ say: 'Invoice 1043 is in QuickBooks.' }); expect(books.invoices[0]).toMatchObject({ TotalAmt: 143.57 });
+    // A shop that charges none has none to name.
+    expect((await shop.owner('set-repair-shop-rates', { clear: ['parts_tax_percent'] })).errors).toEqual([]); expect((await settle({ clear: ['tax_code'] })).errors).toEqual([]);
   });
 
   it('is held to the currency and the tax of the shop’s rates', async () => {

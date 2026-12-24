@@ -6,8 +6,9 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { layoutFor, layoutProblems, mergeLayout, ranFrom, recipesOf } from '../app/server/layout.mjs';
 import { sample } from '../app/server/sample.mjs';
+import { BY_APP, helpOf } from '../app/page/fields.js';
 import { WORDS } from '../app/page/words.js';
-import { layoutOf, recipe } from './helpers/packs.mjs';
+import { PUBLISHER, layoutOf, layouts, named, recipe } from './helpers/packs.mjs';
 import { written } from './helpers/write-words.mjs';
 
 const PACK = layoutOf('auto-repair');
@@ -65,6 +66,15 @@ describe('what people run from the things of a board', () => {
     for (const [board, recipe] of [['bookings', 'save-check'], ['bookings', 'move-car'], ['bookings', 'note-contact'], ['contact', 'save-check'], ['contact', 'change-booking'], ['contact', 'add-car-picture'], ['cars', 'note-contact']]) assert.ok(!of(board).has(recipe), `${board}: ${recipe}`);
   });
   it('is nothing where a board opens nothing', () => { const layout = mergeLayout(PACK, {}); assert.equal(ranFrom(layout, { block: 'board', from: 'see-cars' }).size, 0); });
+});
+
+describe('what stands below a field', () => {
+  it('⛔ whatever a recipe says of a field that a phone asks for is shown there, so none of it is too long for that', () => {
+    const actionsIn = (value) => (value === null || typeof value !== 'object' ? [] : [...(typeof value.runs === 'string' && named(value.runs).startsWith(`${PUBLISHER}/`) ? [value] : []), ...Object.values(value).flatMap(actionsIn)]); let seen = 0;
+    const lost = layouts().flatMap((layout) => actionsIn(layout.screens).flatMap(({ runs, fields }) => { const { variables } = recipe(runs); return (Array.isArray(fields) ? fields : Object.keys(variables)).filter((name) => {
+      const own = layout.fields?.[name], { help } = variables[name] ?? {}; if (!help || BY_APP.has(name) || own?.choices || own?.times) return false; seen += 1; return helpOf(typeof own === 'object' ? own : {}, { description: help }) === undefined; }).map((name) => `${runs}: ${name}`); }));
+    assert.deepEqual(lost, []); assert.ok(seen > 8, `only ${seen} were looked at`);
+  });
 });
 
 describe('what is wrong with a layout, in words', () => {
