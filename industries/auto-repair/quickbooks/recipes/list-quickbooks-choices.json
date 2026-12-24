@@ -131,14 +131,14 @@
       ]
     },
     {
-      "id": "for_work",
+      "id": "for_all",
       "transform": "ternary",
       "if": "{{step.no_code}}",
       "then": null,
       "else": "{{step.code_names}}"
     },
     {
-      "id": "for_parts",
+      "id": "for_lines",
       "transform": "ternary",
       "if": "{{step.us}}",
       "then": null,
@@ -153,8 +153,8 @@
           "currency": "{{step.preferences.result.QueryResponse.Preferences.0.CurrencyPrefs.HomeCurrency.value}}",
           "us": "{{step.us}}",
           "items": "{{step.item_names}}",
-          "codes": "{{step.for_work}}",
-          "parts_codes": "{{step.for_parts}}"
+          "codes": "{{step.for_all}}",
+          "line_codes": "{{step.for_lines}}"
         }
       ]
     }

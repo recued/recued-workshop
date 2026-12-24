@@ -516,28 +516,54 @@
       ]
     },
     {
-      "id": "parts_tax",
+      "id": "usual_tax",
+      "transform": "defaults",
+      "fields": {
+        "on_work": {
+          "value": "{{step.rates.record.tax_percent}}",
+          "fallback": null
+        },
+        "on_parts": {
+          "value": "{{step.rates.record.parts_tax_percent}}",
+          "fallback": "{{step.rates.record.tax_percent}}"
+        }
+      }
+    },
+    {
+      "id": "car_tax",
+      "transform": "defaults",
+      "fields": {
+        "on_work": {
+          "value": "{{step.visit.record.tax_percent}}",
+          "fallback": "{{step.usual_tax.on_work}}"
+        },
+        "on_parts": {
+          "value": "{{step.visit.record.parts_tax_percent}}",
+          "fallback": "{{step.usual_tax.on_parts}}"
+        }
+      }
+    },
+    {
+      "id": "tax_now",
       "transform": "ternary",
       "if": "{{step.is_work}}",
-      "then": null,
-      "else": "{{step.rates.record.parts_tax_percent}}"
+      "then": {
+        "percent": "{{step.car_tax.on_work}}",
+        "usual": "{{step.usual_tax.on_work}}"
+      },
+      "else": {
+        "percent": "{{step.car_tax.on_parts}}",
+        "usual": "{{step.usual_tax.on_parts}}"
+      }
     },
     {
-      "id": "tax_percent",
-      "transform": "coalesce",
-      "values": [
-        "{{step.parts_tax}}",
-        "{{step.rates.record.tax_percent}}"
-      ]
-    },
-    {
-      "id": "added",
+      "id": "within",
       "transform": "switch",
       "input": "{{step.rates.record.prices}}",
       "cases": {
-        "include tax": 0
+        "include tax": "{{step.tax_now.usual}}"
       },
-      "default": "{{step.tax_percent}}"
+      "default": 0
     },
     {
       "id": "worked_out",
@@ -545,22 +571,22 @@
       "object": {
         "units": "{{step.units}}",
         "price": "{{step.next.price}}",
-        "percent": "{{step.tax_percent}}",
-        "added": "{{step.added}}",
+        "percent": "{{step.tax_now.percent}}",
+        "within": "{{step.within}}",
         "before": 0
       },
       "expression": {
         "total": {
           "$concat": {
             "parts": [
-              "round({{item.units}} * {{item.price}} * (100 + {{item.added}}) / 100 + 0.0000001, 2)"
+              "round({{item.units}} * {{item.price}} * (100 + {{item.percent}}) / (100 + {{item.within}}) + 0.0000001, 2)"
             ]
           }
         },
         "tax": {
           "$concat": {
             "parts": [
-              "round(round({{item.units}} * {{item.price}} * (100 + {{item.added}}) / 100 + 0.0000001, 2) * {{item.percent}} / (100 + {{item.percent}}) + 0.0000001, 2)"
+              "round(round({{item.units}} * {{item.price}} * (100 + {{item.percent}}) / (100 + {{item.within}}) + 0.0000001, 2) * {{item.percent}} / (100 + {{item.percent}}) + 0.0000001, 2)"
             ]
           }
         },
@@ -572,8 +598,8 @@
           }
         },
         "exact": {
-          "total": "round({{item.units}} * {{item.price}} * (100 + {{item.added}}) / 100 + 0.0000001, 2)",
-          "tax": "round(round({{item.units}} * {{item.price}} * (100 + {{item.added}}) / 100 + 0.0000001, 2) * {{item.percent}} / (100 + {{item.percent}}) + 0.0000001, 2)"
+          "total": "round({{item.units}} * {{item.price}} * (100 + {{item.percent}}) / (100 + {{item.within}}) + 0.0000001, 2)",
+          "tax": "round(round({{item.units}} * {{item.price}} * (100 + {{item.percent}}) / (100 + {{item.within}}) + 0.0000001, 2) * {{item.percent}} / (100 + {{item.percent}}) + 0.0000001, 2)"
         }
       }
     },
@@ -671,7 +697,7 @@
           "promised_on": "{{step.next.promised_on}}",
           "total": "{{step.money.total}}",
           "tax": "{{step.money.tax}}",
-          "tax_percent": "{{step.tax_percent}}",
+          "tax_percent": "{{step.tax_now.percent}}",
           "plate": "{{step.visit.record.plate}}",
           "plate_print": "{{step.visit.record.plate_print}}",
           "car": "{{step.visit.record.car}}",
@@ -695,7 +721,7 @@
         "promised_on": "{{step.next.promised_on}}",
         "total": "{{step.money.total}}",
         "tax": "{{step.money.tax}}",
-        "tax_percent": "{{step.tax_percent}}",
+        "tax_percent": "{{step.tax_now.percent}}",
         "state": "open",
         "changed_by": "{{step.person.record.name}}",
         "changed_by_id": "{{step.person.record.id}}"

@@ -258,7 +258,7 @@ describe('people and screens', () => {
 describe('the service the shop keeps its books in', () => {
   const QB = 'make-invoice-quickbooks', CORE = 'accounting-quickbooks', OURS = 'auto-repair-quickbooks', EXTRA = KIT.extras.find((one) => one.recipe === QB), CORE_NAME = 'Accounting & Bookkeeping - QuickBooks Online';
   /** What the service has, as `list-quickbooks-choices` tells it. */
-  const HAS = { company: 'Taller Rueda SL', currency: 'EUR', us: false, items: ['Labour', 'Parts'], codes: ['IVA 21%', 'IVA 10%'], parts_codes: ['IVA 21%', 'IVA 10%'] }, tells = (data) => ({ success: true, errors: [], output: { render: [{ type: 'summary', data }] } }), refuses = (error) => ({ success: false, errors: [error] });
+  const HAS = { company: 'Taller Rueda SL', currency: 'EUR', us: false, items: ['Labour', 'Parts'], codes: ['IVA 21%', 'IVA 10%'], line_codes: ['IVA 21%', 'IVA 10%'] }, tells = (data) => ({ success: true, errors: [], output: { render: [{ type: 'summary', data }] } }), refuses = (error) => ({ success: false, errors: [error] });
   /** A shop with the owner, a front desk and a mechanic. `of`: its connections for the pack. */
   const shop = async ({ of = {}, packs } = {}) => {
     const owner = makeOwner({ market: MARKET, recipes: FORMS, ...(packs ? { packs } : {}), connections: { [CORE]: { slot: 'quickbooks', ...of } } }), at = await start({ owner }), ran = []; owner.answer = () => tells(HAS);
@@ -297,18 +297,18 @@ describe('the service the shop keeps its books in', () => {
   });
   it('its form offers the names the service has, and is there without them too', async () => {
     const { owner, page, turn, ran, i } = await shop({ of: { on: ['books'] } }); await turn(true); const choices = ({ fields }) => fields.filter((one) => one.choices).map((one) => [one.name, one.choices.map(({ value }) => value)]);
-    const said = await page.ask(`/ask?i=${i}`), { items, codes } = HAS; assert.deepEqual(choices(said), [['work_item', items], ['part_item', items], ['tax_code', codes], ['parts_tax_code', codes]]); assert.equal(said.unread, undefined); assert.deepEqual(said.fields.map(({ name, value }) => [name, value]), [['work_item', ''], ['part_item', ''], ['tax_code', ''], ['parts_tax_code', ''], ['days', 0]]);
-    ran.length = 0; assert.equal((await page.ask('/ask', { i, values: { work_item: 'Labour', part_item: '', tax_code: 'IVA 21%', parts_tax_code: '', days: 30 } })).ok, true); assert.deepEqual(ran, [['set-up-quickbooks-invoices', { work_item: 'Labour', tax_code: 'IVA 21%', days: 30, clear: ['part_item', 'parts_tax_code'] }]]);
+    const said = await page.ask(`/ask?i=${i}`), { items, codes } = HAS; assert.deepEqual(choices(said), [['work_item', items], ['part_item', items], ['tax_code', codes], ['parts_tax_code', codes], ['no_tax_code', codes]]); assert.equal(said.unread, undefined); assert.deepEqual(said.fields.map(({ name, value }) => [name, value]), [['work_item', ''], ['part_item', ''], ['tax_code', ''], ['parts_tax_code', ''], ['no_tax_code', ''], ['days', 0]]);
+    ran.length = 0; assert.equal((await page.ask('/ask', { i, values: { work_item: 'Labour', part_item: '', tax_code: 'IVA 21%', parts_tax_code: '', no_tax_code: '', days: 30 } })).ok, true); assert.deepEqual(ran, [['set-up-quickbooks-invoices', { work_item: 'Labour', tax_code: 'IVA 21%', days: 30, clear: ['part_item', 'parts_tax_code', 'no_tax_code'] }]]);
     // What is saved is the add-on's own, and not the industry's.
-    owner.records[`${OURS}/books/shop`] = { work_item: 'Labour', days: 30 }; owner.records['auto-repair/books/shop'] = { work_item: 'Another' }; assert.deepEqual((await page.ask(`/ask?i=${i}`)).fields.map(({ value }) => value), ['Labour', '', '', '', 30]);
-    owner.answer = () => refuses({ code: 'TOKEN_REFRESH_FAILED', message: 'OAuth2 refresh returned 400 ' }); const without = await page.ask(`/ask?i=${i}`); assert.deepEqual([choices(without), without.unread, without.fields.length], [[], { why: 'account', say: 'QuickBooks', pack: CORE_NAME }, 5]);
+    owner.records[`${OURS}/books/shop`] = { work_item: 'Labour', days: 30 }; owner.records['auto-repair/books/shop'] = { work_item: 'Another' }; assert.deepEqual((await page.ask(`/ask?i=${i}`)).fields.map(({ value }) => value), ['Labour', '', '', '', '', 30]);
+    owner.answer = () => refuses({ code: 'TOKEN_REFRESH_FAILED', message: 'OAuth2 refresh returned 400 ' }); const without = await page.ask(`/ask?i=${i}`); assert.deepEqual([choices(without), without.unread, without.fields.length], [[], { why: 'account', say: 'QuickBooks', pack: CORE_NAME }, 6]);
     owner.onRun = () => refuses({ code: 'NETWORK_ERROR', message: 'quickbooks-accounting server error: 500 ' }); assert.deepEqual(await page.ask('/ask', { i, values: { work_item: 'Labour' } }), { ok: false, why: 'no_answer', say: 'QuickBooks', pack: CORE_NAME, unfinished: [] });
   });
   it('⛔ asks nothing that the company has no answer to; what was saved of it before is there, so it can be emptied', async () => {
     const { owner, page, turn, i } = await shop({ of: { on: ['books'] } }), names = async () => (await page.ask(`/ask?i=${i}`)).fields.map(({ name }) => name); await turn(true);
-    owner.answer = () => tells({ ...HAS, us: true, codes: null, parts_codes: null }); assert.deepEqual(await names(), ['work_item', 'part_item', 'days']);
-    owner.answer = () => tells({ ...HAS, us: true, codes: [], parts_codes: null }); assert.deepEqual(await names(), ['work_item', 'part_item', 'tax_code', 'days'], 'it has none yet, and is asked for one');
-    owner.answer = () => tells({ ...HAS, us: true, codes: null, parts_codes: null }); for (const none of ['', null]) { owner.records[`${OURS}/books/shop`] = { work_item: 'Labour', tax_code: none, days: 0 }; assert.deepEqual(await names(), ['work_item', 'part_item', 'days']); }
+    owner.answer = () => tells({ ...HAS, us: true, codes: null, line_codes: null }); assert.deepEqual(await names(), ['work_item', 'part_item', 'days']);
+    owner.answer = () => tells({ ...HAS, us: true, codes: [], line_codes: null }); assert.deepEqual(await names(), ['work_item', 'part_item', 'tax_code', 'days'], 'it has none yet, and is asked for one');
+    owner.answer = () => tells({ ...HAS, us: true, codes: null, line_codes: null }); for (const none of ['', null]) { owner.records[`${OURS}/books/shop`] = { work_item: 'Labour', tax_code: none, days: 0 }; assert.deepEqual(await names(), ['work_item', 'part_item', 'days']); }
     owner.records[`${OURS}/books/shop`] = { work_item: 'Labour', tax_code: 'California', days: 0 }; const { fields } = await page.ask(`/ask?i=${i}`); assert.deepEqual(fields.map(({ name, value, choices }) => [name, value, choices?.length]), [['work_item', 'Labour', 2], ['part_item', '', 2], ['tax_code', 'California', undefined], ['days', 0, undefined]]);
   });
   it('turned off, nobody has it any more, and what was installed and connected stays', async () => {

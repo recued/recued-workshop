@@ -14,7 +14,7 @@ export const REPAIR_SHOP = {
   packs: ['shop-app', 'auto-repair'],
   runs: [['set-repair-shop-rates', { hourly_rate: 60, tax_percent: 21, prices: 'are before tax, and drivers see them with it', shop_name: 'Taller Rueda', shop_phone: '+34 600 000 000' }]],
   people: {
-    Anna: ['set-up-shop-phone', 'see-cars', 'see-car', 'receive-car', 'save-line', 'send-quotation', 'record-answer', 'move-car', 'correct-car', 'hand-over-car', 'cancel-visit', 'add-car-picture', 'change-car-picture', 'save-check',
+    Anna: ['set-up-shop-phone', 'see-cars', 'see-car', 'receive-car', 'save-line', 'set-car-tax', 'send-quotation', 'record-answer', 'move-car', 'correct-car', 'hand-over-car', 'cancel-visit', 'add-car-picture', 'change-car-picture', 'save-check',
       'see-free-times', 'see-bookings', 'see-booking', 'book-car', 'change-booking', 'notice-booking', 'end-booking', 'receive-booked-car', 'see-who-to-contact', 'see-message', 'note-contact'],
     Ben: ['set-up-shop-phone', 'see-cars', 'see-car', 'save-check', 'save-line', 'move-car', 'add-car-picture'],
     Board: ['see-cars', 'see-bookings', 'see-who-to-contact', 'shop-layouts', 'auto-repair-layout'],

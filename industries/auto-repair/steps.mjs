@@ -39,14 +39,16 @@ export const is = (id, left, right) => ({ id, transform: 'compare', left, operat
 export const known = (id, value) => ({ id, transform: 'compare', left: value, operator: 'is_not_empty' });
 export const count = (id, input) => ({ id, transform: 'count', input });
 /** The tiny addition settles an exact half cent upwards, where binary numbers fall short. The store takes an amount only as text. */
-const asText = (expression) => ({ $concat: { parts: [expression] } }), inCents = (expression) => `round(${expression} + 0.0000001, 2)`, TOTAL = inCents('{{item.units}} * {{item.price}} * (100 + {{item.added}}) / 100'),
-  TAX_IN = inCents(`${TOTAL} * {{item.percent}} / (100 + {{item.percent}})`);
-/** What some units of something come to, as `total`, and the `tax` within it, both in whole cents. `percent` is the tax on it. `added` is the same percentage where the
- *  price typed is before tax, and 0 where it is not; total less tax is then exactly what was typed. `price` is one unit's price as the shop types it: with
- *  `before`, the tax in it is taken out, with enough decimals to come to the same total again. `exact` has total and tax as numbers, since the store
+const asText = (expression) => ({ $concat: { parts: [expression] } }), inCents = (expression) => `round(${expression} + 0.0000001, 2)`,
+  TOTAL = inCents('{{item.units}} * {{item.price}} * (100 + {{item.percent}}) / (100 + {{item.within}})'), TAX_IN = inCents(`${TOTAL} * {{item.percent}} / (100 + {{item.percent}})`), WORTH = { total: asText(TOTAL), tax: asText(TAX_IN) };
+/** What some units of something come to, as `total`, and the `tax` within it, both in whole cents. `percent` is the tax on it, and `within` the one that is in the price already:
+ *  the shop's usual where its prices include tax, and 0 where they are before it; total less tax is then exactly what was typed. `price` is one unit's price as the shop types it:
+ *  with `before`, the tax in it is taken out, with enough decimals to come to the same total again. `exact` has total and tax as numbers, since the store
  *  writes an amount with more decimals than this does, and as text the two would differ. */
-export const priced = (id, { before = 0, ...from }) => ({ id, transform: 'project', object: { ...from, before }, expression: { total: asText(TOTAL), tax: asText(TAX_IN),
+export const priced = (id, { before = 0, ...from }) => ({ id, transform: 'project', object: { ...from, before }, expression: { ...WORTH,
   price: asText('round({{item.price}} * 100 / (100 + {{item.before}}), 4)'), exact: { total: TOTAL, tax: TAX_IN } } });
+/** The same for many lines at once, each with what it comes to `now`. One that has the tax it had, and comes to what it did, has 0 as `now.moved`. */
+export const pricedAgain = (id, array) => ({ id, transform: 'map', array, output_field: 'now', expression: { ...WORTH, moved: `abs(${TOTAL} - {{item.total}}) + abs(${TAX_IN} - {{item.tax}}) + abs({{item.percent}} - {{item.tax_percent}})` } });
 /** One number for a plate however it is written: “1234 BCD”, “1234-BCD” and “1234BCD” are one car. A car without a plate has none,
  *  so it is never taken for another. It is a number because a visit has no field for text left. */
 export const printOf = (plate) => [

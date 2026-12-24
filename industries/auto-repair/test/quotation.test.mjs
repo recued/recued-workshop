@@ -203,6 +203,18 @@ describe('tax that is added at the end', () => {
   });
 });
 
+describe('another tax for one car', () => {
+  it('⛔ the desk reads the usual one beside it and sets it, on top of what a colleague did meanwhile; the driver is asked again, at the price without it', async () => {
+    const { id, link } = await quoted('6262 TAX'), { page } = desk, button = page.locator('.work button', { hasText: 'Change the tax' }), total = () => page.textContent('.work .sum strong'); await desk.quotation(id); assert.deepEqual([await total(), await page.locator('.own-tax').count()], ['€254.10', 0]);
+    await button.click(); assert.match(await page.textContent('dialog.sheet'), /VAT for this car[\s\S]*The usual is 21%\./); assert.equal(await page.inputValue('dialog.sheet #field-tax'), '21'); await desk.fill({ tax: '0' }, 'dialog.sheet');
+    await mate.run('move-car', { id, seen: (await anna.see(id)).revision, stage: 'inspected' }); await page.click('dialog.sheet >> text=Save'); await page.locator('dialog.sheet h2', { hasText: 'Ben was first' }).waitFor(); await page.click('dialog.sheet[aria-label$="was first"] .main');
+    await page.waitForSelector('dialog.sheet #field-tax'); assert.equal(await page.inputValue('dialog.sheet #field-tax'), '0'); await page.click('dialog.sheet >> text=Save'); await page.waitForSelector('dialog.sheet', { state: 'detached' });
+    assert.deepEqual([await total(), await page.textContent('.own-tax')], ['€210.00', 'VAT for this car: 0% instead of 21%']); assert.equal(await desk.send(id), link); await lola.open(link); assert.equal(await lola.total(), '€210.00');
+    // Whoever may not set it reads it all the same.
+    await ben.quotation(id); assert.deepEqual([await ben.page.textContent('.own-tax'), await ben.page.locator('.work button', { hasText: 'Change the tax' }).count()], ['VAT for this car: 0% instead of 21%', 0]);
+  });
+});
+
 describe('the phone’s Back button', () => {
   it('closes the sheet or the camera that lies on top, keeps what was filmed, and stays at the car', async () => {
     const { id } = await anna.run('receive-car', { tap: tap(), plate: '6767 BCK', car: 'Renault Clio', ...DRIVER, wrong: 'Rattles.' }), here = `#/auto-repair/car/${id}`;

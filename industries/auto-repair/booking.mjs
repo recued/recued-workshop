@@ -297,8 +297,8 @@ const receiveBooked = recipe({
     // A line needs the shop's rates, and a price that is only the lowest one is no price yet.
     all('fixed_price', '{{step.booking.record.price}} is_not_null', '{{step.booking.record.price_from}} equal false', '{{step.rates.record}} is_not_null'),
     // The driver was told this price: with the tax in it, or before tax where that is added at the end. The line's own price is as the shop types its prices.
-    ...[['added', PRICES.after], ['before', PRICES.shown]].map(([id, which]) => ({ id, transform: 'switch', input: '{{step.rates.record.prices}}', cases: { [which]: '{{step.rates.record.tax_percent}}' }, default: 0 })),
-    priced('money', { units: 1, price: '{{step.booking.record.price}}', percent: '{{step.rates.record.tax_percent}}', added: '{{step.added}}', before: '{{step.before}}' }),
+    { id: 'within', transform: 'switch', input: '{{step.rates.record.prices}}', cases: { [PRICES.after]: 0 }, default: '{{step.rates.record.tax_percent}}' }, { id: 'before', transform: 'switch', input: '{{step.rates.record.prices}}', cases: { [PRICES.shown]: '{{step.rates.record.tax_percent}}' }, default: 0 },
+    priced('money', { units: 1, price: '{{step.booking.record.price}}', percent: '{{step.rates.record.tax_percent}}', within: '{{step.within}}', before: '{{step.before}}' }),
     either('line_ops', '{{step.fixed_price}}', [{ entity: 'line', action: 'create', args: { id: '{{step.booking.record.id}}-service', values: { visit_ref: 'visit/{{step.booking.record.id}}', kind: 'work', what: '{{step.booking.record.service}}', state: 'open', plate: '{{step.booking.record.plate}}', plate_print: '{{step.booking.record.plate_print}}', car: '{{step.booking.record.car}}',
       quantity: '1', price: '{{step.money.price}}', total: '{{step.money.total}}', tax: '{{step.money.tax}}', tax_percent: '{{step.rates.record.tax_percent}}', ...BY } } }], []),
     ...together([{ entity: 'booking', action: 'update', args: change({ state: 'here', open: false, listed: false, news: false, ...BY, last_change: 'The car is here' }) }],

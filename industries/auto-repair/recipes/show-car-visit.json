@@ -179,6 +179,30 @@
                   }
                 }
               }
+            },
+            "tax_read": {
+              "$concat": {
+                "parts": [
+                  "{{item.tax | number}}",
+                  "{{item.currency}}"
+                ],
+                "separator": " "
+              }
+            },
+            "tax": {
+              "$ternary": {
+                "if": "{{step.our_money}}",
+                "then": "{{item.tax}}",
+                "else": {
+                  "$concat": {
+                    "parts": [
+                      "{{item.tax | number}}",
+                      "{{item.currency}}"
+                    ],
+                    "separator": " "
+                  }
+                }
+              }
             }
           },
           "else": null
@@ -324,6 +348,11 @@
           "value": "{{step.invoiced.total}}"
         },
         {
+          "name": "invoice_tax",
+          "label": "Tax on the invoice",
+          "value": "{{step.invoiced.tax}}"
+        },
+        {
           "name": "next_due",
           "label": "Next service or inspection",
           "value": "{{step.visit.record.next_due}}"
@@ -431,6 +460,10 @@
         {
           "label": "Invoiced",
           "value": "{{step.invoiced.read}}"
+        },
+        {
+          "label": "Tax on the invoice",
+          "value": "{{step.invoiced.tax_read}}"
         },
         {
           "label": "Next service",

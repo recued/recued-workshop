@@ -350,7 +350,7 @@
       "transform": "map",
       "array": "{{step.with_kind}}",
       "apply": "compare",
-      "field": "tax",
+      "field": "tax_percent",
       "operator": "greater",
       "right": 0,
       "output_field": "taxed"
@@ -374,6 +374,17 @@
       "operator": "greater",
       "right": 1,
       "output_field": "several"
+    },
+    {
+      "id": "untaxed",
+      "transform": "filter",
+      "array": "{{step.with_count}}",
+      "field": "taxed",
+      "operator": "equal",
+      "value": false,
+      "skip_when": "{{step.books.record.no_tax_known}} equal true",
+      "fail_on": "{{step.untaxed}} is_not_empty",
+      "fail_reason": "There is no tax on some of this, and QuickBooks has not been told which tax code that is. The owner does that in the app’s setup, under “Invoices in QuickBooks”."
     },
     {
       "id": "billed",
@@ -442,21 +453,21 @@
               "TaxCodeRef": {
                 "value": {
                   "$ternary": {
-                    "if": "{{step.books.record.us}}",
+                    "if": "{{item.taxed}}",
                     "then": {
                       "$ternary": {
-                        "if": "{{item.taxed}}",
+                        "if": "{{step.books.record.us}}",
                         "then": "TAX",
-                        "else": "NON"
+                        "else": {
+                          "$ternary": {
+                            "if": "{{item.is_part}}",
+                            "then": "{{step.books.record.parts_tax_code_id}}",
+                            "else": "{{step.books.record.tax_code_id}}"
+                          }
+                        }
                       }
                     },
-                    "else": {
-                      "$ternary": {
-                        "if": "{{item.is_part}}",
-                        "then": "{{step.books.record.parts_tax_code_id}}",
-                        "else": "{{step.books.record.tax_code_id}}"
-                      }
-                    }
+                    "else": "{{step.books.record.no_tax_code_id}}"
                   }
                 }
               }
@@ -577,6 +588,19 @@
             "then": {},
             "else": null
           }
+        },
+        "way": {
+          "$ternary": {
+            "if": "{{item.us}}",
+            "then": null,
+            "else": {
+              "$ternary": {
+                "if": "{{item.coded}}",
+                "then": "TaxExcluded",
+                "else": "NotApplicable"
+              }
+            }
+          }
         }
       }
     },
@@ -670,64 +694,18 @@
         "body.PrivateNote": "From the shop app, for visit {{step.visit.record.id}}",
         "body.TxnTaxDetail": "{{step.taxed.code}}",
         "body.ShipAddr": "{{step.taxed.shipped}}",
-        "body.GlobalTaxCalculation": "{{step.books.record.tax_way}}",
+        "body.GlobalTaxCalculation": "{{step.taxed.way}}",
         "query.requestid": "{{step.try}}"
       },
       "id": "created",
       "skip_when": "{{step.left_there}} is_not_null"
     },
     {
-      "id": "got",
+      "id": "made",
       "transform": "coalesce",
       "values": [
         "{{step.created.result.Invoice}}",
         "{{step.left_there}}"
-      ]
-    },
-    {
-      "id": "cents",
-      "transform": "project",
-      "object": "{{step.got}}",
-      "expression": {
-        "away": "round(abs({{step.agreed}} - {{item.TotalAmt}}) * 100, 0)",
-        "beyond": "round(abs({{step.agreed}} - {{item.TotalAmt}}) * 100, 0) - {{step.agreed_lines.length}} / 2 - 2",
-        "tax": "round({{item.TxnTaxDetail.TotalTax}} + {{step.agreed}} - {{item.TotalAmt}}, 2)"
-      }
-    },
-    {
-      "id": "off_by_cents",
-      "transform": "all",
-      "conditions": [
-        "{{step.left_there}} is_null",
-        "{{step.got.TxnTaxDetail.TxnTaxCodeRef.value}} is_not_empty",
-        "{{step.cents.away}} greater 0",
-        "{{step.cents.beyond}} less_or_equal 0"
-      ]
-    },
-    {
-      "id": "settled",
-      "op": "recued-core.accounting-quickbooks.invoice.update",
-      "skip_when": "{{step.off_by_cents}} equal false",
-      "prompt": "Change the tax on the invoice for {{step.bill_to}} in QuickBooks by a few cents, so that it comes to {{step.agreed}} {{step.rates.record.currency}} as agreed?",
-      "args": {
-        "body.Id": "{{step.got.Id}}",
-        "body.SyncToken": "{{step.got.SyncToken}}",
-        "body.sparse": true,
-        "body.Line": "{{step.got.Line}}",
-        "body.TxnTaxDetail": {
-          "TxnTaxCodeRef": {
-            "value": "{{step.got.TxnTaxDetail.TxnTaxCodeRef.value}}"
-          },
-          "TotalTax": "{{step.cents.tax}}"
-        }
-      }
-    },
-    {
-      "id": "made",
-      "transform": "coalesce",
-      "values": [
-        "{{step.settled.result.Invoice}}",
-        "{{step.got}}"
       ]
     },
     {
@@ -743,8 +721,15 @@
             ]
           }
         },
-        "total": "round({{item.TotalAmt}}, 2)",
-        "text": {
+        "called": {
+          "$concat": {
+            "parts": [
+              "{{item.DocNumber}}"
+            ],
+            "fallback": "without a number"
+          }
+        },
+        "total": {
           "$concat": {
             "parts": [
               "floor(round({{item.TotalAmt}} * 100, 0) / 100)",
@@ -754,26 +739,23 @@
             ]
           }
         },
+        "tax": {
+          "$concat": {
+            "parts": [
+              "floor(round({{item.TxnTaxDetail.TotalTax}} * 100, 0) / 100)",
+              ".",
+              "floor(round({{item.TxnTaxDetail.TotalTax}} * 100, 0) % 100 / 10)",
+              "round({{item.TxnTaxDetail.TotalTax}} * 100, 0) % 10"
+            ]
+          }
+        },
+        "beyond": "round(abs({{step.agreed}} - {{item.TotalAmt}}) * 100, 0) - {{step.agreed_lines.length}} / 2 - 2",
         "currency": {
           "$concat": {
             "parts": [
               "{{item.CurrencyRef.value}}"
             ],
             "fallback": "{{step.rates.record.currency}}"
-          }
-        },
-        "called": {
-          "$concat": {
-            "parts": [
-              {
-                "$concat": {
-                  "parts": [
-                    "{{item.DocNumber}}"
-                  ]
-                }
-              }
-            ],
-            "fallback": "without a number"
           }
         }
       },
@@ -784,7 +766,7 @@
       "id": "differs",
       "transform": "any",
       "conditions": [
-        "{{step.theirs.total}} not_equal {{step.agreed}}",
+        "{{step.theirs.beyond}} greater 0",
         "{{step.theirs.currency}} not_equal {{step.rates.record.currency}}"
       ]
     },
@@ -814,7 +796,7 @@
                     "$concat": {
                       "parts": [
                         "It comes to",
-                        "{{item.text}}",
+                        "{{item.total}}",
                         "{{item.currency}}",
                         "there, and {{step.agreed}} {{step.rates.record.currency}} was agreed to."
                       ],
@@ -855,7 +837,7 @@
                     "$concat": {
                       "parts": [
                         "It comes to",
-                        "{{item.text}}",
+                        "{{item.total}}",
                         "{{item.currency}}",
                         "there, and {{step.agreed}} {{step.rates.record.currency}} was agreed to."
                       ],
@@ -890,7 +872,8 @@
           "their_id": "{{step.theirs.id}}",
           "currency": "{{step.theirs.currency}}",
           "agreed": "{{step.agreed}}",
-          "total": "{{step.theirs.text}}",
+          "total": "{{step.theirs.total}}",
+          "tax": "{{step.theirs.tax}}",
           "made": true,
           "changed_by": "{{step.person.record.name}}",
           "changed_by_id": "{{step.person.record.id}}"

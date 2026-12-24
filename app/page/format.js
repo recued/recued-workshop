@@ -27,6 +27,7 @@ export const makeFormat = (say) => {
     /** A number as it would be typed. */
     plain: (value) => { const n = Number(value); return value === null || value === undefined || value === '' || Number.isNaN(n) ? '' : String(n).replace('.', decimal); },
     money: (value, currency) => { const n = Number(value); if (value === null || value === undefined || value === '' || Number.isNaN(n)) return ''; try { return new Intl.NumberFormat(lang, { style: 'currency', currency: currency || 'EUR' }).format(n); } catch { return `${n.toFixed(2)} ${currency}`; } },
+    percent: (value) => new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 4 }).format(Number(value) / 100),
     /** The time today, and the day with it before that. */
     moment: (ms) => (today(new Date(Number(ms))) === today() ? time(Number(ms)) : `${day(Number(ms))} ${time(Number(ms))}`),
     /** When something happened. What says "just now" is written again as time goes by. */
@@ -52,6 +53,13 @@ export const makeSums = ({ say, fmt, currency, tax }) => {
     /** What comes below it. */
     below: (lines) => { const of = sum(lines, 'tax'); return !added && of > 0 ? say('tax_within', { amount: money(of), tax: tax?.name ?? '' }) : ''; },
   };
+};
+/** Which taxes something has, each with the field that sets it. There are none to speak of before the shop has said what its tax is. */
+export const taxesOf = (money) => (money?.taxes ?? []).filter((one) => one.percent !== null && one.percent !== undefined);
+/** What is said of something that has another tax than the shop's usual. Where there are several, `nameOf` a field names each one that is another. */
+export const ownTax = ({ say, fmt }, money, nameOf) => {
+  const taxes = taxesOf(money), others = taxes.filter((one) => Number(one.percent) !== Number(one.usual)), said = (one) => say('tax_instead', { percent: fmt.percent(one.percent), usual: fmt.percent(one.usual) });
+  return others.length > 0 ? say('tax_own', { tax: money.tax?.name ?? '', taxes: others.map((one) => (taxes.length > 1 ? `${nameOf(one.field)} ${said(one)}` : said(one))).join(', ') }) : '';
 };
 /** What something that can be booked costs, or nothing where that is not known. `plus` is the tax that comes on top. */
 export const costOf = ({ say, fmt }, { price, price_from }, currency, plus) => { const amount = fmt.money(price, currency); return amount && [price_from ? say('price_from', { price: amount }) : amount, plus && say('price_plus', { tax: plus })].filter(Boolean).join(' '); };

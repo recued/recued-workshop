@@ -1,5 +1,5 @@
-/** Tax, as a shop's own country has it (`repair-day.ts`): another one on parts than on work, or none on one of the two, and prices with the tax in them
- *  or before it. The amounts here were worked out by hand. */
+/** Tax, as a shop's own country has it (`repair-day.ts`): another one on parts than on work, or none on one of the two, prices with the tax in them or
+ *  before it, and one car that has another tax than all the others. The amounts here were worked out by hand. */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { getTransform } from '@recued/transforms';
@@ -70,12 +70,75 @@ describe('tax on work and on parts', () => {
     const { expression } = recipes.find((recipe) => recipe.recipe_id === 'save-line')!.steps.find((step) => step.id === 'worked_out')!, project = getTransform('project')!;
     const work = (object: Record<string, unknown>) => project({ object, expression }, {} as never) as { total: string; tax: string; price: string }, inCents = (value: string) => Math.round(Number(value) * 100), wrong: unknown[] = [];
     for (const percent of [0, 4.225, 5.5, 7.7, 8.25, 10, 19, 21, 25]) for (let cents = 1; cents < 60_000; cents += cents < 300 ? 1 : 37) {
-      const price = (cents / 100).toFixed(4), onTop = work({ units: '1', price, percent, added: percent, before: 0 }), inside = work({ units: '1', price, percent, added: 0, before: percent });
+      const price = (cents / 100).toFixed(4), onTop = work({ units: '1', price, percent, within: 0, before: 0 }), inside = work({ units: '1', price, percent, within: percent, before: percent });
       if (inCents(onTop.total) - inCents(onTop.tax) !== cents || inCents(inside.total) !== cents) wrong.push([percent, price, onTop, inside]);
-      if (inCents(work({ units: '1', price: inside.price, percent, added: percent, before: 0 }).total) !== cents) wrong.push([percent, price, inside.price]);
+      if (inCents(work({ units: '1', price: inside.price, percent, within: 0, before: 0 }).total) !== cents) wrong.push([percent, price, inside.price]);
       if ([onTop.total, onTop.tax, inside.tax].some((amount) => !/^\d+(\.\d{1,2})?$/.test(amount))) wrong.push([percent, price, onTop, inside]);
     }
     expect(wrong.slice(0, 5)).toEqual([]);
+  });
+});
+
+describe('the tax of one car', () => {
+  const set = (id: string, values: Record<string, unknown> = {}, seen = day.seen(id)) => day.anna.tap('set-car-tax', { id, seen, ...values });
+  const taxed = async (id: string, values: Record<string, unknown> = {}) => { const { errors, answer } = await set(id, values); expect(errors).toEqual([]); expect(answer).toMatchObject({ done: true, already: false }); return answer.say as string; };
+  const taxes = async (id: string) => (await day.anna.call('see-car', { id })).answer.money.taxes, story = async (id: string) => ((await day.anna.call('see-car', { id })).answer.story as Array<{ who: string; what: string }>).filter((one) => one.what.includes('the tax'));
+  const own = (id: string) => { const { tax_percent, parts_tax_percent } = day.visitOf(id)!; return [tax_percent, parts_tax_percent]; };
+
+  it('⛔ a driver who pays none: whichever way the shop types its prices, each line is what it costs without tax, and so is one that comes later', async () => {
+    // Two hours at 50 and a part of 100, before tax: with it, that is 60.50 and 110.
+    for (const [prices, hourly_rate, part] of [[PRICES.inside, 60.5, 110], [PRICES.shown, 50, 100], [PRICES.after, 50, 100]] as const) {
+      await rates({ hourly_rate, currency: 'EUR', tax_name: 'IVA', tax_percent: 21, parts_tax_percent: 10, prices }); const id = await day.receive(`exempt-${part}-${prices.length}`), usual = [['121.0000', '21.0000'], ['110.0000', '10.0000']], none = ['100.0000', '0.0000'];
+      await add(id, 1, { kind: 'work', what: 'Work', hours: 2 }); await add(id, 2, { kind: 'part', what: 'Part', price: part }); expect(await sums(id), prices).toEqual(usual); expect(await taxes(id)).toEqual([{ field: 'work_tax', percent: 21, usual: 21 }, { field: 'parts_tax', percent: 10, usual: 10 }]);
+      expect(await taxed(id, { tax: 0 })).toBe('The tax for this car is now 0%.'); expect(await sums(id), prices).toEqual([none, none]); expect(await taxes(id)).toEqual([{ field: 'work_tax', percent: 0, usual: 21 }, { field: 'parts_tax', percent: 0, usual: 10 }]);
+      await add(id, 3, { kind: 'part', what: 'Another part', price: part }); expect((await sums(id))[2], prices).toEqual(none);
+      // Nothing written is the usual, and that car follows the shop's rates again.
+      expect(await taxed(id)).toBe('The tax for this car is now 21% on work and 10% on parts, as usual.'); expect(await sums(id), prices).toEqual([...usual, usual[1]]); expect(own(id)).toEqual([null, null]);
+      expect(await story(id)).toMatchObject([{ who: 'Anna', what: 'Set the tax for this car to 21% on work and 10% on parts, as usual' }, { who: 'Anna', what: 'Set the tax for this car to 0%' }]);
+    }
+  });
+
+  it('⛔ a quotation that was sent with another tax counts no more; the driver says yes to the new one', async () => {
+    await rates(AMERICA); const id = await day.receive('sent-before'); await add(id, 1, { kind: 'work', what: 'Fit front pads', hours: 1.5 }); await add(id, 2, { kind: 'part', what: 'Front pads', price: 80 }); expect((await day.send(id, 'before-1', linkOf(id))).errors).toEqual([]);
+    const old = await driver(id), yes = async (from: any, total: string) => (await day.page.tap('answer-quotation', { link: linkOf(id), offer: from.offer, yes: true, name: 'Lola Ruiz', chosen: from.lines.map((line: { id: string }) => line.id), total })).answer; expect(old.total).toBe('266.6000');
+    // There is no tax on work here, so only the part is another price now, and only that one has to be sent again.
+    await taxed(id, { tax: 0 }); expect((await day.lines(id)).map((line) => line.state)).toEqual(['offered', 'open']); expect(await driver(id)).toMatchObject({ changing: true }); expect(await yes(old, '266.60')).toMatchObject({ done: false, why: 'changing' });
+    expect((await day.send(id, 'before-2', linkOf(id))).errors).toEqual([]); const now = await driver(id); expect(now.total).toBe('260.0000'); expect(await yes(now, '260.00')).toMatchObject({ done: true }); expect(day.visitOf(id)).toMatchObject({ agreed_total: '260.0000' });
+  });
+
+  it('⛔ what the driver said yes to stays as it was agreed, and that is said', async () => {
+    await rates(AMERICA); const id = await day.receive('agreed-before'); await add(id, 1, { kind: 'part', what: 'Front pads', price: 80 }); expect((await day.send(id, 'agreed-before-1', linkOf(id))).errors).toEqual([]);
+    const { offer, lines } = await driver(id); expect((await day.page.tap('answer-quotation', { link: linkOf(id), offer, yes: true, name: 'Lola Ruiz', chosen: [lines[0].id], total: '86.60' })).answer).toMatchObject({ done: true }); await add(id, 2, { kind: 'part', what: 'Wiper blades', price: 100 });
+    const agreed = (await day.lines(id))[0]; expect(await taxed(id, { parts_tax: 4 })).toBe('The tax for this car is now 0% on work and 4% on parts. What the driver said yes to stays as it was agreed.');
+    expect((await day.lines(id))[0]).toEqual(agreed); expect((await sums(id))[1]).toEqual(['104.0000', '4.0000']); expect(day.visitOf(id)).toMatchObject({ agreed_total: '86.6000' });
+  });
+
+  it('is one field where work and parts are taxed alike, and two where they are not, also only for this car', async () => {
+    await rates({ hourly_rate: 100, tax_percent: 21, prices: PRICES.after, clear: ['parts_tax_percent'] }); const id = await day.receive('fields'); expect(await taxes(id)).toEqual([{ field: 'tax', percent: 21, usual: 21 }]);
+    expect(await taxed(id, { tax: 9.5 })).toBe('The tax for this car is now 9.5%.'); expect(await taxes(id)).toEqual([{ field: 'tax', percent: 9.5, usual: 21 }]);
+    // One of the two is the usual unless it is said as well.
+    expect(await taxed(id, { work_tax: 0 })).toBe('The tax for this car is now 0% on work and 21% on parts.'); expect(await taxes(id)).toEqual([{ field: 'work_tax', percent: 0, usual: 21 }, { field: 'parts_tax', percent: 21, usual: 21 }]); expect(await taxed(id, { work_tax: 0, tax: 5 })).toBe('The tax for this car is now 0% on work and 5% on parts.');
+    // The board shows a car to everybody, and a mechanic who opens it reads its tax; only whoever may send a quotation sets it.
+    expect((await day.ben.call('see-car', { id })).answer.money.taxes).toHaveLength(2); expect((await day.ben.tap('set-car-tax', { id, seen: day.seen(id), tax: 0 })).errors).not.toEqual([]); expect(own(id)).toEqual([0, 5]);
+  });
+
+  it('⛔ a car with a tax of its own keeps that when the shop’s changes; one that has the usual follows it', async () => {
+    await rates({ hourly_rate: 100, tax_percent: 21, prices: PRICES.after, clear: ['parts_tax_percent'] }); const [mine, usual] = [await day.receive('keeps-its-own'), await day.receive('goes-along')];
+    await taxed(mine, { tax: 10 }); expect((await set(usual, { tax: 21 })).answer).toMatchObject({ done: true, already: true }); await add(usual, 1, { kind: 'work', what: 'Work', hours: 1 }); await rates({ tax_percent: 25 });
+    for (const [id, n, sum] of [[mine, 2, ['110.0000', '10.0000']], [usual, 2, ['125.0000', '25.0000']]] as const) { await add(id, n, { kind: 'work', what: 'More work', hours: 1 }); expect((await sums(id)).at(-1), id).toEqual(sum); }
+    // The line from before has the tax of that day. Setting the usual once more prices it again, though nothing about the car itself changes, and twice in a row is no trouble either.
+    const seen = day.seen(usual); expect((await sums(usual))[0]).toEqual(['121.0000', '21.0000']); expect(await taxed(usual)).toBe('The tax for this car is now 25%, as usual.'); expect(await sums(usual)).toEqual([['125.0000', '25.0000'], ['125.0000', '25.0000']]);
+    await rates({ prices: PRICES.inside }); await taxed(usual); expect(await sums(usual)).toEqual([['100.0000', '20.0000'], ['100.0000', '20.0000']]); expect(day.seen(usual)).toBe(seen); expect(await story(usual)).toHaveLength(2); expect((await set(usual)).answer).toMatchObject({ done: true, already: true }); expect(await story(usual)).toHaveLength(2);
+  });
+
+  it('⛔ leaves alone what has no price yet, a line of nothing included; and whoever was second reads who was first', async () => {
+    await rates({ hourly_rate: 100, tax_percent: 21, prices: PRICES.after, clear: ['parts_tax_percent'] }); const id = await day.receive('odd-ones'); await add(id, 1, { kind: 'part', what: 'No price yet' }); await add(id, 2, { kind: 'work', what: 'A look at it', price: 0 });
+    const [blank] = await day.lines(id), before = day.seen(id); await taxed(id, { tax: 0 }); expect((await day.lines(id))[0]).toEqual(blank); expect(await sums(id)).toEqual([[null, null], ['0.0000', '0.0000']]); expect(day.rowOf('line', (await day.lines(id))[1]!.id)).toMatchObject({ tax_percent: 0 });
+    expect((await set(id, { tax: 4 }, before)).answer).toMatchObject({ done: false, why: 'first', who: 'Anna', what: 'Set the tax for this car to 0%' }); expect(own(id)).toEqual([0, 0]);
+    // The same as it is already is no change, whatever screen it comes from.
+    const now = day.visitOf(id); expect((await set(id, { tax: 0 }, before)).answer).toMatchObject({ done: true, already: true, say: 'The tax for this car is now 0%.' }); expect(day.visitOf(id)).toEqual(now);
+    for (const wrong of [{ tax: 101 }, { work_tax: 100.5 }, { parts_tax: -1 }, { tax: 'none' }]) expect((await set(id, wrong)).errors.length, JSON.stringify(wrong)).toBeGreaterThan(0); expect(day.visitOf(id)).toEqual(now);
+    expect((await day.anna.tap('cancel-visit', { id, seen: day.seen(id), reason: 'The driver came for it' })).errors).toEqual([]); expect((await set(id, { tax: 5 })).errors.join()).toContain('This car has left the shop');
   });
 });
 

@@ -8,7 +8,7 @@ const price = (value) => Number(value).toFixed(2), today = () => { const now = n
  *  `known`: where the names come from that the owner chooses from. A question it has `null` for is one that this company has no answer to, so it is not asked. */
 const booksIn = ({ service, at, core, of }) => { const id = service.toLowerCase(); return {
   recipe: `make-invoice-${id}`, name: `Invoices in ${service}`, jobs: ['front-desk'], pack: `auto-repair-${id}`, brings: { [`accounting-${id}`]: { name: core, publisher: 'recued-core', needs: ['install_bulk_pack', 'mail_send'], along: ['Email / Outbox Pack'] } }, connection: { pack: `accounting-${id}`, name: core, slot: id, service },
-  needs: `Once a car is ready, the front desk makes its invoice with one tap: each line the driver said yes to, with its tax. It needs ${service} connected in your Recued, through an app of your own at ${at}. ${service} gets whom the invoice is for, the driver’s email, the car, its number plate, and each line with its price. Nothing is sent to the driver.`,
+  needs: `Once a car is ready, the front desk makes its invoice with one tap, from the lines the driver said yes to. ${service} works out the tax. It needs ${service} connected in your Recued, through an app of your own at ${at}. ${service} gets whom the invoice is for, the driver’s email, the car, its number plate, and each line with its price. Nothing is sent to the driver.`,
   ask: { recipe: `set-up-${id}-invoices`, saved: { entity: 'books', id: 'shop' }, usual: { days: 0 }, known: { recipe: `list-${id}-choices`, of } },
 }; };
 const MECHANIC = ['set-up-shop-phone', 'see-cars', 'see-car', 'save-check', 'save-line', 'move-car', 'add-car-picture'];
@@ -19,7 +19,7 @@ export default {
   /** The first is for whoever sets the app up, so it can do all the work there is. */
   jobs: [
     { id: 'front-desk', name: 'Front desk', says: 'Books cars in, receives them, sends quotations, writes down answers, hands cars over and writes to drivers. Can do all a mechanic can.',
-      recipes: [...MECHANIC, 'see-free-times', 'see-bookings', 'see-booking', 'book-car', 'change-booking', 'notice-booking', 'end-booking', 'receive-booked-car', 'receive-car', 'send-quotation', 'record-answer', 'hand-over-car', 'correct-car', 'cancel-visit', 'change-car-picture', 'see-who-to-contact', 'see-message', 'note-contact'] },
+      recipes: [...MECHANIC, 'see-free-times', 'see-bookings', 'see-booking', 'book-car', 'change-booking', 'notice-booking', 'end-booking', 'receive-booked-car', 'receive-car', 'set-car-tax', 'send-quotation', 'record-answer', 'hand-over-car', 'correct-car', 'cancel-visit', 'change-car-picture', 'see-who-to-contact', 'see-message', 'note-contact'] },
     { id: 'mechanic', name: 'Mechanic', says: 'Goes through the checks, takes pictures, adds work and parts, and moves cars on.', recipes: MECHANIC },
     { id: 'wall', name: 'Wall screen', as: 'wall', says: 'Shows the board, and can change nothing.', recipes: ['see-cars'] },
   ],
@@ -27,7 +27,7 @@ export default {
   extras: [
     { recipe: 'put-in-customer-words', name: 'An AI puts the work into the driver’s words', jobs: ['front-desk'], needs: 'It needs an AI connected in Recued. For each line without words, that AI gets the work, the check it came from, the reading and the mechanic’s note. It gets no name, no number plate and no price.' },
     { recipe: 'email-quotation', with: ['email-message'], name: 'Send quotations and messages by email', jobs: ['front-desk'], also: ['data.mail'], needs: 'It needs a mailbox in Recued that can send, chosen in “Your repair shop’s rates”.' },
-    booksIn({ service: 'QuickBooks', at: 'Intuit', core: 'Accounting & Bookkeeping - QuickBooks Online', of: { work_item: 'items', part_item: 'items', tax_code: 'codes', parts_tax_code: 'parts_codes' } }),
+    booksIn({ service: 'QuickBooks', at: 'Intuit', core: 'Accounting & Bookkeeping - QuickBooks Online', of: { work_item: 'items', part_item: 'items', tax_code: 'codes', parts_tax_code: 'line_codes', no_tax_code: 'line_codes' } }),
     booksIn({ service: 'Xero', at: 'Xero', core: 'Accounting & Bookkeeping - Xero', of: { organisation: 'organisations', work_account: 'accounts', part_account: 'accounts', tax_rate: 'rates', parts_tax_rate: 'rates' } }),
   ],
   /** With these the front desk can book cars in from the first day. Drivers see nothing of them until their page has an address. */

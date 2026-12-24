@@ -1,7 +1,7 @@
 /** Numbers as people type them and amounts as they are shown: in their own language, and never a wrong amount for a mark. */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { cents, costOf, fromCents, makeFormat, makeSums, today, typedNumber } from '../app/page/format.js';
+import { cents, costOf, fromCents, makeFormat, makeSums, ownTax, taxesOf, today, typedNumber } from '../app/page/format.js';
 import { makeSay } from '../app/page/words.js';
 
 describe('a typed number', () => {
@@ -32,6 +32,16 @@ describe('what some lines come to', () => {
     const cost = (row, plus) => costOf({ say, fmt }, row, 'USD', plus); assert.equal(cost({ price: '89.0000' }), '$89.00'); assert.equal(cost({ price: '89.0000', price_from: true }, ''), 'from $89.00');
     assert.equal(cost({ price: '89.0000' }, 'Sales tax'), '$89.00 plus Sales tax'); assert.equal(cost({ price: '89.0000', price_from: true }, 'VAT'), 'from $89.00 plus VAT'); assert.equal(cost({ price: null }, 'VAT'), ''); assert.equal(cost({ price: '0.0000' }), '$0.00');
   });
+});
+
+describe('the tax of one thing', () => {
+  const say = makeSay({ lang: 'en', thing: 'car' }), fmt = makeFormat(say), names = { work_tax: 'Work', parts_tax: 'Parts' }, said = (...taxes) => ownTax({ say, fmt }, { tax: { name: 'Sales tax' }, taxes: taxes.map(([field, percent, usual]) => ({ field, percent, usual })) }, (field) => names[field]);
+  it('⛔ is said where it is not the shop’s usual, and only then', () => {
+    assert.equal(said(['tax', 0, 9.5]), 'Sales tax for this car: 0% instead of 9.5%'); assert.equal(said(['tax', '9.5000', 9.5]), ''); assert.equal(said(), ''); assert.equal(ownTax({ say, fmt }, undefined, String), '');
+    assert.equal(said(['work_tax', 0, 0], ['parts_tax', 4, 8.375]), 'Sales tax for this car: Parts 4% instead of 8.375%'); assert.equal(said(['work_tax', 5, 0], ['parts_tax', 0, 8.375]), 'Sales tax for this car: Work 5% instead of 0%, Parts 0% instead of 8.375%');
+  });
+  it('is nothing to set before the shop has said what its own is; none at all is a tax too', () => { const none = { field: 'tax', percent: null, usual: null }, zero = { field: 'tax', percent: 0, usual: 0 }; assert.deepEqual([taxesOf({ taxes: [none] }), taxesOf(null), taxesOf({}), taxesOf({ taxes: [zero] })], [[], [], [], [zero]]); });
+  it('is written as the person’s language writes a percentage', () => { const es = makeFormat((name) => (name === 'lang' ? 'es' : name)); assert.equal(es.percent('9.5000').replace(/\s/g, ' '), '9,5 %'); assert.equal(fmt.percent(8.8751), '8.8751%'); });
 });
 
 describe('what the person reads', () => {

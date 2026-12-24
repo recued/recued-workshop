@@ -4,7 +4,7 @@
   "slug": "auto-repair-xero",
   "publisher": "recued-workshop",
   "name": "Auto Repair: invoices in Xero",
-  "description": "Use Auto Repair: invoices in Xero in Recued beside Auto Repair: once a driver has said yes and the work is done, one tap in the shop app makes the invoice in your Xero, with every line, its tax and the number plate, and the car keeps its number. It is a draft until you approve it, it is never made twice, and nothing is sent to the driver.",
+  "description": "Use Auto Repair: invoices in Xero in Recued beside Auto Repair: once a driver has said yes and the work is done, one tap in the shop app makes the invoice in your Xero, with every line and the number plate. Xero works out the tax, and the car keeps the invoice’s number and what it comes to. It is a draft until you approve it, it is never made twice, and nothing is sent to the driver.",
   "version": 1,
   "recipes": [],
   "requires": [

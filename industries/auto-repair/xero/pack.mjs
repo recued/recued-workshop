@@ -1,11 +1,14 @@
 /** Invoices in Xero, for a repair shop that keeps its books there. An add-on to Auto Repair: the shop turns it on in the app's setup, and Recued's own
  *  Xero pack signs in and makes the calls. Here is what Xero wants of an invoice.
  *
- *  Every line names the account the money goes to, by its code, and a tax rate. Xero takes the tax of a line as it is told, so what the invoice comes to is
- *  exactly what the driver agreed to. One sign-in can open several organisations, and then each call names the one it is for. */
+ *  Every line names the account the money goes to, by its code, and a tax rate, and Xero works the tax out from that. Where drivers see prices with the tax in them, so
+ *  does Xero, and the invoice comes to exactly what they agreed to. One sign-in can open several organisations, and then each call names the one it is for.
+ *
+ *  All of this has only been read in what Xero says of its API: it was never tried with a real one. */
 import { CLEAR, PUBLISHER, RECUED, any, canary, entity, first, fresh, guard, numbers, object, operation, pack, recipe, refuse, settings, sure, yesNo } from '../../../shared/parts.mjs';
-import { NET, SAYS, TAX, TAXES, TRY, amount, asSaid, byKind, invoiceRecipe, keepBooks, samePerson } from '../invoice.mjs';
+import { SAYS, TAXES, TRY, asSaid, byKind, invoiceRecipe, keepBooks, samePerson } from '../invoice.mjs';
 import { C, SLUG as SHOP_PACK, count, is, known } from '../steps.mjs';
+import { PRICES } from '../usual.mjs';
 
 const VERSION = 1, SLUG = `${SHOP_PACK}-xero`, CORE = 'accounting-xero', SERVICE = 'Xero';
 const B = (op) => `${PUBLISHER}.${SLUG}.${op}`, X = (op) => `${RECUED}.${CORE}.${op}`, requires = ['read_connection_xero'];
@@ -31,8 +34,10 @@ const BOOK = (field) => `{{step.books.record.${field}}}`, IN = { 'header.xero-te
 const TYPE = byKind(BOOK('tax_type'), BOOK('parts_tax_type'));
 const makeInvoice = invoiceRecipe({
   id: 'make-invoice-xero', pack: SLUG, service: SERVICE, books: B('books.get'), core: CORE, requires,
-  // One of each, at the price of the whole line: Xero works a line out from its price for one, and so it comes to what was agreed to the cent.
-  line: { Description: SAYS, Quantity: 1, UnitAmount: NET, TaxAmount: TAX, AccountCode: byKind(BOOK('work_account'), { $concat: { parts: [BOOK('part_account')], fallback: BOOK('work_account') } }),
+  // As the driver saw it: with the tax in each price, or before tax and with the tax at the end. `less`: how often the tax comes off what they agreed to for a line.
+  before_lines: [{ id: 'way', transform: 'switch', input: '{{step.rates.record.prices}}', cases: { [PRICES.after]: { amounts: 'Exclusive', less: 1 } }, default: { amounts: 'Inclusive', less: 0 } }],
+  // One of each, at the price of the whole line: Xero works a line out from its price for one, and an hour's price need not come to it to the cent.
+  line: { Description: SAYS, Quantity: 1, UnitAmount: 'round({{item.total}} - {{item.tax}} * {{step.way.less}}, 2)', AccountCode: byKind(BOOK('work_account'), { $concat: { parts: [BOOK('part_account')], fallback: BOOK('work_account') } }),
     TaxType: { $ternary: { if: '{{item.taxed}}', then: TYPE, else: { $ternary: { if: byKind(BOOK('work_free'), BOOK('parts_free')), then: TYPE, else: 'NONE' } } } } },
   customer: [
     // Xero has a name only once, however it is written, so it is compared that way.
@@ -49,18 +54,18 @@ const makeInvoice = invoiceRecipe({
     { id: 'short', transform: 'truncate', input: '{{step.visit.record.id}}', max_length: 8, suffix: '' },
     fresh('theirs_all', X('invoice.search'), { 'query.searchTerm': '{{step.short}}', 'query.Statuses': 'DRAFT,SUBMITTED,AUTHORISED,PAID', ...IN }, { skip_when: '{{step.invoice.record}} is_null' }),
     { id: 'left_there', transform: 'find', array: '{{step.theirs_all.result.Invoices}}', field: 'Reference', operator: 'contains', value: '{{step.short}}' },
-    // What the driver agreed to has the tax of that day. If the shop's was changed since, it is not what the tax rate there says.
+    // What the driver agreed to can have another tax than the rate there is for: the shop's of that day, or one that was only for this car.
     { id: 'other_tax', transform: 'filter', array: '{{step.with_tax}}', conditions: [{ field: 'taxed', operator: 'equal', value: true }, { field: 'tax_percent', operator: 'not_in', value: ['{{step.rates.record.tax_percent}}', '{{step.rates.record.parts_tax_percent}}'] }] },
     any('taxed_before', '{{step.other_tax}} is_not_empty'),
   ],
   for_whom: '{{step.left_there.Contact.ContactID}}',
   make: [{ op: X('invoice.create'), prompt: 'Make an invoice for {{step.bill_to}} in Xero: {{step.agreed}} {{step.rates.record.currency}}?', args: {
-    'body.Type': 'ACCREC', 'body.Contact': '{{step.whom.sent}}', 'body.LineItems': '{{step.billed}}', 'body.LineAmountTypes': 'Exclusive', 'body.Date': '{{step.today}}', 'body.DueDate': '{{step.due}}',
+    'body.Type': 'ACCREC', 'body.Contact': '{{step.whom.sent}}', 'body.LineItems': '{{step.billed}}', 'body.LineAmountTypes': '{{step.way.amounts}}', 'body.Date': '{{step.today}}', 'body.DueDate': '{{step.due}}',
     'body.Reference': '{{step.about.title}} · {{step.short}}', 'body.CurrencyCode': '{{step.rates.record.currency}}', 'body.Status': '{{step.whom.status}}', 'header.idempotency-key': TRY, ...IN } }],
   theirs: '{{step.created.result.Invoices.0}}',
-  reads: { id: '{{item.InvoiceID}}', number: asSaid('{{item.InvoiceNumber}}'), total: 'round({{item.Total}}, 2)', text: amount('{{item.Total}}'), currency: { $concat: { parts: ['{{item.CurrencyCode}}'], fallback: '{{step.rates.record.currency}}' } } },
+  reads: { id: '{{item.InvoiceID}}', number: '{{item.InvoiceNumber}}', total: '{{item.Total}}', tax: '{{item.TotalTax}}', currency: '{{item.CurrencyCode}}' },
   asides: [{ $ternary: { if: BOOK('approved'), then: null, else: 'It is a draft there until somebody approves it.' } },
-    { $ternary: { if: '{{step.taxed_before}}', then: 'Some of it was agreed when the shop had another tax. The amounts are as agreed, so look at the tax rate there.', else: null } }],
+    { $ternary: { if: '{{step.taxed_before}}', then: 'Some of it was agreed with another tax than the shop’s usual, so look at the tax rate there.', else: null } }],
 });
 
 /* ── The owner ────────────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -110,7 +115,6 @@ const setUp = recipe({
     ...taxRates, finding('rate_found', '{{step.tax_rates}}', 'Name', 'tax_rate'), refuse('rate_off', 'Xero has no tax rate for sales with exactly this name for work.', '{{step.next.tax_rate}} is_not_empty', '{{step.rate_found}} is_null'),
     finding('parts_rate_found', '{{step.tax_rates}}', 'Name', 'parts_tax_rate'), refuse('parts_rate_off', 'Xero has no tax rate for sales with exactly this name for parts.', '{{step.next.parts_tax_rate}} is_not_empty', '{{step.parts_rate_found}} is_null'),
     first('parts_rate', '{{step.parts_rate_found}}', '{{step.rate_found}}', null), first('parts_percent', '{{step.rates.record.parts_tax_percent}}', '{{step.rates.record.tax_percent}}'),
-    // The amounts would be right all the same, and what the shop says of its taxes would not.
     refuse('rate_missing', 'Your rates have a tax on work, so write which tax rate in Xero it is.', '{{step.rates.record.tax_percent}} greater 0', '{{step.rate_found}} is_null'), refuse('parts_rate_missing', 'Your rates have a tax on parts, so write which tax rate in Xero it is.', '{{step.parts_percent}} greater 0', '{{step.parts_rate}} is_null'),
     refuse('rate_other', 'In Xero that tax rate for work has another percentage than “Your repair shop’s rates” have for work.', '{{step.rate_found}} is_not_null', '{{step.rate_found.EffectiveRate}} not_equal {{step.rates.record.tax_percent}}'),
     refuse('parts_rate_other', 'In Xero the tax rate for parts has another percentage than “Your repair shop’s rates” have for parts. Write the one for parts.', '{{step.parts_rate}} is_not_null', '{{step.parts_rate.EffectiveRate}} not_equal {{step.parts_percent}}'),
@@ -127,7 +131,7 @@ const setUp = recipe({
 export const recipes = [makeInvoice, setUp, choices, canary(SLUG)];
 export const manifest = pack({
   slug: SLUG, name: 'Auto Repair: invoices in Xero', version: VERSION,
-  description: 'Use Auto Repair: invoices in Xero in Recued beside Auto Repair: once a driver has said yes and the work is done, one tap in the shop app makes the invoice in your Xero, with every line, its tax and the number plate, and the car keeps its number. It is a draft until you approve it, it is never made twice, and nothing is sent to the driver.',
+  description: 'Use Auto Repair: invoices in Xero in Recued beside Auto Repair: once a driver has said yes and the work is done, one tap in the shop app makes the invoice in your Xero, with every line and the number plate. Xero works out the tax, and the car keeps the invoice’s number and what it comes to. It is a draft until you approve it, it is never made twice, and nothing is sent to the driver.',
   tags: ['car', 'shop', 'repair', 'garage', 'invoice', 'xero', 'accounting', 'bookkeeping', 'records', 'workflow'],
   dependencies: [{ type: 'pack', slug: SHOP_PACK, min_version: 1 }, { type: 'pack', slug: CORE, min_version: 3 }], requires,
   entities, operations, recipes: recipes.map((r) => ({ recipe_id: r.recipe_id, version: r.version, visible: ![`${SLUG}-require-records-runtime`, choices.recipe_id].includes(r.recipe_id) })),

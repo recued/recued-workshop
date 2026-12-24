@@ -4,7 +4,10 @@
  *
  *  A car must never get two invoices. So the shop's own row says that one was asked for before the service is asked, and that it is there
  *  once the service has said so. When a run was cut off, or its answer never came, the next one waits until that one is over for certain,
- *  looks for its invoice in the service, and only asks for one again if there is none. */
+ *  looks for its invoice in the service, and only asks for one again if there is none.
+ *
+ *  How much tax there is, the service works out as it does for all of a shop's books. The shop's own sum is what the driver agreed to, so both are
+ *  kept with the car, and a person is told where the two are further apart than rounding makes them. */
 import { ANSWER, BY, PUBLISHER, RECUED, SHOP, all, any, either, first, fresh, guard, logged, object, orElse, recipe, refuse, sure } from '../../shared/parts.mjs';
 import { C, ID, REV, SEEN, SLUG, VERSION, VISIT_REF, now, someoneFirst, staff, sumOf, theVisit, today } from './steps.mjs';
 
@@ -15,8 +18,8 @@ const OVER = 120, BUDGET_MS = 90000;
 /** What a line says on the invoice: the words the driver read, or else the shop's own, and how many hours or pieces. No word of any language is added. */
 export const SAYS = { $concat: { separator: ' · ', parts: [{ $concat: { parts: ['{{item.words}}'], fallback: '{{item.what}}' } },
   { $ternary: { if: '{{item.by_hours}}', then: { $concat: { parts: ['{{item.hours | number}}', 'h'], separator: ' ' } }, else: { $ternary: { if: '{{item.several}}', then: { $concat: { parts: ['×', '{{item.quantity | number}}'], separator: ' ' } }, else: null } } } }] } };
-/** What it costs without tax, and the tax on it: together exactly what the driver said yes to. */
-export const NET = 'round({{item.total}} - {{item.tax}}, 2)', TAX = 'round({{item.tax}}, 2)';
+/** What it costs without tax. */
+export const NET = 'round({{item.total}} - {{item.tax}}, 2)';
 /** One thing for work and another for parts, such as an account. */
 export const byKind = (work, part) => ({ $ternary: { if: '{{item.is_part}}', then: part, else: work } });
 /** Every try has a name of its own for the service, which does the same one only once. A reason it gave to refuse an earlier try may be gone by now. */
@@ -24,9 +27,11 @@ export const TRY = '{{step.row._record.revision}}-{{step.row.id}}';
 /** Both percentages the shop's rates have. What a service is told of a tax was chosen for these, so once they change the owner has to choose again. */
 export const TAXES = '{{step.rates.record.tax_percent}}/{{step.rates.record.parts_tax_percent}}';
 /** What a service said, as the store takes it: as text, and nothing where it said nothing. */
-export const asSaid = (from) => ({ $concat: { parts: [from] } });
+export const asSaid = (from, fallback) => ({ $concat: { parts: [from], ...(fallback ? { fallback } : {}) } });
 /** An amount with both its decimals. As a number, 109.50 is 109.5. */
-export const amount = (from) => { const cents = `round(${from} * 100, 0)`; return { $concat: { parts: [`floor(${cents} / 100)`, '.', `floor(${cents} % 100 / 10)`, `${cents} % 10`] } }; };
+const amount = (from) => { const cents = `round(${from} * 100, 0)`; return { $concat: { parts: [`floor(${cents} / 100)`, '.', `floor(${cents} % 100 / 10)`, `${cents} % 10`] } }; };
+/** How many cents it is from what was agreed to, less what rounding can make: half a cent for each line, and two for the parts a tax can have. Above 0 it is another tax or another price. */
+const beyond = (total) => `round(abs({{step.agreed}} - ${total}) * 100, 0) - {{step.agreed_lines.length}} / 2 - 2`;
 const flag = (id, array, field, operator, right, output_field) => ({ id, transform: 'map', array, apply: 'compare', field, operator, right, output_field });
 /** Whether the person a customer there is for is the one this one is for: both emails, without a difference in capitals, and what stops the run. */
 export const samePerson = (service, theirs) => [
@@ -42,12 +47,12 @@ export const keepBooks = (op, table) => [
   { id: 'changed', op: op('books.update'), skip_when: '{{step.no_change}} equal true', args: { id: 'shop', expected_version: 1, expected_revision: '{{step.before.record._record.revision}}', set: '{{step.values}}', unset: [] } },
 ];
 
-/** The recipe that makes it. `line`: one line as the service takes it. `customer`: the steps that find or make the customer there, whose name is `step.name_there`, and
+/** The recipe that makes it. `line`: one line as the service takes it, and `before_lines` the steps that this needs. `customer`: the steps that find or make the customer there, whose name is `step.name_there`, and
  *  `customer_id` where their id is then, if they have one yet. `names`: what else to know about whose name can be written. `look`: the steps that find an invoice that was
  *  asked for before, as `step.left_there`, and `for_whom` whose id that one has. `make`: the call, after any steps that need the shop's own row. `theirs`: where its answer
- *  has the invoice, `reads` what this reads of it, and `asides` what else a person should know. `settle`: the steps that put something right there afterwards, from
- *  `step.got` to `step.made`. `taxes_itself`: whether the service works out how much tax there is, and is told no percentage. */
-export const invoiceRecipe = ({ id, pack, service, books, core, requires, line, customer, customer_id, names = `A customer ${service} has under exactly this name is used, and otherwise it makes one.`, look, for_whom, make, theirs, settle = [], reads, asides = [], taxes_itself = false }) => recipe({
+ *  has the invoice, `reads` where in that this finds its id, its number, what it comes to, the tax in that and its currency, and `asides` what else a person should know.
+ *  `taxes_itself`: whether the service is told no percentage in any way, so that it does not matter to it when the shop's rates have another one. */
+export const invoiceRecipe = ({ id, pack, service, books, core, requires, before_lines = [], line, customer, customer_id, names = `A customer ${service} has under exactly this name is used, and otherwise it makes one.`, look, for_whom, make, theirs, reads, asides = [], taxes_itself = false }) => recipe({
   id, pack, name: `Make the invoice in ${service}`, tags: ['staff', 'shop', 'invoice', service.toLowerCase()], depends_on: [`${PUBLISHER}.${pack}`, `${PUBLISHER}.${SLUG}`, SHOP, `${RECUED}.${core}`], requires, budget_ms: BUDGET_MS,
   description: `Only for the shop app: it makes one invoice in ${service} for the work and parts the driver said yes to, and keeps its number with the car. ${service} gets the name and email it is for, the car, its number plate, and each line with its price. Nothing is sent to the driver.`,
   variables: {
@@ -78,23 +83,24 @@ export const invoiceRecipe = ({ id, pack, service, books, core, requires, line, 
     { id: 'paid', transform: 'compare', left: '{{step.visit.record.deposit}}', operator: 'greater', right: 0 },
     { id: 'about', transform: 'project', object: '{{step.visit.record}}', expression: { title: { $concat: { parts: ['{{item.plate}}'], fallback: '{{item.car}}' } }, car: { $concat: { parts: ['{{item.plate}}', '{{item.car}}'], separator: ' ' } }, deposit: '{{item.deposit | number}}' } },
     now, today, { id: 'due_at', transform: 'date_add', date: '{{step.today}}', amount: '{{step.books.record.days}}', unit: 'days' }, { id: 'due', transform: 'date_format', date: '{{step.due_at}}', format: 'YYYY-MM-DD', time_zone: 'UTC' },
-    flag('with_kind', '{{step.agreed_lines}}', 'kind', 'equal', 'part', 'is_part'), flag('with_tax', '{{step.with_kind}}', 'tax', 'greater', 0, 'taxed'), flag('with_hours', '{{step.with_tax}}', 'hours', 'greater', 0, 'by_hours'), flag('with_count', '{{step.with_hours}}', 'quantity', 'greater', 1, 'several'),
-    { id: 'billed', transform: 'map', array: '{{step.with_count}}', expression: line },
+    flag('with_kind', '{{step.agreed_lines}}', 'kind', 'equal', 'part', 'is_part'), flag('with_tax', '{{step.with_kind}}', 'tax_percent', 'greater', 0, 'taxed'), flag('with_hours', '{{step.with_tax}}', 'hours', 'greater', 0, 'by_hours'), flag('with_count', '{{step.with_hours}}', 'quantity', 'greater', 1, 'several'),
+    ...before_lines, { id: 'billed', transform: 'map', array: '{{step.with_count}}', expression: line },
     ...customer, ...look, all('once_more', `${BEFORE} is_not_null`, '{{step.left_there}} is_null'), all('for_another', '{{step.left_there}} is_not_null', `${for_whom} not_equal ${customer_id}`),
     { id: 'started', op: C('invoice.create'), skip_when: `${BEFORE} is_not_null`, args: { id: '{{step.visit.record.id}}', values: { visit_ref: VISIT_REF, made_in: service, number: null, their_id: null, currency: '{{step.rates.record.currency}}',
       customer_name: '{{step.bill_to}}', customer_id, agreed: '{{step.agreed}}', total: null, asked_at: '{{step.now}}', made: false, ...BY } } },
     { id: 'again', op: C('invoice.update'), skip_when: '{{step.once_more}} equal false', args: { id: '{{step.visit.record.id}}', expected_version: VERSION, expected_revision: '{{step.invoice.record._record.revision}}', unset: [],
       set: { customer_name: '{{step.bill_to}}', customer_id, asked_at: '{{step.now}}', ...BY } } },
     first('row', '{{step.again.record}}', '{{step.started.record}}', BEFORE),
-    ...make.slice(0, -1), { ...make.at(-1), id: 'created', skip_when: '{{step.left_there}} is_not_null' }, first(settle.length > 0 ? 'got' : 'made', theirs, '{{step.left_there}}'), ...settle,
-    sure({ id: 'theirs', transform: 'project', object: '{{step.made}}', expression: { ...reads, called: { $concat: { parts: [reads.number], fallback: 'without a number' } } } }, '{{step.theirs.id}} is_null', `${service} did not say that it made the invoice. Look there first.`),
-    any('differs', '{{step.theirs.total}} not_equal {{step.agreed}}', '{{step.theirs.currency}} not_equal {{step.rates.record.currency}}'),
+    ...make.slice(0, -1), { ...make.at(-1), id: 'created', skip_when: '{{step.left_there}} is_not_null' }, first('made', theirs, '{{step.left_there}}'),
+    sure({ id: 'theirs', transform: 'project', object: '{{step.made}}', expression: { id: reads.id, number: asSaid(reads.number), called: asSaid(reads.number, 'without a number'), total: amount(reads.total), tax: amount(reads.tax),
+      beyond: beyond(reads.total), currency: asSaid(reads.currency, '{{step.rates.record.currency}}') } }, '{{step.theirs.id}} is_null', `${service} did not say that it made the invoice. Look there first.`),
+    any('differs', '{{step.theirs.beyond}} greater 0', '{{step.theirs.currency}} not_equal {{step.rates.record.currency}}'),
     { id: 'words', transform: 'project', object: '{{step.theirs}}', expression: Object.fromEntries([['say', ['Invoice', '{{item.called}}', `is in ${service}.`]], ['what', ['Made invoice', '{{item.called}}', `in ${service}.`]]].map(([name, parts]) => [name, { $concat: { separator: ' ', parts: [...parts,
       ...asides, { $ternary: { if: '{{step.for_another}}', then: 'It was started for somebody else before, so look there whom it is for.', else: null } },
-      { $ternary: { if: '{{step.differs}}', then: { $concat: { parts: ['It comes to', '{{item.text}}', '{{item.currency}}', 'there, and {{step.agreed}} {{step.rates.record.currency}} was agreed to.'], separator: ' ' } }, else: null } },
+      { $ternary: { if: '{{step.differs}}', then: { $concat: { parts: ['It comes to', '{{item.total}}', '{{item.currency}}', 'there, and {{step.agreed}} {{step.rates.record.currency}} was agreed to.'], separator: ' ' } }, else: null } },
       { $ternary: { if: '{{step.paid}}', then: 'The deposit of {{step.about.deposit}} {{step.rates.record.currency}} is not taken off there yet.', else: null } }] } }])) },
     { id: 'finished', op: C('invoice.update'), args: { id: '{{step.row.id}}', expected_version: VERSION, expected_revision: '{{step.row._record.revision}}', unset: [], set: { number: '{{step.theirs.number}}', their_id: '{{step.theirs.id}}', currency: '{{step.theirs.currency}}',
-      agreed: '{{step.agreed}}', total: '{{step.theirs.text}}', made: true, ...BY } } },
+      agreed: '{{step.agreed}}', total: '{{step.theirs.total}}', tax: '{{step.theirs.tax}}', made: true, ...BY } } },
     logged({ key: `${SLUG}-{{step.visit.record.id}}-invoice`, from: 'step.finished.record', industry: SLUG, thing: '{{step.visit.record.id}}', title: '{{step.about.title}}', what: '{{step.words.what}}' }),
     // Everyone's screens follow the visit. Somebody may have changed it in the seconds this took, and the invoice is there all the same.
     fresh('visit_now', C('visit.get'), { id: '{{step.visit.record.id}}' }), { id: 'told', op: C('visit.update'), args: { id: '{{step.visit.record.id}}', expected_version: VERSION, expected_revision: '{{step.visit_now.record._record.revision}}', set: { ...BY, last_change: '{{step.words.what}}' }, unset: [] } },

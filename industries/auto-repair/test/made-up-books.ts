@@ -1,7 +1,7 @@
 /** A made-up QuickBooks, and below it a made-up Xero, for the tests of the shop's invoices. They refuse what the real ones refuse, so a call that the real one
  *  would not take does not pass here either. The QuickBooks was held against two test companies of Intuit's in the United States on 24 December 2026: how it answers a
- *  request that comes twice, rounds a tax, takes one it is told, for which place it works one out, compares names, and the words it refuses with. What it does for
- *  other countries, and all of Xero, has only been read in what each says of its API. */
+ *  request that comes twice, rounds a tax, for which place it works one out, compares names, and the words it refuses with. What it does for other countries, and
+ *  all of Xero, has only been read in what each says of its API. */
 type Row = Record<string, any>;
 export const TOKEN = 'a-key-of-the-shops';
 const cents = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
@@ -40,8 +40,8 @@ export const quickBooks = ({ country = 'ES', currency = 'EUR', rates = { 'IVA 21
   const customers: Row[] = [], invoices: Row[] = [], answered = new Map<string, Row>(), asked: Array<{ method: string; what: string; body?: Row }> = [], others: string[] = [];
   /** `lose`: the next invoice is made, and its answer never comes. `refuse`: the next one is refused, as with a period that was closed. `status`: until it is 0
    *  again, nothing is done and this is the answer, as when the sign-in was ended there (401), there were too many calls (429), or it is out of order (500).
-   *  `ended`: it does not renew the sign-in any more. `away`: nobody reaches it. `busy`: somebody saves the invoice there just before the next change of one. */
-  const next = { lose: false, refuse: '', status: 0, ended: false, away: false, busy: false };
+   *  `ended`: it does not renew the sign-in any more. `away`: nobody reaches it. */
+  const next = { lose: false, refuse: '', status: 0, ended: false, away: false };
   const fault = (code: string, Message: string, Detail: string) => json({ Fault: { Error: [{ Message, Detail, code, element: '' }], type: 'ValidationFault' }, time: '2026-12-24T09:00:00.000-08:00' }, 400);
   const only = (row: Row) => { const { rate: _rate, ...shown } = row; return shown; };
   /** Capitals do not count in a name, and a space at the end of one that is looked for does. */
@@ -80,19 +80,8 @@ export const quickBooks = ({ country = 'ES', currency = 'EUR', rates = { 'IVA 21
     const taken = codes.find((one) => one.Id === told && one.TaxCodeConfigType === 'USER_DEFINED') ?? (automatic > 0 ? (away ? ELSEWHERE : HERE) : undefined), exempt = customer?.Taxable === false;
     // On the sum of what has one rate, not line by line.
     for (const [code, sum] of perCode) tax = cents(tax + sum * (us ? (exempt ? 0 : taken?.rate ?? 0) : codes.find((one) => one.Id === code)!.rate) / 100);
-    // It takes the tax that it is told, however much that is. Where it does not work it out by itself, only along with a tax code. Zero is as if nobody had told it.
-    if (us && taken !== undefined && tax > 0) tax = cents(Number(body.TxnTaxDetail?.TotalTax ?? 0)) || tax;
     return { Line: [...(body.Line as Row[]).filter((one) => one.DetailType !== 'SubTotalLineDetail').map((one, i) => ({ Id: String(i + 1), ...one })), { Amount: net, DetailType: 'SubTotalLineDetail', SubTotalLineDetail: {} }],
       TxnTaxDetail: { ...body.TxnTaxDetail, ...(us && taken !== undefined ? { TxnTaxCodeRef: { value: taken.Id } } : {}), TotalTax: tax }, TotalAmt: cents(net + tax) };
-  };
-  /** A change of one that is there. Without its lines it says yes, and leaves what there is to pay as it was. */
-  const change = (body: Row): Response => {
-    const old = invoices.find((one) => one.Id === body.Id); if (old === undefined) return fault('610', 'Object Not Found', `Object Not Found : ${body.Id}`);
-    if (next.busy) { next.busy = false; old.SyncToken = String(Number(old.SyncToken) + 1); }
-    if (body.SyncToken !== old.SyncToken) return fault('5010', 'Stale Object Error', 'Stale Object Error : You and Craig Carlson were working on this at the same time. Craig Carlson finished before you did, so your work was not saved.');
-    if (body.sparse !== true || hasNull(body)) return fault('2010', 'Request has invalid or unsupported property', 'A property has no value.');
-    const now = body.Line === undefined ? {} : sums({ ...old, ...body }); if (now instanceof Response) return now;
-    Object.assign(old, now, { SyncToken: String(Number(old.SyncToken) + 1) }); return json({ Invoice: old });
   };
   const invoice = (body: Row, requestid: string | null): Response => {
     if (requestid !== null && requestid.length > 50) return fault('2050', 'Invalid String Length', 'The request id is too long.');
@@ -114,7 +103,7 @@ export const quickBooks = ({ country = 'ES', currency = 'EUR', rates = { 'IVA 21
     if (headers.get('authorization') !== `Bearer ${TOKEN}`) return json({ fault: { type: 'AUTHENTICATION' } }, 401);
     if (next.status > 0) return json({}, next.status);
     if (method === 'GET' && what === '/query') return query(text ?? '');
-    if (method === 'POST' && what === '/invoice') return body!.Id === undefined ? invoice(body!, url.searchParams.get('requestid')) : change(body!);
+    if (method === 'POST' && what === '/invoice') return invoice(body!, url.searchParams.get('requestid'));
     if (method === 'POST' && what === '/customer') {
       if (hasNull(body)) return fault('2010', 'Request has invalid or unsupported property', 'A property has no value.');
       const called = String(body!.DisplayName).trim(); if (called.includes(':')) return fault('2040', 'Invalid String. The String may contain unsupported or illegal chars', `Element contains invalid characters. ${called}`);
@@ -144,22 +133,24 @@ export const xero = ({ opens = ['Taller Rueda SL'] as string[], currency = 'EUR'
     if (key !== null && answered.has(key)) return json({ Invoices: [answered.get(key)] });
     if (next.refuse !== '') { const why = next.refuse; next.refuse = ''; return refused(why); }
     if (JSON.stringify(body).includes('null')) return refused('A field has no value.');
-    if (body.Type !== 'ACCREC' || !['DRAFT', 'AUTHORISED'].includes(body.Status) || body.LineAmountTypes !== 'Exclusive') return refused('Invoice type, status or line amount type is not valid.');
+    if (body.Type !== 'ACCREC' || !['DRAFT', 'AUTHORISED'].includes(body.Status) || !['Exclusive', 'Inclusive'].includes(body.LineAmountTypes)) return refused('Invoice type, status or line amount type is not valid.');
     if (![body.Date, body.DueDate].every((day) => /^\d{4}-\d{2}-\d{2}$/.test(day)) || body.DueDate < body.Date) return refused('Invoice due date is not valid.');
     if (body.CurrencyCode !== currency) return refused(`Organisation is not subscribed to currency ${body.CurrencyCode}`);
-    let total = 0;
+    let [net, tax] = [0, 0];
     for (const line of body.LineItems as Row[]) {
-      if (![line.Quantity, line.UnitAmount, line.TaxAmount].every((one) => typeof one === 'number')) return refused('An amount is not a number.');
+      if (![line.Quantity, line.UnitAmount].every((one) => typeof one === 'number')) return refused('An amount is not a number.');
       if (!accounts.some((one) => one.Code === line.AccountCode && one.Status === 'ACTIVE')) return refused(`Account code '${line.AccountCode}' is not a valid code for this document.`);
-      if (line.TaxType !== 'NONE' && !taxRates.some((one) => one.TaxType === line.TaxType && one.CanApplyToRevenue)) return refused(`The TaxType code '${line.TaxType}' does not exist or cannot be used for this type of transaction.`);
-      if (line.TaxType === 'NONE' && line.TaxAmount !== 0) return refused('A line without tax has a tax amount.');
-      total = cents(total + cents(line.Quantity * line.UnitAmount) + line.TaxAmount);
+      const taken = line.TaxType === 'NONE' ? { EffectiveRate: 0 } : taxRates.find((one) => one.TaxType === line.TaxType && one.CanApplyToRevenue);
+      if (taken === undefined) return refused(`The TaxType code '${line.TaxType}' does not exist or cannot be used for this type of transaction.`);
+      // Line by line, on top of an amount or out of it.
+      const amount = cents(line.Quantity * line.UnitAmount), inside = body.LineAmountTypes === 'Inclusive', its = cents(amount * taken.EffectiveRate / (100 + (inside ? taken.EffectiveRate : 0)));
+      net = cents(net + amount - (inside ? its : 0)); tax = cents(tax + its);
     }
     // One of this name is taken, however it is written, and otherwise one is made.
     let contact = contacts.find((one) => (body.Contact.ContactID ? one.ContactID === body.Contact.ContactID : one.Name.toLowerCase() === body.Contact.Name?.toLowerCase()));
     if (contact === undefined && body.Contact.ContactID) return refused('The contact does not exist.');
     if (contact === undefined) { contact = { ContactID: `contact-${contacts.length + 1}`, ContactStatus: 'ACTIVE', ...body.Contact }; contacts.push(contact!); }
-    const made: Row = { ...body, Contact: { ContactID: contact!.ContactID, Name: contact!.Name }, InvoiceID: `invoice-${invoices.length + 1}`, InvoiceNumber: `INV-${String(invoices.length + 43).padStart(4, '0')}`, Total: total };
+    const made: Row = { ...body, Contact: { ContactID: contact!.ContactID, Name: contact!.Name }, InvoiceID: `invoice-${invoices.length + 1}`, InvoiceNumber: `INV-${String(invoices.length + 43).padStart(4, '0')}`, SubTotal: net, TotalTax: tax, Total: cents(net + tax) };
     invoices.push(made); if (key !== null) answered.set(key, made);
     if (next.lose) { next.lose = false; throw new TypeError('fetch failed'); }
     return json({ Id: 'one', Status: 'OK', Invoices: [made] });

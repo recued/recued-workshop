@@ -350,7 +350,7 @@
       "transform": "map",
       "array": "{{step.with_kind}}",
       "apply": "compare",
-      "field": "tax",
+      "field": "tax_percent",
       "operator": "greater",
       "right": 0,
       "output_field": "taxed"
@@ -374,6 +374,21 @@
       "operator": "greater",
       "right": 1,
       "output_field": "several"
+    },
+    {
+      "id": "way",
+      "transform": "switch",
+      "input": "{{step.rates.record.prices}}",
+      "cases": {
+        "are before tax, and it is added at the end": {
+          "amounts": "Exclusive",
+          "less": 1
+        }
+      },
+      "default": {
+        "amounts": "Inclusive",
+        "less": 0
+      }
     },
     {
       "id": "billed",
@@ -425,8 +440,7 @@
           }
         },
         "Quantity": 1,
-        "UnitAmount": "round({{item.total}} - {{item.tax}}, 2)",
-        "TaxAmount": "round({{item.tax}}, 2)",
+        "UnitAmount": "round({{item.total}} - {{item.tax}} * {{step.way.less}}, 2)",
         "AccountCode": {
           "$ternary": {
             "if": "{{item.is_part}}",
@@ -708,7 +722,7 @@
         "body.Type": "ACCREC",
         "body.Contact": "{{step.whom.sent}}",
         "body.LineItems": "{{step.billed}}",
-        "body.LineAmountTypes": "Exclusive",
+        "body.LineAmountTypes": "{{step.way.amounts}}",
         "body.Date": "{{step.today}}",
         "body.DueDate": "{{step.due}}",
         "body.Reference": "{{step.about.title}} · {{step.short}}",
@@ -741,8 +755,15 @@
             ]
           }
         },
-        "total": "round({{item.Total}}, 2)",
-        "text": {
+        "called": {
+          "$concat": {
+            "parts": [
+              "{{item.InvoiceNumber}}"
+            ],
+            "fallback": "without a number"
+          }
+        },
+        "total": {
           "$concat": {
             "parts": [
               "floor(round({{item.Total}} * 100, 0) / 100)",
@@ -752,26 +773,23 @@
             ]
           }
         },
+        "tax": {
+          "$concat": {
+            "parts": [
+              "floor(round({{item.TotalTax}} * 100, 0) / 100)",
+              ".",
+              "floor(round({{item.TotalTax}} * 100, 0) % 100 / 10)",
+              "round({{item.TotalTax}} * 100, 0) % 10"
+            ]
+          }
+        },
+        "beyond": "round(abs({{step.agreed}} - {{item.Total}}) * 100, 0) - {{step.agreed_lines.length}} / 2 - 2",
         "currency": {
           "$concat": {
             "parts": [
               "{{item.CurrencyCode}}"
             ],
             "fallback": "{{step.rates.record.currency}}"
-          }
-        },
-        "called": {
-          "$concat": {
-            "parts": [
-              {
-                "$concat": {
-                  "parts": [
-                    "{{item.InvoiceNumber}}"
-                  ]
-                }
-              }
-            ],
-            "fallback": "without a number"
           }
         }
       },
@@ -782,7 +800,7 @@
       "id": "differs",
       "transform": "any",
       "conditions": [
-        "{{step.theirs.total}} not_equal {{step.agreed}}",
+        "{{step.theirs.beyond}} greater 0",
         "{{step.theirs.currency}} not_equal {{step.rates.record.currency}}"
       ]
     },
@@ -808,7 +826,7 @@
               {
                 "$ternary": {
                   "if": "{{step.taxed_before}}",
-                  "then": "Some of it was agreed when the shop had another tax. The amounts are as agreed, so look at the tax rate there.",
+                  "then": "Some of it was agreed with another tax than the shop’s usual, so look at the tax rate there.",
                   "else": null
                 }
               },
@@ -826,7 +844,7 @@
                     "$concat": {
                       "parts": [
                         "It comes to",
-                        "{{item.text}}",
+                        "{{item.total}}",
                         "{{item.currency}}",
                         "there, and {{step.agreed}} {{step.rates.record.currency}} was agreed to."
                       ],
@@ -863,7 +881,7 @@
               {
                 "$ternary": {
                   "if": "{{step.taxed_before}}",
-                  "then": "Some of it was agreed when the shop had another tax. The amounts are as agreed, so look at the tax rate there.",
+                  "then": "Some of it was agreed with another tax than the shop’s usual, so look at the tax rate there.",
                   "else": null
                 }
               },
@@ -881,7 +899,7 @@
                     "$concat": {
                       "parts": [
                         "It comes to",
-                        "{{item.text}}",
+                        "{{item.total}}",
                         "{{item.currency}}",
                         "there, and {{step.agreed}} {{step.rates.record.currency}} was agreed to."
                       ],
@@ -916,7 +934,8 @@
           "their_id": "{{step.theirs.id}}",
           "currency": "{{step.theirs.currency}}",
           "agreed": "{{step.agreed}}",
-          "total": "{{step.theirs.text}}",
+          "total": "{{step.theirs.total}}",
+          "tax": "{{step.theirs.tax}}",
           "made": true,
           "changed_by": "{{step.person.record.name}}",
           "changed_by_id": "{{step.person.record.id}}"

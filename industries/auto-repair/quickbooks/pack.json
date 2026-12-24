@@ -4,7 +4,7 @@
   "slug": "auto-repair-quickbooks",
   "publisher": "recued-workshop",
   "name": "Auto Repair: invoices in QuickBooks",
-  "description": "Use Auto Repair: invoices in QuickBooks in Recued beside Auto Repair: once a driver has said yes and the work is done, one tap in the shop app makes the invoice in your QuickBooks, with every line, its tax and the number plate, and the car keeps its number. It is never made twice, it says when QuickBooks comes to another total, and nothing is sent to the driver.",
+  "description": "Use Auto Repair: invoices in QuickBooks in Recued beside Auto Repair: once a driver has said yes and the work is done, one tap in the shop app makes the invoice in your QuickBooks, with every line and the number plate. QuickBooks works out the tax, and the car keeps the invoice’s number and what it comes to. It is never made twice, a total that is not what was agreed is said, and nothing is sent to the driver.",
   "version": 1,
   "recipes": [],
   "requires": [
@@ -117,7 +117,14 @@
                     "source_operation": "books.get"
                   },
                   {
-                    "maps_to": "tax_way",
+                    "maps_to": "no_tax_code",
+                    "field_path": "t2",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "books.get"
+                  },
+                  {
+                    "maps_to": "no_tax_code_id",
                     "field_path": "s10",
                     "type": "string",
                     "optional": true,
@@ -150,6 +157,12 @@
                   {
                     "maps_to": "by_itself",
                     "field_path": "b4",
+                    "type": "boolean",
+                    "source_operation": "books.get"
+                  },
+                  {
+                    "maps_to": "no_tax_known",
+                    "field_path": "b5",
                     "type": "boolean",
                     "source_operation": "books.get"
                   },

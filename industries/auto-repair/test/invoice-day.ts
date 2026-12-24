@@ -33,8 +33,13 @@ export const invoiceDay = async ({ packs, make, up, connect, rates = {}, setUp }
   };
   const invoice = (id: string, more: Row = {}) => anna.tap(make, { id, seen: day.seen(id), bill_to: 'Lola', ...more });
   const invoiceOf = (id: string) => day.rowOf('invoice', id);
-  const factOf = async (id: string) => ((await anna.call('see-car', { id })).answer.facts as Row[]).find((fact) => fact.name === 'invoice')?.value ?? null;
-  return { ...day, settle, yes, add, agreed, invoice, invoiceOf, factOf };
+  const factOf = async (id: string, name = 'invoice') => ((await anna.call('see-car', { id })).answer.facts as Row[]).find((fact) => fact.name === name)?.value ?? null;
+  /** A car that has another tax than the shop's usual: said before the driver is asked, so they say yes to what it costs with that. */
+  const otherTax = async (id: string, values: Row) => {
+    await day.receive(id); await add(id, { kind: 'work', what: 'Change the front pads', hours: 1.5 }); await add(id, { kind: 'part', what: 'Front pads', quantity: 2, price: 24.8 });
+    expect((await anna.tap('set-car-tax', { id, seen: day.seen(id), ...values })).errors).toEqual([]); await yes(id, `${id}-1`); return id;
+  };
+  return { ...day, settle, yes, add, agreed, otherTax, invoice, invoiceOf, factOf };
 };
 /** The server runs in this process, so its clock is this one. */
 export const minutesLater = (minutes: number): void => { const at = Date.now() + minutes * 60_000; vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(at); };

@@ -12,7 +12,7 @@ import * as booking from './booking.mjs';
 import * as contact from './contact.mjs';
 import {
   C, DEPENDS, DETAILS, ID, LINK, OWNER_INSTEAD, REV, SEEN, SLUG, TAP, TEXTS, THING, TITLE, VERSION, VISIT_REF, complete, count, is, known, linkGiven, linkOp, needed, now, ops, printOf, priced, someoneFirst, staff, stays, sumOf,
-  tapped, theDoor, theVisit, today, typedDetails,
+  pricedAgain, tapped, theDoor, theVisit, today, typedDetails,
 } from './steps.mjs';
 import * as owner from './today.mjs';
 import { PRICES, RATES } from './usual.mjs';
@@ -23,6 +23,8 @@ const entities = {
     ['customer_name', 's3', 'optional', 'pii:name'], ['customer_phone', 's4', 'optional', 'pii:phone'], ['customer_email', 's5', 'optional', 'pii:email'],
     ['stage', 's6'], ['counts_as', 's7'], ['changed_by', 's8', 'pii:name'], ['changed_by_id', 's9', 'optional', 'pii:external_id'], ['question', 's10', 'optional', 'pii:content'],
     ['wrong', 't1', 'optional', 'pii:content'], ['last_change', 't2', 'pii:content'], ['mileage', 'n1', 'optional'], ['plate_print', 'n2', 'optional', 'pii:external_id'], ['deposit', 'dec1', 'optional'], ['agreed_total', 'dec2', 'optional'],
+    // Only of a car with a tax of its own: then both, on work and on parts. Any other goes by the shop's rates.
+    ['tax_percent', 'n3', 'optional'], ['parts_tax_percent', 'n4', 'optional'],
     ['promised_on', 'd1', 'optional'], ['next_due', 'd2', 'optional'], ['closed_at', 'dt1', 'optional'], ['answered_at', 'dt2', 'optional'],
     ['archived', 'b1'], ['waiting', 'b2'], ['agreed', 'b3', 'optional'], ['cancelled', 'b4'], ['deposit_returned', 'b5', 'optional'],
   ]),
@@ -55,7 +57,8 @@ const entities = {
   invoice: entity('invoice', [
     ['id', 'pk', 'pii:external_id'], ['visit_ref', 'r1', 'pii:external_id'], ['made_in', 's1'], ['number', 's2', 'optional'], ['their_id', 's3', 'optional', 'pii:external_id'], ['currency', 's4'],
     ['customer_name', 's5', 'pii:name'], ['customer_id', 's6', 'optional', 'pii:external_id'], ['changed_by', 's7', 'pii:name'], ['changed_by_id', 's8', 'optional', 'pii:external_id'],
-    ['agreed', 'dec1'], ['total', 'dec2', 'optional'], ['asked_at', 'dt1'], ['made', 'b1'],
+    // What the driver agreed to, and what the service says: what its invoice comes to, and the tax in that.
+    ['agreed', 'dec1'], ['total', 'dec2', 'optional'], ['tax', 'dec3', 'optional'], ['asked_at', 'dt1'], ['made', 'b1'],
   ]),
   ...booking.entities, ...contact.entities,
 };
@@ -105,6 +108,9 @@ const plateAndCar = (id) => ({ id, transform: 'trim', input: '{{step.visit.recor
 const rates = sure(fresh('rates', C('rates.get'), { id: 'shop' }), '{{step.rates.record}} is_null', 'The owner sets the hourly rate and the tax first, in Recued: “Your repair shop’s rates”.');
 /** How the shop shows tax to a driver: `added` at the end as a line of its own, or else inside every price. */
 const taxAdded = is('tax_added', '{{step.rates.record.prices}}', PRICES.after), TAX = { name: '{{step.rates.record.tax_name}}', added: '{{step.tax_added}}' };
+/** The tax in percent, on work and on parts: the shop's usual, and this car's, which is the usual one unless somebody has said another for it. */
+const usualTax = filled('usual_tax', { on_work: ['{{step.rates.record.tax_percent}}'], on_parts: ['{{step.rates.record.parts_tax_percent}}', '{{step.rates.record.tax_percent}}'] });
+const carTax = [usualTax, filled('car_tax', { on_work: ['{{step.visit.record.tax_percent}}', '{{step.usual_tax.on_work}}'], on_parts: ['{{step.visit.record.parts_tax_percent}}', '{{step.usual_tax.on_parts}}'] })];
 /** A change to the visit, held to the version read in this run. */
 const change = (set, unset = []) => ({ id: '{{step.visit.record.id}}', expected_version: VERSION, expected_revision: REV, set, unset });
 const visitOp = (set) => ({ entity: 'visit', action: 'update', args: change(set) });
@@ -152,7 +158,7 @@ const ownerCars = recipe({
   output: [{ type: 'table', source: 'step.table', group_by: 'stage' }],
 });
 
-const IN_WORDS = { $concat: { parts: ['{{item.total | number}}', '{{item.currency}}'], separator: ' ' } };
+const inWords = (amount) => ({ $concat: { parts: [`{{item.${amount} | number}}`, '{{item.currency}}'], separator: ' ' } }), asMoney = (amount) => ({ $ternary: { if: '{{step.our_money}}', then: `{{item.${amount}}}`, else: inWords(amount) } });
 /** Everything about one visit, read once: the shape the app's page, checklist and lines are drawn from. */
 const wholeVisit = [
   fresh('checks', C('check.search'), { filters: { visit_ref: VISIT_REF }, sort: '_record.created_at', limit: 200 }),
@@ -166,7 +172,7 @@ const wholeVisit = [
   fresh('invoice', C('invoice.get'), { id: '{{step.visit.record.id}}' }),
   // What it came to stands beside what was agreed, so work agreed to after it is noticed. A company can bill a customer in another currency than its own.
   { id: 'our_money', transform: 'compare', left: '{{step.invoice.record.currency}}', operator: 'equal', right: '{{step.rates.record.currency}}' },
-  { id: 'invoiced', transform: 'project', object: '{{step.invoice.record}}', expression: { $ternary: { if: '{{item.made}}', then: { name: { $concat: { parts: ['{{item.made_in}}', '{{item.number}}'], separator: ' ' } }, read: IN_WORDS, total: { $ternary: { if: '{{step.our_money}}', then: '{{item.total}}', else: IN_WORDS } } }, else: null } } },
+  { id: 'invoiced', transform: 'project', object: '{{step.invoice.record}}', expression: { $ternary: { if: '{{item.made}}', then: { name: { $concat: { parts: ['{{item.made_in}}', '{{item.number}}'], separator: ' ' } }, read: inWords('total'), total: asMoney('total'), tax_read: inWords('tax'), tax: asMoney('tax') }, else: null } } },
   { id: 'marks', transform: 'map', array: '{{step.checks.records}}', expression: { id: '{{item.id}}', checklist: '{{item.checklist}}', point: '{{item.point}}', label: '{{item.label}}',
     mark: '{{item.mark}}', note: '{{item.note}}', reading: '{{item.reading}}', by: '{{item.changed_by}}', at: '{{item._record.updated_at}}', revision: '{{item._record.revision}}' } },
   { id: 'lines', transform: 'map', array: '{{step.lines_kept}}', expression: { id: '{{item.id}}', kind: '{{item.kind}}', what: '{{item.what}}', words: '{{item.words}}', part: '{{item.part}}',
@@ -182,7 +188,7 @@ const wholeVisit = [
     { name: 'mileage', label: 'Mileage', value: '{{step.visit.record.mileage}}' }, { name: 'customer_name', label: 'Driver', value: '{{step.visit.record.customer_name}}' },
     { name: 'customer_phone', label: 'Phone', value: '{{step.visit.record.customer_phone}}' }, { name: 'customer_email', label: 'Email', value: '{{step.visit.record.customer_email}}' },
     { name: 'promised_on', label: 'Promised', value: '{{step.visit.record.promised_on}}' }, { name: 'deposit', label: 'Deposit', value: '{{step.visit.record.deposit}}' },
-    { name: 'agreed_total', label: 'Agreed', value: '{{step.visit.record.agreed_total}}' }, { name: 'invoice', label: 'Invoice', value: '{{step.invoiced.name}}' }, { name: 'invoice_total', label: 'Invoiced', value: '{{step.invoiced.total}}' }, { name: 'next_due', label: 'Next service or inspection', value: '{{step.visit.record.next_due}}' }], expression: '{{item}}' },
+    { name: 'agreed_total', label: 'Agreed', value: '{{step.visit.record.agreed_total}}' }, { name: 'invoice', label: 'Invoice', value: '{{step.invoiced.name}}' }, { name: 'invoice_total', label: 'Invoiced', value: '{{step.invoiced.total}}' }, { name: 'invoice_tax', label: 'Tax on the invoice', value: '{{step.invoiced.tax}}' }, { name: 'next_due', label: 'Next service or inspection', value: '{{step.visit.record.next_due}}' }], expression: '{{item}}' },
 ];
 /** The version of the list as a whole: how many lines there ever were, and how often each was changed. No line is deleted, one taken
  *  out is only marked so, and whatever happens to the list raises it. */
@@ -208,11 +214,14 @@ const seeCar = recipe({
   steps: [...staff, ...theVisit, plateAndCar('title'), ...wholeVisit, ...linesVersion('lines_revision'), ...beforeThis, ...story,
     // The next service said at an earlier visit is still right, unless it was what this visit is for.
     now, today, { id: 'last_said', transform: 'find', array: '{{step.earlier_found.records}}', field: 'next_due', operator: 'is_not_null' }, { id: 'days_to_it', transform: 'date_diff', from: '{{step.today}}', to: '{{step.last_said.next_due}}', unit: 'days' }, { id: 'still_far', transform: 'compare', left: '{{step.days_to_it}}', operator: 'greater', right: 30 }, either('next_due', '{{step.still_far}}', '{{step.last_said.next_due}}', null), taxAdded,
+    // Which of the fields of “Set the tax for one car” there is to fill in: one for all of it, or one for work and one for parts.
+    ...carTax, all('one_tax', '{{step.usual_tax.on_work}} equal {{step.usual_tax.on_parts}}', '{{step.car_tax.on_work}} equal {{step.car_tax.on_parts}}'), either('taxes', '{{step.one_tax}}', [{ field: 'tax', percent: '{{step.car_tax.on_work}}', usual: '{{step.usual_tax.on_work}}' }],
+      [{ field: 'work_tax', percent: '{{step.car_tax.on_work}}', usual: '{{step.usual_tax.on_work}}' }, { field: 'parts_tax', percent: '{{step.car_tax.on_parts}}', usual: '{{step.usual_tax.on_parts}}' }]),
     object('thing', { id: '{{step.visit.record.id}}', title: TITLE, stage: '{{step.visit.record.stage}}', counts_as: '{{step.visit.record.counts_as}}', revision: REV, closed: '{{step.visit.record.archived}}', cancelled: '{{step.visit.record.cancelled}}',
       text: '{{step.visit.record.wrong}}', question: '{{step.visit.record.question}}', waiting: '{{step.visit.record.waiting}}', agreed: '{{step.visit.record.agreed}}', facts: '{{step.facts}}',
       marks: '{{step.marks}}', lines: '{{step.lines}}', lines_revision: '{{step.lines_revision}}', pictures: '{{step.pictures}}', offers: '{{step.quotations}}', story: '{{step.story}}',
       before: { visits: '{{step.earlier}}', lines: '{{step.earlier_lines}}' }, values: { next_due: '{{step.next_due}}', bill_to: '{{step.visit.record.customer_name}}' },
-      money: { currency: '{{step.rates.record.currency}}', tax: TAX, mailbox: '{{step.rates.record.mailbox}}' } })],
+      money: { currency: '{{step.rates.record.currency}}', tax: TAX, taxes: '{{step.taxes}}', mailbox: '{{step.rates.record.mailbox}}' } })],
   output: [{ type: 'json', source: 'step.thing' }],
 });
 const ownerCar = recipe({
@@ -227,7 +236,7 @@ const ownerCar = recipe({
     { id: 'sums', transform: 'project', object: '{{step.visit.record}}', expression: { agreed: '{{item.agreed_total | number}}' } },
     { id: 'card', transform: 'to_summary', fields: [{ label: 'Car', value: TITLE }, { label: 'Stage', value: '{{step.visit.record.stage}}' }, { label: 'What is wrong', value: '{{step.visit.record.wrong}}' },
       { label: 'Driver', value: '{{step.visit.record.customer_name}}' }, { label: 'Phone', value: '{{step.visit.record.customer_phone}}' }, { label: 'Promised', value: '{{step.visit.record.promised_on}}' },
-      { label: 'Agreed', value: '{{step.sums.agreed}}' }, { label: 'Invoice', value: '{{step.invoiced.name}}' }, { label: 'Invoiced', value: '{{step.invoiced.read}}' }, { label: 'Next service', value: '{{step.visit.record.next_due}}' }, { label: 'Question', value: '{{step.visit.record.question}}' }] },
+      { label: 'Agreed', value: '{{step.sums.agreed}}' }, { label: 'Invoice', value: '{{step.invoiced.name}}' }, { label: 'Invoiced', value: '{{step.invoiced.read}}' }, { label: 'Tax on the invoice', value: '{{step.invoiced.tax_read}}' }, { label: 'Next service', value: '{{step.visit.record.next_due}}' }, { label: 'Question', value: '{{step.visit.record.question}}' }] },
     { id: 'marks_table', transform: 'to_table', array: '{{step.marks}}', columns: [{ field: 'label', label: 'Point' }, { field: 'mark', label: 'Mark' }, { field: 'reading', label: 'Reading' }, { field: 'note', label: 'Note' }, { field: 'by', label: 'By' }, { field: 'id', label: 'Id' }] },
     { id: 'lines_table', transform: 'to_table', array: '{{step.lines_read}}', columns: [{ field: 'what', label: 'Work or part' }, { field: 'kind', label: 'Kind' }, { field: 'hours', label: 'Hours' }, { field: 'quantity', label: 'Quantity' },
       { field: 'total', label: 'Price with tax' }, { field: 'tax', label: 'Tax in it' }, { field: 'state', label: 'State' }, { field: 'id', label: 'Id' }] },
@@ -349,7 +358,7 @@ const changePicture = recipe({
 const DO = { keep: 'as it is', ordered: 'ordered', done: 'done', returned: 'returned', kept: 'kept', removed: 'removed' };
 const LINE_FIELDS = ['what', 'words', 'part', 'hours', 'quantity', 'price', 'promised_on'];
 /** A line keeps the tax it was priced with, so nothing sent or agreed to changes when the shop's tax does. */
-const MONEY_OF_LINE = { total: '{{step.money.total}}', tax: '{{step.money.tax}}', tax_percent: '{{step.tax_percent}}' };
+const MONEY_OF_LINE = { total: '{{step.money.total}}', tax: '{{step.money.tax}}', tax_percent: '{{step.tax_now.percent}}' };
 const saveLine = recipe({
   id: 'save-line', pack: SLUG, name: 'Save a line of work or parts', tags: ['staff', 'shop', 'quotation'], depends_on: DEPENDS,
   description: 'Only for the shop app: it adds or changes one line of work or one part, priced with the shop’s rates. A line the driver said yes to keeps its price; a changed line has to be sent again before a yes counts.',
@@ -383,9 +392,11 @@ const saveLine = recipe({
     filled('next', { what: ['{{config.what}}', '{{step.stays.what}}'], words: ['{{config.words}}', '{{step.stays.words}}'], part: ['{{config.part}}', '{{step.stays.part}}'], hours: ['{{step.hours_now}}'],
       quantity: ['{{step.typed_quantity}}', '{{step.usual.quantity}}'], price: ['{{step.typed_price}}', '{{step.usual.price}}'], promised_on: ['{{config.promised_on}}', '{{step.stays.promised_on}}'] }),
     guard('what_needed', '{{step.next.what}} is_empty', 'Write what the work or the part is.'),
-    first('units', '{{step.next.hours}}', '{{step.next.quantity}}'), either('parts_tax', '{{step.is_work}}', null, '{{step.rates.record.parts_tax_percent}}'), first('tax_percent', '{{step.parts_tax}}', '{{step.rates.record.tax_percent}}'),
-    { id: 'added', transform: 'switch', input: '{{step.rates.record.prices}}', cases: { [PRICES.inside]: 0 }, default: '{{step.tax_percent}}' },
-    priced('worked_out', { units: '{{step.units}}', price: '{{step.next.price}}', percent: '{{step.tax_percent}}', added: '{{step.added}}' }), either('money', '{{step.next.price}}', '{{step.worked_out}}', { total: null, tax: null }),
+    first('units', '{{step.next.hours}}', '{{step.next.quantity}}'),
+    ...carTax, either('tax_now', '{{step.is_work}}', { percent: '{{step.car_tax.on_work}}', usual: '{{step.usual_tax.on_work}}' }, { percent: '{{step.car_tax.on_parts}}', usual: '{{step.usual_tax.on_parts}}' }),
+    // A price that includes tax has the shop's usual one in it, whatever this car pays.
+    { id: 'within', transform: 'switch', input: '{{step.rates.record.prices}}', cases: { [PRICES.inside]: '{{step.tax_now.usual}}' }, default: 0 },
+    priced('worked_out', { units: '{{step.units}}', price: '{{step.next.price}}', percent: '{{step.tax_now.percent}}', within: '{{step.within}}' }), either('money', '{{step.next.price}}', '{{step.worked_out}}', { total: null, tax: null }),
     // Also when only the shop's tax has changed since, saving it again prices it again.
     all('unchanged', '{{step.is_new}} equal false', '{{step.keeps}} equal true', ...LINE_FIELDS.map((f) => `{{step.next.${f}}} equal {{step.was.${f}}}`), ...['total', 'tax'].map((f) => `{{step.money.exact.${f}}} equal {{step.line.record.${f}}}`)),
     any('already', '{{step.unchanged}} equal true', '{{step.repeat}} equal true'),
@@ -403,6 +414,42 @@ const saveLine = recipe({
     { id: 'verb', transform: 'switch', input: '{{config.do}}', cases: { [DO.removed]: 'Took out', [DO.ordered]: 'Ordered', [DO.done]: 'Finished', [DO.returned]: 'Sent back', [DO.kept]: 'Kept' }, default: 'Wrote' },
     logged({ key: `${SLUG}-line-{{step.after.id}}-r{{step.after._record.revision}}`, from: 'step.after', industry: SLUG, thing: '{{step.visit.record.id}}', title: TITLE, what: '{{step.verb}} “{{step.after.what}}”', skip_when: '{{step.already}} equal true' }),
     object('answer', { done: true, already: '{{step.already}}', id: '{{step.after.id}}', revision: '{{step.after._record.revision}}', state: '{{step.after.state}}', total: '{{step.after.total}}', say: '{{step.verb}} “{{step.after.what}}”.' })],
+  output: ANSWER,
+});
+
+const PERCENT = { type: 'number', optional: true }, TAX_SAID = 'Set the tax for this car to {{step.percents}}{{step.usually}}';
+/** The lines the car's tax makes another, of those that have a price and one of these states. */
+const taxMoves = (id, states) => ({ id, transform: 'filter', array: '{{step.again}}', conditions: [{ field: 'state', operator: 'in', value: states }, { field: 'price', operator: 'is_not_null' }, { field: 'now.moved', operator: 'greater', value: 0 }] });
+const setTax = recipe({
+  id: 'set-car-tax', pack: SLUG, name: 'Set the tax for one car', tags: ['staff', 'shop', 'quotation', 'tax'], depends_on: DEPENDS,
+  description: 'Only for the shop app: it sets another tax for one car than the shop’s usual, such as 0 for a driver who pays none, and works out again what the driver has not answered yet. That has to be sent again before a yes counts. What they said yes to stays as it was agreed.',
+  variables: {
+    id: ID, seen: SEEN, tax: { label: 'Tax, in percent', ...PERCENT, help: 'On work and on parts. The shop’s usual where this is empty.' },
+    work_tax: { label: 'Tax on work, in percent', ...PERCENT, help: 'Only if it is another than on parts.' }, parts_tax: { label: 'Tax on parts, in percent', ...PERCENT, help: 'Only if it is another than on work.' },
+  },
+  steps: [...staff, ...theVisit, stillHere, rates, usualTax,
+    ...numbers({ typed_tax: ['{{config.tax}}'], typed_work_tax: ['{{config.work_tax}}'], typed_parts_tax: ['{{config.parts_tax}}'] }, 'Write the tax as a percentage, such as 9.5, or 0 where there is none.'),
+    filled('said', { on_work: ['{{step.typed_work_tax}}', '{{step.typed_tax}}'], on_parts: ['{{step.typed_parts_tax}}', '{{step.typed_tax}}'] }), filled('meant', { on_work: ['{{step.said.on_work}}', '{{step.usual_tax.on_work}}'], on_parts: ['{{step.said.on_parts}}', '{{step.usual_tax.on_parts}}'] }),
+    { id: 'work_n', transform: 'to_number', input: '{{step.meant.on_work}}' }, { id: 'parts_n', transform: 'to_number', input: '{{step.meant.on_parts}}' },
+    any('tax_off', '{{step.work_n}} greater 100', '{{step.parts_n}} greater 100'), guard('tax_check', '{{step.tax_off}} equal true', 'Tax is a percentage between 0 and 100. Write 0 where there is none.'),
+    // A car that has the usual on both has no tax of its own, so it goes on following the shop's rates.
+    all('as_usual', '{{step.work_n}} equal {{step.usual_tax.on_work}}', '{{step.parts_n}} equal {{step.usual_tax.on_parts}}'), either('own', '{{step.as_usual}}', { on_work: null, on_parts: null }, { on_work: '{{step.work_n}}', on_parts: '{{step.parts_n}}' }),
+    all('same_tax', '{{step.own.on_work}} equal {{step.visit.record.tax_percent}}', '{{step.own.on_parts}} equal {{step.visit.record.parts_tax_percent}}'),
+    // Every line is worked out again as if it were saved now. Of those that come to something else, the driver has not answered some, and the others keep what was agreed to.
+    fresh('lines_found', C('line.search'), { filters: { visit_ref: VISIT_REF }, sort: '_record.created_at', limit: 200 }), is('inside', '{{step.rates.record.prices}}', PRICES.inside), either('within', '{{step.inside}}', '{{step.usual_tax}}', { on_work: 0, on_parts: 0 }),
+    { id: 'with_tax', transform: 'enrich_by', array: '{{step.lines_found.records}}', key: 'kind', with: [{ kind: 'work', percent: '{{step.work_n}}', within: '{{step.within.on_work}}' }, { kind: 'part', percent: '{{step.parts_n}}', within: '{{step.within.on_parts}}' }], fields: { percent: 'percent', within: 'within' } },
+    { id: 'with_units', transform: 'map', array: '{{step.with_tax}}', expression: { $concat: { parts: ['{{item.hours}}'], fallback: '{{item.quantity}}' } }, output_field: 'units' }, pricedAgain('again', '{{step.with_units}}'),
+    taxMoves('to_change', ['open', 'offered']), taxMoves('agreed_before', ['accepted', 'ordered', 'done']),
+    all('already', '{{step.same_tax}} equal true', '{{step.to_change}} is_empty'), ...someoneFirst, title,
+    is('one_for_all', '{{step.work_n}}', '{{step.parts_n}}'), either('percents', '{{step.one_for_all}}', '{{step.work_n}}%', '{{step.work_n}}% on work and {{step.parts_n}}% on parts'), either('usually', '{{step.as_usual}}', ', as usual', ''),
+    any('some_agreed', '{{step.agreed_before}} is_not_empty'), either('besides', '{{step.some_agreed}}', ' What the driver said yes to stays as it was agreed.', ''),
+    ops('line', 'line_ops', '{{step.to_change}}', { total: '{{item.now.total}}', tax: '{{item.now.tax}}', tax_percent: '{{item.percent}}', state: 'open', ...BY }),
+    // The car may have this tax already and a line not: one that was saved at the same moment, or before the shop's rates changed. Then only lines change, since the store refuses a change that changes nothing.
+    either('main_ops', '{{step.same_tax}}', [], [visitOp({ tax_percent: '{{step.own.on_work}}', parts_tax_percent: '{{step.own.on_parts}}', ...BY, last_change: TAX_SAID })]),
+    { id: 'ops', transform: 'flatten', array: ['{{step.main_ops}}', '{{step.line_ops}}'] }, { id: 'saved', op: C('visit.batch'), skip_when: '{{step.already}} equal true', args: { ops: '{{step.ops}}' } },
+    logged({ key: `${SLUG}-{{step.saved.results.0.record.id}}-r{{step.saved.results.0.record._record.revision}}-tax`, from: 'step.saved.results.0.record', industry: SLUG, thing: '{{step.visit.record.id}}', title: TITLE, what: TAX_SAID, skip_when: '{{step.already}} equal true' }),
+    either('after', '{{step.same_tax}}', '{{step.visit.record}}', '{{step.saved.results.0.record}}'),
+    object('answer', { done: true, already: '{{step.already}}', id: '{{step.after.id}}', revision: '{{step.after._record.revision}}', stage: '{{step.after.stage}}', say: 'The tax for this car is now {{step.percents}}{{step.usually}}.{{step.besides}}' })],
   output: ANSWER,
 });
 
@@ -735,7 +782,7 @@ export const LAYOUT = {
     next_due: { label: 'Next service or inspection', help: 'If you know the day. A month before it, the driver is on the list “To contact”.' }, work: 'Work', on_day: 'When', total: 'Total', valid_until: 'Valid until',
     what: 'What', hours: 'Hours', quantity: 'Quantity', price: { label: 'Price', help: 'For one hour or one part, or for the whole job when you leave the hours empty. Without a price, work goes by the shop’s hourly rate.' },
     words: { label: 'In the driver’s words', long: true, help: 'This is what the driver reads. Leave it empty to show the line as you wrote it.' }, part: 'Part number',
-    stage: 'Stage', reason: 'Why', how: 'How did they say it?', bill_to: 'Invoice to', same_customer: 'Same person, although the email there is another one',
+    tax: 'In percent', work_tax: 'Work', parts_tax: 'Parts', stage: 'Stage', reason: 'Why', how: 'How did they say it?', bill_to: 'Invoice to', same_customer: 'Same person, although the email there is another one',
     service: { label: 'What for', choices: 'see-free-times' }, when: { label: 'Day and time', times: 'see-free-times', of: 'service', over: 'anyway' }, anyway: 'Also when it is full or closed',
   },
   screens: [
@@ -771,7 +818,7 @@ export const LAYOUT = {
       then: { name: 'Ready to quote', runs: 'move-car', stage: 'inspected', stages: ['received'] } },
     { id: 'quotation', name: 'Work and parts', block: 'lines', from: 'see-car', runs: 'save-line',
       kinds: [{ value: 'work', name: 'Work', fields: ['what', 'hours', 'price', 'words', 'promised_on'] }, { value: 'part', name: 'Part', fields: ['what', 'part', 'quantity', 'price', 'words', 'promised_on'] }],
-      words: 'put-in-customer-words', sends: 'send-quotation', emails: 'email-quotation', records: 'record-answer', remove: DO.removed,
+      words: 'put-in-customer-words', taxes: 'set-car-tax', sends: 'send-quotation', emails: 'email-quotation', records: 'record-answer', remove: DO.removed,
       follow: [{ do: DO.ordered, name: 'Ordered', states: ['accepted'], kinds: ['part'] }, { do: DO.done, name: 'Done', states: ['accepted', 'ordered'] },
         { do: DO.returned, name: 'Sent back', states: ['ordered'] }, { do: DO.kept, name: 'Kept', states: ['ordered'] }] },
     { id: 'message', name: 'Message', block: 'message', from: 'see-message', runs: 'note-contact', emails: 'email-message' },
@@ -795,7 +842,7 @@ const layoutRecipe = recipe({
   output: [{ type: 'json', source: 'step.answer' }],
 });
 
-export const recipes = [seeCars, seeCar, receiveCar, saveCheck, addPicture, changePicture, saveLine, customerWords, sendQuotation, emailQuotation, recordAnswer, moveCar, correctCar, handOver, cancelVisit,
+export const recipes = [seeCars, seeCar, receiveCar, saveCheck, addPicture, changePicture, saveLine, setTax, customerWords, sendQuotation, emailQuotation, recordAnswer, moveCar, correctCar, handOver, cancelVisit,
   seeMine, answerQuotation, askShop, setRates, ownerCars, ownerCar, declinedWork, ...booking.recipes, ...contact.recipes, ...owner.recipes, layoutRecipe, canary(SLUG)];
 
 const HIDDEN = new Set(['see-my-visit', 'answer-quotation', 'ask-the-shop', ...booking.HIDDEN, 'auto-repair-layout', `${SLUG}-require-records-runtime`]);

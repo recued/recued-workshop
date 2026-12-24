@@ -49,6 +49,12 @@
       "default": "",
       "help": "Only if it is another than for work. In the United States there is one for the whole invoice."
     },
+    "no_tax_code": {
+      "label": "Tax code where there is no tax",
+      "type": "string",
+      "default": "",
+      "help": "For a car that you set to 0% tax, because its driver pays none. In the United States leave it empty."
+    },
     "days": {
       "label": "Days to pay",
       "type": "number",
@@ -95,6 +101,10 @@
           "value": "{{step.before.record.parts_tax_code}}",
           "fallback": ""
         },
+        "no_tax_code": {
+          "value": "{{step.before.record.no_tax_code}}",
+          "fallback": ""
+        },
         "days": {
           "value": "{{step.before.record.days}}",
           "fallback": 0
@@ -126,6 +136,10 @@
         "parts_tax_code": {
           "value": "{{config.parts_tax_code}}",
           "fallback": "{{step.stays.parts_tax_code}}"
+        },
+        "no_tax_code": {
+          "value": "{{config.no_tax_code}}",
+          "fallback": "{{step.stays.no_tax_code}}"
         },
         "days": {
           "value": "{{config.days}}",
@@ -388,6 +402,24 @@
       "fail_reason": "QuickBooks has no tax code with exactly this name for parts. Look under Taxes there."
     },
     {
+      "id": "no_tax_code_found",
+      "transform": "find",
+      "array": "{{step.codes_used}}",
+      "field": "Name",
+      "operator": "equal",
+      "value": "{{step.next.no_tax_code}}"
+    },
+    {
+      "id": "no_tax_code_unknown",
+      "transform": "all",
+      "conditions": [
+        "{{step.next.no_tax_code}} is_not_empty",
+        "{{step.no_tax_code_found}} is_null"
+      ],
+      "fail_on": "{{step.no_tax_code_unknown}} equal true",
+      "fail_reason": "QuickBooks has no tax code with exactly this name for where there is no tax. Look under Taxes there."
+    },
+    {
       "id": "taxes",
       "transform": "any",
       "conditions": [
@@ -435,20 +467,6 @@
       ]
     },
     {
-      "id": "way_there",
-      "transform": "ternary",
-      "if": "{{step.has_codes}}",
-      "then": "TaxExcluded",
-      "else": "NotApplicable"
-    },
-    {
-      "id": "tax_way",
-      "transform": "ternary",
-      "if": "{{step.us}}",
-      "then": null,
-      "else": "{{step.way_there}}"
-    },
-    {
       "id": "part_id",
       "transform": "coalesce",
       "values": [
@@ -474,6 +492,83 @@
       ]
     },
     {
+      "id": "work_free",
+      "transform": "compare",
+      "left": "{{step.rates.record.tax_percent}}",
+      "operator": "equal",
+      "right": 0
+    },
+    {
+      "id": "parts_percent",
+      "transform": "coalesce",
+      "values": [
+        "{{step.rates.record.parts_tax_percent}}",
+        "{{step.rates.record.tax_percent}}"
+      ]
+    },
+    {
+      "id": "parts_free",
+      "transform": "compare",
+      "left": "{{step.parts_percent}}",
+      "operator": "equal",
+      "right": 0
+    },
+    {
+      "id": "no_tax",
+      "transform": "project",
+      "object": {
+        "named": "{{step.no_tax_code_found.Id}}",
+        "work": "{{step.code_found.Id}}",
+        "parts": "{{step.parts_code_found.Id}}"
+      },
+      "expression": {
+        "code": {
+          "$ternary": {
+            "if": "{{step.us}}",
+            "then": "NON",
+            "else": {
+              "$concat": {
+                "parts": [
+                  "{{item.named}}"
+                ],
+                "fallback": {
+                  "$ternary": {
+                    "if": "{{step.work_free}}",
+                    "then": "{{item.work}}",
+                    "else": {
+                      "$ternary": {
+                        "if": "{{step.parts_free}}",
+                        "then": "{{item.parts}}",
+                        "else": null
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "no_tax_known",
+      "transform": "any",
+      "conditions": [
+        "{{step.no_tax.code}} is_not_null",
+        "{{step.has_codes}} equal false"
+      ]
+    },
+    {
+      "id": "free_unsaid",
+      "transform": "all",
+      "conditions": [
+        "{{step.parts_free}} equal true",
+        "{{step.no_tax_known}} equal false"
+      ],
+      "fail_on": "{{step.free_unsaid}} equal true",
+      "fail_reason": "Your rates have no tax on parts, so write which tax code in QuickBooks that is."
+    },
+    {
       "id": "values",
       "transform": "merge",
       "sources": [
@@ -483,11 +578,13 @@
           "part_item": "{{step.next.part_item}}",
           "tax_code": "{{step.next.tax_code}}",
           "parts_tax_code": "{{step.next.parts_tax_code}}",
+          "no_tax_code": "{{step.next.no_tax_code}}",
           "work_item_id": "{{step.work_sold.0.Id}}",
           "part_item_id": "{{step.part_id}}",
           "tax_code_id": "{{step.code_id}}",
           "parts_tax_code_id": "{{step.parts_code_id}}",
-          "tax_way": "{{step.tax_way}}",
+          "no_tax_code_id": "{{step.no_tax.code}}",
+          "no_tax_known": "{{step.no_tax_known}}",
           "days": "{{step.days_n}}",
           "us": "{{step.us}}",
           "coded": "{{step.has_codes}}",
@@ -519,12 +616,14 @@
         "{{step.values.tax_code_id}} equal {{step.before.record.tax_code_id}}",
         "{{step.values.parts_tax_code}} equal {{step.before.record.parts_tax_code}}",
         "{{step.values.parts_tax_code_id}} equal {{step.before.record.parts_tax_code_id}}",
-        "{{step.values.tax_way}} equal {{step.before.record.tax_way}}",
+        "{{step.values.no_tax_code}} equal {{step.before.record.no_tax_code}}",
+        "{{step.values.no_tax_code_id}} equal {{step.before.record.no_tax_code_id}}",
         "{{step.values.days}} equal {{step.before.record.days}}",
         "{{step.values.us}} equal {{step.before.record.us}}",
         "{{step.values.coded}} equal {{step.before.record.coded}}",
         "{{step.values.one_code}} equal {{step.before.record.one_code}}",
         "{{step.values.by_itself}} equal {{step.before.record.by_itself}}",
+        "{{step.values.no_tax_known}} equal {{step.before.record.no_tax_known}}",
         "{{step.values.taxes}} equal {{step.before.record.taxes}}"
       ]
     },
@@ -571,6 +670,10 @@
         {
           "label": "Tax code for parts",
           "value": "{{step.values.parts_tax_code}}"
+        },
+        {
+          "label": "Tax code where there is no tax",
+          "value": "{{step.values.no_tax_code}}"
         },
         {
           "label": "Days to pay",

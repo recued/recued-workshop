@@ -22,13 +22,15 @@ export const sample = (layout, toolOf = () => undefined, now = Date.now()) => {
   const checklist = Object.entries(layout.checklists)[0], marks = screenOf('checklist')?.marks ?? [], kinds = screenOf('lines')?.kinds ?? [];
   const points = (checklist?.[1] ?? []).flatMap((group) => group.points);
   const lines = (kinds.length > 0 ? kinds : [{ value: '', name: title(1) }]).slice(0, 2).map((kind, n) => ({ id: `l${n}`, kind: kind.value, what: `${kind.name} ${n + 1}`, words: '', hours: null, quantity: '1.0000', price: `${40 + n * 25}.0000`, total: `${40 + n * 25}.0000`, tax: n === 0 ? '6.9400' : '11.2800', state: 'open', by: PEOPLE[n], at: now, revision: 0 }));
+  /** Whatever field of its recipe sets the tax, with a usual one in it. */
+  const taxField = Object.entries(toolOf(screenOf('lines')?.taxes)?.fields ?? {}).find(([, field]) => field.type === 'number')?.[0], taxes = taxField ? [{ field: taxField, percent: 21, usual: 21 }] : [];
   const TAX = { name: 'VAT', added: false }, total = `${lines.reduce((sum, line) => sum + Number(line.total), 0)}.0000`;
   const thing = {
     id: 'sample-1', title: title(1), stage: stages[0] ?? null, counts_as: stages[0] ?? null, revision: 0, closed: false, text: long ? named(long) : '', question: '', waiting: false, agreed: null,
     facts: Object.entries(layout.fields).slice(0, 4).map(([name]) => ({ name, label: named(name), value: '…' })),
     marks: points.slice(0, 5).map(({ point, label }, n) => ({ id: `m${n}`, checklist: checklist[0], point, label, mark: marks[n % Math.max(1, marks.length)]?.value ?? '', note: n === 1 ? '…' : '', reading: '', by: PEOPLE[n % 4], at: now, revision: 0 })),
     lines: kinds.length > 0 ? lines : [], pictures: [], offers: [], story: PEOPLE.slice(0, 2).map((who, n) => ({ id: `s${n}`, who, what: '…', at: now - n * 600_000 })), before: { visits: [], lines: [] },
-    money: { currency: 'EUR', tax: TAX, mailbox: '' },
+    money: { currency: 'EUR', tax: TAX, taxes, mailbox: '' },
   };
   const message = { id: 'sample-1', title: title(1), revision: 0, closed: false, say: '', phone: '+00 000 000', email: '', text: 'Hello {customer}.\n…\n{shop}', facts: thing.facts, about: null, told: null, offer: true, money: thing.money, values: { customer: PEOPLE[0], shop: layout.name } };
   const offer = { offer: 'sample', version: 1, state: 'sent', title: title(1), customer: PEOPLE[0], lines, total, currency: 'EUR', valid_until: new Date(now + 14 * 86_400_000).toISOString().slice(0, 10),

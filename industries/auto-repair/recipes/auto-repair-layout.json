@@ -122,6 +122,9 @@
               "help": "This is what the driver reads. Leave it empty to show the line as you wrote it."
             },
             "part": "Part number",
+            "tax": "In percent",
+            "work_tax": "Work",
+            "parts_tax": "Parts",
             "stage": "Stage",
             "reason": "Why",
             "how": "How did they say it?",
@@ -667,6 +670,7 @@
                 }
               ],
               "words": "put-in-customer-words",
+              "taxes": "set-car-tax",
               "sends": "send-quotation",
               "emails": "email-quotation",
               "records": "record-answer",

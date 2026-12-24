@@ -1,7 +1,7 @@
 /** Work, parts, hours and prices, and what the customer is sent. The prices that count are the recipe's: the page only adds up
  *  what the recipe answered. */
-import { makeFields, newTap } from '../fields.js';
-import { makeSums } from '../format.js';
+import { labelOf, makeFields, newTap } from '../fields.js';
+import { makeSums, ownTax, taxesOf } from '../format.js';
 import { share, typedAddress } from '../share.js';
 import { button, group, h, icon, note, sheet, working } from '../ui.js';
 import { stateTone, toneOf } from './page.js';
@@ -15,21 +15,31 @@ export const lines = (ctx) => {
   const sums = (shown) => makeSums({ say, fmt, currency: ctx.thing()?.money?.currency, tax: shown?.tax ?? ctx.thing()?.money?.tax }), above = (rows) => rows.map(([what, value]) => h('p', { class: 'part-sum' }, h('span', {}, what), h('span', { class: 'amount' }, value)));
   const money = (value) => fmt.money(value, ctx.thing()?.money?.currency), fact = (name) => ctx.thing()?.facts?.find((one) => one.name === name)?.value ?? '';
   const kindOf = (value) => screen.kinds.find((kind) => kind.value === value) ?? screen.kinds[0];
-  const save = async (args, what) => { const did = await ctx.tap({ recipe: screen.runs, args: { id, ...args }, what }); if (did.done || did.first) await ctx.reload(); return did; };
+  const save = async (args, what, recipe = screen.runs) => { const did = await ctx.tap({ recipe, args: { id, ...args }, what }); if (did.done || did.first) await ctx.reload(); return did; };
 
+  /** Fields in a sheet, with the button that saves them. It stays open until they are saved, or somebody else was first. `beside` is one more button. */
+  const ask = (title, fields, run, { help, beside } = {}) => sheet(title, (close) => {
+    const keep = button(say('save'), () => void working(keep, async () => { const { args, problem } = fields.read(); if (problem) { note(problem, 'danger'); return; } const did = await run(args); if (did.done || did.first) close(did); }), { kind: 'main' });
+    return h('form', { class: 'form', novalidate: true, onsubmit: (event) => { event.preventDefault(); keep.click(); } }, help && h('p', { class: 'help' }, help), fields.el(), h('div', { class: 'row end' }, beside?.(close), button(say('cancel'), () => close()), keep));
+  });
   /** One line in a sheet: a new one, or one the customer has not answered yet. Someone who was first does not cost a person
    *  what they typed: the sheet opens again with it, on top of what the other did. */
   const edit = async (kind, line, start = {}, typed = {}) => {
     const { check, help, ...given } = start, own = line ? { line: line.id, seen: line.revision, kind: line.kind } : { tap: newTap(), kind: kind.value, ...(check ? { check } : {}) };
     const fields = makeFields({ ...ctx, tool: ctx.tool(screen.runs), names: kind.fields, values: line ? { ...line, promised_on: line.promised } : given });
     fields.put(typed);
-    const did = await sheet(line ? line.what : say('line_add', { kind: kind.name }), (close) => {
-      const keep = button(say('save'), () => void working(keep, async () => { const { args, problem } = fields.read(); if (problem) { note(problem, 'danger'); return; } const did = await save({ ...args, ...own }, screen.name); if (did.done || did.first) close(did); }), { kind: 'main' });
-      const remove = line && screen.remove && button(say('remove'), () => void working(remove, async () => { const did = await save({ ...own, do: screen.remove }, screen.name); if (did.done || did.first) close(); }), { kind: 'quiet', icon: 'trash' });
-      return h('form', { class: 'form', novalidate: true, onsubmit: (event) => { event.preventDefault(); keep.click(); } }, help && h('p', { class: 'help' }, help), fields.el(), h('div', { class: 'row end' }, remove, button(say('cancel'), () => close()), keep));
-    });
+    const beside = (close) => { const remove = line && screen.remove && button(say('remove'), () => void working(remove, async () => { const did = await save({ ...own, do: screen.remove }, screen.name); if (did.done || did.first) close(); }), { kind: 'quiet', icon: 'trash' }); return remove; };
+    const did = await ask(line ? line.what : say('line_add', { kind: kind.name }), fields, (args) => save({ ...args, ...own }, screen.name), { help, beside });
     const mine = fields.changed(), now = line && ctx.thing()?.lines?.find((one) => one.id === line.id);
     if (did?.first && now && UNDECIDED.has(now.state) && Object.keys(mine).length > 0) await edit(kind, now, {}, mine);
+  };
+  const taxName = (field) => labelOf(layout, field, ctx.tool(screen.taxes)?.fields?.[field]);
+  /** Another tax for this one thing than the shop's usual, which stands under each field. */
+  const setTax = async (typed = {}) => {
+    const { money: { tax, ...all }, revision } = ctx.thing(), taxes = taxesOf(all), own = Object.fromEntries(taxes.map(({ field, usual }) => [field, { label: taxName(field), help: say('tax_usual', { percent: fmt.percent(usual) }) }]));
+    const fields = makeFields({ ...ctx, layout: { ...layout, fields: { ...layout.fields, ...own } }, tool: ctx.tool(screen.taxes), names: Object.keys(own), values: Object.fromEntries(taxes.map(({ field, percent }) => [field, percent])) }); fields.put(typed);
+    const did = await ask(say('tax_of', { tax: tax?.name ?? '' }), fields, (args) => save({ seen: revision, ...args }, say('tax_change'), screen.taxes)), mine = fields.changed();
+    if (did?.first && !ctx.thing()?.closed && Object.keys(mine).length > 0) await setTax(mine);
   };
   /** What the customer has in hand, and whether something must still go to them: what they have no longer counts once a line in
    *  it was changed or taken away. */
@@ -109,6 +119,7 @@ export const lines = (ctx) => {
     const again = thing.closed ? [] : (thing.before?.lines ?? []).filter((line) => line.state === 'declined' && !all.some((one) => one.what === line.what));
     const wordless = screen.words && undecided.some((line) => line.state === 'open' && !line.words), unpriced = undecided.filter((line) => line.total === null).length;
     const words = wordless && button(say('words_write'), () => void working(words, async () => { note(say('words_busy')); const did = await ctx.tap({ recipe: screen.words, args: { id }, what: say('words_write') }); if (did.done) await ctx.reload(); }), { icon: 'light' });
+    const own = ownTax({ say, fmt }, thing.money, taxName), change = screen.taxes && !thing.closed && taxesOf(thing.money).length > 0 && button(say('tax_change'), () => void setTax(), { kind: 'quiet' });
     const sendIt = toSend && button(say(moved ? 'offer_send_again' : 'offer_send'), () => void working(sendIt, () => send()), { kind: 'main large' });
     el.replaceChildren(...[
       current && h('div', { class: 'with-customer' }, h('div', {}, h('strong', {}, say('waiting_answer')), h('p', { class: 'help' }, [say('version', { n: current.version }), money(current.total), say('offer_valid', { day: fmt.day(current.valid_until) })].join(' · '))),
@@ -116,8 +127,8 @@ export const lines = (ctx) => {
       section(say('from_checks'), ideas.length > 0 && h('ul', { class: 'ideas' }, ideas.map((mark) => { const { name } = toneOf(layout, mark.checklist, mark.mark); return idea(mark.label || mark.point, [name, mark.reading, mark.note].filter(Boolean).join(' · '), { what: mark.label || mark.point, check: mark.id }); }))),
       section(say('add_again'), again.length > 0 && h('ul', { class: 'ideas' }, again.map((line) => idea(line.what, [line.total === null ? '' : sums().amount(line), fmt.day(line.at)].filter(Boolean).join(' · '), { what: line.what })))),
       h('section', {}, h('h2', {}, screen.name), undecided.length > 0 ? h('ul', { class: 'lines' }, undecided.map(row)) : decided.length === 0 && h('p', { class: 'empty' }, say('lines_none')),
-        above(sums().above(undecided)), undecided.length > 0 && h('p', { class: 'sum' }, say('total'), h('strong', {}, money(sums().total(undecided)))), undecided.length > 0 && h('p', { class: 'help end' }, [sums().below(undecided), unpriced > 0 && say('lines_unpriced', { count: unpriced })].filter(Boolean).join(' · ')),
-        !thing.closed && h('div', { class: 'row' }, screen.kinds.map((kind) => button(say('line_add', { kind: kind.name }), () => void edit(kind, null), { icon: 'plus' })), words), sendIt && h('div', { class: 'actions' }, sendIt)),
+        above(sums().above(undecided)), undecided.length > 0 && h('p', { class: 'sum' }, say('total'), h('strong', {}, money(sums().total(undecided)))), undecided.length > 0 && h('p', { class: 'help end' }, [sums().below(undecided), unpriced > 0 && say('lines_unpriced', { count: unpriced })].filter(Boolean).join(' · ')), own && h('p', { class: 'help end own-tax' }, own),
+        !thing.closed && h('div', { class: 'row' }, screen.kinds.map((kind) => button(say('line_add', { kind: kind.name }), () => void edit(kind, null), { icon: 'plus' })), words, change), sendIt && h('div', { class: 'actions' }, sendIt)),
       section(say('decided'), decided.length > 0 && h('ul', { class: 'lines' }, decided.map(row))),
       section(say('versions'), offers.length > 0 && h('ul', { class: 'versions' }, offers.map((offer) => h('li', {}, h('details', {}, h('summary', {}, h('span', {}, say('version', { n: offer.version })), h('span', { class: `chip ${{ sent: 'warning', accepted: 'success' }[offer.state] ?? 'quiet'}` }, say(`version_${offer.state}`)), h('span', { class: 'amount' }, money(offer.state === 'accepted' ? offer.chosen_total : offer.total))),
         h('ul', { class: 'choose' }, (parsed(offer.lines) ?? []).map((line) => h('li', { class: leftOut(offer, line) ? 'left-out' : '' }, h('span', {}, line.what), h('span', { class: 'amount' }, sums(parsed(offer.shown)).amount(line))))),

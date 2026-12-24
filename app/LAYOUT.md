@@ -94,7 +94,7 @@ reads, `runs` the one it writes with. Name a recipe by its id, without its publi
 | `form` | What to fill in, with the camera | `runs` | `groups`, `pictures`, `button`, `keeps`, `opens` |
 | `page` | One thing: its details, what was found, what can be done next | `from` | `actions`, `answers`, `link` |
 | `checklist` | Points to mark, with a reading, a note and pictures | `from`, `runs`, `checklist`, `marks` | `pictures`, `then` |
-| `lines` | Work, parts and prices, and what the customer is sent | `from`, `runs`, `kinds` | `words`, `sends`, `emails`, `records`, `follow`, `remove` |
+| `lines` | Work, parts and prices, and what the customer is sent | `from`, `runs`, `kinds` | `words`, `taxes`, `sends`, `emails`, `records`, `follow`, `remove` |
 | `message` | One customer to write to or call, with the shop's message filled in | `from`, `runs` | `emails` |
 | `offer` | The customer's own page, behind a link | `from`, `runs` | `asks`, `changes`, `times` |
 | `book` | The page where anybody books a time | `from`, `runs`, `groups` | `fields` |
@@ -131,7 +131,7 @@ reads, `runs` the one it writes with. Name a recipe by its id, without its publi
   `info`. Points with a mark other than `success` are shown on the page and suggested as lines. `then` is the button at the end:
   `name`, `runs`, `stage`, `stages`.
 - **`kinds`** of lines: `{ "value": "work", "name": "Work", "fields": ["what", "hours", "price"] }`. `words` is a recipe that writes the
-  lines in the customer's words, `sends` the one that sends the offer, `emails` the one that emails its link, `records` the one
+  lines in the customer's words, `taxes` the one that sets another tax for this one thing than the shop's usual, `sends` the one that sends the offer, `emails` the one that emails its link, `records` the one
   that takes an answer given by phone. `remove` is the value of `do` that takes a line off. `follow` are the steps of a line once
   it is agreed: `{ "do": "ordered", "name": "Ordered", "states": ["accepted"], "kinds": ["part"] }`.
 
@@ -165,7 +165,8 @@ fingerprint of the customer's link, for the thing with this `id` or the one this
   `kind`, `what`, `words`, `part`, `hours`, `quantity`, `price`, `total`, `tax` (what of the total is tax), `state`, `promised`, `of`, `revision`); `pictures` (`id`, `kind`, `of`,
   `caption`, `seconds`, `shown`, `by`, `revision`; a list with nothing in it too, where some can be taken); `offers` (`id`, `version`, `state`, `total`, `currency`, `valid_until`, `lines`, `shown`, `chosen`,
   `chosen_total`, `sent_by`, `sent_at`, `answered_by`, `how`); `story` (`who`, `what`, `at`); `before` (`visits`, `lines`); `money`
-  (`currency`, `tax`: its `name`, and `added`, which is true where a customer sees prices before tax and the tax as a line of its own at the end); `values`, what a form about it starts with where that is not a fact. Times are milliseconds, a day with a time `2026-12-28 08:30`, plain dates `YYYY-MM-DD`, amounts text with a point. A line's `state` is `open`, `offered`,
+  (`currency`; `tax`: its `name`, and `added`, which is true where a customer sees prices before tax and the tax as a line of its own at the end; `taxes`, for the recipe of that name: the `field` of it that
+  sets each one, its `percent` here and the shop's `usual` one); `values`, what a form about it starts with where that is not a fact. Times are milliseconds, a day with a time `2026-12-28 08:30`, plain dates `YYYY-MM-DD`, amounts text with a point. A line's `state` is `open`, `offered`,
   `accepted`, `declined`, `ordered`, `done`, `returned` or `kept`.
 - **A message** is read by `id` and answers `id`, `title`, `stage`, `revision`, `phone`, `email`, `facts`, `text` (the shop's words, with names in
   braces), `values` (what the names stand for; the app adds `{link}`, the page of the thing that `about` names, `{book}`, the page where anybody books,
@@ -173,6 +174,7 @@ fingerprint of the customer's link, for the thing with this `id` or the one this
   customer can say they want no more of), `told` (`who`, `what`, `at`, once somebody did it) and `closed` with `say` (its reason is over, and which). A line
   of the text is left out when it names something there is none of. What was done is noted with `id` and `how`: `text`, `whatsapp`, `call`, `skip`
   (nothing to send), `never` (no more offers) or `undo` (back on the list). `emails` gets `id`, `to`, `subject` and `body`.
+- **Another tax** for one thing is set with `id`, `seen` and the fields that `taxes` names, as percentages; one that was left empty is not sent, and means the usual. The recipe works the lines out again, and a line that was sent is `open` once more.
 - **A checklist** is saved a point at a time: `id`, `checklist`, `point`, `label`, `group`, `mark`, `note`, `reading`, `seen`. The answer has
   `id`, `revision`, `mark`, `note` and `reading`.
 - **A picture** is recorded with `id`, `picture`, `file`, `fingerprint`, `kind`, `of` (`checklist/point`, or the form's word), `caption`,
@@ -326,6 +328,11 @@ Values in braces are put in by the app, so keep them. `{thing}`, `{things}`, `{c
   "total": "Total",
   "before_tax": "Before tax",
   "tax_within": "including {amount} {tax}",
+  "tax_change": "Change the tax",
+  "tax_of": "{tax} for this {thing}",
+  "tax_usual": "The usual is {percent}.",
+  "tax_own": "{tax} for this {thing}: {taxes}",
+  "tax_instead": "{percent} instead of {usual}",
   "no_price": "no price",
   "lines_unpriced": "{count} without a price",
   "hours": "{n} h",

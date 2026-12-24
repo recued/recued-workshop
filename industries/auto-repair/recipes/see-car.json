@@ -201,6 +201,30 @@
                   }
                 }
               }
+            },
+            "tax_read": {
+              "$concat": {
+                "parts": [
+                  "{{item.tax | number}}",
+                  "{{item.currency}}"
+                ],
+                "separator": " "
+              }
+            },
+            "tax": {
+              "$ternary": {
+                "if": "{{step.our_money}}",
+                "then": "{{item.tax}}",
+                "else": {
+                  "$concat": {
+                    "parts": [
+                      "{{item.tax | number}}",
+                      "{{item.currency}}"
+                    ],
+                    "separator": " "
+                  }
+                }
+              }
             }
           },
           "else": null
@@ -344,6 +368,11 @@
           "name": "invoice_total",
           "label": "Invoiced",
           "value": "{{step.invoiced.total}}"
+        },
+        {
+          "name": "invoice_tax",
+          "label": "Tax on the invoice",
+          "value": "{{step.invoiced.tax}}"
         },
         {
           "name": "next_due",
@@ -505,6 +534,66 @@
       "right": "are before tax, and it is added at the end"
     },
     {
+      "id": "usual_tax",
+      "transform": "defaults",
+      "fields": {
+        "on_work": {
+          "value": "{{step.rates.record.tax_percent}}",
+          "fallback": null
+        },
+        "on_parts": {
+          "value": "{{step.rates.record.parts_tax_percent}}",
+          "fallback": "{{step.rates.record.tax_percent}}"
+        }
+      }
+    },
+    {
+      "id": "car_tax",
+      "transform": "defaults",
+      "fields": {
+        "on_work": {
+          "value": "{{step.visit.record.tax_percent}}",
+          "fallback": "{{step.usual_tax.on_work}}"
+        },
+        "on_parts": {
+          "value": "{{step.visit.record.parts_tax_percent}}",
+          "fallback": "{{step.usual_tax.on_parts}}"
+        }
+      }
+    },
+    {
+      "id": "one_tax",
+      "transform": "all",
+      "conditions": [
+        "{{step.usual_tax.on_work}} equal {{step.usual_tax.on_parts}}",
+        "{{step.car_tax.on_work}} equal {{step.car_tax.on_parts}}"
+      ]
+    },
+    {
+      "id": "taxes",
+      "transform": "ternary",
+      "if": "{{step.one_tax}}",
+      "then": [
+        {
+          "field": "tax",
+          "percent": "{{step.car_tax.on_work}}",
+          "usual": "{{step.usual_tax.on_work}}"
+        }
+      ],
+      "else": [
+        {
+          "field": "work_tax",
+          "percent": "{{step.car_tax.on_work}}",
+          "usual": "{{step.usual_tax.on_work}}"
+        },
+        {
+          "field": "parts_tax",
+          "percent": "{{step.car_tax.on_parts}}",
+          "usual": "{{step.usual_tax.on_parts}}"
+        }
+      ]
+    },
+    {
       "id": "thing",
       "transform": "merge",
       "sources": [
@@ -541,6 +630,7 @@
               "name": "{{step.rates.record.tax_name}}",
               "added": "{{step.tax_added}}"
             },
+            "taxes": "{{step.taxes}}",
             "mailbox": "{{step.rates.record.mailbox}}"
           }
         }

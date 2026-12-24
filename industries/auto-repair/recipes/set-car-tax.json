@@ -1,0 +1,597 @@
+{
+  "recipe_id": "set-car-tax",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Set the tax for one car",
+    "description": "Use “Set the tax for one car” in Recued. Only for the shop app: it sets another tax for one car than the shop’s usual, such as 0 for a driver who pays none, and works out again what the driver has not answered yet. That has to be sent again before a yes counts. What they said yes to stays as it was agreed.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "staff",
+      "shop",
+      "quotation",
+      "tax"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "id": {
+      "label": "Car",
+      "type": "string",
+      "help": "The visit’s id, as the board shows it."
+    },
+    "seen": {
+      "label": "The version on the screen",
+      "type": "number",
+      "help": "The app sends it, so nobody overwrites what someone else has just changed."
+    },
+    "tax": {
+      "label": "Tax, in percent",
+      "type": "number",
+      "optional": true,
+      "help": "On work and on parts. The shop’s usual where this is empty."
+    },
+    "work_tax": {
+      "label": "Tax on work, in percent",
+      "type": "number",
+      "optional": true,
+      "help": "Only if it is another than on parts."
+    },
+    "parts_tax": {
+      "label": "Tax on parts, in percent",
+      "type": "number",
+      "optional": true,
+      "help": "Only if it is another than on work."
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, use “Cars in the shop” and “One car’s visit”."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "visit",
+      "op": "recued-workshop.auto-repair.visit.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "missing",
+      "guard": "{{step.visit.record}} is_null",
+      "fail_reason": "This car is not in the shop’s list."
+    },
+    {
+      "id": "left",
+      "guard": "{{step.visit.record.archived}} equal true",
+      "fail_reason": "This car has left the shop, so its visit cannot change any more."
+    },
+    {
+      "id": "rates",
+      "op": "recued-workshop.auto-repair.rates.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.rates.record}} is_null",
+      "fail_reason": "The owner sets the hourly rate and the tax first, in Recued: “Your repair shop’s rates”."
+    },
+    {
+      "id": "usual_tax",
+      "transform": "defaults",
+      "fields": {
+        "on_work": {
+          "value": "{{step.rates.record.tax_percent}}",
+          "fallback": null
+        },
+        "on_parts": {
+          "value": "{{step.rates.record.parts_tax_percent}}",
+          "fallback": "{{step.rates.record.tax_percent}}"
+        }
+      }
+    },
+    {
+      "id": "typed_tax",
+      "transform": "decimal_math",
+      "left": "{{config.tax}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 4
+    },
+    {
+      "id": "typed_work_tax",
+      "transform": "decimal_math",
+      "left": "{{config.work_tax}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 4
+    },
+    {
+      "id": "typed_parts_tax",
+      "transform": "decimal_math",
+      "left": "{{config.parts_tax}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 4
+    },
+    {
+      "id": "unread",
+      "transform": "filter",
+      "array": [
+        {
+          "typed": "{{config.tax}}",
+          "read": "{{step.typed_tax}}"
+        },
+        {
+          "typed": "{{config.work_tax}}",
+          "read": "{{step.typed_work_tax}}"
+        },
+        {
+          "typed": "{{config.parts_tax}}",
+          "read": "{{step.typed_parts_tax}}"
+        }
+      ],
+      "conditions": [
+        {
+          "field": "typed",
+          "operator": "is_not_empty"
+        },
+        {
+          "field": "read",
+          "operator": "is_null"
+        }
+      ]
+    },
+    {
+      "id": "numbers_off",
+      "transform": "any",
+      "conditions": [
+        "{{step.unread}} is_not_empty",
+        "{{step.typed_tax}} less 0",
+        "{{step.typed_work_tax}} less 0",
+        "{{step.typed_parts_tax}} less 0"
+      ]
+    },
+    {
+      "id": "numbers_ok",
+      "guard": "{{step.numbers_off}} equal true",
+      "fail_reason": "Write the tax as a percentage, such as 9.5, or 0 where there is none."
+    },
+    {
+      "id": "said",
+      "transform": "defaults",
+      "fields": {
+        "on_work": {
+          "value": "{{step.typed_work_tax}}",
+          "fallback": "{{step.typed_tax}}"
+        },
+        "on_parts": {
+          "value": "{{step.typed_parts_tax}}",
+          "fallback": "{{step.typed_tax}}"
+        }
+      }
+    },
+    {
+      "id": "meant",
+      "transform": "defaults",
+      "fields": {
+        "on_work": {
+          "value": "{{step.said.on_work}}",
+          "fallback": "{{step.usual_tax.on_work}}"
+        },
+        "on_parts": {
+          "value": "{{step.said.on_parts}}",
+          "fallback": "{{step.usual_tax.on_parts}}"
+        }
+      }
+    },
+    {
+      "id": "work_n",
+      "transform": "to_number",
+      "input": "{{step.meant.on_work}}"
+    },
+    {
+      "id": "parts_n",
+      "transform": "to_number",
+      "input": "{{step.meant.on_parts}}"
+    },
+    {
+      "id": "tax_off",
+      "transform": "any",
+      "conditions": [
+        "{{step.work_n}} greater 100",
+        "{{step.parts_n}} greater 100"
+      ]
+    },
+    {
+      "id": "tax_check",
+      "guard": "{{step.tax_off}} equal true",
+      "fail_reason": "Tax is a percentage between 0 and 100. Write 0 where there is none."
+    },
+    {
+      "id": "as_usual",
+      "transform": "all",
+      "conditions": [
+        "{{step.work_n}} equal {{step.usual_tax.on_work}}",
+        "{{step.parts_n}} equal {{step.usual_tax.on_parts}}"
+      ]
+    },
+    {
+      "id": "own",
+      "transform": "ternary",
+      "if": "{{step.as_usual}}",
+      "then": {
+        "on_work": null,
+        "on_parts": null
+      },
+      "else": {
+        "on_work": "{{step.work_n}}",
+        "on_parts": "{{step.parts_n}}"
+      }
+    },
+    {
+      "id": "same_tax",
+      "transform": "all",
+      "conditions": [
+        "{{step.own.on_work}} equal {{step.visit.record.tax_percent}}",
+        "{{step.own.on_parts}} equal {{step.visit.record.parts_tax_percent}}"
+      ]
+    },
+    {
+      "id": "lines_found",
+      "op": "recued-workshop.auto-repair.line.search",
+      "args": {
+        "filters": {
+          "visit_ref": "visit/{{step.visit.record.id}}"
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "inside",
+      "transform": "compare",
+      "left": "{{step.rates.record.prices}}",
+      "operator": "equal",
+      "right": "include tax"
+    },
+    {
+      "id": "within",
+      "transform": "ternary",
+      "if": "{{step.inside}}",
+      "then": "{{step.usual_tax}}",
+      "else": {
+        "on_work": 0,
+        "on_parts": 0
+      }
+    },
+    {
+      "id": "with_tax",
+      "transform": "enrich_by",
+      "array": "{{step.lines_found.records}}",
+      "key": "kind",
+      "with": [
+        {
+          "kind": "work",
+          "percent": "{{step.work_n}}",
+          "within": "{{step.within.on_work}}"
+        },
+        {
+          "kind": "part",
+          "percent": "{{step.parts_n}}",
+          "within": "{{step.within.on_parts}}"
+        }
+      ],
+      "fields": {
+        "percent": "percent",
+        "within": "within"
+      }
+    },
+    {
+      "id": "with_units",
+      "transform": "map",
+      "array": "{{step.with_tax}}",
+      "expression": {
+        "$concat": {
+          "parts": [
+            "{{item.hours}}"
+          ],
+          "fallback": "{{item.quantity}}"
+        }
+      },
+      "output_field": "units"
+    },
+    {
+      "id": "again",
+      "transform": "map",
+      "array": "{{step.with_units}}",
+      "output_field": "now",
+      "expression": {
+        "total": {
+          "$concat": {
+            "parts": [
+              "round({{item.units}} * {{item.price}} * (100 + {{item.percent}}) / (100 + {{item.within}}) + 0.0000001, 2)"
+            ]
+          }
+        },
+        "tax": {
+          "$concat": {
+            "parts": [
+              "round(round({{item.units}} * {{item.price}} * (100 + {{item.percent}}) / (100 + {{item.within}}) + 0.0000001, 2) * {{item.percent}} / (100 + {{item.percent}}) + 0.0000001, 2)"
+            ]
+          }
+        },
+        "moved": "abs(round({{item.units}} * {{item.price}} * (100 + {{item.percent}}) / (100 + {{item.within}}) + 0.0000001, 2) - {{item.total}}) + abs(round(round({{item.units}} * {{item.price}} * (100 + {{item.percent}}) / (100 + {{item.within}}) + 0.0000001, 2) * {{item.percent}} / (100 + {{item.percent}}) + 0.0000001, 2) - {{item.tax}}) + abs({{item.percent}} - {{item.tax_percent}})"
+      }
+    },
+    {
+      "id": "to_change",
+      "transform": "filter",
+      "array": "{{step.again}}",
+      "conditions": [
+        {
+          "field": "state",
+          "operator": "in",
+          "value": [
+            "open",
+            "offered"
+          ]
+        },
+        {
+          "field": "price",
+          "operator": "is_not_null"
+        },
+        {
+          "field": "now.moved",
+          "operator": "greater",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "agreed_before",
+      "transform": "filter",
+      "array": "{{step.again}}",
+      "conditions": [
+        {
+          "field": "state",
+          "operator": "in",
+          "value": [
+            "accepted",
+            "ordered",
+            "done"
+          ]
+        },
+        {
+          "field": "price",
+          "operator": "is_not_null"
+        },
+        {
+          "field": "now.moved",
+          "operator": "greater",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "already",
+      "transform": "all",
+      "conditions": [
+        "{{step.same_tax}} equal true",
+        "{{step.to_change}} is_empty"
+      ]
+    },
+    {
+      "id": "beaten",
+      "transform": "all",
+      "conditions": [
+        "{{step.already}} equal false",
+        "{{config.seen}} not_equal {{step.visit.record._record.revision}}"
+      ]
+    },
+    {
+      "id": "refused",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": false,
+          "why": "first",
+          "who": "{{step.visit.record.changed_by}}",
+          "what": "{{step.visit.record.last_change}}",
+          "at": "{{step.visit.record._record.updated_at}}",
+          "id": "{{step.visit.record.id}}",
+          "revision": "{{step.visit.record._record.revision}}",
+          "say": "{{step.visit.record.changed_by}} was first: {{step.visit.record.last_change}}."
+        }
+      ],
+      "skip_when": "{{step.beaten}} equal false",
+      "stop_when": "{{step.beaten}} equal true"
+    },
+    {
+      "id": "title",
+      "transform": "default",
+      "value": "{{step.visit.record.plate}}",
+      "fallback": "{{step.visit.record.car}}"
+    },
+    {
+      "id": "one_for_all",
+      "transform": "compare",
+      "left": "{{step.work_n}}",
+      "operator": "equal",
+      "right": "{{step.parts_n}}"
+    },
+    {
+      "id": "percents",
+      "transform": "ternary",
+      "if": "{{step.one_for_all}}",
+      "then": "{{step.work_n}}%",
+      "else": "{{step.work_n}}% on work and {{step.parts_n}}% on parts"
+    },
+    {
+      "id": "usually",
+      "transform": "ternary",
+      "if": "{{step.as_usual}}",
+      "then": ", as usual",
+      "else": ""
+    },
+    {
+      "id": "some_agreed",
+      "transform": "any",
+      "conditions": [
+        "{{step.agreed_before}} is_not_empty"
+      ]
+    },
+    {
+      "id": "besides",
+      "transform": "ternary",
+      "if": "{{step.some_agreed}}",
+      "then": " What the driver said yes to stays as it was agreed.",
+      "else": ""
+    },
+    {
+      "id": "line_ops",
+      "transform": "map",
+      "array": "{{step.to_change}}",
+      "expression": {
+        "entity": "line",
+        "action": "update",
+        "args": {
+          "id": "{{item.id}}",
+          "expected_version": 1,
+          "expected_revision": "{{item._record.revision}}",
+          "set": {
+            "total": "{{item.now.total}}",
+            "tax": "{{item.now.tax}}",
+            "tax_percent": "{{item.percent}}",
+            "state": "open",
+            "changed_by": "{{step.person.record.name}}",
+            "changed_by_id": "{{step.person.record.id}}"
+          }
+        }
+      }
+    },
+    {
+      "id": "main_ops",
+      "transform": "ternary",
+      "if": "{{step.same_tax}}",
+      "then": [],
+      "else": [
+        {
+          "entity": "visit",
+          "action": "update",
+          "args": {
+            "id": "{{step.visit.record.id}}",
+            "expected_version": 1,
+            "expected_revision": "{{step.visit.record._record.revision}}",
+            "set": {
+              "tax_percent": "{{step.own.on_work}}",
+              "parts_tax_percent": "{{step.own.on_parts}}",
+              "changed_by": "{{step.person.record.name}}",
+              "changed_by_id": "{{step.person.record.id}}",
+              "last_change": "Set the tax for this car to {{step.percents}}{{step.usually}}"
+            },
+            "unset": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "ops",
+      "transform": "flatten",
+      "array": [
+        "{{step.main_ops}}",
+        "{{step.line_ops}}"
+      ]
+    },
+    {
+      "id": "saved",
+      "op": "recued-workshop.auto-repair.visit.batch",
+      "skip_when": "{{step.already}} equal true",
+      "args": {
+        "ops": "{{step.ops}}"
+      }
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "skip_when": "{{step.already}} equal true",
+      "args": {
+        "id": "auto-repair-{{step.saved.results.0.record.id}}-r{{step.saved.results.0.record._record.revision}}-tax",
+        "values": {
+          "who": "{{step.saved.results.0.record.changed_by}}",
+          "person_id": "{{step.saved.results.0.record.changed_by_id}}",
+          "industry": "auto-repair",
+          "thing": "{{step.visit.record.id}}",
+          "title": "{{step.title}}",
+          "what": "Set the tax for this car to {{step.percents}}{{step.usually}}"
+        }
+      }
+    },
+    {
+      "id": "after",
+      "transform": "ternary",
+      "if": "{{step.same_tax}}",
+      "then": "{{step.visit.record}}",
+      "else": "{{step.saved.results.0.record}}"
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "already": "{{step.already}}",
+          "id": "{{step.after.id}}",
+          "revision": "{{step.after._record.revision}}",
+          "stage": "{{step.after.stage}}",
+          "say": "The tax for this car is now {{step.percents}}{{step.usually}}.{{step.besides}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.refused"
+      },
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

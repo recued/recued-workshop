@@ -222,13 +222,13 @@
       ]
     },
     {
-      "id": "added",
+      "id": "within",
       "transform": "switch",
       "input": "{{step.rates.record.prices}}",
       "cases": {
-        "are before tax, and it is added at the end": "{{step.rates.record.tax_percent}}"
+        "are before tax, and it is added at the end": 0
       },
-      "default": 0
+      "default": "{{step.rates.record.tax_percent}}"
     },
     {
       "id": "before",
@@ -246,21 +246,21 @@
         "units": 1,
         "price": "{{step.booking.record.price}}",
         "percent": "{{step.rates.record.tax_percent}}",
-        "added": "{{step.added}}",
+        "within": "{{step.within}}",
         "before": "{{step.before}}"
       },
       "expression": {
         "total": {
           "$concat": {
             "parts": [
-              "round({{item.units}} * {{item.price}} * (100 + {{item.added}}) / 100 + 0.0000001, 2)"
+              "round({{item.units}} * {{item.price}} * (100 + {{item.percent}}) / (100 + {{item.within}}) + 0.0000001, 2)"
             ]
           }
         },
         "tax": {
           "$concat": {
             "parts": [
-              "round(round({{item.units}} * {{item.price}} * (100 + {{item.added}}) / 100 + 0.0000001, 2) * {{item.percent}} / (100 + {{item.percent}}) + 0.0000001, 2)"
+              "round(round({{item.units}} * {{item.price}} * (100 + {{item.percent}}) / (100 + {{item.within}}) + 0.0000001, 2) * {{item.percent}} / (100 + {{item.percent}}) + 0.0000001, 2)"
             ]
           }
         },
@@ -272,8 +272,8 @@
           }
         },
         "exact": {
-          "total": "round({{item.units}} * {{item.price}} * (100 + {{item.added}}) / 100 + 0.0000001, 2)",
-          "tax": "round(round({{item.units}} * {{item.price}} * (100 + {{item.added}}) / 100 + 0.0000001, 2) * {{item.percent}} / (100 + {{item.percent}}) + 0.0000001, 2)"
+          "total": "round({{item.units}} * {{item.price}} * (100 + {{item.percent}}) / (100 + {{item.within}}) + 0.0000001, 2)",
+          "tax": "round(round({{item.units}} * {{item.price}} * (100 + {{item.percent}}) / (100 + {{item.within}}) + 0.0000001, 2) * {{item.percent}} / (100 + {{item.percent}}) + 0.0000001, 2)"
         }
       }
     },

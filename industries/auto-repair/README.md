@@ -16,6 +16,16 @@ For an independent garage that repairs its customers' cars, with some people at 
 says when the car is ready. Everybody at the shop sees the same board, on a phone, at the desk and on a wall screen. Recued keeps every
 record and who changed it.
 
+## A car with another tax
+
+Each line has the tax in your rates: one percentage for work, and another for parts if you have one. When a driver pays none, or another one, press “Change the
+tax” below the work and parts of their car. It is for that car only, and the form shows your usual tax beside it.
+
+- **Do it before the driver says yes.** They agree to a price with its tax. A quotation that is with them already has to be sent again, and what they said yes to
+  stays as it was agreed.
+- **Leave the field empty** to give the car your usual tax again.
+- **Where your prices include the tax,** the app takes your usual one out first. At 21%, a part of 121 costs a driver who pays none 100.
+
 ## The booking page
 
 It is at the address you give your customers' page, for your website, Google Maps and a code on the wall. Until it has one, only the front desk
@@ -70,15 +80,18 @@ your phone, turn on a channel such as Telegram in Recued, under Settings → Not
 ## The invoice, in QuickBooks or Xero
 
 If you keep your books in QuickBooks Online or Xero, the front desk makes the invoice there with one tap: when the car is ready, or later. It has a line for
-each thing the driver said yes to, with its tax, and the car keeps its number. This is off until you turn it on, on the setup page.
+each thing the driver said yes to, and the car keeps its number. This is off until you turn it on, on the setup page.
 
 - **Nothing goes to the driver by itself.** You send the invoice from QuickBooks or Xero, and note there what was paid. In Xero it is a draft until somebody
   approves it, unless you choose otherwise.
 - **A car never gets two.** When an answer was lost on the way, the next tap looks there for the invoice first.
-- **It comes to what the driver agreed to.** QuickBooks works out the tax on the whole invoice, not line by line, and that can make a cent or two of difference. In
-  the United States the app then puts the tax right there. In other countries it tells you about the difference and changes nothing.
+- **QuickBooks or Xero works out the tax,** as it does for all your invoices, and the app changes nothing there. The car shows what the driver agreed to, what the
+  invoice comes to, and the tax on it. A cent or two between them is only rounding: QuickBooks taxes the whole invoice at once, and the app each line. When it is
+  more than that, the app tells you.
 - **In the United States everybody pays the sales tax of your own place,** wherever they live, because that is where you hand the car over. Somebody whom QuickBooks
-  has as exempt from sales tax pays none there, and the app tells you about the difference.
+  has as exempt from sales tax pays none there. Set their car to 0% before you send the quotation, and the driver sees the same price.
+- **A car you set to 0% has no tax on its invoice either.** Outside the United States, QuickBooks needs a tax code for that, so name it on the setup page. A car with
+  any other tax of its own gets the usual one there, so look at that invoice before you send it.
 - **It says what does not fit:** another total than was agreed to, a deposit that is not taken off yet, or a customer of that name with another email address.
 - **Somebody else can pay,** such as an insurance company. The front desk writes their name on it instead of the driver's.
 - **What happens there later is not seen here.** Delete an invoice there, and the car still shows it. Work the driver agrees to after the invoice is not on it.
@@ -112,6 +125,7 @@ with a typed name and the time. What counts as a signed order differs by country
 | To change | Do this |
 |:--|:--|
 | Hourly rate, currency, tax on work and on parts, whether your prices include it, the shop's name and phone | “Your repair shop’s rates”, on the setup page |
+| The tax of one car | “Change the tax”, below its work and parts |
 | When cars can come in, what drivers can book, the days you are closed, and whether drivers book online at all | “Your booking times”, “What drivers can book” and “Days you are closed” |
 | The address of the booking page, and its code to print | “A page for your customers” |
 | Who works here | “People and screens”. Someone at the front desk, a mechanic and a wall screen each have their own list |

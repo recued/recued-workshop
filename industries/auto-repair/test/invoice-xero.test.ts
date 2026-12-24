@@ -1,5 +1,5 @@
-/** An invoice in Xero for what a driver said yes to: that it comes to what was agreed to the cent, that a car never gets two, and that the right
- *  organisation gets it. Xero is made up here (`made-up-books.ts`). */
+/** An invoice in Xero for what a driver said yes to: that it shows prices as the driver saw them and comes to what they agreed to, that a car never gets two,
+ *  and that the right organisation gets it. Xero is made up here (`made-up-books.ts`). */
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 import { NOW_AGAIN, connect, invoiceDay, minutesLater } from './invoice-day.js';
@@ -15,16 +15,17 @@ const shopWithBooks = async ({ company = {} as Parameters<typeof xero>[0], rates
 };
 
 describe('the invoice', () => {
-  it('comes to what was agreed to the cent, as a draft', async () => {
+  it('has the prices as the driver saw them, with the tax in them, and comes to what was agreed to the cent, as a draft', async () => {
     const { books, agreed, add, yes, invoice, invoiceOf, factOf, anna } = await shopWithBooks(); await agreed('a');
     // The tax on each of these is a little less than a third of the tax on all three.
     for (const what of ['Bulb left', 'Bulb right', 'Bulb rear']) await add('a', { kind: 'part', what, quantity: 1, price: 10.07 });
     await yes('a', 'a-2'); const made = await invoice('a');
     expect(made.errors).toEqual([]); expect(made.answer).toMatchObject({ done: true, already: false, number: 'INV-0043', say: `Invoice INV-0043 is in Xero. ${DRAFT}` });
-    const [sent] = books.sent(); expect(sent).toMatchObject({ Type: 'ACCREC', Status: 'DRAFT', LineAmountTypes: 'Exclusive', CurrencyCode: 'EUR', Reference: 'A-1 · a', Contact: { Name: 'Lola', EmailAddress: 'lola@example.com' } }); expect(sent!.DueDate).toBe(sent!.Date);
-    expect(sent!.LineItems.slice(0, 3)).toEqual([{ Description: 'New front brake pads · 1.5 h', Quantity: 1, UnitAmount: 90, TaxAmount: 18.9, AccountCode: '200', TaxType: 'OUTPUT1' },
-      { Description: 'Front pads · × 2', Quantity: 1, UnitAmount: 49.6, TaxAmount: 10.42, AccountCode: '210', TaxType: 'OUTPUT1' }, { Description: 'Bulb left', Quantity: 1, UnitAmount: 10.07, TaxAmount: 2.11, AccountCode: '210', TaxType: 'OUTPUT1' }]);
-    expect(books.invoices[0]!.Total).toBe(205.46); expect(invoiceOf('a')).toMatchObject({ made: true, made_in: 'Xero', number: 'INV-0043', their_id: 'invoice-1', agreed: '205.4600', total: '205.4600' }); expect(await factOf('a')).toBe('Xero INV-0043');
+    const [sent] = books.sent(); expect(sent).toMatchObject({ Type: 'ACCREC', Status: 'DRAFT', LineAmountTypes: 'Inclusive', CurrencyCode: 'EUR', Reference: 'A-1 · a', Contact: { Name: 'Lola', EmailAddress: 'lola@example.com' } }); expect(sent!.DueDate).toBe(sent!.Date);
+    // How much tax that is, it is not told.
+    expect(sent!.LineItems.slice(0, 3)).toEqual([{ Description: 'New front brake pads · 1.5 h', Quantity: 1, UnitAmount: 108.9, AccountCode: '200', TaxType: 'OUTPUT1' },
+      { Description: 'Front pads · × 2', Quantity: 1, UnitAmount: 60.02, AccountCode: '210', TaxType: 'OUTPUT1' }, { Description: 'Bulb left', Quantity: 1, UnitAmount: 12.18, AccountCode: '210', TaxType: 'OUTPUT1' }]);
+    expect(books.invoices[0]).toMatchObject({ Total: 205.46, TotalTax: 35.65 }); expect(invoiceOf('a')).toMatchObject({ made: true, made_in: 'Xero', number: 'INV-0043', their_id: 'invoice-1', agreed: '205.4600', total: '205.4600', tax: '35.6500' }); expect(await factOf('a')).toBe('Xero INV-0043');
     expect(books.asked.filter((one) => one.what !== '/connections').every((one) => one.tenant === 'org-0')).toBe(true);
     expect((await invoice('a')).answer).toMatchObject({ already: true, say: 'This car has its invoice already: Xero INV-0043.' }); expect(books.invoices).toHaveLength(1);
     expect((await anna.call('see-car', { id: 'a' })).answer.story[0]).toMatchObject({ who: 'Anna', what: `Made invoice INV-0043 in Xero. ${DRAFT}` });
@@ -47,10 +48,17 @@ describe('the invoice', () => {
     expect((await invoice('b', { bill_to: 'Lola’s 5 + 3 {{item.id}}' })).answer).toMatchObject({ done: true }); expect(books.sent().at(-1)!.Contact, 'with the apostrophe of a computer, whoever typed it').toEqual({ Name: 'Lola\'s 5 + 3 {{item.id}}' });
   });
 
-  it('names no tax on a line that has none, or the rate of 0% that the owner named', async () => {
-    const { books, settle, agreed, invoice } = await shopWithBooks({ rates: { tax_percent: 0, parts_tax_percent: 10, prices: PRICES.after }, setUp: { work_account: '200', parts_tax_rate: 'IVA 10%' } });
-    await agreed('a'); expect((await invoice('a')).errors).toEqual([]); const taxes = () => (books.sent().at(-1)!.LineItems as any[]).map((line) => [line.TaxType, line.TaxAmount, line.AccountCode]); expect(taxes()).toEqual([['NONE', 0, '200'], ['OUTPUT2', 4.96, '200']]);
-    expect((await settle({ tax_rate: 'Exento' })).errors).toEqual([]); await agreed('b'); expect((await invoice('b')).errors).toEqual([]); expect(taxes()).toEqual([['OUTPUT3', 0, '200'], ['OUTPUT2', 4.96, '200']]);
+  it('has them before tax where the driver saw the tax at the end; and names no tax on a line that has none, or the rate of 0% that the owner named', async () => {
+    const { books, settle, agreed, invoice, invoiceOf } = await shopWithBooks({ rates: { tax_percent: 0, parts_tax_percent: 10, prices: PRICES.after }, setUp: { work_account: '200', parts_tax_rate: 'IVA 10%' } });
+    await agreed('a'); expect((await invoice('a')).answer.say).toBe(`Invoice INV-0043 is in Xero. ${DRAFT}`); const taxes = () => (books.sent().at(-1)!.LineItems as any[]).map((line) => [line.TaxType, line.UnitAmount, line.AccountCode]); expect(taxes()).toEqual([['NONE', 90, '200'], ['OUTPUT2', 49.6, '200']]);
+    expect(books.sent().at(-1)!.LineAmountTypes).toBe('Exclusive'); expect(invoiceOf('a')).toMatchObject({ agreed: '144.5600', total: '144.5600', tax: '4.9600' });
+    expect((await settle({ tax_rate: 'Exento' })).errors).toEqual([]); await agreed('b'); expect((await invoice('b')).errors).toEqual([]); expect(taxes()).toEqual([['OUTPUT3', 90, '200'], ['OUTPUT2', 49.6, '200']]);
+  });
+
+  it('⛔ a car that the shop set to no tax has none there either, and one with another percentage gets the tax rate there, which is said', async () => {
+    const { books, otherTax, invoice, invoiceOf } = await shopWithBooks(), types = () => (books.sent().at(-1)!.LineItems as any[]).map((line) => [line.TaxType, line.UnitAmount]);
+    await otherTax('a', { tax: 0 }); expect((await invoice('a')).answer.say).toBe(`Invoice INV-0043 is in Xero. ${DRAFT}`); expect(types()).toEqual([['NONE', 90], ['NONE', 49.6]]); expect(invoiceOf('a')).toMatchObject({ agreed: '139.6000', total: '139.6000', tax: '0.0000' });
+    await otherTax('b', { parts_tax: 10 }); expect((await invoice('b')).answer.say).toBe(`Invoice INV-0044 is in Xero. ${DRAFT} Some of it was agreed with another tax than the shop’s usual, so look at the tax rate there.`); expect(types()).toEqual([['OUTPUT1', 108.9], ['OUTPUT1', 54.56]]);
   });
 });
 
@@ -60,7 +68,10 @@ describe('the tax on it', () => {
     expect((await shop.owner('set-repair-shop-rates', { tax_percent: 22 })).errors).toEqual([]); await agreed('b');
     for (const id of ['a', 'b']) expect((await invoice(id)).errors.join()).toContain('The tax in the shop’s rates was changed, and Xero has not been told which one it is now'); expect(books.sent()).toEqual([]);
     expect((await settle({ tax_rate: 'IVA 22%' })).errors).toEqual([]); expect((await invoice('b')).answer.say).toBe(`Invoice INV-0043 is in Xero. ${DRAFT}`);
-    expect((await invoice('a')).answer.say).toBe(`Invoice INV-0044 is in Xero. ${DRAFT} Some of it was agreed when the shop had another tax. The amounts are as agreed, so look at the tax rate there.`); expect(books.invoices.map((one) => one.Total)).toEqual([170.31, 168.92]);
+    expect((await invoice('a')).answer.say).toBe(`Invoice INV-0044 is in Xero. ${DRAFT} Some of it was agreed with another tax than the shop’s usual, so look at the tax rate there.`); expect(books.invoices.map((one) => one.Total)).toEqual([170.31, 168.92]);
+    // Where the tax is added at the end, that makes another total as well.
+    expect((await shop.owner('set-repair-shop-rates', { prices: PRICES.after })).errors).toEqual([]); await agreed('c'); expect((await shop.owner('set-repair-shop-rates', { tax_percent: 21 })).errors).toEqual([]); expect((await settle({ tax_rate: 'IVA 21%' })).errors).toEqual([]);
+    expect((await invoice('c')).answer.say).toBe(`Invoice INV-0045 is in Xero. ${DRAFT} Some of it was agreed with another tax than the shop’s usual, so look at the tax rate there. It comes to 168.92 EUR there, and 170.31 EUR was agreed to.`);
   });
 });
 

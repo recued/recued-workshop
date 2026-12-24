@@ -12,7 +12,7 @@ export const BLOCKS = {
   form: { needs: ['runs'], uses: [], says: [], may: ['groups', 'pictures', 'button', 'keeps'] },
   page: { needs: ['from'], uses: [], says: [], may: ['actions', 'answers', 'link'], thing: true },
   checklist: { needs: ['from', 'runs'], uses: [], says: ['checklist', 'marks'], may: ['pictures', 'then'], thing: true },
-  lines: { needs: ['from', 'runs'], uses: ['words', 'sends', 'emails', 'records'], says: ['kinds'], may: ['follow', 'remove'], thing: true },
+  lines: { needs: ['from', 'runs'], uses: ['words', 'taxes', 'sends', 'emails', 'records'], says: ['kinds'], may: ['follow', 'remove'], thing: true },
   message: { needs: ['from', 'runs'], uses: ['emails'], says: [], may: [], thing: true },
   offer: { needs: ['from', 'runs'], uses: ['asks', 'changes', 'times'], says: [], may: [] },
   book: { needs: ['from', 'runs'], uses: [], says: ['groups'], may: ['fields'] },
