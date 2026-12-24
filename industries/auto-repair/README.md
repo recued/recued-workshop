@@ -107,13 +107,17 @@ sales tax by itself, the page does not ask for one. What stands for parts cannot
 were sold.
 
 **For QuickBooks, Intuit gives your app two pairs of keys.** The ones for development work at once, but only with a test company, which Intuit gives you as well. The
-ones for production, for your real books, come after you fill in the details of your app and Intuit approves a questionnaire. With those it sends the sign-in back only
-to an address that begins with `https`. So your Recued needs one, either from Recued Pro or on a domain of your own. A Recued that opens only on its own computer can
-connect a test company and nothing else.
+ones for production, for your real books, come after you fill in the details of your app and Intuit approves a questionnaire. It asks that of every app, even one that
+only you use, and looks at each of them again every year. It also asks whether an AI gets any of your books. This app gives them to none. But an AI chat that you let into
+your Recued can read what is kept with a car, and that includes the number, the total and the tax of its invoice.
+
+**Your Recued needs no web address of its own for this.** Recued's form for QuickBooks shows the address that goes into your app at Intuit. For your real books it is a
+page at app.recued.com, which hands the sign-in to the Recued on your own computer. Your keys never go there. The steps are in
+[Recued's guide](https://recued.com/docs/guides/connections).
 
 ⚠ QuickBooks was tried on 24 December 2026, with two test companies in the United States: one whose sales tax is set up by hand, and one in California where QuickBooks
-works it out by itself. Companies in other countries, and Xero, were only tried with made-up ones, written from what each says of its API. Look at your first invoices
-there before you send them.
+works it out by itself. The sign-in for real books, companies in other countries, and Xero were only tried with made-up ones, written from what each says of its API.
+Look at your first invoices there before you send them.
 
 ## What it leaves out
 
