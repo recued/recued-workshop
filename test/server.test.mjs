@@ -199,7 +199,7 @@ describe('a message to a customer', () => {
     may(); const app = await start(), { body } = await linksOf(app); assert.equal(body.book, 'http://localhost:2/book'); assert.match(body.url, /^http:\/\/localhost:2\/q\/[\w-]{43}$/); assert.equal(body.url.split('/q/')[1], await linkOf(app, await app.signIn()));
   });
   it('⛔ has no link to give for whoever cannot see such messages, nor to a page that has no address', async () => {
-    const app = await start(); assert.equal((await linksOf(app)).status, 404); may(); app.app.shop.recheck?.(); await app.stop({ keep: true });
+    const app = await start(); assert.equal((await linksOf(app)).status, 404); may(); app.app.shop.recheck?.(); await app.stop();
     it_is = await startWith(recued, {}); it_is.config.customer_url = ''; assert.deepEqual((await linksOf(it_is)).body, { ok: true, none: true });
   });
   it('names no page to book where the layout has none', async () => {
