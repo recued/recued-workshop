@@ -63,7 +63,8 @@ export const note = (text, tone = 'plain') => {
   // An open sheet lies above the page, so the word goes into it.
   (([...document.querySelectorAll('dialog[open]')].at(-1)) ?? document.body).append(notes);
   notes.replaceChildren(h('p', { class: `note ${tone}` }, text));
-  clearTimeout(clear); clear = setTimeout(() => notes.replaceChildren(), tone === 'danger' ? 9000 : 4500);
+  // A long one needs longer to read.
+  clearTimeout(clear); clear = setTimeout(() => notes.replaceChildren(), Math.max(tone === 'danger' ? 9000 : 4500, text.length * 70));
 };
 
 /** A sheet over the page. `fill(close)` gives what is in it; the answer is what `close` was given, or nothing. */

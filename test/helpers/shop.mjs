@@ -56,6 +56,8 @@ export const startFloor = async (plan) => {
     open: () => ask({ open: true }),
     /** What the shop has emailed, from the plan's `mailbox`. Nothing leaves this computer. */
     emails: () => ask({ emails: true }),
+    /** The made-up service of the plan's `books`: what it was asked and what is in it, and, with `next`, what it does from now on. */
+    books: (next = {}) => ask({ books: next }),
     stop: () => new Promise((done) => { child.once('exit', done); child.stdin.end(); }),
   };
 };

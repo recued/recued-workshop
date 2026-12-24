@@ -1,6 +1,6 @@
 /** What the recipes of Auto Repair share: the version of its tables, the steps most of them start with, and the fields of a car and
  *  its driver. */
-import { PUBLISHER, all, either, fresh, guard, numbers, person, staffOnly, sure } from '../../shared/parts.mjs';
+import { PUBLISHER, all, either, fresh, guard, numbers, object, person, staffOnly, sure } from '../../shared/parts.mjs';
 
 export const VERSION = 1;
 export const SLUG = 'auto-repair';
@@ -12,6 +12,23 @@ export const staff = [staffOnly(OWNER_INSTEAD), ...person];
 export const SEEN = { label: 'The version on the screen', type: 'number', help: 'The app sends it, so nobody overwrites what someone else has just changed.' };
 export const TAP = { label: 'This tap', type: 'string', help: 'The app gives each tap an id of its own, so one sent twice is done once.' };
 export const tapped = guard('tap_needed', '{{config.tap}} is_empty', 'The app gives each tap an id of its own, and this one came without it.');
+/* The visit a tap is for: read once, held to the version on the person's screen. */
+export const ID = { label: 'Car', type: 'string', help: 'The visit’s id, as the board shows it.' };
+export const REV = '{{step.visit.record._record.revision}}';
+export const VISIT_REF = 'visit/{{step.visit.record.id}}';
+export const TITLE = '{{step.title}}';
+export const theVisit = [fresh('visit', C('visit.get'), { id: '{{config.id}}' }), guard('missing', '{{step.visit.record}} is_null', 'This car is not in the shop’s list.')];
+/** The visit has changed since the screen showed it, and not into what this tap asks for: nothing changes, and the person
+ *  reads who was first. A reason to stop is printed as it is written, so this is an answer, not a failure. */
+export const someoneFirst = [
+  all('beaten', '{{step.already}} equal false', `{{config.seen}} not_equal ${REV}`),
+  object('refused', { done: false, why: 'first', who: '{{step.visit.record.changed_by}}', what: '{{step.visit.record.last_change}}', at: '{{step.visit.record._record.updated_at}}',
+    id: '{{step.visit.record.id}}', revision: REV, say: '{{step.visit.record.changed_by}} was first: {{step.visit.record.last_change}}.' },
+  { skip_when: '{{step.beaten}} equal false', stop_when: '{{step.beaten}} equal true' }),
+];
+/** What lines come to together. Each is in whole cents already, so only the binary sum is put right. */
+export const sumOf = (id, array) => [{ id: `${id}_sum`, transform: 'sum', array, field: 'total' }, { id: `${id}_rounded`, transform: 'round', input: `{{step.${id}_sum}}`, precision: 2 },
+  { id, transform: 'decimal_math', left: `{{step.${id}_rounded}}`, operator: 'add', right: 0, decimal_places: 2 }];
 /** The driver's link opens what the row with its fingerprint names: a booking, and then the visit that came of it, since both have one id. */
 export const LINK = { label: 'The link’s fingerprint', type: 'string', help: 'It is made from the secret in the driver’s link. The app sends it.' };
 export const linkGiven = sure({ id: 'link_length', transform: 'string_length', input: '{{config.link}}' }, '{{step.link_length}} not_equal 64', 'This link does not open anything.');

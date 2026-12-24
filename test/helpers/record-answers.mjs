@@ -4,18 +4,22 @@
  *    node test/helpers/record-answers.mjs */
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { WHO } from '../../app/server/door.mjs';
+import { WHO, outcomeOf } from '../../app/server/door.mjs';
+import { QUICKBOOKS, connectionTo } from '../../industries/auto-repair/test/made-up-books.ts';
 import { named } from './packs.mjs';
 import { tap } from './person.mjs';
 import { REPAIR_SHOP, startFloor } from './shop.mjs';
 
-const floor = await startFloor(REPAIR_SHOP), answers = {}, wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
+const floor = await startFloor({ ...REPAIR_SHOP, packs: [...REPAIR_SHOP.packs, 'email-outbox-pack', 'accounting-quickbooks', 'auto-repair-quickbooks'], books: 'quickbooks' }), answers = {}, wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
 let id = 0;
 const call = (name, args, key = floor.people.Anna.key) => say('tools/call', { name: name.startsWith('recued_') ? name : named(name), arguments: args }, key);
 const say = async (method, params, key) => {
   const reply = await fetch(`${floor.recued}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: (id += 1), method, params }) });
   const text = await reply.text(), data = text.startsWith('{') ? text : text.split('\n').filter((line) => line.startsWith('data:')).map((line) => line.slice(5)).at(-1);
-  let body = null; try { body = JSON.parse(data); } catch { /* not JSON */ } return { status: reply.status, body };
+  let body = null; try { body = JSON.parse(data); } catch { /* not JSON */ }
+  // Recued lets nobody call this often. It did nothing with this one, and says when it will.
+  if (reply.status === 429) { await wait(body.retry_after_ms + 50); return say(method, params, key); }
+  return { status: reply.status, body };
 };
 const refOf = (answer) => answer.body.result.structuredContent.action_ref, follow = (ref, key) => call('recued_actionStatus', { action_ref: ref }, key);
 const owner = async (option) => { for (let i = 0; i < 80; i += 1) { const { asks } = await floor.owner('notification.pending_asks'); if (asks.length > 0) { await floor.owner('notification.submitAnswer', { ask_id: asks[0].ask_id, option_id: option }); await wait(2500); return; } await wait(100); } throw new Error('the owner was asked nothing'); };
@@ -41,6 +45,19 @@ try {
   await settled('send-quotation', { id: thing, seen: revision, lines_seen: lines_revision, tap: tap(), link: printOf(SECRET) });
   const offer = (await asEva('see-car', { id: thing })).body.result.structuredContent.output.render[0].data.offers[0].id;
   answers.switch_off = await settled('email-quotation', { id: thing, tap: tap(), offer, secret: SECRET, url, to: 'lola@elsewhere.example', subject: 'Your quotation', body: url }); await floor.always(false);
+  // Another service, the one the shop keeps its books in, that does not do what it is asked. Hugo makes the invoices.
+  await floor.always(true); const hugo = await floor.member('Hugo', ['set-up-shop-phone', 'receive-car', 'save-line', 'send-quotation', 'record-answer', 'see-car', 'make-invoice-quickbooks']), asHugo = (name, args) => settled(name, args, hugo.key); await asHugo('set-up-shop-phone', { name: 'Hugo' });
+  const dataOf = (answer) => { const { answer: data, ...why } = outcomeOf(answer); if (!data) throw new Error(JSON.stringify(why)); return data; }, whole = async (id) => dataOf(await asHugo('see-car', { id })), agreed = async (plate) => {
+    const { id } = dataOf(await asHugo('receive-car', car(plate))); await asHugo('save-line', { id, tap: tap(), kind: 'work', what: 'Front pads', price: 80 }); const { revision, lines_revision } = await whole(id); await asHugo('send-quotation', { id, seen: revision, lines_seen: lines_revision, tap: tap(), link: printOf(plate) });
+    const { offers: [{ id: offer }], lines } = await whole(id); await asHugo('record-answer', { id, offer, yes: true, chosen: lines.map((line) => line.id), total: '96.80', how: 'by phone' }); return id;
+  };
+  const [one, two] = [await agreed('5555 ONE'), await agreed('6666 TWO')], invoice = async (id) => asHugo('make-invoice-quickbooks', { id, seen: (await whole(id)).revision, bill_to: 'Lola Ruiz' });
+  const connect = () => floor.owner('collection.connection.enroll', connectionTo('quickbooks', QUICKBOOKS));
+  answers.service_unknown = await invoice(one); await connect(); await floor.ownerRuns('set-up-quickbooks-invoices', { work_item: 'Labour', tax_code: 'IVA 21%' });
+  // Connected as before, its sign-in is one that has to be renewed before the next call goes out.
+  await connect(); await floor.books({ away: true }); answers.service_away = await invoice(one); await floor.books({ away: false, ended: true }); answers.service_ended = await invoice(one); await floor.books({ ended: false });
+  for (const [name, status] of [['service_locked', 401], ['service_busy', 429], ['service_down', 500]]) { await floor.books({ status }); answers[name] = await invoice(one); } await floor.books({ status: 0 });
+  await floor.books({ refuse: 'The account period has closed.' }); answers.service_refused = await invoice(one); await floor.books({ lose: true }); answers.service_unsure = await invoice(two); await floor.always(false);
   answers.unknown_ref = await follow('mcpact_00000000000000000000000000000000'); answers.not_turned_on = await call('see-car', { id: thing }, floor.people.Page.key); answers.key_off = await call('see-cars', {}, 'not-a-key');
   // What the customers' page may run, as this app asks for it, and as an AI app does.
   answers.list = await say('tools/list', WHO, floor.people.Page.key); answers.list_for_ai = await say('tools/list', {}, floor.people.Page.key);

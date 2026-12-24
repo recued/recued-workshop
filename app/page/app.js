@@ -221,11 +221,12 @@ const draw = () => {
   if (screen === undefined) { alone(h('p', { class: 'lead' }, say('nothing_on'))); return; }
   const { layout, id: layoutId } = one, ofThing = OF_A_THING.has(screen.block), wall = size() === 'wall', none = new URLSearchParams();
   const board = boardOf(layout, screen), home = mine.includes(board) ? board : mine.find((s) => s.block === 'board'), beside = size() === 'desk' && screen !== home ? home : undefined;
+  // One thing puts its own name on top as soon as it is known, which may be right now, and says nothing again while it stays the same.
+  const last = app.screens.at(-1)?.ctx; if (last?.screen !== screen || last.id !== (ofThing ? at.id : null)) title.textContent = screen.name;
   const shown = wall ? mine.map((s) => mount(layoutId, layout, s, null, none)) : [beside && mount(layoutId, layout, beside, null, none), mount(layoutId, layout, screen, ofThing ? at.id : null, ofThing ? at.query : none)].filter(Boolean);
   leaveAll(shown); app.screens = shown;
   document.body.dataset.size = size(); document.title = layout.name;
 
-  title.textContent = screen.name;
   const switcher = app.me.layouts.length > 1 && h('select', { class: 'switch', 'aria-label': say('choose'), onchange: (event) => app.go(event.target.value, '') }, app.me.layouts.map((l) => h('option', { value: l.id, selected: l.id === layoutId }, l.layout.name)));
   top = put(top, wall ? h('header', { class: 'top wall-top' }, logo(layout.look), h('p', { class: 'wall-name' }, layout.name), h('p', { class: 'wall-clock' }))
     : h('header', { class: 'top' }, ofThing ? h('button', { type: 'button', class: 'button icon-only', 'aria-label': say('back'), onclick: () => app.back() }, icon('back')) : logo(layout.look), title, switcher));

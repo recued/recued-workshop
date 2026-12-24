@@ -1,0 +1,537 @@
+{
+  "recipe_id": "set-up-quickbooks-invoices",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "How invoices go to QuickBooks",
+    "description": "Use “How invoices go to QuickBooks” in Recued. It sets what the shop’s invoices say in QuickBooks: which of your products or services stand for work and for parts, their tax codes, and how many days there are to pay. What you leave empty stays as it was. An invoice made before does not change.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair-quickbooks",
+    "tags": [
+      "pack:auto-repair-quickbooks",
+      "shop",
+      "invoices",
+      "quickbooks",
+      "tax",
+      "bookkeeping"
+    ],
+    "budget_ms": 60000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair-quickbooks",
+    "recued-workshop.auto-repair",
+    "recued-core.accounting-quickbooks"
+  ],
+  "variables": {
+    "work_item": {
+      "label": "Product or service for work",
+      "type": "string",
+      "default": "",
+      "help": "Its name, as it is in QuickBooks. What you sell there decides which income account the money goes to."
+    },
+    "part_item": {
+      "label": "Product or service for parts",
+      "type": "string",
+      "default": "",
+      "help": "Only if it is another than for work."
+    },
+    "tax_code": {
+      "label": "Tax code for work",
+      "type": "string",
+      "default": "",
+      "help": "Its name in QuickBooks, the one with the percentage your rates have. In the United States leave it empty where QuickBooks works out the sales tax by itself."
+    },
+    "parts_tax_code": {
+      "label": "Tax code for parts",
+      "type": "string",
+      "default": "",
+      "help": "Only if it is another than for work. In the United States there is one for the whole invoice."
+    },
+    "days": {
+      "label": "Days to pay",
+      "type": "number",
+      "optional": true,
+      "help": "The usual is 0: due the day it is made."
+    },
+    "clear": {
+      "label": "Fields to empty",
+      "type": "array",
+      "default": [],
+      "help": "The names of fields the person emptied. Any other field left empty keeps what was there."
+    }
+  },
+  "requires": [
+    "read_connection_quickbooks"
+  ],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "before",
+      "op": "recued-workshop.auto-repair-quickbooks.books.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "was",
+      "transform": "defaults",
+      "fields": {
+        "work_item": {
+          "value": "{{step.before.record.work_item}}",
+          "fallback": ""
+        },
+        "part_item": {
+          "value": "{{step.before.record.part_item}}",
+          "fallback": ""
+        },
+        "tax_code": {
+          "value": "{{step.before.record.tax_code}}",
+          "fallback": ""
+        },
+        "parts_tax_code": {
+          "value": "{{step.before.record.parts_tax_code}}",
+          "fallback": ""
+        },
+        "days": {
+          "value": "{{step.before.record.days}}",
+          "fallback": 0
+        }
+      }
+    },
+    {
+      "id": "stays",
+      "transform": "omit",
+      "source": "{{step.was}}",
+      "fields": "{{config.clear}}"
+    },
+    {
+      "id": "next",
+      "transform": "defaults",
+      "fields": {
+        "work_item": {
+          "value": "{{config.work_item}}",
+          "fallback": "{{step.stays.work_item}}"
+        },
+        "part_item": {
+          "value": "{{config.part_item}}",
+          "fallback": "{{step.stays.part_item}}"
+        },
+        "tax_code": {
+          "value": "{{config.tax_code}}",
+          "fallback": "{{step.stays.tax_code}}"
+        },
+        "parts_tax_code": {
+          "value": "{{config.parts_tax_code}}",
+          "fallback": "{{step.stays.parts_tax_code}}"
+        },
+        "days": {
+          "value": "{{config.days}}",
+          "fallback": "{{step.stays.days}}"
+        }
+      }
+    },
+    {
+      "id": "due_days",
+      "transform": "decimal_math",
+      "left": "{{step.next.days}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 0
+    },
+    {
+      "id": "unread",
+      "transform": "filter",
+      "array": [
+        {
+          "typed": "{{step.next.days}}",
+          "read": "{{step.due_days}}"
+        }
+      ],
+      "conditions": [
+        {
+          "field": "typed",
+          "operator": "is_not_empty"
+        },
+        {
+          "field": "read",
+          "operator": "is_null"
+        }
+      ]
+    },
+    {
+      "id": "numbers_off",
+      "transform": "any",
+      "conditions": [
+        "{{step.unread}} is_not_empty",
+        "{{step.due_days}} less 0"
+      ]
+    },
+    {
+      "id": "numbers_ok",
+      "guard": "{{step.numbers_off}} equal true",
+      "fail_reason": "Write the days to pay as a whole number, such as 14."
+    },
+    {
+      "id": "days_n",
+      "transform": "to_number",
+      "input": "{{step.due_days}}"
+    },
+    {
+      "id": "rates",
+      "op": "recued-workshop.auto-repair.rates.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.rates.record}} is_null",
+      "fail_reason": "Fill in “Your repair shop’s rates” first: an invoice has their currency and their tax."
+    },
+    {
+      "id": "company",
+      "op": "recued-core.accounting-quickbooks.company.read",
+      "args": {},
+      "cache": "fresh"
+    },
+    {
+      "id": "preferences",
+      "op": "recued-core.accounting-quickbooks.preferences.read",
+      "args": {},
+      "cache": "fresh"
+    },
+    {
+      "id": "us",
+      "transform": "compare",
+      "left": "{{step.company.result.QueryResponse.CompanyInfo.0.Country}}",
+      "operator": "equal",
+      "right": "US"
+    },
+    {
+      "id": "one_currency",
+      "guard": "{{step.preferences.result.QueryResponse.Preferences.0.CurrencyPrefs.HomeCurrency.value}} not_equal {{step.rates.record.currency}}",
+      "fail_reason": "QuickBooks keeps your books in another currency than “Your repair shop’s rates” has. They have to be the same."
+    },
+    {
+      "id": "work_needed",
+      "guard": "{{step.next.work_item}} is_empty",
+      "fail_reason": "Write which product or service in QuickBooks stands for work."
+    },
+    {
+      "id": "work_asked",
+      "transform": "replace",
+      "input": "{{step.next.work_item}}",
+      "pattern": "'",
+      "replacement": "\\'",
+      "all": true
+    },
+    {
+      "id": "work_found",
+      "op": "recued-core.accounting-quickbooks.item.by_name.search",
+      "args": {
+        "name": "{{step.work_asked}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.next.work_item}} is_empty"
+    },
+    {
+      "id": "work_sold",
+      "transform": "filter",
+      "array": "{{step.work_found.result.QueryResponse.Item}}",
+      "field": "Type",
+      "operator": "in",
+      "value": [
+        "Service",
+        "NonInventory",
+        "Inventory"
+      ]
+    },
+    {
+      "id": "work_count",
+      "transform": "count",
+      "input": "{{step.work_sold}}"
+    },
+    {
+      "id": "work_unknown",
+      "transform": "all",
+      "conditions": [
+        "{{step.next.work_item}} is_not_empty",
+        "{{step.work_count}} not_equal 1"
+      ],
+      "fail_on": "{{step.work_unknown}} equal true",
+      "fail_reason": "QuickBooks has no product or service with exactly this name for work, or has more than one. Look under Products and services there."
+    },
+    {
+      "id": "part_asked",
+      "transform": "replace",
+      "input": "{{step.next.part_item}}",
+      "pattern": "'",
+      "replacement": "\\'",
+      "all": true
+    },
+    {
+      "id": "part_found",
+      "op": "recued-core.accounting-quickbooks.item.by_name.search",
+      "args": {
+        "name": "{{step.part_asked}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.next.part_item}} is_empty"
+    },
+    {
+      "id": "part_sold",
+      "transform": "filter",
+      "array": "{{step.part_found.result.QueryResponse.Item}}",
+      "field": "Type",
+      "operator": "in",
+      "value": [
+        "Service",
+        "NonInventory",
+        "Inventory"
+      ]
+    },
+    {
+      "id": "part_count",
+      "transform": "count",
+      "input": "{{step.part_sold}}"
+    },
+    {
+      "id": "part_unknown",
+      "transform": "all",
+      "conditions": [
+        "{{step.next.part_item}} is_not_empty",
+        "{{step.part_count}} not_equal 1"
+      ],
+      "fail_on": "{{step.part_unknown}} equal true",
+      "fail_reason": "QuickBooks has no product or service with exactly this name for parts, or has more than one. Look under Products and services there."
+    },
+    {
+      "id": "codes",
+      "op": "recued-core.accounting-quickbooks.tax_code.search",
+      "args": {},
+      "cache": "fresh"
+    },
+    {
+      "id": "code_found",
+      "transform": "find",
+      "array": "{{step.codes.result.QueryResponse.TaxCode}}",
+      "field": "Name",
+      "operator": "equal",
+      "value": "{{step.next.tax_code}}"
+    },
+    {
+      "id": "code_unknown",
+      "transform": "all",
+      "conditions": [
+        "{{step.next.tax_code}} is_not_empty",
+        "{{step.code_found}} is_null"
+      ],
+      "fail_on": "{{step.code_unknown}} equal true",
+      "fail_reason": "QuickBooks has no tax code with exactly this name for work. Look under Taxes there."
+    },
+    {
+      "id": "parts_code_found",
+      "transform": "find",
+      "array": "{{step.codes.result.QueryResponse.TaxCode}}",
+      "field": "Name",
+      "operator": "equal",
+      "value": "{{step.next.parts_tax_code}}"
+    },
+    {
+      "id": "parts_code_unknown",
+      "transform": "all",
+      "conditions": [
+        "{{step.next.parts_tax_code}} is_not_empty",
+        "{{step.parts_code_found}} is_null"
+      ],
+      "fail_on": "{{step.parts_code_unknown}} equal true",
+      "fail_reason": "QuickBooks has no tax code with exactly this name for parts. Look under Taxes there."
+    },
+    {
+      "id": "taxes",
+      "transform": "any",
+      "conditions": [
+        "{{step.rates.record.tax_percent}} greater 0",
+        "{{step.rates.record.parts_tax_percent}} greater 0"
+      ]
+    },
+    {
+      "id": "code_missing",
+      "transform": "all",
+      "conditions": [
+        "{{step.us}} equal false",
+        "{{step.taxes}} equal true",
+        "{{step.code_found}} is_null"
+      ],
+      "fail_on": "{{step.code_missing}} equal true",
+      "fail_reason": "Your rates have a tax, so write which tax code in QuickBooks it is."
+    },
+    {
+      "id": "has_codes",
+      "transform": "any",
+      "conditions": [
+        "{{step.us}} equal true",
+        "{{step.code_found}} is_not_null"
+      ]
+    },
+    {
+      "id": "one_code",
+      "transform": "all",
+      "conditions": [
+        "{{step.us}} equal true",
+        "{{step.code_found}} is_not_null"
+      ]
+    },
+    {
+      "id": "way_there",
+      "transform": "ternary",
+      "if": "{{step.has_codes}}",
+      "then": "TaxExcluded",
+      "else": "NotApplicable"
+    },
+    {
+      "id": "tax_way",
+      "transform": "ternary",
+      "if": "{{step.us}}",
+      "then": null,
+      "else": "{{step.way_there}}"
+    },
+    {
+      "id": "part_id",
+      "transform": "coalesce",
+      "values": [
+        "{{step.part_sold.0.Id}}",
+        "{{step.work_sold.0.Id}}"
+      ]
+    },
+    {
+      "id": "code_id",
+      "transform": "coalesce",
+      "values": [
+        "{{step.code_found.Id}}",
+        null
+      ]
+    },
+    {
+      "id": "parts_code_id",
+      "transform": "coalesce",
+      "values": [
+        "{{step.parts_code_found.Id}}",
+        "{{step.code_found.Id}}",
+        null
+      ]
+    },
+    {
+      "id": "values",
+      "transform": "merge",
+      "sources": [
+        {
+          "currency": "{{step.rates.record.currency}}",
+          "work_item": "{{step.next.work_item}}",
+          "part_item": "{{step.next.part_item}}",
+          "tax_code": "{{step.next.tax_code}}",
+          "parts_tax_code": "{{step.next.parts_tax_code}}",
+          "work_item_id": "{{step.work_sold.0.Id}}",
+          "part_item_id": "{{step.part_id}}",
+          "tax_code_id": "{{step.code_id}}",
+          "parts_tax_code_id": "{{step.parts_code_id}}",
+          "tax_way": "{{step.tax_way}}",
+          "days": "{{step.days_n}}",
+          "us": "{{step.us}}",
+          "coded": "{{step.has_codes}}",
+          "one_code": "{{step.one_code}}",
+          "taxes": "{{step.rates.record.tax_percent}}/{{step.rates.record.parts_tax_percent}}"
+        }
+      ]
+    },
+    {
+      "id": "made",
+      "op": "recued-workshop.auto-repair-quickbooks.books.create",
+      "skip_when": "{{step.before.record}} is_not_null",
+      "args": {
+        "id": "shop",
+        "values": "{{step.values}}"
+      }
+    },
+    {
+      "id": "same",
+      "transform": "all",
+      "conditions": [
+        "{{step.values.currency}} equal {{step.before.record.currency}}",
+        "{{step.values.work_item}} equal {{step.before.record.work_item}}",
+        "{{step.values.work_item_id}} equal {{step.before.record.work_item_id}}",
+        "{{step.values.part_item}} equal {{step.before.record.part_item}}",
+        "{{step.values.part_item_id}} equal {{step.before.record.part_item_id}}",
+        "{{step.values.tax_code}} equal {{step.before.record.tax_code}}",
+        "{{step.values.tax_code_id}} equal {{step.before.record.tax_code_id}}",
+        "{{step.values.parts_tax_code}} equal {{step.before.record.parts_tax_code}}",
+        "{{step.values.parts_tax_code_id}} equal {{step.before.record.parts_tax_code_id}}",
+        "{{step.values.tax_way}} equal {{step.before.record.tax_way}}",
+        "{{step.values.days}} equal {{step.before.record.days}}",
+        "{{step.values.us}} equal {{step.before.record.us}}",
+        "{{step.values.coded}} equal {{step.before.record.coded}}",
+        "{{step.values.one_code}} equal {{step.before.record.one_code}}",
+        "{{step.values.taxes}} equal {{step.before.record.taxes}}"
+      ]
+    },
+    {
+      "id": "no_change",
+      "transform": "any",
+      "conditions": [
+        "{{step.before.record}} is_null",
+        "{{step.same}} equal true"
+      ]
+    },
+    {
+      "id": "changed",
+      "op": "recued-workshop.auto-repair-quickbooks.books.update",
+      "skip_when": "{{step.no_change}} equal true",
+      "args": {
+        "id": "shop",
+        "expected_version": 1,
+        "expected_revision": "{{step.before.record._record.revision}}",
+        "set": "{{step.values}}",
+        "unset": []
+      }
+    },
+    {
+      "id": "card",
+      "transform": "to_summary",
+      "fields": [
+        {
+          "label": "Company",
+          "value": "{{step.company.result.QueryResponse.CompanyInfo.0.CompanyName}}"
+        },
+        {
+          "label": "Work",
+          "value": "{{step.values.work_item}}"
+        },
+        {
+          "label": "Parts",
+          "value": "{{step.values.part_item}}"
+        },
+        {
+          "label": "Tax code for work",
+          "value": "{{step.values.tax_code}}"
+        },
+        {
+          "label": "Tax code for parts",
+          "value": "{{step.values.parts_tax_code}}"
+        },
+        {
+          "label": "Days to pay",
+          "value": "{{step.values.days}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "summary",
+        "source": "step.card"
+      }
+    ]
+  }
+}

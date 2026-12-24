@@ -794,6 +794,107 @@
                   }
                 ]
               },
+              "invoice": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "invoice.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "visit_ref",
+                    "field_path": "r1",
+                    "type": "string",
+                    "source_operation": "invoice.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "made_in",
+                    "field_path": "s1",
+                    "type": "string",
+                    "source_operation": "invoice.get"
+                  },
+                  {
+                    "maps_to": "number",
+                    "field_path": "s2",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "invoice.get"
+                  },
+                  {
+                    "maps_to": "their_id",
+                    "field_path": "s3",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "invoice.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "currency",
+                    "field_path": "s4",
+                    "type": "string",
+                    "source_operation": "invoice.get"
+                  },
+                  {
+                    "maps_to": "customer_name",
+                    "field_path": "s5",
+                    "type": "string",
+                    "source_operation": "invoice.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "customer_id",
+                    "field_path": "s6",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "invoice.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "changed_by",
+                    "field_path": "s7",
+                    "type": "string",
+                    "source_operation": "invoice.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "changed_by_id",
+                    "field_path": "s8",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "invoice.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "agreed",
+                    "field_path": "dec1",
+                    "type": "string",
+                    "source_operation": "invoice.get"
+                  },
+                  {
+                    "maps_to": "total",
+                    "field_path": "dec2",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "invoice.get"
+                  },
+                  {
+                    "maps_to": "asked_at",
+                    "field_path": "dt1",
+                    "type": "datetime",
+                    "date_granularity": "datetime",
+                    "source_operation": "invoice.get"
+                  },
+                  {
+                    "maps_to": "made",
+                    "field_path": "b1",
+                    "type": "boolean",
+                    "source_operation": "invoice.get"
+                  }
+                ]
+              },
               "booking": {
                 "fields": [
                   {
@@ -1914,6 +2015,87 @@
               "kind": "core.records",
               "action": "update",
               "entity": "picture"
+            }
+          },
+          {
+            "op": "invoice.get",
+            "ingredient": "auto-repair-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read whether a visit has an invoice yet: its number, and in which service it is.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "invoice"
+            }
+          },
+          {
+            "op": "invoice.create",
+            "ingredient": "auto-repair-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Record that an invoice for a visit is being made in the shop’s bookkeeping service.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string"
+              },
+              {
+                "key": "values",
+                "type": "object",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "create",
+              "entity": "invoice"
+            }
+          },
+          {
+            "op": "invoice.update",
+            "ingredient": "auto-repair-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Record that the invoice for a visit is there, with its number and what it comes to.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              },
+              {
+                "key": "expected_version",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "expected_revision",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "set",
+                "type": "object"
+              },
+              {
+                "key": "unset",
+                "type": "array"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "update",
+              "entity": "invoice"
             }
           },
           {

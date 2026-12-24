@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import QRCode from 'qrcode';
 import { letRun, runAsOwner, savedList, savedNow } from './install.mjs';
 import { appNeeds, layoutProblems, mergeLayout, parsed, recipesOf } from './layout.mjs';
-import { OwnerError } from './owner.mjs';
+import { OwnerError, whyOf } from './owner.mjs';
 import { makeSecrets } from './secrets.mjs';
 
 const LOGOS = { 'image/svg+xml': 'svg', 'image/png': 'png', 'image/jpeg': 'jpg' };
@@ -33,6 +33,15 @@ export const makeYours = ({ settings, kitNow, shop, format, folder, save, get = 
   const askAt = (i) => { const ask = kitNow().asks[Number(i)]; if (ask === undefined) throw new OwnerError('other'); return ask; };
   const recipeOf = async (line, { recipe: recipe_id }) => { const { recipe } = await line.call('recipe.get', { recipe_id }); if (recipe === null) throw new OwnerError('pack'); return recipe.recipe; };
   const fieldsOf = ({ fields, list }, variables) => (fields ?? Object.keys(variables)).filter((name) => name !== EMPTIED && name !== list?.as);
+  /** What a field can be, by its name, where another service knows that, such as the accounts of the shop's books. When it cannot be read now, the form is there
+   *  all the same, and says why. */
+  const choicesOf = async (line, { known, connection }) => {
+    if (known === undefined) return {};
+    try {
+      const [{ data }] = (await runAsOwner(line, kitNow(), known.recipe, {}, connection)).output.render;
+      return { choices: Object.fromEntries(Object.entries(known.of).map(([name, from]) => [name, (data[from] ?? []).map((one) => (typeof one === 'string' ? { value: one } : one))])) };
+    } catch (error) { if (!(error instanceof OwnerError) || error.why === 'silent') throw error; return { unread: whyOf(error) }; }
+  };
   /** The schedules the owner's Recued has for a recipe that runs by itself each day, and the one to show and to change. Recued skips one that is on
    *  while the recipe itself is paused there, so both are looked at. */
   const dailyOf = async (line, { recipe: recipe_id }) => {
@@ -91,10 +100,11 @@ export const makeYours = ({ settings, kitNow, shop, format, folder, save, get = 
       }
       if (list && id === null) return { ...about, rows: (await savedList(line, kitNow(), list)).map((record) => ({ id: record.id, ...list.row(record) })), add: list.add, none: list.none, undo: list.undo?.name };
       const from = list ? id !== '' && { ...list, id } : ask.saved, saved = from ? await savedNow(line, kitNow(), from) : null; if (list && id !== '' && saved === null) throw new OwnerError('other');
-      return { ...about, fields: fieldsOf(ask, variables).map((name) => {
+      const { choices, unread } = await choicesOf(line, ask);
+      return { ...about, unread, fields: fieldsOf(ask, variables).map((name) => {
         const one = variables[name], { label, help } = one, yes = isYesNo(one), usual = ask.usual?.[name] ?? (yes ? false : one.default);
         // Of a few to choose from, the recipe's own default is “as it was” wherever something else is usual.
-        return { name, label, help, type: yes ? 'boolean' : one.type, options: yes ? undefined : one.options?.filter((option) => option === usual || option !== one.default), value: saved?.[name] ?? usual ?? '' };
+        return { name, label, help, type: yes ? 'boolean' : one.type, options: yes ? undefined : one.options?.filter((option) => option === usual || option !== one.default), choices: choices?.[name], value: saved?.[name] ?? usual ?? '' };
       }) };
     },
     'POST /api/setup/ask': async ({ owner, body: { i, id = '', undo, values = {} } }) => {
@@ -110,7 +120,7 @@ export const makeYours = ({ settings, kitNow, shop, format, folder, save, get = 
         if (one.type === 'number' && value !== '' && !Number.isFinite(value)) throw new OwnerError('number', one.label);
         if (value === '' && Object.hasOwn(variables, EMPTIED)) emptied.push(name); else given[name] = isYesNo(one) ? (value === true ? 'yes' : 'no') : value;
       }
-      const run = await runAsOwner(line, kitNow(), ask.recipe, { ...given, ...(emptied.length > 0 ? { [EMPTIED]: emptied } : {}), ...(list?.as && id !== '' ? { [list.as]: id } : {}), ...ask.fill?.(given) }); shop()?.refresh();
+      const run = await runAsOwner(line, kitNow(), ask.recipe, { ...given, ...(emptied.length > 0 ? { [EMPTIED]: emptied } : {}), ...(list?.as && id !== '' ? { [list.as]: id } : {}), ...ask.fill?.(given) }, ask.connection); shop()?.refresh();
       return { says: ask.says?.(factsOf(run)) };
     },
 
@@ -163,7 +173,7 @@ export const makeYours = ({ settings, kitNow, shop, format, folder, save, get = 
   /** Where the layout has a page on which anybody can book, its address is the customers' own, and the code is there to be printed. */
   const about = async () => {
     const { name, look, screens } = layoutNow(), { customer_url: url } = settings.current, books = screens.some((screen) => screen.block === 'book');
-    return { asks: kitNow().asks.map(({ recipe, name: called, why, before, list }) => ({ name: called ?? kitNow().nameOf(recipe), why, before, several: list !== undefined })), look: { name, accent: look?.accent, logo: logoIn(folder) !== undefined },
+    return { asks: kitNow().asks.map(({ recipe, name: called, why, before, list, extra }) => ({ name: called ?? kitNow().nameOf(recipe), why, before, several: list !== undefined, extra })), look: { name, accent: look?.accent, logo: logoIn(folder) !== undefined },
       ...(books ? { book: url ? { url, svg: await QRCode.toString(url, { type: 'svg', margin: 1 }) } : {} } : {}) };
   };
   return { api, about };

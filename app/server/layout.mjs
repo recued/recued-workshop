@@ -23,7 +23,7 @@ const OF_CUSTOMERS = ['offer', 'book'];
 const CAN_SAY = {
   layout: ['layout', 'name', 'words', 'look', 'fields', 'stages', 'pictures', 'screens', 'checklists'], look: ['accent', 'colors', 'corners', 'font', 'spacing', 'logo'], stage: ['id', 'name', 'after', 'hide', 'by_hand', 'tells'],
   field: ['label', 'long', 'capitals', 'keyboard', 'help', 'options', 'choices', 'times', 'of', 'over'], pictures: ['runs', 'changes', 'keep_video_days', 'keep_photo_days'], screen: ['id', 'name', 'block', 'on', 'hide', 'opens'],
-  card: ['title', 'lines', 'alert', 'due', 'since'], group: ['name', 'fields', 'needs_one'], button: ['name', 'opens', 'runs', 'stage', 'stages', 'main', 'fields', 'confirm', 'quiet', 'sets'], then: ['name', 'runs', 'stage', 'stages'], answers: ['runs', 'sets', 'name', 'title'],
+  card: ['title', 'lines', 'alert', 'due', 'since'], group: ['name', 'fields', 'needs_one'], button: ['name', 'opens', 'runs', 'stage', 'stages', 'until', 'closed', 'main', 'fields', 'confirm', 'quiet', 'sets'], then: ['name', 'runs', 'stage', 'stages'], answers: ['runs', 'sets', 'name', 'title'],
   mark: ['value', 'name', 'tone'], kind: ['value', 'name', 'fields'], step: ['do', 'name', 'states', 'kinds'], points: ['group', 'points', 'point'], changes: ['rename', 'hide', 'add'],
 };
 const TONES = ['success', 'warning', 'danger', 'info'];
@@ -204,6 +204,8 @@ export const layoutProblems = (raw, { pack = null, recipes = null, strict = fals
       if (action.opens === undefined && action.runs === undefined) wrong.push(`The button "${action.name}" has to say what it "runs", what it "opens", or both.`);
       opens(action.opens, `The button "${action.name}"`);
       if (action.stage !== undefined && action.stage !== 'next' && !ids.has(action.stage)) wrong.push(`The button "${action.name}" moves to "${action.stage}", which is not a stage.`);
+      if (action.until !== undefined && (typeof action.until !== 'string' || action.until === '')) wrong.push(`The button "${action.name}": "until" has to be the name of a fact.`);
+      if (action.closed !== undefined && typeof action.closed !== 'boolean') wrong.push(`The button "${action.name}": "closed" has to be true, or left out.`);
       for (const stage of [...list(action.stages), ...list(action.main)]) if (!ids.has(stage)) wrong.push(`The button "${action.name}" is for the stage "${stage}", which is not there.`);
     }
     if (screen.block === 'lines') for (const kind of list(screen.kinds)) if (typeof kind.value !== 'string' || typeof kind.name !== 'string') wrong.push(`${where}: each kind needs a value and a name.`);

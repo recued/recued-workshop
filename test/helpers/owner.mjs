@@ -4,8 +4,9 @@ import { createHash } from 'node:crypto';
 import { OwnerError } from '../../app/server/owner.mjs';
 
 /** `recipes`: what `recipe.get` finds, by id. `market`: the packs its marketplace has, each with its version, who made it and the ones it brings.
- *  `packs`: the ones that are there, each with its version, who made it and what it may do with its records. */
-export const makeOwner = ({ recipes = new Map(), market = {}, packs = {}, records = {}, old = false, phone } = {}) => {
+ *  `packs`: the ones that are there, each with its version, who made it and what it may do with its records.
+ *  `connections`: for a pack that signs in somewhere, `on` its list, `off` those of them that were deleted, the `chosen` one, and what is `free` to be put there. */
+export const makeOwner = ({ recipes = new Map(), market = {}, packs = {}, records = {}, connections = {}, old = false, phone } = {}) => {
   const contracts = new Map(), calls = [], lines = new Set(), devices = new Set(), schedules = [], dishes = []; let n = 0, paired = 0, failAt = null, goes = false, gone = false, left = 0;
   const live = (id) => { const one = contracts.get(id); if (one === undefined || one.off) throw new OwnerError('not_found', 'This contract is not there any more, or it has ended.'); return one; };
   const by = ({ publisher = 'recued-workshop' }) => publisher, printOf = (slug) => createHash('sha256').update(JSON.stringify([slug, market[slug]])).digest('hex');
@@ -33,6 +34,15 @@ export const makeOwner = ({ recipes = new Map(), market = {}, packs = {}, record
       for (const each of along) packs[each] = { version: market[each].version, publisher: by(market[each]), access: dependency_install_scopes.find(({ pack_slug }) => pack_slug === each)?.install_scope.access ?? 'read' };
       packs[slug] = { version, publisher: by(market[slug]), access: install_scope?.access ?? 'read' }; return { result: { ok: true } };
     },
+    // The one a run uses is the only one that is set up, or else the one its owner chose.
+    'packs.connections.list': ({ pack_slug }) => {
+      const { slot, on = [], off = [], chosen, free = [] } = (packs[pack_slug] && connections[pack_slug]) ?? {}, ready = on.filter((name) => !off.includes(name)), used = ready.length > 1 ? chosen : ready[0], named = (name) => ({ connection_name: name, display_name: name });
+      return { pack_slug, slots: slot === undefined ? [] : [{ slot, catalogs: [slot], connections: on.map((name) => ({ ...named(name), enrolled: !off.includes(name), is_default: name === used })), candidates: free.map(named) }] };
+    },
+    'packs.connections.add': ({ pack_slug, slot, connection_name }) => {
+      const one = connections[pack_slug]; if (one?.slot !== slot || !one.free?.includes(connection_name)) throw new OwnerError('bad_request', `packs.connections.add: '${connection_name}' is not a connection this pack can use for '${slot}'`);
+      one.free = one.free.filter((name) => name !== connection_name); one.on = [...one.on ?? [], connection_name]; return does['packs.connections.list']({ pack_slug });
+    },
     'pair.revoke': ({ instance_id }) => { if (!devices.delete(instance_id)) throw new OwnerError('not_found', `instance_id ${instance_id} is not paired with this server`); return { ok: true }; },
     'recipe.get': ({ recipe_id }) => { const recipe = recipes.get(recipe_id); return { recipe: recipe === undefined ? null : { recipe_id, publisher_id: recipe.publisher_id, recipe } }; },
     'records.get': ({ owner, entity, id }) => ({ record: records[`${owner.pack_slug}/${entity}/${id}`] ?? null }),
@@ -55,7 +65,7 @@ export const makeOwner = ({ recipes = new Map(), market = {}, packs = {}, record
     const answer = structuredClone(does[method](args)); await one.after?.(method, args); return answer;
   };
   const one = {
-    contracts, calls, records, packs, market, schedules, dishes, onRun: null, before: null, after: null, call: callOver(null),
+    contracts, calls, records, packs, market, connections, schedules, dishes, onRun: null, before: null, after: null, call: callOver(null),
     alive: () => [...contracts.values()].filter((each) => !each.off), named: (name) => [...contracts.values()].find((each) => each.name === name && !each.off),
     /** The n-th call from now does not get an answer. With `gone`, nothing does any more, and every line is cut, until it is `back`. */
     failOn: (nth, { gone: all = false } = {}) => { failAt = calls.length + nth; goes = all; }, back: () => { gone = false; },

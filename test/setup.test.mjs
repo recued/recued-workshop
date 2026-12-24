@@ -255,6 +255,65 @@ describe('people and screens', () => {
   });
 });
 
+describe('the service the shop keeps its books in', () => {
+  const QB = 'make-invoice-quickbooks', CORE = 'accounting-quickbooks', OURS = 'auto-repair-quickbooks', EXTRA = KIT.extras.find((one) => one.recipe === QB), CORE_NAME = 'Accounting & Bookkeeping - QuickBooks Online';
+  /** What the service has, as `list-quickbooks-choices` tells it. */
+  const HAS = { company: 'Taller Rueda SL', currency: 'EUR', us: false, items: ['Labour', 'Parts'], codes: ['IVA 21%', 'IVA 10%'] }, tells = (data) => ({ success: true, errors: [], output: { render: [{ type: 'summary', data }] } }), refuses = (error) => ({ success: false, errors: [error] });
+  /** A shop with the owner, a front desk and a mechanic. `of`: its connections for the pack. */
+  const shop = async ({ of = {}, packs } = {}) => {
+    const owner = makeOwner({ market: MARKET, recipes: FORMS, ...(packs ? { packs } : {}), connections: { [CORE]: { slot: 'quickbooks', ...of } } }), at = await start({ owner }), ran = []; owner.answer = () => tells(HAS);
+    owner.onRun = (recipe, values) => { ran.push([recipe, values]); return recipe === 'list-quickbooks-choices' ? owner.answer() : undefined; };
+    const { page } = await at.installed(); for (const [name, job] of [['Cara', 'front-desk'], ['Ben', 'mechanic']]) await page.ask('/person', { name, job }); ran.length = 0;
+    const turn = (on) => page.ask('/extra', { recipe: QB, on }), may = () => ['Owner', 'Cara', 'Ben'].map((name) => owner.named(name).may.has(`recipe.recued-workshop/${QB}`)), extra = async () => (await page.ask('')).extras.find((one) => one.recipe === QB);
+    return { at, owner, page, ran, turn, may, extra, i: (await page.ask('')).asks.findIndex((one) => one.extra === QB) };
+  };
+  it('⛔ the owner reads which packs come along, by their names, and which of them can send email', async () => {
+    const { extra, owner } = await shop(), { packs, mails, on } = await extra(); assert.deepEqual([packs, mails, on], [['Auto Repair: invoices in QuickBooks', CORE_NAME, 'Email / Outbox Pack'], [CORE_NAME], false]);
+    assert.deepEqual(Object.keys(owner.packs), ['shop-app', 'auto-repair'], 'none of them is there before'); assert.equal((await extra()).half, false);
+  });
+  it('⛔ nobody gets it before the service is connected; then the one connection there is goes on the pack’s list', async () => {
+    const { at, owner, turn, may, extra, ran } = await shop(), before = readFileSync(at.file, 'utf8'); assert.deepEqual(await turn(true), { ok: false, why: 'not_connected', say: 'QuickBooks', pack: CORE_NAME, unfinished: [] }, 'and which pack to open there');
+    assert.deepEqual(may(), [false, false, false]); assert.equal(readFileSync(at.file, 'utf8'), before); assert.deepEqual([(await extra()).on, (await extra()).half], [false, false]); assert.deepEqual(ran, []);
+    // The packs are there by then, so that the owner can connect it in Recued.
+    assert.deepEqual(Object.entries(owner.packs).slice(2).map(([slug, { access, publisher }]) => [slug, access, publisher]).sort(), [[CORE, 'write', 'recued-core'], [OURS, 'write', 'recued-workshop'], ['email-outbox-pack', 'read', 'recued-core']]);
+    owner.connections[CORE].free = ['books']; assert.equal((await turn(true)).ok, true); assert.deepEqual(owner.connections[CORE].on, ['books']); assert.deepEqual(may(), [true, true, false], 'the front desk, and not the mechanic'); assert.equal((await extra()).on, true); assert.ok(owner.named('Cara').always.has(QB), 'and nothing asks the first time');
+    assert.deepEqual(ran, [['list-quickbooks-choices', {}]], 'it was asked once whether it lets the shop in');
+  });
+  it('⛔ of several connections the owner chooses, and never this app', async () => {
+    for (const of of [{ free: ['one', 'two'] }, { on: ['one', 'two'] }, { on: ['gone', 'one', 'two'], off: ['gone'], free: ['three'] }]) { const { owner, turn, may } = await shop({ of }), before = structuredClone(owner.connections); assert.deepEqual([(await turn(true)).why, may(), owner.connections], ['which_connection', [false, false, false], before], JSON.stringify(of)); }
+    for (const of of [{ on: ['one'], free: ['two'] }, { on: ['one', 'two'], chosen: 'two' }, { on: ['gone', 'one'], off: ['gone'], free: ['two'] }]) { const { owner, turn } = await shop({ of }), before = structuredClone(owner.connections); assert.deepEqual([(await turn(true)).ok, owner.connections], [true, before], JSON.stringify(of)); }
+  });
+  it('⛔ a service that does not let the shop in any more is told apart from one that does not answer, and nobody gets anything', async () => {
+    const from = JSON.parse(readFileSync(new URL('./fixtures/recued-answers.json', import.meta.url), 'utf8')), errorOf = (name) => { const { result, errors } = from[name].body.result.structuredContent; return (result?.errors ?? errors)[0]; };
+    const { owner, turn, may } = await shop({ of: { on: ['books'] } });
+    for (const [why, name] of [['account', 'service_ended'], ['account', 'service_locked'], ['no_answer', 'service_away'], ['no_answer', 'service_down'], ['no_answer', 'service_busy']]) { owner.answer = () => refuses(errorOf(name)); assert.deepEqual([await turn(true), may()], [{ ok: false, why, say: 'QuickBooks', pack: CORE_NAME, unfinished: [] }, [false, false, false]], name); }
+    owner.answer = () => refuses(errorOf('service_refused')); const said = await turn(true); assert.equal(said.why, 'said'); assert.match(said.say, /^(?!.*quickbooks).*The account period has closed\.$/);
+    owner.answer = () => refuses({ code: 'NOT_AUTHORIZED', message: "'recued-core.accounting-quickbooks.item.list' is not allowed for this run, so it did not run. (operation_not_granted)" }); assert.deepEqual(await turn(true), { ok: false, why: 'level', say: CORE_NAME, unfinished: [] }); assert.deepEqual(may(), [false, false, false]);
+  });
+  it('⛔ Recued’s own pack stays as the owner has it, unless it is too old or somebody else’s', async () => {
+    const there = (more) => ({ [CORE]: { version: MARKET[CORE].version + 2, publisher: 'recued-core', access: 'read', ...more } }), of = { on: ['books'] };
+    const kept = await shop({ of, packs: there() }), before = structuredClone(kept.owner.packs[CORE]); assert.equal((await kept.turn(true)).ok, true); assert.deepEqual(kept.owner.packs[CORE], before); assert.ok(!kept.owner.calls.some(([method, args]) => method === 'packs.installBySlug' && args.slug === CORE));
+    for (const [why, more] of [['pack_older', { version: MARKET[CORE].version - 1 }], ['other_pack', { publisher: 'somebody' }]]) { const { turn, may, owner } = await shop({ of, packs: there(more) }); assert.deepEqual(await turn(true), { ok: false, why, say: CORE_NAME, unfinished: [] }); assert.deepEqual([may(), owner.packs[OURS]], [[false, false, false], undefined]); }
+  });
+  it('its form offers the names the service has, and is there without them too', async () => {
+    const { owner, page, turn, ran, i } = await shop({ of: { on: ['books'] } }); await turn(true); const choices = ({ fields }) => fields.filter((one) => one.choices).map((one) => [one.name, one.choices.map(({ value }) => value)]);
+    const said = await page.ask(`/ask?i=${i}`), { items, codes } = HAS; assert.deepEqual(choices(said), [['work_item', items], ['part_item', items], ['tax_code', codes], ['parts_tax_code', codes]]); assert.equal(said.unread, undefined); assert.deepEqual(said.fields.map(({ name, value }) => [name, value]), [['work_item', ''], ['part_item', ''], ['tax_code', ''], ['parts_tax_code', ''], ['days', 0]]);
+    ran.length = 0; assert.equal((await page.ask('/ask', { i, values: { work_item: 'Labour', part_item: '', tax_code: 'IVA 21%', parts_tax_code: '', days: 30 } })).ok, true); assert.deepEqual(ran, [['set-up-quickbooks-invoices', { work_item: 'Labour', tax_code: 'IVA 21%', days: 30, clear: ['part_item', 'parts_tax_code'] }]]);
+    // What is saved is the add-on's own, and not the industry's.
+    owner.records[`${OURS}/books/shop`] = { work_item: 'Labour', days: 30 }; owner.records['auto-repair/books/shop'] = { work_item: 'Another' }; assert.deepEqual((await page.ask(`/ask?i=${i}`)).fields.map(({ value }) => value), ['Labour', '', '', '', 30]);
+    owner.answer = () => refuses({ code: 'TOKEN_REFRESH_FAILED', message: 'OAuth2 refresh returned 400 ' }); const without = await page.ask(`/ask?i=${i}`); assert.deepEqual([choices(without), without.unread, without.fields.length], [[], { why: 'account', say: 'QuickBooks', pack: CORE_NAME }, 5]);
+    owner.onRun = () => refuses({ code: 'NETWORK_ERROR', message: 'quickbooks-accounting server error: 500 ' }); assert.deepEqual(await page.ask('/ask', { i, values: { work_item: 'Labour' } }), { ok: false, why: 'no_answer', say: 'QuickBooks', pack: CORE_NAME, unfinished: [] });
+  });
+  it('turned off, nobody has it any more, and what was installed and connected stays', async () => {
+    const { owner, turn, may, extra } = await shop({ of: { on: ['books'] } }); await turn(true); const kept = structuredClone([owner.packs, owner.connections]), asked = owner.calls.length; assert.equal((await turn(false)).ok, true); assert.deepEqual([may(), (await extra()).on], [[false, false, false], false]);
+    assert.deepEqual([owner.packs, owner.connections], kept); assert.ok(!owner.calls.slice(asked).some(([method]) => method.startsWith('packs.')), 'not even looked at'); assert.equal((await turn(true)).ok, true); assert.deepEqual(may(), [true, true, false]);
+  });
+  it('each extra that has something to be told is asked on its own place, and no other form is', async () => {
+    const { page } = await shop(), { asks, extras } = await page.ask(''); assert.deepEqual(asks.filter(({ extra }) => extra !== undefined).map(({ extra }) => extra), ['make-invoice-quickbooks', 'make-invoice-xero']); assert.ok(extras.every(({ recipe }) => KIT.extras.some((one) => one.recipe === recipe)));
+    assert.equal(EXTRA.packs.brings.find(({ slug }) => slug === KIT.pack.slug).version, KIT.pack.version);
+  });
+});
+
 describe('making it yours', () => {
   /** An app that runs, as far as the setup sees it: the layout it shows is what was published in the made-up Recued. */
   const shopOf = (owner) => { const id = 'shop-app/layout/auto-repair', published = () => JSON.parse(owner.records[id]?.changes ?? '{}'); return { layouts: () => new Map([['auto-repair', { layout: mergeLayout(KIT.pack.layout, published()) }]]), recipesKnown: () => new Set(['see-washing']), readLayouts: async () => undefined, refresh: () => undefined, status: () => ({ recued: 'ok' }), recheck: () => { rechecked += 1; } }; };
@@ -276,7 +335,7 @@ describe('making it yours', () => {
     owner.onRun = () => ({ success: false, errors: [{ message: 'Tax is a number.' }] }); assert.deepEqual(await page.ask('/ask', { i: 0, values: {} }), { ok: false, why: 'said', say: 'Tax is a number.', unfinished: [] });
   });
   it('⛔ several of a kind: which there are, one of them or an empty one, and one that can be undone', async () => {
-    const { at, owner, page } = await whole(), at_ = (recipe) => KIT.asks.findIndex((ask) => ask.recipe === recipe), services = at_('save-booking-service'), days = at_('close-days'), rows = async (i) => (await page.ask(`/ask?i=${i}`)).rows; assert.deepEqual((await page.ask('')).asks.map(({ several }) => several), [false, false, true, true, false, false]);
+    const { at, owner, page } = await whole(), at_ = (recipe) => KIT.asks.findIndex((ask) => ask.recipe === recipe), services = at_('save-booking-service'), days = at_('close-days'), rows = async (i) => (await page.ask(`/ask?i=${i}`)).rows; assert.deepEqual((await page.ask('')).asks.filter(({ extra }) => extra === undefined).map(({ several }) => several), [false, false, true, true, false, false]);
     assert.deepEqual(await rows(services), []); owner.records['auto-repair/service/oil'] = { name: 'Oil and filter', price: '89.0000', price_from: true, a_day: 4, until: '12:00', asks_first: true, off: false }; owner.records['auto-repair/service/tow'] = { name: 'Towing', off: true }; owner.records['auto-repair/day/2099-12-24'] = { day: '2099-12-24', closed: true, why: 'Holiday' }; owner.records['auto-repair/day/2099-12-23'] = { day: '2099-12-23', closed: false };
     assert.deepEqual(await rows(services), [{ id: 'oil', name: 'Oil and filter', says: 'From 89.00 · At most 4 a day · Until 12:00 · You confirm it first' }, { id: 'tow', name: 'Towing', says: 'Not offered any more' }]);
     // The form of one never asks for its id, and gives it to the recipe by itself.

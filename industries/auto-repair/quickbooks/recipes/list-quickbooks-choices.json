@@ -1,0 +1,127 @@
+{
+  "recipe_id": "list-quickbooks-choices",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "What QuickBooks has for an invoice",
+    "description": "Use “What QuickBooks has for an invoice” in Recued. It lists the names you can choose from for the shop’s invoices: the products and services your QuickBooks has, and its tax codes. It only reads.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair-quickbooks",
+    "tags": [
+      "pack:auto-repair-quickbooks",
+      "shop",
+      "invoices",
+      "quickbooks"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair-quickbooks",
+    "recued-core.accounting-quickbooks"
+  ],
+  "variables": {},
+  "requires": [
+    "read_connection_quickbooks"
+  ],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "company",
+      "op": "recued-core.accounting-quickbooks.company.read",
+      "args": {},
+      "cache": "fresh"
+    },
+    {
+      "id": "preferences",
+      "op": "recued-core.accounting-quickbooks.preferences.read",
+      "args": {},
+      "cache": "fresh"
+    },
+    {
+      "id": "us",
+      "transform": "compare",
+      "left": "{{step.company.result.QueryResponse.CompanyInfo.0.Country}}",
+      "operator": "equal",
+      "right": "US"
+    },
+    {
+      "id": "items",
+      "op": "recued-core.accounting-quickbooks.item.active.search",
+      "args": {},
+      "cache": "fresh"
+    },
+    {
+      "id": "sold",
+      "transform": "filter",
+      "array": "{{step.items.result.QueryResponse.Item}}",
+      "field": "Type",
+      "operator": "in",
+      "value": [
+        "Service",
+        "NonInventory",
+        "Inventory"
+      ]
+    },
+    {
+      "id": "item_names",
+      "transform": "pluck",
+      "array": "{{step.sold}}",
+      "field": "Name"
+    },
+    {
+      "id": "codes",
+      "op": "recued-core.accounting-quickbooks.tax_code.search",
+      "args": {},
+      "cache": "fresh"
+    },
+    {
+      "id": "codes_used",
+      "transform": "filter",
+      "array": "{{step.codes.result.QueryResponse.TaxCode}}",
+      "conditions": [
+        {
+          "field": "Active",
+          "operator": "not_equal",
+          "value": false
+        },
+        {
+          "field": "Id",
+          "operator": "not_in",
+          "value": [
+            "TAX",
+            "NON"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "code_names",
+      "transform": "pluck",
+      "array": "{{step.codes_used}}",
+      "field": "Name"
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "company": "{{step.company.result.QueryResponse.CompanyInfo.0.CompanyName}}",
+          "currency": "{{step.preferences.result.QueryResponse.Preferences.0.CurrencyPrefs.HomeCurrency.value}}",
+          "us": "{{step.us}}",
+          "items": "{{step.item_names}}",
+          "codes": "{{step.code_names}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

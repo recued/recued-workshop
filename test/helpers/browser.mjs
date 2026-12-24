@@ -54,8 +54,11 @@ const keepsIn = () => addEventListener('click', (event) => {
 /** Waits until `check` is true in the page. Playwright's own `waitForFunction` takes the promise of an async check for a yes. */
 export const untilTrue = async (page, check, arg, ms = 90_000) => { const end = Date.now() + ms; while (!(await page.evaluate(check, arg))) { if (Date.now() > end) throw new Error(`still not so after ${ms} ms: ${check}`); await page.waitForTimeout(200); } };
 
-/** Waits until the page says something somewhere, or tells what it says instead. */
-export const says = (on, text, where = '.note', ms = 30_000) => on.locator(where, { hasText: text }).first().waitFor({ timeout: ms }).catch(async () => { throw new Error(`it never said “${text}”, but: ${(await on.locator('body').innerText()).slice(0, 900)}`); });
+/** Waits until the page says something somewhere, or tells what it says instead, and what it said for a moment. */
+export const says = async (on, text, where = '.note', ms = 30_000) => {
+  const noted = await on.evaluate(() => { globalThis.noted ??= (() => { const all = []; new MutationObserver((some) => { for (const { addedNodes } of some) for (const one of addedNodes) if (one.classList?.contains('note')) all.push(one.textContent); }).observe(document.body, { childList: true, subtree: true }); return all; })(); return globalThis.noted.length; }).catch(() => 0);
+  await on.locator(where, { hasText: text }).first().waitFor({ timeout: ms }).catch(async () => { throw new Error(`it never said “${text}”, but: ${JSON.stringify(await on.evaluate((from) => globalThis.noted?.slice(from) ?? [], noted))} ${(await on.locator('body').innerText()).slice(0, 900)}`); });
+};
 /** The link in the code that a setup page shows now. */
 export const codeOn = (on) => on.evaluate(async () => (await (await fetch('/api/setup?by_itself', { headers: { 'x-setup': sessionStorage.getItem('setup') } })).json()).device.link);
 /** Nothing sticks out of the page, on a phone and on a computer. `where` names a part of it, such as a form beside a board: a board can be moved

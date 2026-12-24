@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { after, before, it } from 'node:test';
 import { readKits } from '../../app/server/kits.mjs';
 import { hands } from '../../industries/auto-repair/test/hands.mjs';
+import { QUICKBOOKS, connectionTo } from '../../industries/auto-repair/test/made-up-books.ts';
 import { codeOn, fits as fitsIn, makeDevice, makeNetwork, says, untilTrue } from '../helpers/browser.mjs';
 import { startFloor } from '../helpers/shop.mjs';
 import { isClosed } from '../helpers/strangers.mjs';
@@ -35,7 +36,7 @@ const makeComputer = async (folder, name, bin) => {
 
 let folder, floor, shop, desk, page, program, anna, phone, ben, car, kits, contractsBefore;
 before(async () => {
-  folder = mkdtempSync(join(tmpdir(), 'shop-install-')); kits = await readKits(); floor = await startFloor({ market: true, always: false });
+  folder = mkdtempSync(join(tmpdir(), 'shop-install-')); kits = await readKits(); floor = await startFloor({ market: true, always: false, books: 'quickbooks' });
   shop = await makeComputer(folder, 'garage', floor.bin); desk = makeDevice({ size: 'desk' }); program = shop.start(); page = await desk.open(await program.link());
 });
 after(async () => { for (const one of [desk, phone, ben]) await one?.end(); shop?.stop(); await floor?.stop(); if (folder) rmSync(folder, { recursive: true, force: true }); });
@@ -108,6 +109,21 @@ it('customers have a page once it has an address, and until then the phone says 
   await anna.quotation(car); await anna.page.locator('.with-customer button', { hasText: 'link' }).first().click(); await anna.page.waitForSelector('.share .link'); const link = new URL(await anna.page.textContent('.share .link')); assert.equal(link.origin, 'https://offers.invalid');
   const theirs = makeDevice(); try { const sees = await theirs.open(`${shop.customers}${link.pathname}`); await sees.waitForSelector('.offer-lines'); assert.match(await sees.textContent('body'), /Taller Rueda[\s\S]*Fit front pads/); assert.deepEqual(theirs.problems, []); } finally { await theirs.end(); }
   await anna.page.click('dialog.sheet [aria-label="Close"]');
+});
+
+it('⛔ invoices in QuickBooks: the owner reads what is still missing, then says once what is what there, and one tap at the front desk makes one', async () => {
+  const NAME = 'Invoices in QuickBooks', own = page.locator('.fold', { hasText: NAME }), turn = async (words, where = '.note.danger') => { await own.locator('text="Turn it on"').click(); await says(page, words, where, 90_000); }, has = async () => (await floor.owner('contract.grant.read', { contract_id: shop.kept().people[0].contract_id })).grants.some((one) => one.granted && one.entry_key.endsWith('/make-invoice-quickbooks'));
+  await anna.record(car); await anna.action(car, 'Move to “Ready to collect”'); assert.equal(await anna.page.locator('.thing button', { hasText: NAME.replace('Invoices', 'Invoice') }).count(), 0, 'nobody has it yet');
+  await fold(NAME); await fits(NAME); assert.match(await own.textContent(), /“Auto Repair: invoices in QuickBooks”, “Accounting & Bookkeeping - QuickBooks Online”, “Email \/ Outbox Pack”/);
+  await turn('QuickBooks is not connected in your Recued yet. Open the pack “Accounting & Bookkeeping - QuickBooks Online” there'); assert.equal(await has(), false); assert.ok((await floor.owner('packs.list', {})).installed_versions.some((one) => one.slug === 'accounting-quickbooks'), 'its pack is there, so that the owner can connect it');
+  // They do that in Recued, and give it a name of their own.
+  await floor.owner('collection.connection.enroll', connectionTo('quickbooks', QUICKBOOKS, 'taller-books')); await floor.books({ ended: true }); await turn('does not let your Recued in any more'); assert.equal(await has(), false); await floor.books({ ended: false }); await turn('Turned on', '.note'); assert.equal(await has(), true);
+  // What it has to be told is asked right there, with the names QuickBooks has.
+  const field = (name) => own.locator(`[id$="-${name}"]`); await field('work_item').selectOption('Labour'); await field('tax_code').selectOption('IVA 21%');
+  // One that is not on the list, which a long one is cut off before, is typed.
+  await field('part_item').selectOption({ label: 'Another one…' }); await own.getByLabel('Product or service for parts: another one').fill('Parts'); await fits('its form'); await own.locator('text="Save"').click(); await says(page, 'Saved');
+  await anna.action(car, 'Invoice in QuickBooks', {}); await says(anna.page, 'QuickBooks 1043', 'main'); await untilTrue(anna.page, () => ![...document.querySelectorAll('.thing button')].some((one) => one.textContent.includes('Invoice in'))); await fitsIn(anna.page, 'a car with its invoice', '.thing *'); assert.match(await anna.page.textContent('.top h1'), /^1234 ONE/, 'the name on top stays while the buttons change');
+  const { invoices, customers } = await floor.books(); assert.deepEqual([invoices.length, invoices[0].TotalAmt, customers.map((one) => one.DisplayName)], [1, 151.25, ['Lola Ruiz']]); assert.deepEqual(await floor.asks(), [], 'nothing asks the first time');
 });
 
 it('⛔ the name, the colour, the logo and the words are the shop’s own, on the phones too, and a layout that cannot be used changes nothing', async () => {

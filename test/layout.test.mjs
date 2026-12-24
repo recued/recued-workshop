@@ -7,7 +7,7 @@ import { describe, it } from 'node:test';
 import { layoutFor, layoutProblems, mergeLayout, ranFrom, recipesOf } from '../app/server/layout.mjs';
 import { sample } from '../app/server/sample.mjs';
 import { WORDS } from '../app/page/words.js';
-import { layoutOf } from './helpers/packs.mjs';
+import { layoutOf, recipe } from './helpers/packs.mjs';
 import { written } from './helpers/write-words.mjs';
 
 const PACK = layoutOf('auto-repair');
@@ -84,6 +84,10 @@ describe('what is wrong with a layout, in words', () => {
     assert.match(on('booking-page', { groups: undefined }), /groups/); assert.match(on('bookings', { every: 0 }), /"every" has to be a number of seconds, from 1 to 3600/); assert.match(on('bookings', { every: 'often' }), /"every"/);
     assert.match(on('booking', { link: 'See you soon!' }), /with \{link\} in them/); assert.match(on('booking', { actions: [{ name: 'Wave' }] }), /The button "Wave" has to say what it "runs", what it "opens", or both/);
     assert.match(on('booking', { actions: [{ name: 'In', runs: 'receive-booked-car', opens: 'yard' }] }), /opens "yard"/);
+  });
+  it('⛔ a button that is there until something is known, and for a thing that is over: known by a fact its page has', () => {
+    const on = (more) => problems({ screens: [{ id: 'car', actions: [{ name: 'Bill it', runs: 'see-car', ...more }] }] }); assert.equal(on({ until: 'invoice', closed: true }), ''); for (const until of ['', 7, null]) assert.match(on({ until }), /The button "Bill it": "until" has to be the name of a fact/, String(until)); assert.match(on({ closed: 'yes' }), /The button "Bill it": "closed" has to be true, or left out/);
+    for (const { from, actions = [] } of PACK.screens) for (const { until } of actions) if (until !== undefined) assert.ok(recipe(from).steps.some((step) => step.id === 'facts' && step.array.some((fact) => fact.name === until)), until);
   });
   it('⛔ a button that runs something and then opens another screen stays for whoever cannot see that one', () => {
     const [button] = layoutFor(mergeLayout(PACK, {}), new Map(['see-bookings', 'see-booking', 'receive-booked-car'].map((name) => [name, { fields: {}, required: [] }]))).screens.find((screen) => screen.id === 'booking').actions; assert.deepEqual([button.runs, button.opens], ['receive-booked-car', undefined]);

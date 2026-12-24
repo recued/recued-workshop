@@ -30,6 +30,9 @@ const WHY = {
   other_pack: (pack) => `There is a pack called “${pack}” that is not from the makers of this app, so it was not used, and nothing was installed.`,
   level: (pack) => `The pack “${pack}” was in your Recued already, and it may only read there. In Recued, install it again with “Read + write”, then try again.`,
   pack: 'Recued did not install the pack.', app_older: 'Recued has a newer pack than this app knows. Update the app, then try again.', pack_older: (pack) => `The pack “${pack}” in your Recued is older than this app needs. Update it in Recued, then try again.`,
+  not_connected: (service, pack) => `${service} is not connected in your Recued yet. Open the pack “${pack}” there, and under “Access” set up a new connection. Then press the button again.`,
+  which_connection: (service, pack) => `Your Recued has more than one connection for ${service}. Open the pack “${pack}” there, choose the one for your shop under “Access”, then press the button again.`,
+  account: (service, pack) => `${service} does not let your Recued in any more. Open the pack “${pack}” there, and under “Access” connect it again. Then try again.`, no_answer: (service) => `${service} did not answer, or gave no reason. Try again in a moment.`,
   often: 'Too many tries. Wait a minute.', address: 'This is not an address. Write it like 192.168.1.5:7717.', pass: 'This link was used already, or is older than ten minutes. Run “npm run setup” for a new one.',
   here: 'Until the app is installed, only its own link opens this page. Run “npm run setup” on the app’s computer.', not_private: 'Somebody could read along here. Open this page on the app’s own computer, or at an address with https.',
   closed: 'The setup is closed. Nobody used it for 15 minutes, or it was opened in another window. Run “npm run setup” to open it again.',
@@ -40,7 +43,7 @@ const WHY = {
   draft_waits: 'A draft of the layout waits. Publish it or throw it away first, under “Words, stages and lists”.', not_json: 'There is no JSON object in this. Ask the AI for the changes as one JSON object, and paste all of it.', logo: 'Choose an SVG, PNG or JPG of at most 400 KB.',
   offline: 'The app does not answer. Is its window still open?', app: 'Something went wrong in the app. Its window says what.',
 };
-const reason = ({ why, say }) => { const text = WHY[why]; return typeof text === 'function' ? text(say) : why === 'said' || why === 'layout' ? say : text === undefined ? say ?? WHY.app : say ? `${text} It says: ${say}` : text; };
+const reason = ({ why, say, pack }) => { const text = WHY[why]; return typeof text === 'function' ? text(say, pack) : why === 'said' || why === 'layout' ? say : text === undefined ? say ?? WHY.app : say ? `${text} It says: ${say}` : text; };
 const STEPS = { connect: 'Connecting to Recued', recued: 'Checking that Recued is new enough', packs: 'Installing the packs', screens: 'Making the key for the screens', customers: 'Making the key for customers’ pages', you: 'Making your key', first: 'Preparing the first day', app: 'Starting the app' };
 
 let state = null, chosen = null;
@@ -194,11 +197,17 @@ const people = () => {
 
 /** A saved number as it would be typed. An amount has two places or none: 62.5 is shown as 62.50. */
 const shownNumber = (value) => fmt.plain(value).replace(/^(-?\d+[.,]\d)$/, (one) => `${one}0`);
+/** One of the names another service has, or one it did not list: a long list there is cut off, and the recipe looks the name up anyway. */
+const choiceOf = (one, id) => {
+  const { value, choices } = one, all = value === '' || choices.some((each) => each.value === value) ? choices : [{ value }, ...choices], typed = h('input', { type: 'text', 'aria-label': `${one.label}: another one`, hidden: true });
+  const input = h('select', { onchange: () => { typed.hidden = !other.selected; if (other.selected) typed.focus(); } }, h('option', { value: '' }, '–'), all.map((each) => h('option', { value: each.value, selected: each.value === value }, each.label ? `${each.value} · ${each.label}` : each.value))), other = h('option', { value: '' }, 'Another one…'); input.append(other);
+  return { one, input, read: () => (other.selected ? typed.value : input.value), el: h('div', { class: 'field' }, h('label', { for: id }, one.label), Object.assign(input, { id }), typed, one.help && h('p', { class: 'help' }, one.help)) };
+};
 /** A recipe's own form, with what is saved now. `of`: one of several, or an empty one. */
 const formOf = async (i, close, of) => {
   const got = await asked(`/ask?i=${i}${of === undefined ? '' : `&id=${encodeURIComponent(of)}`}`); if (!got.ok) { refuse(got); return null; }
   const inputs = got.fields.map((one) => {
-    const id = `ask-${i}-${one.name}`, { type, options, value } = one;
+    const id = `ask-${i}-${one.name}`, { type, options, value } = one; if (one.choices?.length > 0) return choiceOf(one, id);
     if (type === 'boolean') { const input = h('input', { type: 'checkbox', id, checked: value === true }); return { one, read: () => input.checked, el: h('div', { class: 'field check' }, input, h('label', { for: id }, one.label), one.help && h('p', { class: 'help' }, one.help)) }; }
     const number = type === 'number', input = options ? h('select', {}, options.map((option) => h('option', { value: option, selected: option === value }, option))) : type === 'long_text' ? h('textarea', { rows: Math.max(3, String(value ?? '').split('\n').length + 1), value: String(value ?? '') })
       : h('input', { type: type === 'date' ? 'date' : 'text', inputmode: number ? 'decimal' : undefined, value: number ? shownNumber(value) : String(value ?? '') });
@@ -209,7 +218,7 @@ const formOf = async (i, close, of) => {
     if (wrong) { wrong.input.focus(); note(WHY.number(wrong.one.label), 'danger'); return undefined; }
     return does(save, '/ask', { i, id: of, values: Object.fromEntries(typed.map(({ one, value }) => [one.name, value])) }, ({ says }) => { note(says ? `Saved. ${says}` : 'Saved', 'success'); close(); });
   }, { kind: 'main' });
-  return [h('div', { class: 'form' }, inputs.map(({ el }) => el), h('div', { class: 'row' }, save, of !== undefined && button('Back', close, { kind: 'quiet' })))];
+  return [h('div', { class: 'form' }, got.unread && h('p', { class: 'banner warning' }, icon('warn'), h('span', {}, reason(got.unread))), inputs.map(({ el }) => el), h('div', { class: 'row' }, save, of !== undefined && button('Back', close, { kind: 'quiet' })))];
 };
 /** Several of a kind, such as what customers can book: which there are, and one's form in their place. */
 const listOf = async (i) => {
@@ -226,11 +235,15 @@ const listOf = async (i) => {
   return await draw() ? [el] : null;
 };
 
-/** What needs something else first, such as an AI or a mailbox. It is turned on for everyone with the job at once. */
-const extraForm = ({ recipe, name, needs, jobs, on, half }) => {
-  const turn = (to) => { const press = button(to ? 'Turn it on' : 'Turn it off', async () => { const got = await does(press, '/extra', { recipe, on: to }, () => note(to ? 'Turned on' : 'Turned off', 'success')); if (got !== undefined && got.why !== 'closed') await load(); }, { kind: to ? 'main' : 'plain' }); return press; };
+/** What needs something else first, such as an AI or a mailbox. It is turned on for everyone with the job at once. What it has to be told is asked here as soon as
+ *  it is on. `stays`: the one whose place is open when the page is drawn again, because it asks something now, or was not turned on and says what to do first. */
+let stays = null;
+const extraForm = async ({ recipe, name, needs, packs = [], mails = [], jobs, on, half }) => {
+  const i = state.asks.findIndex((one) => one.extra === recipe), form = on && !half && i >= 0 ? await formOf(i, () => {}) : null;
+  const turn = (to) => { const press = button(to ? 'Turn it on' : 'Turn it off', async () => { const got = await does(press, '/extra', { recipe, on: to }, () => note(to ? 'Turned on' : 'Turned off', 'success')); if (got === undefined || got.why === 'closed') return; stays = !got.ok || (to && i >= 0) ? recipe : null; await load(); }, { kind: to ? 'main' : 'plain' }); return press; };
   const press = half ? [turn(true), turn(false)] : turn(!on);
-  return h('div', { class: 'form' }, half && h('p', { class: 'banner warning' }, icon('warn'), h('span', {}, 'This stopped halfway, so some may have it and some not. Press one of the two again.')), h('p', {}, needs), h('p', { class: 'help' }, `For everyone with the job ${jobs.map((id) => `“${jobOf(id)}”`).join(' or ')}, now and later. “${name}” then runs without asking you each time.`), h('div', { class: 'row' }, press));
+  return h('div', { class: 'form' }, half && h('p', { class: 'banner warning' }, icon('warn'), h('span', {}, 'This stopped halfway, so some may have it and some not. Press one of the two again.')), form, h('p', {}, needs),
+    (half || !on) && packs.length > 0 && h('p', { class: 'help' }, `Turning it on puts ${packs.map((one) => `“${one}”`).join(', ')} on your Recued, where they are not there yet.${mails.map((one) => ` “${one}” can also send email, once you have chosen a mailbox for it. This app does not use that.`).join('')}`), h('p', { class: 'help' }, `For everyone with the job ${jobs.map((id) => `“${jobOf(id)}”`).join(' or ')}, now and later. “${name}” then runs without asking you each time.`), h('div', { class: 'row' }, press));
 };
 
 const lookForm = () => {
@@ -317,7 +330,7 @@ const manage = () => {
   if (state.kit === undefined) { show(h('h1', {}, 'The app’s setup'), h('p', { class: 'lead' }, 'The settings of this app name no industry it knows, so there is nothing to change here.'), ownKeyFold()); return; }
   const { kit, look, device: one, asks, extras, book, staff_url, customer_url, ports } = state, fresh = state.work?.done === true;
   /** What has to be filled in before some work can start is open right after the install, and in the list with the rest later. */
-  const askFolds = (wanted) => asks.flatMap(({ name, why, before, several }, i) => { if (wanted(before) !== true) return []; const el = fold(name, why, (close) => (several ? listOf(i) : formOf(i, close))); if (fresh && before) el.open = true; return [el]; });
+  const askFolds = (wanted) => asks.flatMap(({ name, why, before, several, extra }, i) => { if (extra !== undefined || wanted(before) !== true) return []; const el = fold(name, why, (close) => (several ? listOf(i) : formOf(i, close))); if (fresh && before) el.open = true; return [el]; });
   const firsts = fresh ? askFolds((before) => before !== undefined) : [], title = h('h1', {}), status = h('div', { class: 'slot', 'aria-live': 'polite' });
   const tell = (goes) => {
     const why = GOES[goes], anew = goes === 'board_key_off' && button('Make a new key for the screens', () => does(anew, '/screens', {}, () => load()), { kind: 'main' });
@@ -332,7 +345,7 @@ const manage = () => {
     part('Make it yours', h('p', { class: 'help' }, 'Nothing here is needed to start. Come back with “npm run setup” whenever you like.'),
       fold('People and screens', state.people.map((person) => person.name).join(', '), () => people()),
       askFolds((before) => !fresh || before === undefined),
-      extras.map((extra) => fold(extra.name, extra.half ? 'Not finished' : extra.on ? 'On' : 'Off', () => extraForm(extra))),
+      extras.map((extra) => { const el = fold(extra.name, extra.half ? 'Not finished' : extra.on ? 'On' : 'Off', () => extraForm(extra)); if (extra.recipe === stays) { stays = null; el.open = true; } return el; }),
       fold('Name, colour and logo', 'What people see at the top of every page.', () => lookForm()),
       fold('Words, stages and lists', 'What things are called, the steps work goes through, and what is checked. An AI writes it from a few words of yours.', () => layoutForm()),
       kit.customers.length > 0 && fold('A page for your customers', customer_url ? `At ${customer_url}` : book ? 'They have none yet, so you book for them and write down their answers. With an address on the internet, they do both by themselves.' : 'They have none yet, so you write down their answers. With an address on the internet, they answer by themselves.', () => [book && bookingPage(book, ports.customer), addressForm('customer', customer_url, ports.customer, 'The address customers open', `${book ? 'Anybody can book there. ' : ''}Customers open a link from you, look at the pictures and answer line by line. That page has a door of its own, and only that door goes on the internet.`)].filter(Boolean)),

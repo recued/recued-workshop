@@ -27,9 +27,9 @@ export const linkOf = (thing: string) => secretOf(`link of ${thing}`);
 /** Every part of a run's output, where a list shows more than one. */
 export const partsOf = (reply: { raw: string }): any[] => (JSON.parse(reply.raw).output.render as Array<{ data: unknown }>).map((part) => part.data);
 
-/** `rates` is false for a shop whose owner has not filled them in. */
-export const repairShop = async ({ rates = true } = {}) => {
-  const shop = await shopFloor(PACKS);
+/** `rates` is false for a shop whose owner has not filled them in. `more`: what else its owner installed, after the shop's own. */
+export const repairShop = async ({ rates = true, more = [] as ReturnType<typeof shippedPack>[] } = {}) => {
+  const shop = await shopFloor([...PACKS, ...more]);
   const anna = await shop.member('Anna', DESK), ben = await shop.member('Ben', WORKSHOP);
   const board = await shop.member('Board', ['see-cars', 'see-bookings', 'see-who-to-contact', 'shop-layouts', 'auto-repair-layout']), page = await shop.member('Customer page', PAGE);
   if (rates) await shop.owner('set-repair-shop-rates', { hourly_rate: 60, tax_percent: 21, prices: PRICES.shown, shop_name: 'Taller Rueda', shop_phone: '+34 600 000 000' });

@@ -13,6 +13,8 @@ const packIn = (home) => {
   const { slug, name, publisher, version, requires = [], dependencies = [] } = read(join(home, 'pack.json')), folder = join(home, 'recipes');
   return { slug, name, publisher, version, requires, dependencies, recipes: new Map(readdirSync(folder).filter((file) => file.endsWith('.json')).map((file) => { const recipe = read(join(folder, file)); return [recipe.recipe_id, recipe]; })) };
 };
+/** The add-ons of an industry are folders in its own: packs that only some of its shops want, such as the one for the service a shop keeps its books in. */
+const addonsIn = (home) => readdirSync(home, { withFileTypes: true }).filter((one) => one.isDirectory() && existsSync(join(home, one.name, 'pack.json'))).map((one) => packIn(join(home, one.name)));
 /** The recipe that hands a layout over has it in its first step. */
 const layoutsIn = (recipes) => [...recipes].flatMap(([id, { steps }]) => { const value = steps[0].sources?.[0]; return value?.layout === 1 ? [{ id, layout: value }] : []; });
 
@@ -21,15 +23,24 @@ export const readKits = async (root = ROOT) => {
   for (const { name: id } of readdirSync(join(root, 'industries'), { withFileTypes: true }).filter((one) => one.isDirectory()).sort((a, b) => a.name.localeCompare(b.name))) {
     const home = join(root, 'industries', id); if (!existsSync(join(home, 'kit.mjs'))) continue;
     const { default: kit } = await import(pathToFileURL(join(home, 'kit.mjs')).href), pack = packIn(home), [own] = layoutsIn(pack.recipes), needs = appNeeds([own.layout]);
-    const nameOf = (recipe) => (pack.recipes.get(recipe) ?? shared.recipes.get(recipe))?.metadata.name ?? recipe;
+    const addons = addonsIn(home), nameOf = (recipe) => [pack, shared, ...addons].map(({ recipes }) => recipes.get(recipe)).find(Boolean)?.metadata.name ?? recipe;
+    const itself = { slug: pack.slug, name: pack.name, publisher: pack.publisher, version: pack.version, needs: pack.requires };
+    /** What turning an extra on installs: its add-on, and of what that one needs only what is not there yet. Those stay as the owner has them. */
+    const broughtBy = ({ pack: slug, brings = {} }) => {
+      const addon = addons.find((one) => one.slug === slug); if (addon === undefined) return {};
+      return { packs: { pack: { slug, name: addon.name, publisher: addon.publisher, version: addon.version, needs: addon.requires, ours: true }, brings: addon.dependencies.map((one) => (one.slug === pack.slug ? itself : { slug: one.slug, oldest: one.min_version, needs: [], ...brings[one.slug] })) } };
+    };
+    const extras = (kit.extras ?? []).map((extra) => ({ ...extra, ...broughtBy(extra), recipes: [extra.recipe, ...(extra.with ?? [])] }));
     kits.push({
       id, name: kit.name, for: kit.for, publisher: pack.publisher, layout: own.id.slice(0, -'-layout'.length), nameOf,
       // What each pack is called, who makes it, and what it asks for beyond its own records. Of ours the version is known too.
-      pack: { slug: pack.slug, name: pack.name, publisher: pack.publisher, version: pack.version, needs: pack.requires, ours: true, layout: own.layout },
+      pack: { ...itself, ours: true, layout: own.layout },
       brings: pack.dependencies.map(({ slug }) => (slug === shared.slug ? { slug, name: shared.name, publisher: shared.publisher, version: shared.version, needs: shared.requires, ours: true } : { slug, needs: [], ...kit.brings?.[slug] })),
       // The app's own two keys: one reads what every screen shows, the other serves the customers' page and nothing else.
       keys: { screens: [...needs.board, own.id], customers: needs.page },
-      jobs: kit.jobs.map((job) => ({ as: 'phone', ...job })), first: kit.first ?? [], starts: kit.starts ?? '', asks: kit.asks ?? [], extras: (kit.extras ?? []).map((extra) => ({ ...extra, recipes: [extra.recipe, ...(extra.with ?? [])] })),
+      jobs: kit.jobs.map((job) => ({ as: 'phone', ...job })), first: kit.first ?? [], starts: kit.starts ?? '', extras,
+      // What an extra has to be told is asked on its own place on the page, once it is on.
+      asks: [...(kit.asks ?? []), ...extras.filter((extra) => extra.ask).map(({ ask, recipe, pack: slug, connection }) => ({ ...ask, extra: recipe, connection, saved: { pack: slug, ...ask.saved } }))],
     });
   }
   return kits;

@@ -37,6 +37,8 @@ export const guard = (id, condition, fail_reason) => ({ id, guard: condition, fa
 export const sure = (step, condition, fail_reason) => ({ ...step, fail_on: condition, fail_reason });
 export const all = (id, ...conditions) => ({ id, transform: 'all', conditions });
 export const any = (id, ...conditions) => ({ id, transform: 'any', conditions });
+/** Stops the run when all of these hold. */
+export const refuse = (id, fail_reason, ...conditions) => sure(all(id, ...conditions), `{{step.${id}}} equal true`, fail_reason);
 /** `value`, or `fallback` where it is missing or empty. */
 export const orElse = (id, value, fallback) => ({ id, transform: 'default', value, fallback });
 export const first = (id, ...values) => ({ id, transform: 'coalesce', values });
@@ -108,7 +110,8 @@ const checked = (id, steps) => {
   if (steps.length > 64) throw new Error(`${id}: ${steps.length} steps; a key may be given a recipe of at most 64`);
   return steps;
 };
-export const recipe = ({ id, version = 1, pack, name, description, tags, variables = {}, steps, output, depends_on, requires = [], chat_exposed = true, readme, budget_ms = 30000 }) => ({
+/** `prefetch`: reads that come before the steps. Only one of those may be `optional`: when it fails, it gives nothing, and the run goes on. */
+export const recipe = ({ id, version = 1, pack, name, description, tags, variables = {}, prefetch = [], steps, output, depends_on, requires = [], chat_exposed = true, readme, budget_ms = 30000 }) => ({
   recipe_id: id,
   chat_exposed,
   version,
@@ -126,7 +129,7 @@ export const recipe = ({ id, version = 1, pack, name, description, tags, variabl
   depends_on: depends_on ?? [`${PUBLISHER}.${pack}`],
   variables,
   requires,
-  prefetch_steps: [],
+  prefetch_steps: prefetch,
   steps: checked(id, steps),
   output: { render: answered(output, steps) },
 });
@@ -161,15 +164,18 @@ const ARGS = {
 };
 const READS = new Set(['get', 'search']);
 
+/** How many columns of each kind Recued's store has. A pack that names another is refused, and only at the install. */
+const COLUMNS = { n: 10, dec: 5, s: 10, t: 2, d: 3, dt: 3, b: 5, r: 5 };
 /** A field of a table: `[friendly name, slot, …flags]`. `read` is the operation that answers with its fields. */
 export const entity = (name, rows, read = 'get') => ({ fields: rows.map(([maps_to, field_path, ...flags]) => {
+  const [, kind, at] = /^([a-z]+)(\d*)$/u.exec(field_path); if (field_path !== 'pk' && !(at >= 1 && at <= COLUMNS[kind])) throw new Error(`${name}.${maps_to}: the store has no column ${field_path}.`);
+  if (rows.filter((row) => row[1] === field_path).length > 1) throw new Error(`${name}.${maps_to}: another field has the column ${field_path} already.`);
   const optional = flags.includes('optional'), pii = flags.find((f) => f.startsWith('pii:'))?.slice(4);
-  const family = field_path.replace(/\d+$/u, '');
   return {
     maps_to, field_path,
-    type: family === 'n' ? 'number' : family === 'b' ? 'boolean' : family === 'd' || family === 'dt' ? 'datetime' : 'string',
+    type: kind === 'n' ? 'number' : kind === 'b' ? 'boolean' : kind === 'd' || kind === 'dt' ? 'datetime' : 'string',
     ...(optional ? { optional: true } : {}),
-    ...(family === 'd' ? { date_granularity: 'date' } : family === 'dt' ? { date_granularity: 'datetime' } : {}),
+    ...(kind === 'd' ? { date_granularity: 'date' } : kind === 'dt' ? { date_granularity: 'datetime' } : {}),
     source_operation: `${name}.${read}`,
     ...(pii ? { pii } : {}),
   };

@@ -1,0 +1,614 @@
+{
+  "recipe_id": "set-up-xero-invoices",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "How invoices go to Xero",
+    "description": "Use “How invoices go to Xero” in Recued. It sets what the shop’s invoices say in Xero: the accounts and tax rates for work and for parts, how many days there are to pay, and whether they are drafts. What you leave empty stays as it was. An invoice made before does not change.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair-xero",
+    "tags": [
+      "pack:auto-repair-xero",
+      "shop",
+      "invoices",
+      "xero",
+      "tax",
+      "bookkeeping"
+    ],
+    "budget_ms": 60000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair-xero",
+    "recued-workshop.auto-repair",
+    "recued-core.accounting-xero"
+  ],
+  "variables": {
+    "organisation": {
+      "label": "Organisation",
+      "type": "string",
+      "default": "",
+      "help": "Its name in Xero. Only if your Xero opens more than one."
+    },
+    "work_account": {
+      "label": "Account for work",
+      "type": "string",
+      "default": "",
+      "help": "The code of the income account the money goes to, such as 200."
+    },
+    "part_account": {
+      "label": "Account for parts",
+      "type": "string",
+      "default": "",
+      "help": "Only if it is another than for work."
+    },
+    "tax_rate": {
+      "label": "Tax rate for work",
+      "type": "string",
+      "default": "",
+      "help": "Its name in Xero, the one with the percentage your rates have. Leave it empty if you charge no tax."
+    },
+    "parts_tax_rate": {
+      "label": "Tax rate for parts",
+      "type": "string",
+      "default": "",
+      "help": "Only if it is another than for work."
+    },
+    "days": {
+      "label": "Days to pay",
+      "type": "number",
+      "optional": true,
+      "help": "The usual is 0: due the day it is made."
+    },
+    "approved": {
+      "label": "Approve each invoice at once",
+      "type": "enum",
+      "options": [
+        "leave as it is",
+        "yes",
+        "no"
+      ],
+      "default": "leave as it is",
+      "help": "The usual is no: it is a draft until somebody approves it in Xero."
+    },
+    "clear": {
+      "label": "Fields to empty",
+      "type": "array",
+      "default": [],
+      "help": "The names of fields the person emptied. Any other field left empty keeps what was there."
+    }
+  },
+  "requires": [
+    "read_connection_xero"
+  ],
+  "prefetch_steps": [
+    {
+      "id": "tenants",
+      "op": "recued-core.accounting-xero.tenant.search",
+      "args": {},
+      "cache": "fresh",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "id": "before",
+      "op": "recued-workshop.auto-repair-xero.books.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "was",
+      "transform": "defaults",
+      "fields": {
+        "organisation": {
+          "value": "{{step.before.record.organisation}}",
+          "fallback": ""
+        },
+        "work_account": {
+          "value": "{{step.before.record.work_account}}",
+          "fallback": ""
+        },
+        "part_account": {
+          "value": "{{step.before.record.part_account}}",
+          "fallback": ""
+        },
+        "tax_rate": {
+          "value": "{{step.before.record.tax_rate}}",
+          "fallback": ""
+        },
+        "parts_tax_rate": {
+          "value": "{{step.before.record.parts_tax_rate}}",
+          "fallback": ""
+        },
+        "days": {
+          "value": "{{step.before.record.days}}",
+          "fallback": 0
+        },
+        "approved": {
+          "value": "{{step.before.record.approved}}",
+          "fallback": false
+        }
+      }
+    },
+    {
+      "id": "stays",
+      "transform": "omit",
+      "source": "{{step.was}}",
+      "fields": "{{config.clear}}"
+    },
+    {
+      "id": "next",
+      "transform": "defaults",
+      "fields": {
+        "organisation": {
+          "value": "{{config.organisation}}",
+          "fallback": "{{step.stays.organisation}}"
+        },
+        "work_account": {
+          "value": "{{config.work_account}}",
+          "fallback": "{{step.stays.work_account}}"
+        },
+        "part_account": {
+          "value": "{{config.part_account}}",
+          "fallback": "{{step.stays.part_account}}"
+        },
+        "tax_rate": {
+          "value": "{{config.tax_rate}}",
+          "fallback": "{{step.stays.tax_rate}}"
+        },
+        "parts_tax_rate": {
+          "value": "{{config.parts_tax_rate}}",
+          "fallback": "{{step.stays.parts_tax_rate}}"
+        },
+        "days": {
+          "value": "{{config.days}}",
+          "fallback": "{{step.stays.days}}"
+        }
+      }
+    },
+    {
+      "id": "approved_now",
+      "transform": "switch",
+      "input": "{{config.approved}}",
+      "cases": {
+        "yes": true,
+        "no": false,
+        "true": true,
+        "false": false
+      },
+      "default": "{{step.was.approved}}"
+    },
+    {
+      "id": "due_days",
+      "transform": "decimal_math",
+      "left": "{{step.next.days}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 0
+    },
+    {
+      "id": "unread",
+      "transform": "filter",
+      "array": [
+        {
+          "typed": "{{step.next.days}}",
+          "read": "{{step.due_days}}"
+        }
+      ],
+      "conditions": [
+        {
+          "field": "typed",
+          "operator": "is_not_empty"
+        },
+        {
+          "field": "read",
+          "operator": "is_null"
+        }
+      ]
+    },
+    {
+      "id": "numbers_off",
+      "transform": "any",
+      "conditions": [
+        "{{step.unread}} is_not_empty",
+        "{{step.due_days}} less 0"
+      ]
+    },
+    {
+      "id": "numbers_ok",
+      "guard": "{{step.numbers_off}} equal true",
+      "fail_reason": "Write the days to pay as a whole number, such as 14."
+    },
+    {
+      "id": "days_n",
+      "transform": "to_number",
+      "input": "{{step.due_days}}"
+    },
+    {
+      "id": "rates",
+      "op": "recued-workshop.auto-repair.rates.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.rates.record}} is_null",
+      "fail_reason": "Fill in “Your repair shop’s rates” first: an invoice has their currency and their tax."
+    },
+    {
+      "id": "opened",
+      "transform": "filter",
+      "array": "{{step.tenants.result}}",
+      "field": "tenantType",
+      "operator": "equal",
+      "value": "ORGANISATION"
+    },
+    {
+      "id": "opened_count",
+      "transform": "count",
+      "input": "{{step.opened}}"
+    },
+    {
+      "id": "organisation_named",
+      "transform": "find",
+      "array": "{{step.opened}}",
+      "field": "tenantName",
+      "operator": "equal",
+      "value": "{{step.next.organisation}}"
+    },
+    {
+      "id": "organisation_off",
+      "transform": "all",
+      "conditions": [
+        "{{step.next.organisation}} is_not_empty",
+        "{{step.organisation_named}} is_null"
+      ],
+      "fail_on": "{{step.organisation_off}} equal true",
+      "fail_reason": "Your Xero does not open an organisation of exactly this name. Leave it empty if there is only one."
+    },
+    {
+      "id": "organisation_open",
+      "transform": "all",
+      "conditions": [
+        "{{step.next.organisation}} is_empty",
+        "{{step.opened_count}} greater 1"
+      ],
+      "fail_on": "{{step.organisation_open}} equal true",
+      "fail_reason": "Your Xero opens more than one organisation, so write which one."
+    },
+    {
+      "id": "organisation_id",
+      "transform": "coalesce",
+      "values": [
+        "{{step.organisation_named.tenantId}}",
+        "{{step.opened.0.tenantId}}",
+        null
+      ]
+    },
+    {
+      "id": "company",
+      "op": "recued-core.accounting-xero.organisation.read",
+      "args": {
+        "header.xero-tenant-id": "{{step.organisation_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "one_currency",
+      "guard": "{{step.company.result.Organisations.0.BaseCurrency}} not_equal {{step.rates.record.currency}}",
+      "fail_reason": "Xero keeps your books in another currency than “Your repair shop’s rates” has. They have to be the same."
+    },
+    {
+      "id": "work_needed",
+      "guard": "{{step.next.work_account}} is_empty",
+      "fail_reason": "Write the code of the account in Xero for the money for work."
+    },
+    {
+      "id": "accounts_all",
+      "op": "recued-core.accounting-xero.ledger_account.search",
+      "args": {
+        "header.xero-tenant-id": "{{step.organisation_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "accounts",
+      "transform": "filter",
+      "array": "{{step.accounts_all.result.Accounts}}",
+      "conditions": [
+        {
+          "field": "Status",
+          "operator": "equal",
+          "value": "ACTIVE"
+        },
+        {
+          "field": "Code",
+          "operator": "is_not_empty"
+        }
+      ]
+    },
+    {
+      "id": "work_found",
+      "transform": "find",
+      "array": "{{step.accounts}}",
+      "field": "Code",
+      "operator": "equal",
+      "value": "{{step.next.work_account}}",
+      "fail_on": "{{step.work_found}} is_null",
+      "fail_reason": "Xero has no account with this code for work. Look in its chart of accounts."
+    },
+    {
+      "id": "part_found",
+      "transform": "find",
+      "array": "{{step.accounts}}",
+      "field": "Code",
+      "operator": "equal",
+      "value": "{{step.next.part_account}}"
+    },
+    {
+      "id": "part_off",
+      "transform": "all",
+      "conditions": [
+        "{{step.next.part_account}} is_not_empty",
+        "{{step.part_found}} is_null"
+      ],
+      "fail_on": "{{step.part_off}} equal true",
+      "fail_reason": "Xero has no account with this code for parts. Look in its chart of accounts."
+    },
+    {
+      "id": "rates_all",
+      "op": "recued-core.accounting-xero.tax_rate.search",
+      "args": {
+        "header.xero-tenant-id": "{{step.organisation_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "tax_rates",
+      "transform": "filter",
+      "array": "{{step.rates_all.result.TaxRates}}",
+      "field": "CanApplyToRevenue",
+      "operator": "not_equal",
+      "value": false
+    },
+    {
+      "id": "rate_found",
+      "transform": "find",
+      "array": "{{step.tax_rates}}",
+      "field": "Name",
+      "operator": "equal",
+      "value": "{{step.next.tax_rate}}"
+    },
+    {
+      "id": "rate_off",
+      "transform": "all",
+      "conditions": [
+        "{{step.next.tax_rate}} is_not_empty",
+        "{{step.rate_found}} is_null"
+      ],
+      "fail_on": "{{step.rate_off}} equal true",
+      "fail_reason": "Xero has no tax rate for sales with exactly this name for work."
+    },
+    {
+      "id": "parts_rate_found",
+      "transform": "find",
+      "array": "{{step.tax_rates}}",
+      "field": "Name",
+      "operator": "equal",
+      "value": "{{step.next.parts_tax_rate}}"
+    },
+    {
+      "id": "parts_rate_off",
+      "transform": "all",
+      "conditions": [
+        "{{step.next.parts_tax_rate}} is_not_empty",
+        "{{step.parts_rate_found}} is_null"
+      ],
+      "fail_on": "{{step.parts_rate_off}} equal true",
+      "fail_reason": "Xero has no tax rate for sales with exactly this name for parts."
+    },
+    {
+      "id": "parts_rate",
+      "transform": "coalesce",
+      "values": [
+        "{{step.parts_rate_found}}",
+        "{{step.rate_found}}",
+        null
+      ]
+    },
+    {
+      "id": "parts_percent",
+      "transform": "coalesce",
+      "values": [
+        "{{step.rates.record.parts_tax_percent}}",
+        "{{step.rates.record.tax_percent}}"
+      ]
+    },
+    {
+      "id": "rate_missing",
+      "transform": "all",
+      "conditions": [
+        "{{step.rates.record.tax_percent}} greater 0",
+        "{{step.rate_found}} is_null"
+      ],
+      "fail_on": "{{step.rate_missing}} equal true",
+      "fail_reason": "Your rates have a tax on work, so write which tax rate in Xero it is."
+    },
+    {
+      "id": "parts_rate_missing",
+      "transform": "all",
+      "conditions": [
+        "{{step.parts_percent}} greater 0",
+        "{{step.parts_rate}} is_null"
+      ],
+      "fail_on": "{{step.parts_rate_missing}} equal true",
+      "fail_reason": "Your rates have a tax on parts, so write which tax rate in Xero it is."
+    },
+    {
+      "id": "rate_other",
+      "transform": "all",
+      "conditions": [
+        "{{step.rate_found}} is_not_null",
+        "{{step.rate_found.EffectiveRate}} not_equal {{step.rates.record.tax_percent}}"
+      ],
+      "fail_on": "{{step.rate_other}} equal true",
+      "fail_reason": "In Xero that tax rate for work has another percentage than “Your repair shop’s rates” have for work."
+    },
+    {
+      "id": "parts_rate_other",
+      "transform": "all",
+      "conditions": [
+        "{{step.parts_rate}} is_not_null",
+        "{{step.parts_rate.EffectiveRate}} not_equal {{step.parts_percent}}"
+      ],
+      "fail_on": "{{step.parts_rate_other}} equal true",
+      "fail_reason": "In Xero the tax rate for parts has another percentage than “Your repair shop’s rates” have for parts. Write the one for parts."
+    },
+    {
+      "id": "type",
+      "transform": "coalesce",
+      "values": [
+        "{{step.rate_found.TaxType}}",
+        "NONE"
+      ]
+    },
+    {
+      "id": "parts_type",
+      "transform": "coalesce",
+      "values": [
+        "{{step.parts_rate.TaxType}}",
+        "NONE"
+      ]
+    },
+    {
+      "id": "work_free",
+      "transform": "compare",
+      "left": "{{step.rates.record.tax_percent}}",
+      "operator": "equal",
+      "right": 0
+    },
+    {
+      "id": "parts_free",
+      "transform": "compare",
+      "left": "{{step.parts_percent}}",
+      "operator": "equal",
+      "right": 0
+    },
+    {
+      "id": "values",
+      "transform": "merge",
+      "sources": [
+        {
+          "currency": "{{step.rates.record.currency}}",
+          "organisation": "{{step.next.organisation}}",
+          "work_account": "{{step.next.work_account}}",
+          "part_account": "{{step.next.part_account}}",
+          "tax_rate": "{{step.next.tax_rate}}",
+          "parts_tax_rate": "{{step.next.parts_tax_rate}}",
+          "organisation_id": "{{step.organisation_id}}",
+          "tax_type": "{{step.type}}",
+          "parts_tax_type": "{{step.parts_type}}",
+          "days": "{{step.days_n}}",
+          "approved": "{{step.approved_now}}",
+          "work_free": "{{step.work_free}}",
+          "parts_free": "{{step.parts_free}}",
+          "taxes": "{{step.rates.record.tax_percent}}/{{step.rates.record.parts_tax_percent}}"
+        }
+      ]
+    },
+    {
+      "id": "made",
+      "op": "recued-workshop.auto-repair-xero.books.create",
+      "skip_when": "{{step.before.record}} is_not_null",
+      "args": {
+        "id": "shop",
+        "values": "{{step.values}}"
+      }
+    },
+    {
+      "id": "same",
+      "transform": "all",
+      "conditions": [
+        "{{step.values.currency}} equal {{step.before.record.currency}}",
+        "{{step.values.organisation}} equal {{step.before.record.organisation}}",
+        "{{step.values.organisation_id}} equal {{step.before.record.organisation_id}}",
+        "{{step.values.work_account}} equal {{step.before.record.work_account}}",
+        "{{step.values.part_account}} equal {{step.before.record.part_account}}",
+        "{{step.values.tax_rate}} equal {{step.before.record.tax_rate}}",
+        "{{step.values.tax_type}} equal {{step.before.record.tax_type}}",
+        "{{step.values.parts_tax_rate}} equal {{step.before.record.parts_tax_rate}}",
+        "{{step.values.parts_tax_type}} equal {{step.before.record.parts_tax_type}}",
+        "{{step.values.days}} equal {{step.before.record.days}}",
+        "{{step.values.approved}} equal {{step.before.record.approved}}",
+        "{{step.values.work_free}} equal {{step.before.record.work_free}}",
+        "{{step.values.parts_free}} equal {{step.before.record.parts_free}}",
+        "{{step.values.taxes}} equal {{step.before.record.taxes}}"
+      ]
+    },
+    {
+      "id": "no_change",
+      "transform": "any",
+      "conditions": [
+        "{{step.before.record}} is_null",
+        "{{step.same}} equal true"
+      ]
+    },
+    {
+      "id": "changed",
+      "op": "recued-workshop.auto-repair-xero.books.update",
+      "skip_when": "{{step.no_change}} equal true",
+      "args": {
+        "id": "shop",
+        "expected_version": 1,
+        "expected_revision": "{{step.before.record._record.revision}}",
+        "set": "{{step.values}}",
+        "unset": []
+      }
+    },
+    {
+      "id": "card",
+      "transform": "to_summary",
+      "fields": [
+        {
+          "label": "Organisation",
+          "value": "{{step.company.result.Organisations.0.Name}}"
+        },
+        {
+          "label": "Account for work",
+          "value": "{{step.values.work_account}}"
+        },
+        {
+          "label": "Account for parts",
+          "value": "{{step.values.part_account}}"
+        },
+        {
+          "label": "Tax rate for work",
+          "value": "{{step.values.tax_rate}}"
+        },
+        {
+          "label": "Tax rate for parts",
+          "value": "{{step.values.parts_tax_rate}}"
+        },
+        {
+          "label": "Days to pay",
+          "value": "{{step.values.days}}"
+        },
+        {
+          "label": "Approved at once",
+          "value": "{{step.values.approved}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "summary",
+        "source": "step.card"
+      }
+    ]
+  }
+}

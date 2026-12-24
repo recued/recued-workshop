@@ -1,0 +1,162 @@
+{
+  "recipe_id": "list-xero-choices",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "What Xero has for an invoice",
+    "description": "Use “What Xero has for an invoice” in Recued. It lists what you can choose from for the shop’s invoices: the organisations your Xero opens, and of the one you chose, or else the first, its income accounts and tax rates. It only reads.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair-xero",
+    "tags": [
+      "pack:auto-repair-xero",
+      "shop",
+      "invoices",
+      "xero"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair-xero",
+    "recued-core.accounting-xero"
+  ],
+  "variables": {},
+  "requires": [
+    "read_connection_xero"
+  ],
+  "prefetch_steps": [
+    {
+      "id": "tenants",
+      "op": "recued-core.accounting-xero.tenant.search",
+      "args": {},
+      "cache": "fresh",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "id": "opened",
+      "transform": "filter",
+      "array": "{{step.tenants.result}}",
+      "field": "tenantType",
+      "operator": "equal",
+      "value": "ORGANISATION"
+    },
+    {
+      "id": "organisation_names",
+      "transform": "pluck",
+      "array": "{{step.opened}}",
+      "field": "tenantName"
+    },
+    {
+      "id": "before",
+      "op": "recued-workshop.auto-repair-xero.books.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "organisation_id",
+      "transform": "coalesce",
+      "values": [
+        "{{step.before.record.organisation_id}}",
+        "{{step.opened.0.tenantId}}",
+        null
+      ]
+    },
+    {
+      "id": "company",
+      "op": "recued-core.accounting-xero.organisation.read",
+      "args": {
+        "header.xero-tenant-id": "{{step.organisation_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "accounts_all",
+      "op": "recued-core.accounting-xero.ledger_account.search",
+      "args": {
+        "header.xero-tenant-id": "{{step.organisation_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "accounts",
+      "transform": "filter",
+      "array": "{{step.accounts_all.result.Accounts}}",
+      "conditions": [
+        {
+          "field": "Status",
+          "operator": "equal",
+          "value": "ACTIVE"
+        },
+        {
+          "field": "Code",
+          "operator": "is_not_empty"
+        }
+      ]
+    },
+    {
+      "id": "income",
+      "transform": "filter",
+      "array": "{{step.accounts}}",
+      "field": "Class",
+      "operator": "equal",
+      "value": "REVENUE"
+    },
+    {
+      "id": "account_names",
+      "transform": "map",
+      "array": "{{step.income}}",
+      "expression": {
+        "value": "{{item.Code}}",
+        "label": "{{item.Name}}"
+      }
+    },
+    {
+      "id": "rates_all",
+      "op": "recued-core.accounting-xero.tax_rate.search",
+      "args": {
+        "header.xero-tenant-id": "{{step.organisation_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "tax_rates",
+      "transform": "filter",
+      "array": "{{step.rates_all.result.TaxRates}}",
+      "field": "CanApplyToRevenue",
+      "operator": "not_equal",
+      "value": false
+    },
+    {
+      "id": "rate_names",
+      "transform": "pluck",
+      "array": "{{step.tax_rates}}",
+      "field": "Name"
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "company": "{{step.company.result.Organisations.0.Name}}",
+          "currency": "{{step.company.result.Organisations.0.BaseCurrency}}",
+          "organisations": "{{step.organisation_names}}",
+          "accounts": "{{step.account_names}}",
+          "rates": "{{step.rate_names}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

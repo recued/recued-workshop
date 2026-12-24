@@ -2,7 +2,7 @@
 import { labelOf, makeFields, namesOf, newTap } from '../fields.js';
 import { isDay, isDayTime, makeSums } from '../format.js';
 import { strip, takePictures } from '../pictures.js';
-import { stagesOf } from '../screens.js';
+import { fits, stagesOf } from '../screens.js';
 import { share } from '../share.js';
 import { button, h, icon, note, sheet, sure, working, timeOf } from '../ui.js';
 
@@ -44,23 +44,23 @@ export const page = (ctx) => {
     });
     // Someone was first, and the person has read who. What they typed is not lost: the sheet opens again, on top of what the other did.
     const mine = fields.changed(), now = ctx.thing();
-    if (did?.first && Object.keys(mine).length > 0 && now && fits(action, now)) await run(action, now, mine);
+    if (did?.first && Object.keys(mine).length > 0 && now && fitsNow(action, now)) await run(action, now, mine);
   };
   const nameOf = (action, thing) => (action.stage === 'next' ? say('move_to', { stage: nextStage(thing.stage)?.name ?? '' }) : action.name);
-  const fits = (action, thing) => !thing.closed && (action.stage !== 'next' || nextStage(thing.stage) !== undefined) && (!action.stages || action.stages.includes(thing.counts_as) || action.stages.includes(thing.stage));
+  const fitsNow = (action, thing) => fits(action, thing, nextStage(thing.stage) !== undefined);
   const actionButton = (action, thing, kind) => { const one = button(nameOf(action, thing), () => (action.runs ? void working(one, () => run(action, thing)) : ctx.go(action.opens)), { kind }); return one; };
 
   const linkTo = (thing) => screen.link && button(say('offer_link'), () => void share(ctx, { text: (link) => screen.link.replaceAll('{shop}', layout.name).replaceAll('{link}', link), phone: firstValues(thing).customer_phone ?? '' }), { icon: 'share' });
   const draw = (thing) => {
     app.title(thing.title);
-    const { checks, pictures } = ctx.waiting(), stage = stages.find((s) => s.id === thing.stage), actions = (screen.actions ?? []).filter((action) => fits(action, thing));
+    const { checks, pictures } = ctx.waiting(), stage = stages.find((s) => s.id === thing.stage), actions = (screen.actions ?? []).filter((action) => fitsNow(action, thing));
     const now = (action) => (action.main ?? []).some((s) => s === thing.counts_as || s === thing.stage), loud = actions.filter((action) => !action.quiet).sort((a, b) => Number(now(b)) - Number(now(a))), quiet = actions.filter((action) => action.quiet), marks = (thing.marks ?? []).filter((mark) => mark.mark);
     const telling = marks.filter((mark) => toneOf(layout, mark.checklist, mark.mark).tone !== 'success' || mark.note), fine = marks.length - telling.length;
     const answers = screen.answers && ctx.can(screen.answers.runs) ? screen.answers : null;
     const picturesOf = (mark) => (thing.pictures ?? []).filter((p) => p.of === `${mark.checklist}/${mark.point}`), told = new Set(telling.flatMap(picturesOf).map((p) => p.id));
     const sums = makeSums({ say, fmt, currency: thing.money?.currency, tax: thing.money?.tax }), { amount } = sums, above = sums.above(thing.lines ?? []);
     el.replaceChildren(...[
-      h('header', { class: 'thing-top' }, h('h2', { class: 'thing-title' }, thing.title), h('div', { class: 'row' }, stage && h('span', { class: 'chip accent' }, stage.name), thing.waiting && h('span', { class: 'chip warning' }, icon('waiting'), say('waiting_answer')), thing.agreed === true && h('span', { class: 'chip success' }, icon('check'), say('said_yes')), thing.agreed === false && !thing.waiting && h('span', { class: 'chip warning' }, icon('close'), say('said_no')), thing.closed && h('span', { class: 'chip' }, say('closed')))),
+      h('header', { class: 'thing-top' }, h('h2', { class: 'thing-title' }, thing.title), h('div', { class: 'row' }, stage && h('span', { class: 'chip accent' }, stage.name), thing.waiting && h('span', { class: 'chip warning' }, icon('waiting'), say('waiting_answer')), thing.agreed === true && h('span', { class: 'chip success' }, icon('check'), say('said_yes')), thing.agreed === false && !thing.waiting && h('span', { class: 'chip warning' }, icon('close'), say('said_no')), thing.closed && h('span', { class: 'chip' }, say(thing.cancelled ? 'visit_cancelled' : 'closed')))),
       thing.question && h('div', { class: 'asked' }, h('h3', {}, screen.answers?.title ?? say('question')), h('p', {}, thing.question), answers && actionButton({ name: say('answered'), ...answers, fields: [] }, thing, 'plain')),
       thing.text && h('p', { class: 'lead' }, thing.text),
       (loud.length > 0 || screen.link) && h('div', { class: 'actions' }, loud.map((action, i) => actionButton(action, thing, i === 0 ? 'main large' : 'large')), linkTo(thing)),

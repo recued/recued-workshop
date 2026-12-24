@@ -1,0 +1,271 @@
+{
+  "manifest_version": 2,
+  "min_recued_version": "26.12.15",
+  "slug": "auto-repair-quickbooks",
+  "publisher": "recued-workshop",
+  "name": "Auto Repair: invoices in QuickBooks",
+  "description": "Use Auto Repair: invoices in QuickBooks in Recued beside Auto Repair: once a driver has said yes and the work is done, one tap in the shop app makes the invoice in your QuickBooks, with every line, its tax and the number plate, and the car keeps its number. It is never made twice, it says when QuickBooks comes to another total, and nothing is sent to the driver.",
+  "version": 1,
+  "recipes": [],
+  "requires": [
+    "install_bulk_pack",
+    "read_connection_quickbooks"
+  ],
+  "tags": [
+    "pack:auto-repair-quickbooks",
+    "car",
+    "shop",
+    "repair",
+    "garage",
+    "invoice",
+    "quickbooks",
+    "accounting",
+    "bookkeeping",
+    "records",
+    "workflow"
+  ],
+  "pack_kind": "app_pack",
+  "service_kind": "workflow",
+  "dependencies": [
+    {
+      "type": "pack",
+      "slug": "auto-repair",
+      "min_version": 1
+    },
+    {
+      "type": "pack",
+      "slug": "accounting-quickbooks",
+      "min_version": 4
+    }
+  ],
+  "contents": [
+    {
+      "type": "composition",
+      "composition": {
+        "schema_version": 1,
+        "slug": "auto-repair-quickbooks",
+        "ingredients": [
+          {
+            "slug": "auto-repair-quickbooks-records",
+            "kind": "storage",
+            "entities": {
+              "books": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "books.get"
+                  },
+                  {
+                    "maps_to": "currency",
+                    "field_path": "s1",
+                    "type": "string",
+                    "source_operation": "books.get"
+                  },
+                  {
+                    "maps_to": "work_item",
+                    "field_path": "s2",
+                    "type": "string",
+                    "source_operation": "books.get"
+                  },
+                  {
+                    "maps_to": "work_item_id",
+                    "field_path": "s3",
+                    "type": "string",
+                    "source_operation": "books.get"
+                  },
+                  {
+                    "maps_to": "part_item",
+                    "field_path": "s4",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "books.get"
+                  },
+                  {
+                    "maps_to": "part_item_id",
+                    "field_path": "s5",
+                    "type": "string",
+                    "source_operation": "books.get"
+                  },
+                  {
+                    "maps_to": "tax_code",
+                    "field_path": "s6",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "books.get"
+                  },
+                  {
+                    "maps_to": "tax_code_id",
+                    "field_path": "s7",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "books.get"
+                  },
+                  {
+                    "maps_to": "parts_tax_code",
+                    "field_path": "s8",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "books.get"
+                  },
+                  {
+                    "maps_to": "parts_tax_code_id",
+                    "field_path": "s9",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "books.get"
+                  },
+                  {
+                    "maps_to": "tax_way",
+                    "field_path": "s10",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "books.get"
+                  },
+                  {
+                    "maps_to": "days",
+                    "field_path": "n1",
+                    "type": "number",
+                    "source_operation": "books.get"
+                  },
+                  {
+                    "maps_to": "us",
+                    "field_path": "b1",
+                    "type": "boolean",
+                    "source_operation": "books.get"
+                  },
+                  {
+                    "maps_to": "coded",
+                    "field_path": "b2",
+                    "type": "boolean",
+                    "source_operation": "books.get"
+                  },
+                  {
+                    "maps_to": "one_code",
+                    "field_path": "b3",
+                    "type": "boolean",
+                    "source_operation": "books.get"
+                  },
+                  {
+                    "maps_to": "taxes",
+                    "field_path": "t1",
+                    "type": "string",
+                    "source_operation": "books.get"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "operations": [
+          {
+            "op": "books.get",
+            "ingredient": "auto-repair-quickbooks-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read how the shop’s invoices go to QuickBooks: which products or services, which tax codes, and when they are due.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "books"
+            }
+          },
+          {
+            "op": "books.create",
+            "ingredient": "auto-repair-quickbooks-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Set how the shop’s invoices go to QuickBooks for the first time.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string"
+              },
+              {
+                "key": "values",
+                "type": "object",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "create",
+              "entity": "books"
+            }
+          },
+          {
+            "op": "books.update",
+            "ingredient": "auto-repair-quickbooks-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Change how the shop’s invoices go to QuickBooks.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              },
+              {
+                "key": "expected_version",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "expected_revision",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "set",
+                "type": "object"
+              },
+              {
+                "key": "unset",
+                "type": "array"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "update",
+              "entity": "books"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "recipe",
+      "slug": "make-invoice-quickbooks",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "set-up-quickbooks-invoices",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "list-quickbooks-choices",
+      "version": 1,
+      "visible": false
+    },
+    {
+      "type": "recipe",
+      "slug": "auto-repair-quickbooks-require-records-runtime",
+      "version": 1,
+      "visible": false
+    }
+  ]
+}

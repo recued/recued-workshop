@@ -67,10 +67,33 @@ at 11”, “an hour of work costs 65”. That does the same as the setup page.
 plates in it, and it stays silent on days you take no cars in and when there is nothing to say. Recued's own app shows it when you open it. To get it on
 your phone, turn on a channel such as Telegram in Recued, under Settings → Notifications.
 
+## The invoice, in QuickBooks or Xero
+
+If you keep your books in QuickBooks Online or Xero, the front desk makes the invoice there with one tap: when the car is ready, or later. It has a line for
+each thing the driver said yes to, with its tax, and the car keeps its number. This is off until you turn it on, on the setup page.
+
+- **Nothing goes to the driver by itself.** You send the invoice from QuickBooks or Xero, and note there what was paid. In Xero it is a draft until somebody
+  approves it, unless you choose otherwise.
+- **A car never gets two.** When an answer was lost on the way, the next tap looks there for the invoice first.
+- **It says what does not fit:** another total than was agreed to, a deposit that is not taken off yet, or a customer of that name with another email address.
+- **Somebody else can pay,** such as an insurance company. The front desk writes their name on it instead of the driver's.
+- **What happens there later is not seen here.** Delete an invoice there, and the car still shows it. Work the driver agrees to after the invoice is not on it.
+  Put both right there, by hand.
+- **When your tax changes,** say once more which tax code or tax rate it is there. No invoice is made before that. Where QuickBooks works out the sales tax by
+  itself, as it does in the United States, you need not.
+
+**To connect it,** press “Turn it on” first. That puts the packs for it on your Recued, and the page says what is missing. Then open “Accounting & Bookkeeping” for
+QuickBooks or Xero in Recued, and set up a connection under “Access”. For that you register an app of your own at [Intuit](https://developer.intuit.com) or
+[Xero](https://developer.xero.com). Where Xero's connection asks for scopes, these are enough: `offline_access accounting.invoices accounting.contacts
+accounting.settings.read`. Back on the setup page, say what stands for work and for parts there, and which tax code or tax rate is yours.
+
+⚠ So far this was tried with a made-up QuickBooks and a made-up Xero, written from what each says of its API, and not with a real one. Look at your first invoices
+there before you send them.
+
 ## What it leaves out
 
-Selling or renting cars, a parts store, invoices, payments and working hours. The driver's yes is kept with a typed name and the
-time. What counts as a signed order differs by country, so ask what yours needs.
+Selling or renting cars, a parts store, payments and working hours. It makes no invoices of its own, only those in QuickBooks or Xero. The driver's yes is kept
+with a typed name and the time. What counts as a signed order differs by country, so ask what yours needs.
 
 ## Make it yours
 
@@ -85,6 +108,7 @@ time. What counts as a signed order differs by country, so ask what yours needs.
 | What your messages to drivers say, and who wants offers after all | “Your messages to drivers” |
 | Whether you are told each morning how the day stands, and at what time | “Tell me each morning” |
 | Quotations and messages by email, or an AI that puts the work into the driver's words | Turn it on there. The first needs a mailbox in Recued, the second an AI |
+| Invoices in QuickBooks or Xero, which account or product they name, and the days to pay | “Invoices in QuickBooks” or “Invoices in Xero” |
 
 `npm run setup` opens that page. The first quotation needs the rates, and so does the first price of a service. The same form has the shop's name and
 phone number that drivers see where they book. Nothing else is needed to start: booking begins with usual times and five services, for you to change.
@@ -94,4 +118,5 @@ phone number that drivers see where they book. Nothing else is needed to start: 
 - `kit.mjs` is what the setup page knows of a garage: who works there, what each may do, and what it asks for.
 - `pack.mjs` is the pack: its records, its recipes and its layout, with `booking.mjs` for the bookings, `contact.mjs` for the list “To contact”, `today.mjs` for the owner's day, `steps.mjs` for the steps they share and
   `usual.mjs` for what holds until the owner says otherwise. `npm run packs` writes `pack.json` and `recipes/` from it.
-- `test/` tries it as a shop does. `repair-day.ts` and `hands.mjs` are the people in those tests.
+- `quickbooks/` and `xero/` are the two add-ons for invoices, each a pack of its own that only a shop that turns it on gets. `invoice.mjs` has what holds for both.
+- `test/` tries it as a shop does. `repair-day.ts` and `hands.mjs` are the people in those tests, and `made-up-books.ts` is the QuickBooks and the Xero.

@@ -115,7 +115,8 @@ reads, `runs` the one it writes with. Name a recipe by its id, without its publi
   stay filled in for the next one. `pictures` is a word that says what pictures taken here show, such as `"reception"`.
 - **`actions`** of a page, each a button: a `name` and `runs` or `opens`, another screen of the same thing. With both, the button runs the recipe and
   then opens the thing it answered with on that screen. `stages` are
-  the stages it is shown in (all of them if left out), `main` the ones where it comes first. `stage` is sent to a recipe that
+  the stages it is shown in (all of them if left out), `main` the ones where it comes first. `until` is the name of a fact: once the thing has it, the button
+  is gone. A thing that is over has only the buttons with `"closed": true`, and none once it was cancelled. `stage` is sent to a recipe that
   asks for a `stage` to move to; `"stage": "next"` sends the next one and names the button after it. A recipe that moves the
   thing by itself needs none. `fields` are asked first (`[]` for none; left out, all the recipe has), `sets` are values sent
   along, `confirm` is a question before it is done, and `quiet` puts it at the bottom.
@@ -158,7 +159,7 @@ fingerprint of the customer's link, for the thing with this `id` or the one this
   `{ "done": false, "why": "full", "say": "…" }`; `why` can also be `closed`, `time`, `until`, `past`, `soon`, `late`, `service` for what is not offered any more, `offline` where customers do not book by themselves or, for too many of one customer, `enough`.
   The same `tap` again answers the booking it made, with `"already": true`. A customer can type 200 characters in a field, and 2000 in one that is `long`.
 - **A page, a checklist and lines** read the same recipe, by `id`. It answers `id`, `title`, `stage`, `revision` and, as far as the
-  industry has them: `counts_as` (the pack's stage that the shop's own one follows), `closed`, `text`, `question`, `waiting` (the customer
+  industry has them: `counts_as` (the pack's stage that the shop's own one follows), `closed`, `cancelled`, `text`, `question`, `waiting` (the customer
   has an offer they have not answered), `agreed` (what they said last), `lines_revision` (a number that any change to the lines raises);
   `facts` (`name`, `label`, `value`); `marks` (`id`, `checklist`, `point`, `label`, `mark`, `note`, `reading`, `by`, `revision`); `lines` (`id`,
   `kind`, `what`, `words`, `part`, `hours`, `quantity`, `price`, `total`, `tax` (what of the total is tax), `state`, `promised`, `of`, `revision`); `pictures` (`id`, `kind`, `of`,
@@ -232,7 +233,7 @@ Values in braces are put in by the app, so keep them. `{thing}`, `{things}`, `{c
   "asked": "Waiting for the owner: {what}",
   "asked_first": "The owner is asked the first time you do this. You can go on working.",
   "problem_off": "This is not turned on for you. Ask the owner.",
-  "problem_level": "A pack may only read in Recued, so nothing was changed. Tell the owner: in Recued, install the shop’s packs again with “Read + write”.",
+  "problem_level": "A pack may only read in Recued, so nothing was changed. Tell the owner: in Recued, install the packs this app works with again, with “Read + write”.",
   "problem_paused": "Recued is paused, so nothing was changed. Try again once the owner starts it.",
   "problem_silent": "No answer came. Tap again: it is not done twice.",
   "problem_offline": "No connection, so nothing was changed. This cannot wait on the phone, because someone else may change it first.",
@@ -241,6 +242,9 @@ Values in braces are put in by the app, so keep them. `{thing}`, `{things}`, `{c
   "problem_ai": "The AI gave no answer that can be used. Try again, or write it yourself. If it goes on, tell the owner.",
   "problem_no": "The owner said no.",
   "problem_moved": "Someone else changed this at the same moment. Look again.",
+  "problem_account": "The service this goes to does not let the shop in. Tell the owner: it is connected again in Recued, under “Connections”.",
+  "problem_unsure": "It was sent, and no answer came back, so it may be done already. Look there before you try again.",
+  "problem_there": "The service this goes to did not do it, and gave no reason. Try again later. If it goes on, tell the owner.",
   "problem_app": "The app could not do this. Try again.",
   "was_first": "{who} was first",
   "look_again": "Look again",

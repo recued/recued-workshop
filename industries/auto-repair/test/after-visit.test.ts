@@ -38,13 +38,13 @@ describe('after the visit', () => {
     await book('twice-again', '2027-11-18 08:00', { plate: '2222-bbb' }); expect(await waiting(...ours)).toEqual([]);
     on('2027-11-18'); expect((await anna.tap('receive-booked-car', { id: 'twice-again', seen: bookingSeen('twice-again') })).answer).toMatchObject({ done: true }); expect(await waiting(...ours)).toEqual([]);
     // It came for that very service, so the day said last time is not offered again. A day further off is.
-    expect((await anna.call('see-car', { id: 'twice-again' })).answer.values).toEqual({ next_due: null });
+    expect((await anna.call('see-car', { id: 'twice-again' })).answer.values.next_due).toBeNull();
     await anna.tap('save-line', { id: 'twice-again', tap: 'tw-a', kind: 'part', what: 'Oil', price: 50, quantity: 1 }); await send('twice-again', 'tw-1', linkOf('twice-again'));
     const { offer, lines: shown, total } = (await page.call('see-my-visit', { link: linkOf('twice-again') })).answer; await page.tap('answer-quotation', { link: linkOf('twice-again'), offer, yes: true, name: 'Lola', chosen: shown.map((line: Row) => line.id), total: Number(total).toFixed(2) });
     await anna.tap('move-car', { id: 'twice-again', seen: seen('twice-again'), stage: 'ready' }); await handOver('twice-again', { next_due: '2028-11-20' });
     expect(rowOf('contact', 'due.twice')).toMatchObject({ until: '2027-11-17' }); expect(rowOf('contact', 'declined.twice')).toMatchObject({ until: '2027-11-17' }); expect(rowOf('contact', 'declined.twice-again')).toBeNull();
     on('2027-11-25'); expect(await waiting(...ours)).toEqual([]);
-    await receive('twice-third', { plate: '2222 BBB' }); expect((await anna.call('see-car', { id: 'twice-third' })).answer.values).toEqual({ next_due: '2028-11-20' });
+    await receive('twice-third', { plate: '2222 BBB' }); expect((await anna.call('see-car', { id: 'twice-third' })).answer.values.next_due).toBe('2028-11-20');
     // A visit that comes to nothing says nothing about the next service.
     await anna.tap('cancel-visit', { id: 'twice-third', seen: seen('twice-third') }); expect(rowOf('contact', 'due.twice-again')).toMatchObject({ until: '2028-12-04' });
   });

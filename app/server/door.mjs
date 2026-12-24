@@ -51,10 +51,23 @@ export const WHO = { _meta: { 'io.modelcontextprotocol/clientInfo': { name: 'rec
 /** A recipe that nobody has. Calling it does nothing, and tells whether the key still counts. */
 const NOTHING = { name: 'none/none', arguments: {} };
 
+/** What another service came back with when a recipe asked it for something, such as the one the shop keeps its books in, or null when it was no such
+ *  call. Its own reason is `said`, without the name of a connection before it. Otherwise it is one of these: `account` it did not let the shop in, or
+ *  nobody connected it · `unsure` it was told, and no answer came, so it may be done · `busy` · `there` it did not do it, and gave no reason. */
+export const ofService = ({ code, message = '' } = {}) => {
+  // Each sign-in is renewed about every hour, before a call goes out. That it was refused is not the same as that nobody was reached.
+  if (code === 'TOKEN_REFRESH_FAILED') return { why: / returned 4(?!29)\d\d| refused: /.test(message) ? 'account' : 'there' };
+  if (code === 'OAUTH_EXPIRED' || /needs a connection for '/.test(message)) return { why: 'account' };
+  if (code === 'ACTION_DELIVERY_UNCERTAIN') return { why: 'unsure' };
+  if (code === 'API_RATE_LIMITED') return { why: 'busy' };
+  const reason = /^\S+ returned \d{3}[^:]*: (.+)$/s.exec(message)?.[1]; if (reason !== undefined) return { why: 'said', say: reason };
+  return /^\S+ (?:returned|server error:) \d{3}|^connection\.api call to /.test(message) ? { why: 'there' } : null;
+};
+
 /** What one call came to. `ok` with an `answer`; `asked` with a `ref`, when the owner has to say yes first; or `why` it did
  *  not happen: `out` the key is off · `off` this recipe is not turned on for it · `paused` · `silent` no answer from Recued ·
  *  `busy` · `moved` someone changed the same row in that instant · `gone` Recued no longer knows this `ref` · `said` the
- *  recipe's own reason, in `say` · `ai` its AI gave nothing that can be used · `no` the owner said no. */
+ *  recipe's own reason, in `say` · `ai` its AI gave nothing that can be used · `no` the owner said no · and those of `ofService`. */
 export const outcomeOf = ({ status, body }) => {
   if (status === 401) return { ok: false, why: 'out' };
   if (status === 429) return { ok: false, why: 'busy' };
@@ -63,7 +76,7 @@ export const outcomeOf = ({ status, body }) => {
   const text = body.result?.content?.[0]?.text ?? '';
   if (text.includes('(server_paused)')) return { ok: false, why: 'paused' };
   if (body.result?.isError === true && /^Async action not found/i.test(text)) return { ok: false, why: 'gone' };
-  if (body.result?.isError === true && !text.startsWith('{')) return ENDED.test(text) ? { ok: false, why: 'out' } : /not available for this contract|unknown tool/i.test(text) ? { ok: false, why: 'off' } : { ok: false, why: 'said', say: text };
+  if (body.result?.isError === true && !text.startsWith('{')) return ENDED.test(text) ? { ok: false, why: 'out' } : /not available for this contract|unknown tool/i.test(text) ? { ok: false, why: 'off' } : { ok: false, ...(ofService({ message: text }) ?? { why: 'said', say: text }) };
   let run = body.result?.structuredContent;
   if (run === undefined) try { run = JSON.parse(text); } catch { return { ok: false, why: 'said', say: text }; }
   // The first answer says `awaiting_approval`. Asked about later, Recued says only that it is not over yet.
@@ -81,7 +94,7 @@ export const outcomeOf = ({ status, body }) => {
   if (String(error?.code).startsWith('AI_')) return { ok: false, why: 'ai' };
   // It is over, and what came of it was not kept. The same call may be made again: nothing is done twice.
   if (error === undefined && run.terminal === true) return { ok: false, why: 'gone' };
-  return { ok: false, why: 'said', say: error?.message ?? 'Recued did not do this.' };
+  return { ok: false, ...(ofService(error) ?? { why: 'said', say: error?.message ?? 'Recued did not do this.' }) };
 };
 
 /** What stands in Recued's place, for the app's window. */

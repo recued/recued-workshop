@@ -125,6 +125,67 @@
       "cache": "fresh"
     },
     {
+      "id": "invoice",
+      "op": "recued-workshop.auto-repair.invoice.get",
+      "args": {
+        "id": "{{step.visit.record.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "our_money",
+      "transform": "compare",
+      "left": "{{step.invoice.record.currency}}",
+      "operator": "equal",
+      "right": "{{step.rates.record.currency}}"
+    },
+    {
+      "id": "invoiced",
+      "transform": "project",
+      "object": "{{step.invoice.record}}",
+      "expression": {
+        "$ternary": {
+          "if": "{{item.made}}",
+          "then": {
+            "name": {
+              "$concat": {
+                "parts": [
+                  "{{item.made_in}}",
+                  "{{item.number}}"
+                ],
+                "separator": " "
+              }
+            },
+            "read": {
+              "$concat": {
+                "parts": [
+                  "{{item.total | number}}",
+                  "{{item.currency}}"
+                ],
+                "separator": " "
+              }
+            },
+            "total": {
+              "$ternary": {
+                "if": "{{step.our_money}}",
+                "then": "{{item.total}}",
+                "else": {
+                  "$concat": {
+                    "parts": [
+                      "{{item.total | number}}",
+                      "{{item.currency}}"
+                    ],
+                    "separator": " "
+                  }
+                }
+              }
+            }
+          },
+          "else": null
+        }
+      }
+    },
+    {
       "id": "marks",
       "transform": "map",
       "array": "{{step.checks.records}}",
@@ -253,6 +314,16 @@
           "value": "{{step.visit.record.agreed_total}}"
         },
         {
+          "name": "invoice",
+          "label": "Invoice",
+          "value": "{{step.invoiced.name}}"
+        },
+        {
+          "name": "invoice_total",
+          "label": "Invoiced",
+          "value": "{{step.invoiced.total}}"
+        },
+        {
           "name": "next_due",
           "label": "Next service or inspection",
           "value": "{{step.visit.record.next_due}}"
@@ -352,6 +423,14 @@
         {
           "label": "Agreed",
           "value": "{{step.sums.agreed}}"
+        },
+        {
+          "label": "Invoice",
+          "value": "{{step.invoiced.name}}"
+        },
+        {
+          "label": "Invoiced",
+          "value": "{{step.invoiced.read}}"
         },
         {
           "label": "Next service",

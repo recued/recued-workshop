@@ -1,0 +1,999 @@
+{
+  "recipe_id": "make-invoice-xero",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Make the invoice in Xero",
+    "description": "Use “Make the invoice in Xero” in Recued. Only for the shop app: it makes one invoice in Xero for the work and parts the driver said yes to, and keeps its number with the car. Xero gets the name and email it is for, the car, its number plate, and each line with its price. Nothing is sent to the driver.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair-xero",
+    "tags": [
+      "pack:auto-repair-xero",
+      "staff",
+      "shop",
+      "invoice",
+      "xero"
+    ],
+    "budget_ms": 90000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair-xero",
+    "recued-workshop.auto-repair",
+    "recued-workshop.shop-app",
+    "recued-core.accounting-xero"
+  ],
+  "variables": {
+    "id": {
+      "label": "Car",
+      "type": "string",
+      "help": "The visit’s id, as the board shows it."
+    },
+    "seen": {
+      "label": "The version on the screen",
+      "type": "number",
+      "help": "The app sends it, so nobody overwrites what someone else has just changed."
+    },
+    "bill_to": {
+      "label": "Invoice to",
+      "type": "string",
+      "help": "The driver, or whoever pays. A customer Xero has under exactly this name is used, and otherwise it makes one."
+    },
+    "same_customer": {
+      "label": "It is the same customer, though their email there is another",
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "requires": [
+    "read_connection_xero"
+  ],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, use “Cars in the shop” and “One car’s visit”."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "visit",
+      "op": "recued-workshop.auto-repair.visit.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "missing",
+      "guard": "{{step.visit.record}} is_null",
+      "fail_reason": "This car is not in the shop’s list."
+    },
+    {
+      "id": "invoice",
+      "op": "recued-workshop.auto-repair.invoice.get",
+      "args": {
+        "id": "{{step.visit.record.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "already",
+      "transform": "compare",
+      "left": "{{step.invoice.record.made}}",
+      "operator": "equal",
+      "right": true
+    },
+    {
+      "id": "there",
+      "transform": "project",
+      "object": "{{step.invoice.record}}",
+      "expression": {
+        "done": true,
+        "already": true,
+        "id": "{{item.id}}",
+        "say": {
+          "$concat": {
+            "parts": [
+              {
+                "$concat": {
+                  "parts": [
+                    "This car has its invoice already:",
+                    "{{item.made_in}}",
+                    "{{item.number}}"
+                  ],
+                  "separator": " "
+                }
+              },
+              "."
+            ]
+          }
+        }
+      },
+      "skip_when": "{{step.already}} equal false",
+      "stop_when": "{{step.already}} equal true"
+    },
+    {
+      "id": "beaten",
+      "transform": "all",
+      "conditions": [
+        "{{step.already}} equal false",
+        "{{config.seen}} not_equal {{step.visit.record._record.revision}}"
+      ]
+    },
+    {
+      "id": "refused",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": false,
+          "why": "first",
+          "who": "{{step.visit.record.changed_by}}",
+          "what": "{{step.visit.record.last_change}}",
+          "at": "{{step.visit.record._record.updated_at}}",
+          "id": "{{step.visit.record.id}}",
+          "revision": "{{step.visit.record._record.revision}}",
+          "say": "{{step.visit.record.changed_by}} was first: {{step.visit.record.last_change}}."
+        }
+      ],
+      "skip_when": "{{step.beaten}} equal false",
+      "stop_when": "{{step.beaten}} equal true"
+    },
+    {
+      "id": "place",
+      "transform": "default",
+      "value": "{{step.invoice.record.made_in}}",
+      "fallback": "Xero",
+      "fail_on": "{{step.place}} not_equal Xero",
+      "fail_reason": "The invoice for this car was started in another service. Finish it there."
+    },
+    {
+      "id": "age",
+      "transform": "date_diff",
+      "from": "{{step.invoice.record.asked_at}}",
+      "to": "now",
+      "unit": "seconds",
+      "fail_on": "{{step.age}} less 120",
+      "fail_reason": "This invoice was asked for less than two minutes ago, and it may still be on its way. Press again in two minutes: it is looked for first, so there are never two."
+    },
+    {
+      "id": "not_cancelled",
+      "guard": "{{step.visit.record.cancelled}} equal true",
+      "fail_reason": "This visit was cancelled."
+    },
+    {
+      "id": "lines_found",
+      "op": "recued-workshop.auto-repair.line.search",
+      "args": {
+        "filters": {
+          "visit_ref": "visit/{{step.visit.record.id}}"
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.visit.record.waiting}} equal true",
+      "fail_reason": "The driver has a quotation they have not answered. Record the answer first, so the invoice has all of it."
+    },
+    {
+      "id": "agreed_lines",
+      "transform": "filter",
+      "array": "{{step.lines_found.records}}",
+      "field": "state",
+      "operator": "in",
+      "value": [
+        "accepted",
+        "ordered",
+        "done"
+      ],
+      "fail_on": "{{step.agreed_lines}} is_empty",
+      "fail_reason": "The driver has said yes to nothing yet, so there is nothing to put on an invoice."
+    },
+    {
+      "id": "agreed_sum",
+      "transform": "sum",
+      "array": "{{step.agreed_lines}}",
+      "field": "total"
+    },
+    {
+      "id": "agreed_rounded",
+      "transform": "round",
+      "input": "{{step.agreed_sum}}",
+      "precision": 2
+    },
+    {
+      "id": "agreed",
+      "transform": "decimal_math",
+      "left": "{{step.agreed_rounded}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 2
+    },
+    {
+      "id": "books",
+      "op": "recued-workshop.auto-repair-xero.books.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.books.record}} is_null",
+      "fail_reason": "The owner fills this in first: in the app’s setup, under “Invoices in Xero”."
+    },
+    {
+      "id": "rates",
+      "op": "recued-workshop.auto-repair.rates.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.rates.record.currency}} not_equal {{step.books.record.currency}}",
+      "fail_reason": "The shop’s rates are in another currency by now than Xero is. The owner puts that right in the app’s setup."
+    },
+    {
+      "id": "taxes",
+      "transform": "ternary",
+      "if": false,
+      "then": "{{step.books.record.taxes}}",
+      "else": "{{step.rates.record.tax_percent}}/{{step.rates.record.parts_tax_percent}}",
+      "fail_on": "{{step.taxes}} not_equal {{step.books.record.taxes}}",
+      "fail_reason": "The tax in the shop’s rates was changed, and Xero has not been told which one it is now. The owner does that in the app’s setup, under “Invoices in Xero”."
+    },
+    {
+      "id": "bill_to",
+      "transform": "trim",
+      "input": "{{config.bill_to}}",
+      "fail_on": "{{step.bill_to}} is_empty",
+      "fail_reason": "Write whom the invoice is for."
+    },
+    {
+      "id": "for_driver",
+      "transform": "all",
+      "conditions": [
+        "{{step.bill_to}} equal {{step.visit.record.customer_name}}",
+        "{{step.visit.record.customer_email}} is_not_empty"
+      ]
+    },
+    {
+      "id": "email",
+      "transform": "ternary",
+      "if": "{{step.for_driver}}",
+      "then": {
+        "Address": "{{step.visit.record.customer_email}}"
+      },
+      "else": null
+    },
+    {
+      "id": "paid",
+      "transform": "compare",
+      "left": "{{step.visit.record.deposit}}",
+      "operator": "greater",
+      "right": 0
+    },
+    {
+      "id": "about",
+      "transform": "project",
+      "object": "{{step.visit.record}}",
+      "expression": {
+        "title": {
+          "$concat": {
+            "parts": [
+              "{{item.plate}}"
+            ],
+            "fallback": "{{item.car}}"
+          }
+        },
+        "car": {
+          "$concat": {
+            "parts": [
+              "{{item.plate}}",
+              "{{item.car}}"
+            ],
+            "separator": " "
+          }
+        },
+        "deposit": "{{item.deposit | number}}"
+      }
+    },
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "today",
+      "transform": "date_format",
+      "date": "{{step.now}}",
+      "format": "YYYY-MM-DD",
+      "time_zone": "{{context.server.time_zone}}"
+    },
+    {
+      "id": "due_at",
+      "transform": "date_add",
+      "date": "{{step.today}}",
+      "amount": "{{step.books.record.days}}",
+      "unit": "days"
+    },
+    {
+      "id": "due",
+      "transform": "date_format",
+      "date": "{{step.due_at}}",
+      "format": "YYYY-MM-DD",
+      "time_zone": "UTC"
+    },
+    {
+      "id": "with_kind",
+      "transform": "map",
+      "array": "{{step.agreed_lines}}",
+      "apply": "compare",
+      "field": "kind",
+      "operator": "equal",
+      "right": "part",
+      "output_field": "is_part"
+    },
+    {
+      "id": "with_tax",
+      "transform": "map",
+      "array": "{{step.with_kind}}",
+      "apply": "compare",
+      "field": "tax",
+      "operator": "greater",
+      "right": 0,
+      "output_field": "taxed"
+    },
+    {
+      "id": "with_hours",
+      "transform": "map",
+      "array": "{{step.with_tax}}",
+      "apply": "compare",
+      "field": "hours",
+      "operator": "greater",
+      "right": 0,
+      "output_field": "by_hours"
+    },
+    {
+      "id": "with_count",
+      "transform": "map",
+      "array": "{{step.with_hours}}",
+      "apply": "compare",
+      "field": "quantity",
+      "operator": "greater",
+      "right": 1,
+      "output_field": "several"
+    },
+    {
+      "id": "billed",
+      "transform": "map",
+      "array": "{{step.with_count}}",
+      "expression": {
+        "Description": {
+          "$concat": {
+            "separator": " · ",
+            "parts": [
+              {
+                "$concat": {
+                  "parts": [
+                    "{{item.words}}"
+                  ],
+                  "fallback": "{{item.what}}"
+                }
+              },
+              {
+                "$ternary": {
+                  "if": "{{item.by_hours}}",
+                  "then": {
+                    "$concat": {
+                      "parts": [
+                        "{{item.hours | number}}",
+                        "h"
+                      ],
+                      "separator": " "
+                    }
+                  },
+                  "else": {
+                    "$ternary": {
+                      "if": "{{item.several}}",
+                      "then": {
+                        "$concat": {
+                          "parts": [
+                            "×",
+                            "{{item.quantity | number}}"
+                          ],
+                          "separator": " "
+                        }
+                      },
+                      "else": null
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "Quantity": 1,
+        "UnitAmount": "round({{item.total}} - {{item.tax}}, 2)",
+        "TaxAmount": "round({{item.tax}}, 2)",
+        "AccountCode": {
+          "$ternary": {
+            "if": "{{item.is_part}}",
+            "then": {
+              "$concat": {
+                "parts": [
+                  "{{step.books.record.part_account}}"
+                ],
+                "fallback": "{{step.books.record.work_account}}"
+              }
+            },
+            "else": "{{step.books.record.work_account}}"
+          }
+        },
+        "TaxType": {
+          "$ternary": {
+            "if": "{{item.taxed}}",
+            "then": {
+              "$ternary": {
+                "if": "{{item.is_part}}",
+                "then": "{{step.books.record.parts_tax_type}}",
+                "else": "{{step.books.record.tax_type}}"
+              }
+            },
+            "else": {
+              "$ternary": {
+                "if": {
+                  "$ternary": {
+                    "if": "{{item.is_part}}",
+                    "then": "{{step.books.record.parts_free}}",
+                    "else": "{{step.books.record.work_free}}"
+                  }
+                },
+                "then": {
+                  "$ternary": {
+                    "if": "{{item.is_part}}",
+                    "then": "{{step.books.record.parts_tax_type}}",
+                    "else": "{{step.books.record.tax_type}}"
+                  }
+                },
+                "else": "NONE"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "contacts",
+      "op": "recued-core.accounting-xero.contact.search",
+      "args": {
+        "query.searchTerm": "{{step.bill_to}}",
+        "header.xero-tenant-id": "{{step.books.record.organisation_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "named",
+      "transform": "map",
+      "array": "{{step.contacts.result.Contacts}}",
+      "apply": "lowercase",
+      "field": "Name",
+      "output_field": "name_low"
+    },
+    {
+      "id": "asked_low",
+      "transform": "lowercase",
+      "input": "{{step.bill_to}}"
+    },
+    {
+      "id": "contact",
+      "transform": "find",
+      "array": "{{step.named}}",
+      "field": "name_low",
+      "operator": "equal",
+      "value": "{{step.asked_low}}"
+    },
+    {
+      "id": "emails",
+      "transform": "map",
+      "array": [
+        {
+          "email": "{{step.contact.EmailAddress}}"
+        },
+        {
+          "email": "{{step.email.Address}}"
+        }
+      ],
+      "apply": "lowercase",
+      "field": "email",
+      "output_field": "email"
+    },
+    {
+      "id": "other_email",
+      "transform": "all",
+      "conditions": [
+        "{{step.emails.0.email}} is_not_empty",
+        "{{step.emails.1.email}} is_not_empty",
+        "{{step.emails.0.email}} not_equal {{step.emails.1.email}}",
+        "{{config.same_customer}} not_equal true"
+      ],
+      "fail_on": "{{step.other_email}} equal true",
+      "fail_reason": "Xero has a customer of this name with another email address. If it is the same person, say so below. If not, add something to the name, such as the number plate."
+    },
+    {
+      "id": "there_already",
+      "transform": "compare",
+      "left": "{{step.contact.ContactID}}",
+      "operator": "is_not_empty"
+    },
+    {
+      "id": "whom",
+      "transform": "project",
+      "object": {
+        "id": "{{step.contact.ContactID}}",
+        "name": "{{step.bill_to}}",
+        "email": "{{step.email.Address}}"
+      },
+      "expression": {
+        "id": {
+          "$concat": {
+            "parts": [
+              "{{item.id}}"
+            ]
+          }
+        },
+        "sent": {
+          "$ternary": {
+            "if": "{{step.there_already}}",
+            "then": {
+              "ContactID": "{{item.id}}"
+            },
+            "else": {
+              "$ternary": {
+                "if": "{{step.for_driver}}",
+                "then": {
+                  "Name": "{{item.name}}",
+                  "EmailAddress": "{{item.email}}"
+                },
+                "else": {
+                  "Name": "{{item.name}}"
+                }
+              }
+            }
+          }
+        },
+        "status": {
+          "$ternary": {
+            "if": "{{step.books.record.approved}}",
+            "then": "AUTHORISED",
+            "else": "DRAFT"
+          }
+        }
+      }
+    },
+    {
+      "id": "short",
+      "transform": "truncate",
+      "input": "{{step.visit.record.id}}",
+      "max_length": 8,
+      "suffix": ""
+    },
+    {
+      "id": "theirs_all",
+      "op": "recued-core.accounting-xero.invoice.search",
+      "args": {
+        "query.searchTerm": "{{step.short}}",
+        "query.Statuses": "DRAFT,SUBMITTED,AUTHORISED,PAID",
+        "header.xero-tenant-id": "{{step.books.record.organisation_id}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.invoice.record}} is_null"
+    },
+    {
+      "id": "left_there",
+      "transform": "find",
+      "array": "{{step.theirs_all.result.Invoices}}",
+      "field": "Reference",
+      "operator": "contains",
+      "value": "{{step.short}}"
+    },
+    {
+      "id": "other_tax",
+      "transform": "filter",
+      "array": "{{step.with_tax}}",
+      "conditions": [
+        {
+          "field": "taxed",
+          "operator": "equal",
+          "value": true
+        },
+        {
+          "field": "tax_percent",
+          "operator": "not_in",
+          "value": [
+            "{{step.rates.record.tax_percent}}",
+            "{{step.rates.record.parts_tax_percent}}"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "taxed_before",
+      "transform": "any",
+      "conditions": [
+        "{{step.other_tax}} is_not_empty"
+      ]
+    },
+    {
+      "id": "once_more",
+      "transform": "all",
+      "conditions": [
+        "{{step.invoice.record}} is_not_null",
+        "{{step.left_there}} is_null"
+      ]
+    },
+    {
+      "id": "for_another",
+      "transform": "all",
+      "conditions": [
+        "{{step.left_there}} is_not_null",
+        "{{step.left_there.Contact.ContactID}} not_equal {{step.whom.id}}"
+      ]
+    },
+    {
+      "id": "started",
+      "op": "recued-workshop.auto-repair.invoice.create",
+      "skip_when": "{{step.invoice.record}} is_not_null",
+      "args": {
+        "id": "{{step.visit.record.id}}",
+        "values": {
+          "visit_ref": "visit/{{step.visit.record.id}}",
+          "made_in": "Xero",
+          "number": null,
+          "their_id": null,
+          "currency": "{{step.rates.record.currency}}",
+          "customer_name": "{{step.bill_to}}",
+          "customer_id": "{{step.whom.id}}",
+          "agreed": "{{step.agreed}}",
+          "total": null,
+          "asked_at": "{{step.now}}",
+          "made": false,
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}"
+        }
+      }
+    },
+    {
+      "id": "again",
+      "op": "recued-workshop.auto-repair.invoice.update",
+      "skip_when": "{{step.once_more}} equal false",
+      "args": {
+        "id": "{{step.visit.record.id}}",
+        "expected_version": 1,
+        "expected_revision": "{{step.invoice.record._record.revision}}",
+        "unset": [],
+        "set": {
+          "customer_name": "{{step.bill_to}}",
+          "customer_id": "{{step.whom.id}}",
+          "asked_at": "{{step.now}}",
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}"
+        }
+      }
+    },
+    {
+      "id": "row",
+      "transform": "coalesce",
+      "values": [
+        "{{step.again.record}}",
+        "{{step.started.record}}",
+        "{{step.invoice.record}}"
+      ]
+    },
+    {
+      "op": "recued-core.accounting-xero.invoice.create",
+      "prompt": "Make an invoice for {{step.bill_to}} in Xero: {{step.agreed}} {{step.rates.record.currency}}?",
+      "args": {
+        "body.Type": "ACCREC",
+        "body.Contact": "{{step.whom.sent}}",
+        "body.LineItems": "{{step.billed}}",
+        "body.LineAmountTypes": "Exclusive",
+        "body.Date": "{{step.today}}",
+        "body.DueDate": "{{step.due}}",
+        "body.Reference": "{{step.about.title}} · {{step.short}}",
+        "body.CurrencyCode": "{{step.rates.record.currency}}",
+        "body.Status": "{{step.whom.status}}",
+        "header.idempotency-key": "{{step.row._record.revision}}-{{step.row.id}}",
+        "header.xero-tenant-id": "{{step.books.record.organisation_id}}"
+      },
+      "id": "created",
+      "skip_when": "{{step.left_there}} is_not_null"
+    },
+    {
+      "id": "made",
+      "transform": "coalesce",
+      "values": [
+        "{{step.created.result.Invoices.0}}",
+        "{{step.left_there}}"
+      ]
+    },
+    {
+      "id": "theirs",
+      "transform": "project",
+      "object": "{{step.made}}",
+      "expression": {
+        "id": "{{item.InvoiceID}}",
+        "number": {
+          "$concat": {
+            "parts": [
+              "{{item.InvoiceNumber}}"
+            ]
+          }
+        },
+        "total": "round({{item.Total}}, 2)",
+        "text": {
+          "$concat": {
+            "parts": [
+              "round({{item.Total}}, 2)"
+            ]
+          }
+        },
+        "currency": {
+          "$concat": {
+            "parts": [
+              "{{item.CurrencyCode}}"
+            ],
+            "fallback": "{{step.rates.record.currency}}"
+          }
+        },
+        "called": {
+          "$concat": {
+            "parts": [
+              {
+                "$concat": {
+                  "parts": [
+                    "{{item.InvoiceNumber}}"
+                  ]
+                }
+              }
+            ],
+            "fallback": "without a number"
+          }
+        }
+      },
+      "fail_on": "{{step.theirs.id}} is_null",
+      "fail_reason": "Xero did not say that it made the invoice. Look there first."
+    },
+    {
+      "id": "differs",
+      "transform": "any",
+      "conditions": [
+        "{{step.theirs.total}} not_equal {{step.agreed}}",
+        "{{step.theirs.currency}} not_equal {{step.rates.record.currency}}"
+      ]
+    },
+    {
+      "id": "words",
+      "transform": "project",
+      "object": "{{step.theirs}}",
+      "expression": {
+        "say": {
+          "$concat": {
+            "separator": " ",
+            "parts": [
+              "Invoice",
+              "{{item.called}}",
+              "is in Xero.",
+              {
+                "$ternary": {
+                  "if": "{{step.books.record.approved}}",
+                  "then": null,
+                  "else": "It is a draft there until somebody approves it."
+                }
+              },
+              {
+                "$ternary": {
+                  "if": "{{step.taxed_before}}",
+                  "then": "Some of it was agreed when the shop had another tax. The amounts are as agreed, so look at the tax rate there.",
+                  "else": null
+                }
+              },
+              {
+                "$ternary": {
+                  "if": "{{step.for_another}}",
+                  "then": "It was started for somebody else before, so look there whom it is for.",
+                  "else": null
+                }
+              },
+              {
+                "$ternary": {
+                  "if": "{{step.differs}}",
+                  "then": {
+                    "$concat": {
+                      "parts": [
+                        "It comes to",
+                        "{{item.text}}",
+                        "{{item.currency}}",
+                        "there, and {{step.agreed}} {{step.rates.record.currency}} was agreed to."
+                      ],
+                      "separator": " "
+                    }
+                  },
+                  "else": null
+                }
+              },
+              {
+                "$ternary": {
+                  "if": "{{step.paid}}",
+                  "then": "The deposit of {{step.about.deposit}} {{step.rates.record.currency}} is not taken off there yet.",
+                  "else": null
+                }
+              }
+            ]
+          }
+        },
+        "what": {
+          "$concat": {
+            "separator": " ",
+            "parts": [
+              "Made invoice",
+              "{{item.called}}",
+              "in Xero.",
+              {
+                "$ternary": {
+                  "if": "{{step.books.record.approved}}",
+                  "then": null,
+                  "else": "It is a draft there until somebody approves it."
+                }
+              },
+              {
+                "$ternary": {
+                  "if": "{{step.taxed_before}}",
+                  "then": "Some of it was agreed when the shop had another tax. The amounts are as agreed, so look at the tax rate there.",
+                  "else": null
+                }
+              },
+              {
+                "$ternary": {
+                  "if": "{{step.for_another}}",
+                  "then": "It was started for somebody else before, so look there whom it is for.",
+                  "else": null
+                }
+              },
+              {
+                "$ternary": {
+                  "if": "{{step.differs}}",
+                  "then": {
+                    "$concat": {
+                      "parts": [
+                        "It comes to",
+                        "{{item.text}}",
+                        "{{item.currency}}",
+                        "there, and {{step.agreed}} {{step.rates.record.currency}} was agreed to."
+                      ],
+                      "separator": " "
+                    }
+                  },
+                  "else": null
+                }
+              },
+              {
+                "$ternary": {
+                  "if": "{{step.paid}}",
+                  "then": "The deposit of {{step.about.deposit}} {{step.rates.record.currency}} is not taken off there yet.",
+                  "else": null
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "finished",
+      "op": "recued-workshop.auto-repair.invoice.update",
+      "args": {
+        "id": "{{step.row.id}}",
+        "expected_version": 1,
+        "expected_revision": "{{step.row._record.revision}}",
+        "unset": [],
+        "set": {
+          "number": "{{step.theirs.number}}",
+          "their_id": "{{step.theirs.id}}",
+          "currency": "{{step.theirs.currency}}",
+          "agreed": "{{step.agreed}}",
+          "total": "{{step.theirs.text}}",
+          "made": true,
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}"
+        }
+      }
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "auto-repair-{{step.visit.record.id}}-invoice",
+        "values": {
+          "who": "{{step.finished.record.changed_by}}",
+          "person_id": "{{step.finished.record.changed_by_id}}",
+          "industry": "auto-repair",
+          "thing": "{{step.visit.record.id}}",
+          "title": "{{step.about.title}}",
+          "what": "{{step.words.what}}"
+        }
+      }
+    },
+    {
+      "id": "visit_now",
+      "op": "recued-workshop.auto-repair.visit.get",
+      "args": {
+        "id": "{{step.visit.record.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "told",
+      "op": "recued-workshop.auto-repair.visit.update",
+      "args": {
+        "id": "{{step.visit.record.id}}",
+        "expected_version": 1,
+        "expected_revision": "{{step.visit_now.record._record.revision}}",
+        "set": {
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}",
+          "last_change": "{{step.words.what}}"
+        },
+        "unset": []
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "already": false,
+          "id": "{{step.visit.record.id}}",
+          "stage": "{{step.visit.record.stage}}",
+          "number": "{{step.theirs.number}}",
+          "say": "{{step.words.say}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.there"
+      },
+      {
+        "type": "json",
+        "source": "step.refused"
+      },
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

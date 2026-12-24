@@ -15,6 +15,8 @@
  *    {restart: true}             stops the server and starts it again on the same data.
  *    {emails: true}              what the shop has emailed. With "mailbox": "a-name" in the plan it has a mailbox of that name,
  *                                whose emails go no further than here.
+ *    {books: {…}}                with "books": "quickbooks" or "xero" in the plan, a made-up one answers in its place: what it was asked and what is in it
+ *                                now, and what it is to do next (`next` in industries/auto-repair/test/made-up-books.ts).
  *  With "market": true in the plan, this Recued is as it comes to anyone: it has no packs in its files, and gets them from its
  *  marketplace, whose address is answered from this folder and from Recued's. `bin` in the answer is a folder with its own command, `recued`. Nobody
  *  has opened it yet: {open: true} is its owner's first start.
@@ -28,6 +30,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { ROOT } from '../../shared/build.mjs';
 import { PLACES, named } from './packs.mjs';
 import { RECUED, layTree, runner } from './recued.mjs';
 
@@ -39,7 +42,7 @@ const realm = mkdtempSync(join(tmpdir(), 'recued-shop-floor-'));
 const freePort = () => new Promise((done, fail) => { const s = createSocket(); s.once('error', fail); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)); }); });
 const port = await freePort(), base = `http://127.0.0.1:${port}`;
 const recoveryKey = generateRecoveryKey().mnemonic, passphrase = randomBytes(24).toString('hex');
-const PERMISSIONS = ['install_bulk_pack', 'mail_send', 'notification_send'];
+const PERMISSIONS = ['install_bulk_pack', 'mail_send', 'notification_send', 'read_connection_quickbooks', 'read_connection_xero'];
 let log = '', client, server, ended, firstCode, always = plan.always ?? true, stopping = false, restarting = false;
 
 writeFileSync(join(realm, 'config.toml'), '[runtime]\n"network.lan_bind_address" = "127.0.0.1"\n"network.auto_port_mapping" = false\n"lifecycle.watch_config" = false\n');
@@ -56,6 +59,10 @@ globalThis.fetch = async (to, ...more) => {
   const name = pathname.slice(1), file = ours[name] ?? theirs + '/' + name; if (!/^(packs|recipes)\\/[\\w-]+\\.json$/.test(name) || !existsSync(file)) return new Response('', { status: 404 });
   const it = JSON.parse(readFileSync(file, 'utf8')); return Response.json(it.recipe_id === undefined ? it : { recipe_id: it.recipe_id, publisher_id: it.metadata.author, version: it.version, recipe: it });
 };`;
+/** The service a shop keeps its books in, inside the server: that one reaches for its address as ever, and for no other. It is asked about it on a port of its own. */
+const booksPort = plan.books ? await freePort() : null;
+const books = `import { createServer } from 'node:http'; const made = await import(${JSON.stringify(pathToFileURL(join(ROOT, 'industries/auto-repair/test/made-up-books.ts')).href)}), it = { quickbooks: made.quickBooks, xero: made.xero }[${JSON.stringify(plan.books ?? '')}]();
+createServer((req, res) => { let body = ''; req.on('data', (part) => { body += part; }); req.on('end', () => { Object.assign(it.next, JSON.parse(body)); res.end(JSON.stringify({ asked: it.asked, customers: it.customers ?? it.contacts, invoices: it.invoices })); }); }).listen(${booksPort}, '127.0.0.1').unref();`;
 const preload = (code) => ['--import', `data:text/javascript,${encodeURIComponent(code)}`];
 
 const PROGRAM = ['--import', runner(), join(tree, 'backend/server/src/bin.ts')], OWN = ['--db', join(realm, 'shop.db'), '--port', String(port)];
@@ -67,7 +74,7 @@ const lastLines = () => log.split('\n').filter((line) => line.trim() && !/pairin
 const start = async () => {
   log = '';
   // The mail program is loaded with a bare `require`, which a server that runs from its source does not have.
-  const extra = [...(plan.mailbox ? preload(`import { createRequire } from 'node:module'; globalThis.require = createRequire(${JSON.stringify(join(RECUED, 'backend/server/package.json'))});`) : []), ...(plan.market ? preload(market) : [])];
+  const extra = [...(plan.mailbox ? preload(`import { createRequire } from 'node:module'; globalThis.require = createRequire(${JSON.stringify(join(RECUED, 'backend/server/package.json'))});`) : []), ...(plan.books ? ['--import', runner(), ...preload(books)] : []), ...(plan.market ? preload(market) : [])];
   server = spawn(process.execPath, [...extra, ...PROGRAM, 'serve', ...OWN], { cwd: realm, stdio: ['ignore', 'pipe', 'pipe'], env: ENV });
   const mine = server;
   for (const stream of [mine.stdout, mine.stderr]) stream.on('data', (bytes) => { log += bytes; });
@@ -165,6 +172,7 @@ try {
         if (ask.member) return answer(200, await member(ask.member, ask.recipes));
         if (ask.update) return answer(200, await update(ask.update, ask.recipes));
         if (ask.emails) return answer(200, (post?.sent() ?? []).map(({ to, from, subject, raw }) => ({ to, from, subject, raw })));
+        if (ask.books) return answer(200, await (await fetch(`http://127.0.0.1:${booksPort}`, { method: 'POST', body: JSON.stringify(ask.books) })).json());
         if (ask.open) { await open(); return answer(200, { open: true }); }
         if (ask.restart) { await restart(); return answer(200, { restarted: true }); }
         answer(200, await client.call(ask.method, ask.params, ask.timeout ?? 30_000));

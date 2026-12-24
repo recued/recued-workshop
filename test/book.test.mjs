@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { boardOf, pageBefore, stagesOf } from '../app/page/screens.js';
+import { boardOf, fits, pageBefore, stagesOf } from '../app/page/screens.js';
 import { placesOf } from '../app/page/times.js';
 import { forAnybody } from '../app/server/book.mjs';
 import { calendarOf } from '../app/server/calendar.mjs';
@@ -271,6 +271,14 @@ describe('the parts of it', () => {
   it('several who want the last place at once: each is tried again a few times, and then told', async () => {
     let calls = 0; const outcome = (why) => async () => { calls += 1; return calls < 4 ? { ok: false, why: 'moved' } : { ok: why === undefined, why }; }; assert.equal((await untilSettled(outcome())).ok, true); assert.equal(calls, 4);
     calls = 0; assert.equal((await untilSettled(async () => { calls += 1; return { ok: false, why: 'moved' }; }, 3)).why, 'moved'); assert.equal(calls, 3); calls = 0; await untilSettled(async () => { calls += 1; return { ok: false, why: 'silent' }; }); assert.equal(calls, 1, 'one without an answer may have been done');
+  });
+  it('⛔ which buttons a page has for a thing now', () => {
+    const [bill, over, on] = [{ name: 'Bill it', runs: 'bill', stages: ['ready'], until: 'bill', closed: true }, { name: 'Hand it over', runs: 'over', stages: ['ready'] }, { name: 'Move on', runs: 'move', stage: 'next' }], thing = { stage: 'ready', counts_as: 'ready', closed: false, cancelled: false, facts: [{ name: 'bill', value: null }] };
+    const has = (more, next) => [bill, over, on].filter((one) => fits(one, { ...thing, ...more }, next)).map((one) => one.name); assert.deepEqual(has({}), ['Bill it', 'Hand it over', 'Move on']); assert.deepEqual(has({}, false), ['Bill it', 'Hand it over'], 'there is no stage after this one');
+    assert.deepEqual([has({ stage: 'begun', counts_as: 'begun' }), has({ stage: 'washed' })], [['Move on'], ['Bill it', 'Hand it over', 'Move on']], 'a stage of the shop’s own is one that it counts as');
+    // Once the fact is there, nothing is left to do about it.
+    assert.deepEqual([has({ facts: [{ name: 'bill', value: 'Books 7' }] }), has({ facts: [{ name: 'bill', value: '' }] }), has({ facts: undefined })], [['Hand it over', 'Move on'], ['Bill it', 'Hand it over', 'Move on'], ['Bill it', 'Hand it over', 'Move on']]);
+    assert.deepEqual([has({ closed: true }), has({ closed: true, facts: [{ name: 'bill', value: 'Books 7' }] }), has({ closed: true, cancelled: true })], [['Bill it'], [], []], 'what is over shows only what is for that, and what was cancelled nothing');
   });
   it('which board a screen belongs to, and whose stages it goes by', () => {
     const screen = (id) => PACK.screens.find((one) => one.id === id), board = (id) => boardOf(PACK, screen(id)).id;

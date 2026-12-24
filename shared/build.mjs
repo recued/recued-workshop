@@ -8,8 +8,9 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const ROOT = join(import.meta.dirname, '..');
-/** The folders with a pack: the one every industry needs, and one for each industry. */
-export const HOMES = ['shared', ...readdirSync(join(ROOT, 'industries'), { withFileTypes: true }).filter((one) => one.isDirectory()).map((one) => `industries/${one.name}`).sort()];
+const foldersIn = (path) => readdirSync(join(ROOT, path), { withFileTypes: true }).filter((one) => one.isDirectory()).map((one) => `${path}/${one.name}`).sort();
+/** The folders with a pack: the one every industry needs, one for each industry, and in there one for each add-on that a shop can turn on. */
+export const HOMES = ['shared', ...foldersIn('industries').flatMap((industry) => [industry, ...foldersIn(industry).filter((path) => existsSync(join(ROOT, path, 'pack.mjs')))])];
 const sources = await Promise.all(HOMES.map((home) => import(pathToFileURL(join(ROOT, home, 'pack.mjs')).href)));
 
 /** Each file's text, by its path in this repository. */

@@ -1,10 +1,11 @@
 /** What the setup page does in Recued, as its owner: puts an industry's packs there, and makes a contract and a key for each screen and
  *  person. Whoever pressed the button has read what each key may do, so Recued is told "Always" for exactly that, and the first tap of
  *  the day waits for nobody. */
+import { ofService } from './door.mjs';
 import { OwnerError } from './owner.mjs';
 
 const MINUTES = 60;
-const refused = (why, say) => { throw new OwnerError(why, say); };
+const refused = (why, say, pack) => { throw new OwnerError(why, say, pack); };
 
 /** Recued learned to take "Always" ahead of the first run after 26.12.14. An older one does not know the call at all. */
 export const newEnough = async (owner) => {
@@ -46,21 +47,37 @@ const MAY = { access: 'write' };
 /** The industry's pack, and before it the ones it needs. A name on the marketplace belongs to whoever took it first, so all of them are looked at
  *  before any is installed: who made it, and which version it is. Then Recued is told to install exactly what was looked at.
  *  Ours are installed again when they are there: that is how Recued lets a pack do more than it could. A pack of somebody else's that is there
- *  stays as the owner has it. */
+ *  stays as the owner has it, unless it is older than the `oldest` that will do. */
 const putPacks = async (owner, { pack, brings }) => {
   const { installed_versions = [] } = await owner.call('packs.list', undefined, 2 * MINUTES), there = new Map(installed_versions.map((one) => [one.slug, one])), all = [...brings, pack];
   const byWhom = ({ name, publisher }, found) => { if (found.publisher !== publisher) refused('other_pack', name); };
   // The app and our packs belong together: a recipe that is newer than the app may ask for what the app does not send.
   const newer = ({ version }, found) => { if (version !== undefined && found.version > version) refused('app_older'); };
-  for (const one of all) { const found = there.get(one.slug); if (found !== undefined) { byWhom(one, found); newer(one, found); if (found.version < one.version) refused('pack_older', one.name); } }
+  const older = ({ version, oldest = version }, found) => found.version < oldest;
+  for (const one of all) { const found = there.get(one.slug); if (found !== undefined) { byWhom(one, found); newer(one, found); if (older(one, found)) refused('pack_older', one.name); } }
   const seen = [];
   for (const one of all.filter(({ slug, ours }) => ours || !there.has(slug))) {
     const { manifest, manifest_review_hash, failure } = await owner.call('packs.resolveBySlug', { slug: one.slug }, 2 * MINUTES);
     if (manifest === null && failure.code !== 'unresolved') refused('pack', failure.message);
-    if (manifest === null || manifest.version < one.version) refused('unpublished', one.name);
+    if (manifest === null || older(one, manifest)) refused('unpublished', one.name);
     byWhom(one, manifest); newer(one, manifest); seen.push({ slug: one.slug, granted_permissions: one.needs, install_scope: MAY, expected_manifest_hash: manifest_review_hash });
   }
   for (const what of seen) { const { result } = await owner.call('packs.installBySlug', what, 5 * MINUTES); if (result?.ok !== true) refused('pack', result?.failure?.message); }
+};
+
+/** What an extra needs in Recued before anybody may use it: its packs, and the connection it works through. Which one that is, the owner says there. Only when
+ *  they have exactly one, and never said that this pack may use it, is it put on the pack's list here: they have just asked for that. */
+export const prepare = async (owner, kit, { packs, connection, ask }) => {
+  if (packs !== undefined) await putPacks(owner, packs);
+  if (connection === undefined) return;
+  const { pack: pack_slug, slot: name } = connection, { slots } = await owner.call('packs.connections.list', { pack_slug }), slot = slots.find((one) => one.slot === name);
+  const { connections = [], candidates = [] } = slot ?? {}, ready = connections.filter(({ enrolled }) => enrolled);
+  if (!ready.some(({ is_default }) => is_default)) {
+    if (ready.length > 0 || candidates.length !== 1) refused(ready.length + candidates.length === 0 ? 'not_connected' : 'which_connection', connection.service, connection.name);
+    await owner.call('packs.connections.add', { pack_slug, slot: name, connection_name: candidates[0].connection_name });
+  }
+  // One that is there may not be let in any more. What the form offers to choose from is read there, so that says it.
+  if (ask?.known) await runAsOwner(owner, kit, ask.known.recipe, {}, connection);
 };
 
 const savedIn = (kit, { publisher = kit.publisher, pack = kit.pack.slug, entity, id }) => ({ owner: { publisher, pack_slug: pack }, entity, id });
@@ -68,11 +85,13 @@ const savedIn = (kit, { publisher = kit.publisher, pack = kit.pack.slug, entity,
 export const savedNow = async (owner, kit, saved) => (await owner.call('records.get', savedIn(kit, saved))).record;
 /** All of a kind, as they are saved now. */
 export const savedList = async (owner, kit, { publisher = kit.publisher, pack = kit.pack.slug, entity, filters, sort }) => (await owner.call('records.search', { owner: { publisher, pack_slug: pack }, entity, limit: 200, ...(filters ? { filters: filters() } : {}), ...(sort ? { sort } : {}) })).records;
-/** Runs a recipe as the owner does in Recued. What it refuses, it says in its own words, but for one thing: a pack that may only read. */
-export const runAsOwner = async (owner, kit, recipe_id, config) => {
-  const run = await owner.call('execute', { recipe_id, config, trigger_source: 'manual' }); if (run.success === true) return run;
-  const said = run.errors?.[0]?.message, pack = /^'[\w-]+\.([\w-]+)\..*\(operation_not_granted\)$/.exec(said)?.[1];
-  return pack === undefined ? refused('said', said) : refused('level', [kit.pack, ...kit.brings].find(({ slug }) => slug === pack)?.name ?? pack);
+/** Runs a recipe as the owner does in Recued. What it refuses, it says in its own words, but for these: a pack that may only read, and a service that does not
+ *  let this Recued in, or does not answer. `connection`: what that one is called, and the pack that signs in there. */
+export const runAsOwner = async (owner, kit, recipe_id, config, { service, name } = {}) => {
+  const run = await owner.call('execute', { recipe_id, config, trigger_source: 'manual' }).catch((error) => { if (/^(?:connection_not_set_up|no_connection_profile)$/.test(error.why)) refused('not_connected', service, name); throw error; }); if (run.success === true) return run;
+  const said = run.errors?.[0]?.message, pack = /^'[\w-]+\.([\w-]+)\..*\(operation_not_granted\)$/.exec(said)?.[1], theirs = ofService(run.errors?.[0]);
+  if (pack !== undefined) refused('level', [kit.pack, ...kit.brings, ...kit.extras.flatMap(({ packs }) => (packs ? [packs.pack, ...packs.brings] : []))].find(({ slug }) => slug === pack)?.name ?? pack);
+  return theirs === null || theirs.why === 'said' ? refused('said', theirs?.say ?? said) : refused(theirs.why === 'account' ? 'account' : 'no_answer', service, name);
 };
 
 /** All of it, one step after the other. `step` is told which one, so the page can show how far it is, and `made` of every contract. When something

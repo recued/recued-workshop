@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { describe, it } from 'node:test';
+import { WORDS } from '../app/page/words.js';
 import { makeDoor, outcomeOf } from '../app/server/door.mjs';
 import { makeWay } from '../app/server/listener.mjs';
 import { REPAIR_SHOP } from './helpers/shop.mjs';
@@ -21,6 +22,11 @@ describe('what a call came to', () => {
   it('⛔ a switch its recipe needs is off: the same for staff as a recipe that is', () => assert.deepEqual(outcomeOf(answers.switch_off), { ok: false, why: 'off' }));
   it('⛔ a pack the owner lets only read: said in words they can act on, not as one operation’s id', () => assert.deepEqual(outcomeOf(answers.read_only), { ok: false, why: 'level' }));
   it('⛔ an AI that is not there: said in the shop’s words, not in Recued’s own', () => assert.deepEqual(outcomeOf(answers.no_ai), { ok: false, why: 'ai' }));
+  it('⛔ another service that did not do it: nobody reads Recued’s own words for that, and its own reason is said as it gave it', () => {
+    assert.deepEqual(['service_unknown', 'service_ended', 'service_locked', 'service_away', 'service_busy', 'service_down', 'service_unsure'].map((name) => outcomeOf(answers[name])), ['account', 'account', 'account', 'there', 'busy', 'there', 'unsure'].map((why) => ({ ok: false, why })));
+    const { say, ...rest } = outcomeOf(answers.service_refused); assert.deepEqual(rest, { ok: false, why: 'said' }); assert.match(say, /The account period has closed\.$/); assert.doesNotMatch(say, /quickbooks|400/i);
+    for (const why of ['account', 'busy', 'there', 'unsure']) assert.ok(WORDS[`problem_${why}`], why);
+  });
   it('and the rest', () => assert.deepEqual(['unknown_ref', 'not_turned_on', 'key_off', 'ended', 'paused'].map((name) => outcomeOf(answers[name]).why), ['gone', 'off', 'out', 'out', 'paused']));
 });
 

@@ -8,10 +8,10 @@ import { dirname, join } from 'node:path';
 import QRCode from 'qrcode';
 import { DEFAULTS, configFile, writeConfig } from './config.mjs';
 import { Refused, isPrivate, json, jsonOf, makeLimit } from './http.mjs';
-import { install, letRun, makeKey, newKey, stopRun, turnOff, unlessEnded } from './install.mjs';
+import { install, letRun, makeKey, newKey, prepare, stopRun, turnOff, unlessEnded } from './install.mjs';
 import { addressHere } from './network.mjs';
 import { exactly } from './listener.mjs';
-import { OwnerError, pairOwner } from './owner.mjs';
+import { OwnerError, pairOwner, whyOf } from './owner.mjs';
 import { proofOf, takePass } from './pass.mjs';
 import { codeFrom, findRecued } from './recued.mjs';
 import { same } from './secrets.mjs';
@@ -23,9 +23,6 @@ import { makeYours } from './yours.mjs';
 const MINUTE = 60_000, OPEN_FOR = 15 * MINUTE;
 /** Where Recued is, as a person types it: with or without http, and nothing after the address. */
 const originOf = (typed) => { try { const { protocol, origin } = new URL(exactly(/^https?:\/\//i.test(typed) ? typed : `http://${typed}`)); return /^https?:$/.test(protocol) ? origin : null; } catch { return null; } };
-
-/** Why, for the page to put into words, and what Recued itself said about it. */
-const whyOf = (error) => (error instanceof OwnerError ? { why: error.why, ...(error.message !== error.why ? { say: error.message } : {}) } : { why: 'app' });
 
 /** `settings.current` is the app's own settings, or null before it is set up. `begin` starts the app with new ones, also in the place of one
  *  that runs. */
@@ -165,9 +162,11 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
   };
 
   /** What the page lists before anyone agrees: every pack, every key, and every recipe each key may run. */
-  const mayDo = (kit, what) => [kit.pack, ...kit.brings].filter(({ needs }) => needs.includes(what)).map(({ name }) => name);
+  const mayDo = ({ pack, brings }, what) => [pack, ...brings].filter(({ needs }) => needs.includes(what)).map(({ name }) => name);
   const planOf = (kit) => ({ id: kit.id, name: kit.name, for: kit.for, packs: [kit.pack, ...kit.brings].map(({ name }) => name), mails: mayDo(kit, 'mail_send'), notifies: mayDo(kit, 'notification_send'),
     screens: kit.keys.screens.map(kit.nameOf), starts: kit.starts, customers: kit.keys.customers.map(kit.nameOf), jobs: kit.jobs.map(({ id, name, says, as, recipes }) => ({ id, name, says, as, recipes: recipes.map(kit.nameOf) })) });
+  /** What turning an extra on puts there, where it is not there yet. The industry's own pack is, since the install. */
+  const putBy = (kit, { packs }) => { if (packs === undefined) return {}; const brings = packs.brings.filter(({ slug }) => slug !== kit.pack.slug); return { packs: [packs.pack, ...brings].flatMap(({ name, along = [] }) => [name, ...along]), mails: mayDo({ pack: packs.pack, brings }, 'mail_send') }; };
   const personAt = (contract_id) => { const one = settings.current?.people?.find((person) => person.contract_id === contract_id); if (one === undefined) throw new OwnerError('person'); return one; };
   const extrasOn = () => settings.current.extras ?? [], halfway = () => settings.current.halfway ?? [];
   /** What a job may do now: its own recipes, and what the owner turned on for it since. */
@@ -183,7 +182,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
     const { people = [], staff_url, customer_url, staff_listen, customer_listen } = settings.current;
     return { ...always, device: shownNow(one), installed: true, moved: await movedTo(), moving: one.moving, ...(kit ? { kit: planOf(kit), goes: goes() } : {}), staff_url, customer_url, ports: { staff: staff_listen.port, customer: customer_listen.port },
       people: people.map(({ name, job, contract_id }) => ({ name, job, contract_id })),
-      ...(kit ? { ...await yours.about(), extras: kit.extras.map(({ recipe, name, needs, jobs }) => ({ recipe, name, needs, jobs, on: extrasOn().includes(recipe), half: halfway().includes(recipe) })) } : {}) };
+      ...(kit ? { ...await yours.about(), extras: kit.extras.map((extra) => ({ recipe: extra.recipe, name: extra.name, needs: extra.needs, jobs: extra.jobs, ...putBy(kit, extra), on: extrasOn().includes(extra.recipe), half: halfway().includes(extra.recipe) })) } : {}) };
   };
   const api = {
     /** From another computer's Recued: where it is, and a code from it. An install that failed before is over with that. */
@@ -257,6 +256,8 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
     'POST /api/setup/extra': async (one, { recipe, on }) => {
       const kit = installed(), extra = kit.extras.find((each) => each.recipe === recipe); if (extra === undefined) throw new OwnerError('other');
       const owner = await ownerOf(one), what = { recipes: extra.recipes, also: extra.also, publisher: kit.publisher }, others = extrasOn().filter((each) => each !== recipe), half = halfway().filter((each) => each !== recipe);
+      // What it needs comes first: without that nobody gets anything, and all stays as it was.
+      if (on === true) await prepare(owner, kit, extra);
       save({ extras: others, halfway: [...half, recipe] });
       try { for (const { contract_id, job } of settings.current.people) if (extra.jobs.includes(job)) await (on === true ? letRun : stopRun)(owner, contract_id, what).catch(unlessEnded); } finally { shop()?.recheck(); }
       save({ extras: [...others, ...(on === true ? [recipe] : [])], halfway: half }); return {};

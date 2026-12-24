@@ -1,0 +1,25 @@
+{
+  "recipe_id": "auto-repair-quickbooks-require-records-runtime",
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Records runtime compatibility canary",
+    "description": "Use “Records runtime” in Recued. It checks, while the pack installs, that this server can hold its records.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair-quickbooks"
+  },
+  "variables": {},
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "require_runtime",
+      "op": "core.records.require-runtime",
+      "args": {}
+    }
+  ],
+  "output": {
+    "render": []
+  },
+  "chat_exposed": false
+}
