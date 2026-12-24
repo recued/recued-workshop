@@ -77,6 +77,8 @@ each thing the driver said yes to, with its tax, and the car keeps its number. T
 - **A car never gets two.** When an answer was lost on the way, the next tap looks there for the invoice first.
 - **It comes to what the driver agreed to.** QuickBooks works out the tax on the whole invoice, not line by line, and that can make a cent or two of difference. In
   the United States the app then puts the tax right there. In other countries it tells you about the difference and changes nothing.
+- **In the United States everybody pays the sales tax of your own place,** wherever they live, because that is where you hand the car over. Somebody whom QuickBooks
+  has as exempt from sales tax pays none there, and the app tells you about the difference.
 - **It says what does not fit:** another total than was agreed to, a deposit that is not taken off yet, or a customer of that name with another email address.
 - **Somebody else can pay,** such as an insurance company. The front desk writes their name on it instead of the driver's.
 - **What happens there later is not seen here.** Delete an invoice there, and the car still shows it. Work the driver agrees to after the invoice is not on it.
@@ -87,17 +89,18 @@ each thing the driver said yes to, with its tax, and the car keeps its number. T
 **To connect it,** press “Turn it on” first. That puts the packs for it on your Recued, and the page says what is missing. Then open “Accounting & Bookkeeping” for
 QuickBooks or Xero in Recued, and set up a connection under “Access”. For that you register an app of your own at [Intuit](https://developer.intuit.com) or
 [Xero](https://developer.xero.com). Where Xero's connection asks for scopes, these are enough: `offline_access accounting.invoices accounting.contacts
-accounting.settings.read`. Back on the setup page, say what stands for work and for parts there, and which tax code or tax rate is yours. In QuickBooks that cannot be
-a product it counts as stock, because it would want to know how many were sold.
+accounting.settings.read`. Back on the setup page, say what stands for work and for parts there, and which tax code or tax rate is yours. Where QuickBooks works out the
+sales tax by itself, the page does not ask for one. What stands for parts cannot be a product that QuickBooks counts as stock, because it would want to know how many
+were sold.
 
 **For QuickBooks, Intuit gives your app two pairs of keys.** The ones for development work at once, but only with a test company, which Intuit gives you as well. The
 ones for production, for your real books, come after you fill in the details of your app and Intuit approves a questionnaire. With those it sends the sign-in back only
 to an address that begins with `https`. So your Recued needs one, either from Recued Pro or on a domain of your own. A Recued that opens only on its own computer can
 connect a test company and nothing else.
 
-⚠ QuickBooks was tried on 24 December 2026, with a test company in the United States whose sales tax is set up by hand. Companies where QuickBooks works it out by
-itself, companies in other countries, and Xero were only tried with made-up ones, written from what each says of its API. Look at your first invoices there before you
-send them.
+⚠ QuickBooks was tried on 24 December 2026, with two test companies in the United States: one whose sales tax is set up by hand, and one in California where QuickBooks
+works it out by itself. Companies in other countries, and Xero, were only tried with made-up ones, written from what each says of its API. Look at your first invoices
+there before you send them.
 
 ## What it leaves out
 

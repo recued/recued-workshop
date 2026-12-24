@@ -745,7 +745,10 @@
         "text": {
           "$concat": {
             "parts": [
-              "round({{item.Total}}, 2)"
+              "floor(round({{item.Total}} * 100, 0) / 100)",
+              ".",
+              "floor(round({{item.Total}} * 100, 0) % 100 / 10)",
+              "round({{item.Total}} * 100, 0) % 10"
             ]
           }
         },

@@ -209,6 +209,14 @@
       "right": "US"
     },
     {
+      "id": "by_itself",
+      "transform": "all",
+      "conditions": [
+        "{{step.us}} equal true",
+        "{{step.preferences.result.QueryResponse.Preferences.0.TaxPrefs.PartnerTaxEnabled}} equal true"
+      ]
+    },
+    {
       "id": "one_currency",
       "guard": "{{step.preferences.result.QueryResponse.Preferences.0.CurrencyPrefs.HomeCurrency.value}} not_equal {{step.rates.record.currency}}",
       "fail_reason": "QuickBooks keeps your books in another currency than “Your repair shop’s rates” has. They have to be the same."
@@ -311,6 +319,13 @@
       "cache": "fresh"
     },
     {
+      "id": "made_there",
+      "transform": "ternary",
+      "if": "{{step.by_itself}}",
+      "then": "SYSTEM_GENERATED",
+      "else": "none"
+    },
+    {
       "id": "codes_used",
       "transform": "filter",
       "array": "{{step.codes.result.QueryResponse.TaxCode}}",
@@ -328,6 +343,11 @@
             "NON",
             "CustomSalesTax"
           ]
+        },
+        {
+          "field": "TaxCodeConfigType",
+          "operator": "not_equal",
+          "value": "{{step.made_there}}"
         }
       ]
     },
@@ -347,7 +367,7 @@
         "{{step.code_found}} is_null"
       ],
       "fail_on": "{{step.code_unknown}} equal true",
-      "fail_reason": "QuickBooks has no tax code with exactly this name for work. Look under Taxes there."
+      "fail_reason": "QuickBooks has no tax code with exactly this name for work. Look under Taxes there. Where it works out the sales tax by itself, leave this empty."
     },
     {
       "id": "parts_code_found",
@@ -391,9 +411,9 @@
       "transform": "all",
       "conditions": [
         "{{step.us}} equal true",
+        "{{step.by_itself}} equal false",
         "{{step.taxes}} equal true",
-        "{{step.code_found}} is_null",
-        "{{step.preferences.result.QueryResponse.Preferences.0.TaxPrefs.PartnerTaxEnabled}} not_equal true"
+        "{{step.code_found}} is_null"
       ],
       "fail_on": "{{step.code_unsaid}} equal true",
       "fail_reason": "Your rates have a tax, and QuickBooks does not work out the sales tax by itself in this company. Write which tax code there it is. If it has none yet, set up sales tax there first."
@@ -472,6 +492,7 @@
           "us": "{{step.us}}",
           "coded": "{{step.has_codes}}",
           "one_code": "{{step.one_code}}",
+          "by_itself": "{{step.by_itself}}",
           "taxes": "{{step.rates.record.tax_percent}}/{{step.rates.record.parts_tax_percent}}"
         }
       ]
@@ -503,6 +524,7 @@
         "{{step.values.us}} equal {{step.before.record.us}}",
         "{{step.values.coded}} equal {{step.before.record.coded}}",
         "{{step.values.one_code}} equal {{step.before.record.one_code}}",
+        "{{step.values.by_itself}} equal {{step.before.record.by_itself}}",
         "{{step.values.taxes}} equal {{step.before.record.taxes}}"
       ]
     },

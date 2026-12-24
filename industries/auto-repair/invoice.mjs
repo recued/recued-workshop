@@ -25,6 +25,8 @@ export const TRY = '{{step.row._record.revision}}-{{step.row.id}}';
 export const TAXES = '{{step.rates.record.tax_percent}}/{{step.rates.record.parts_tax_percent}}';
 /** What a service said, as the store takes it: as text, and nothing where it said nothing. */
 export const asSaid = (from) => ({ $concat: { parts: [from] } });
+/** An amount with both its decimals. As a number, 109.50 is 109.5. */
+export const amount = (from) => { const cents = `round(${from} * 100, 0)`; return { $concat: { parts: [`floor(${cents} / 100)`, '.', `floor(${cents} % 100 / 10)`, `${cents} % 10`] } }; };
 const flag = (id, array, field, operator, right, output_field) => ({ id, transform: 'map', array, apply: 'compare', field, operator, right, output_field });
 /** Whether the person a customer there is for is the one this one is for: both emails, without a difference in capitals, and what stops the run. */
 export const samePerson = (service, theirs) => [

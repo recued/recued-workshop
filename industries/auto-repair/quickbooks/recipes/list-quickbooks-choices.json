@@ -47,6 +47,14 @@
       "right": "US"
     },
     {
+      "id": "by_itself",
+      "transform": "all",
+      "conditions": [
+        "{{step.us}} equal true",
+        "{{step.preferences.result.QueryResponse.Preferences.0.TaxPrefs.PartnerTaxEnabled}} equal true"
+      ]
+    },
+    {
       "id": "items",
       "op": "recued-core.accounting-quickbooks.item.active.search",
       "args": {},
@@ -76,6 +84,13 @@
       "cache": "fresh"
     },
     {
+      "id": "made_there",
+      "transform": "ternary",
+      "if": "{{step.by_itself}}",
+      "then": "SYSTEM_GENERATED",
+      "else": "none"
+    },
+    {
       "id": "codes_used",
       "transform": "filter",
       "array": "{{step.codes.result.QueryResponse.TaxCode}}",
@@ -93,6 +108,11 @@
             "NON",
             "CustomSalesTax"
           ]
+        },
+        {
+          "field": "TaxCodeConfigType",
+          "operator": "not_equal",
+          "value": "{{step.made_there}}"
         }
       ]
     },
@@ -103,6 +123,28 @@
       "field": "Name"
     },
     {
+      "id": "no_code",
+      "transform": "all",
+      "conditions": [
+        "{{step.by_itself}} equal true",
+        "{{step.code_names}} is_empty"
+      ]
+    },
+    {
+      "id": "for_work",
+      "transform": "ternary",
+      "if": "{{step.no_code}}",
+      "then": null,
+      "else": "{{step.code_names}}"
+    },
+    {
+      "id": "for_parts",
+      "transform": "ternary",
+      "if": "{{step.us}}",
+      "then": null,
+      "else": "{{step.code_names}}"
+    },
+    {
       "id": "answer",
       "transform": "merge",
       "sources": [
@@ -111,7 +153,8 @@
           "currency": "{{step.preferences.result.QueryResponse.Preferences.0.CurrencyPrefs.HomeCurrency.value}}",
           "us": "{{step.us}}",
           "items": "{{step.item_names}}",
-          "codes": "{{step.code_names}}"
+          "codes": "{{step.for_work}}",
+          "parts_codes": "{{step.for_parts}}"
         }
       ]
     }

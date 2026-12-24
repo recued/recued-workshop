@@ -556,15 +556,29 @@
       "value": "{{step.visit.record.id}}"
     },
     {
-      "id": "tax_detail",
-      "transform": "ternary",
-      "if": "{{step.books.record.one_code}}",
-      "then": {
-        "TxnTaxCodeRef": {
-          "value": "{{step.books.record.tax_code_id}}"
+      "id": "taxed",
+      "transform": "project",
+      "object": "{{step.books.record}}",
+      "expression": {
+        "code": {
+          "$ternary": {
+            "if": "{{item.one_code}}",
+            "then": {
+              "TxnTaxCodeRef": {
+                "value": "{{item.tax_code_id}}"
+              }
+            },
+            "else": null
+          }
+        },
+        "shipped": {
+          "$ternary": {
+            "if": "{{item.by_itself}}",
+            "then": {},
+            "else": null
+          }
         }
-      },
-      "else": null
+      }
     },
     {
       "id": "once_more",
@@ -654,7 +668,8 @@
           "value": "{{step.about.car}}"
         },
         "body.PrivateNote": "From the shop app, for visit {{step.visit.record.id}}",
-        "body.TxnTaxDetail": "{{step.tax_detail}}",
+        "body.TxnTaxDetail": "{{step.taxed.code}}",
+        "body.ShipAddr": "{{step.taxed.shipped}}",
         "body.GlobalTaxCalculation": "{{step.books.record.tax_way}}",
         "query.requestid": "{{step.try}}"
       },
@@ -732,7 +747,10 @@
         "text": {
           "$concat": {
             "parts": [
-              "round({{item.TotalAmt}}, 2)"
+              "floor(round({{item.TotalAmt}} * 100, 0) / 100)",
+              ".",
+              "floor(round({{item.TotalAmt}} * 100, 0) % 100 / 10)",
+              "round({{item.TotalAmt}} * 100, 0) % 10"
             ]
           }
         },

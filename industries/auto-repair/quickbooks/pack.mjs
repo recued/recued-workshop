@@ -5,9 +5,10 @@
  *  the United States a line is taxed or not, and QuickBooks works out how much; anywhere else a line names a tax code. So what the invoice comes to is
  *  read back and held against what the driver agreed to.
  *
- *  Tried with a test company of Intuit's in the United States on 24 December 2026. What it does elsewhere has only been read in what Intuit says of it. */
+ *  Tried with two test companies of Intuit's in the United States on 24 December 2026: one with tax codes of its own, and one where QuickBooks works the sales
+ *  tax out by itself. What it does elsewhere has only been read in what Intuit says of it. */
 import { CLEAR, PUBLISHER, RECUED, all, any, canary, either, entity, first, fresh, guard, numbers, object, operation, pack, recipe, refuse, settings, sure } from '../../../shared/parts.mjs';
-import { NET, SAYS, TAXES, TRY, asSaid, byKind, invoiceRecipe, keepBooks, samePerson } from '../invoice.mjs';
+import { NET, SAYS, TAXES, TRY, amount, asSaid, byKind, invoiceRecipe, keepBooks, samePerson } from '../invoice.mjs';
 import { C, SLUG as SHOP_PACK, count, is } from '../steps.mjs';
 
 const VERSION = 1, SLUG = `${SHOP_PACK}-quickbooks`, CORE = 'accounting-quickbooks', SERVICE = 'QuickBooks';
@@ -18,7 +19,7 @@ export const BOOKS = { work_item: '', part_item: '', tax_code: '', parts_tax_cod
 const entities = {
   books: entity('books', [
     ['id', 'pk'], ['currency', 's1'], ['work_item', 's2'], ['work_item_id', 's3'], ['part_item', 's4', 'optional'], ['part_item_id', 's5'], ['tax_code', 's6', 'optional'], ['tax_code_id', 's7', 'optional'],
-    ['parts_tax_code', 's8', 'optional'], ['parts_tax_code_id', 's9', 'optional'], ['tax_way', 's10', 'optional'], ['days', 'n1'], ['us', 'b1'], ['coded', 'b2'], ['one_code', 'b3'], ['taxes', 't1'],
+    ['parts_tax_code', 's8', 'optional'], ['parts_tax_code_id', 's9', 'optional'], ['tax_way', 's10', 'optional'], ['days', 'n1'], ['us', 'b1'], ['coded', 'b2'], ['one_code', 'b3'], ['by_itself', 'b4'], ['taxes', 't1'],
   ]),
 };
 const operations = [
@@ -61,14 +62,16 @@ const makeInvoice = invoiceRecipe({
   look: [
     fresh('theirs_all', Q('invoice.by_customer.search'), { customer_id: '{{step.invoice.record.customer_id}}' }, { skip_when: '{{step.invoice.record}} is_null' }),
     { id: 'left_there', transform: 'find', array: '{{step.theirs_all.result.QueryResponse.Invoice}}', field: 'PrivateNote', operator: 'contains', value: '{{step.visit.record.id}}' },
-    either('tax_detail', BOOK('one_code'), { TxnTaxCodeRef: { value: BOOK('tax_code_id') } }, null),
+    // Where QuickBooks works the sales tax out by itself, it does so for the place an invoice is shipped to. That is where the customer lives unless the invoice says otherwise, and whoever lives in
+    // another state would pay no tax at all. A car is handed over at the shop, so nothing is shipped: an address with nothing in it. Without one, it is the customer's again.
+    { id: 'taxed', transform: 'project', object: '{{step.books.record}}', expression: { code: { $ternary: { if: '{{item.one_code}}', then: { TxnTaxCodeRef: { value: '{{item.tax_code_id}}' } }, else: null } }, shipped: { $ternary: { if: '{{item.by_itself}}', then: {}, else: null } } } },
   ],
   for_whom: '{{step.left_there.CustomerRef.value}}',
   make: [{ id: 'try', transform: 'truncate', input: TRY, max_length: 50, suffix: '' }, { op: Q('invoice.create'), prompt: 'Make an invoice for {{step.bill_to}} in QuickBooks: {{step.agreed}} {{step.rates.record.currency}}?', args: {
     'body.CustomerRef': { value: '{{step.customer}}' }, 'body.Line': '{{step.billed}}', 'body.TxnDate': '{{step.today}}', 'body.DueDate': '{{step.due}}', 'body.BillEmail': '{{step.email}}', 'body.CustomerMemo': { value: '{{step.about.car}}' },
-    'body.PrivateNote': 'From the shop app, for visit {{step.visit.record.id}}', 'body.TxnTaxDetail': '{{step.tax_detail}}', 'body.GlobalTaxCalculation': BOOK('tax_way'), 'query.requestid': '{{step.try}}' } }],
+    'body.PrivateNote': 'From the shop app, for visit {{step.visit.record.id}}', 'body.TxnTaxDetail': '{{step.taxed.code}}', 'body.ShipAddr': '{{step.taxed.shipped}}', 'body.GlobalTaxCalculation': BOOK('tax_way'), 'query.requestid': '{{step.try}}' } }],
   theirs: '{{step.created.result.Invoice}}', settle: toTheCent,
-  reads: { id: '{{item.Id}}', number: asSaid('{{item.DocNumber}}'), total: 'round({{item.TotalAmt}}, 2)', text: asSaid('round({{item.TotalAmt}}, 2)'),
+  reads: { id: '{{item.Id}}', number: asSaid('{{item.DocNumber}}'), total: 'round({{item.TotalAmt}}, 2)', text: amount('{{item.TotalAmt}}'),
     currency: { $concat: { parts: ['{{item.CurrencyRef.value}}'], fallback: '{{step.rates.record.currency}}' } } },
 });
 
@@ -78,16 +81,20 @@ const COUNTRY = '{{step.company.result.QueryResponse.CompanyInfo.0.Country}}', P
 /** What can stand for work or for parts: QuickBooks lists its categories and bundles among the items too. And of one that it counts as stock it wants to know how many
  *  were sold, which nobody can say of all parts together: it refuses every invoice that has one without. */
 const sold = (id, array) => ({ id, transform: 'filter', array, field: 'Type', operator: 'in', value: ['Service', 'NonInventory'] });
-/** The tax codes an invoice can have. In the United States the list has three more: two say of a line whether it is taxed, and the third QuickBooks refuses on an invoice. */
-const codes = [fresh('codes', Q('tax_code.search'), {}), { id: 'codes_used', transform: 'filter', array: '{{step.codes.result.QueryResponse.TaxCode}}', conditions: [{ field: 'Active', operator: 'not_equal', value: false }, { field: 'Id', operator: 'not_in', value: ['TAX', 'NON', 'CustomSalesTax'] }] }];
-const company = [fresh('company', Q('company.read'), {}), fresh('preferences', Q('preferences.read'), {}), is('us', COUNTRY, 'US')];
+/** The tax codes an invoice can have. In the United States the list has three more: two say of a line whether it is taxed, and the third QuickBooks refuses on an invoice. Where it works the sales
+ *  tax out by itself, there is also one for each place it did that for. Naming one of those changes nothing there, and one that the company made counts for everybody. */
+const codes = [fresh('codes', Q('tax_code.search'), {}), either('made_there', '{{step.by_itself}}', 'SYSTEM_GENERATED', 'none'), { id: 'codes_used', transform: 'filter', array: '{{step.codes.result.QueryResponse.TaxCode}}',
+  conditions: [{ field: 'Active', operator: 'not_equal', value: false }, { field: 'Id', operator: 'not_in', value: ['TAX', 'NON', 'CustomSalesTax'] }, { field: 'TaxCodeConfigType', operator: 'not_equal', value: '{{step.made_there}}' }] }];
+const company = [fresh('company', Q('company.read'), {}), fresh('preferences', Q('preferences.read'), {}), is('us', COUNTRY, 'US'), all('by_itself', '{{step.us}} equal true', `${PREFERS('TaxPrefs.PartnerTaxEnabled')} equal true`)];
 /** What the form on the setup page offers to choose from. It changes nothing there. */
 const choices = recipe({
   id: 'list-quickbooks-choices', pack: SLUG, name: 'What QuickBooks has for an invoice', tags: ['shop', 'invoices', 'quickbooks'], depends_on: [`${PUBLISHER}.${SLUG}`, `${RECUED}.${CORE}`], requires,
   description: 'It lists the names you can choose from for the shop’s invoices: the products and services your QuickBooks has, and its tax codes. It only reads.',
   steps: [...company, fresh('items', Q('item.active.search'), {}), sold('sold', '{{step.items.result.QueryResponse.Item}}'), { id: 'item_names', transform: 'pluck', array: '{{step.sold}}', field: 'Name' },
     ...codes, { id: 'code_names', transform: 'pluck', array: '{{step.codes_used}}', field: 'Name' },
-    object('answer', { company: '{{step.company.result.QueryResponse.CompanyInfo.0.CompanyName}}', currency: HOME, us: '{{step.us}}', items: '{{step.item_names}}', codes: '{{step.code_names}}' })],
+    // Nothing at all, where there is nothing to say: the form leaves that question out.
+    all('no_code', '{{step.by_itself}} equal true', '{{step.code_names}} is_empty'), either('for_work', '{{step.no_code}}', null, '{{step.code_names}}'), either('for_parts', '{{step.us}}', null, '{{step.code_names}}'),
+    object('answer', { company: '{{step.company.result.QueryResponse.CompanyInfo.0.CompanyName}}', currency: HOME, us: '{{step.us}}', items: '{{step.item_names}}', codes: '{{step.for_work}}', parts_codes: '{{step.for_parts}}' })],
   output: [{ type: 'json', source: 'step.answer' }],
 });
 /** What the owner named, looked up by exactly that name. */
@@ -115,17 +122,17 @@ const setUp = recipe({
     ...company, guard('one_currency', `${HOME} not_equal {{step.rates.record.currency}}`, 'QuickBooks keeps your books in another currency than “Your repair shop’s rates” has. They have to be the same.'),
     guard('work_needed', '{{step.next.work_item}} is_empty', 'Write which product or service in QuickBooks stands for work.'),
     ...looked('work', 'work_item', 'QuickBooks has no product or service with exactly this name for work, or has more than one, or counts it as stock. Look under Products and services there.'), ...looked('part', 'part_item', 'QuickBooks has no product or service with exactly this name for parts, or has more than one, or counts it as stock. Look under Products and services there.'),
-    ...codes, ...coded('code', 'tax_code', 'QuickBooks has no tax code with exactly this name for work. Look under Taxes there.'), ...coded('parts_code', 'parts_tax_code', 'QuickBooks has no tax code with exactly this name for parts. Look under Taxes there.'),
+    ...codes, ...coded('code', 'tax_code', 'QuickBooks has no tax code with exactly this name for work. Look under Taxes there. Where it works out the sales tax by itself, leave this empty.'), ...coded('parts_code', 'parts_tax_code', 'QuickBooks has no tax code with exactly this name for parts. Look under Taxes there.'),
     // Without a tax code a company outside the United States would have to be one that charges no tax at all.
     any('taxes', '{{step.rates.record.tax_percent}} greater 0', '{{step.rates.record.parts_tax_percent}} greater 0'),
     refuse('code_missing', 'Your rates have a tax, so write which tax code in QuickBooks it is.', '{{step.us}} equal false', '{{step.taxes}} equal true', '{{step.code_found}} is_null'),
     // In the United States it takes a taxed line without one, and puts no tax on it where it does not work the sales tax out by itself.
     refuse('code_unsaid', 'Your rates have a tax, and QuickBooks does not work out the sales tax by itself in this company. Write which tax code there it is. If it has none yet, set up sales tax there first.',
-      '{{step.us}} equal true', '{{step.taxes}} equal true', '{{step.code_found}} is_null', `${PREFERS('TaxPrefs.PartnerTaxEnabled')} not_equal true`), any('has_codes', '{{step.us}} equal true', '{{step.code_found}} is_not_null'), all('one_code', '{{step.us}} equal true', '{{step.code_found}} is_not_null'),
+      '{{step.us}} equal true', '{{step.by_itself}} equal false', '{{step.taxes}} equal true', '{{step.code_found}} is_null'), any('has_codes', '{{step.us}} equal true', '{{step.code_found}} is_not_null'), all('one_code', '{{step.us}} equal true', '{{step.code_found}} is_not_null'),
     either('way_there', '{{step.has_codes}}', 'TaxExcluded', 'NotApplicable'), either('tax_way', '{{step.us}}', null, '{{step.way_there}}'),
     first('part_id', '{{step.part_sold.0.Id}}', '{{step.work_sold.0.Id}}'), first('code_id', '{{step.code_found.Id}}', null), first('parts_code_id', '{{step.parts_code_found.Id}}', '{{step.code_found.Id}}', null),
     object('values', { currency: '{{step.rates.record.currency}}', ...Object.fromEntries(['work_item', 'part_item', 'tax_code', 'parts_tax_code'].map((f) => [f, `{{step.next.${f}}}`])), work_item_id: '{{step.work_sold.0.Id}}', part_item_id: '{{step.part_id}}',
-      tax_code_id: '{{step.code_id}}', parts_tax_code_id: '{{step.parts_code_id}}', tax_way: '{{step.tax_way}}', days: '{{step.days_n}}', us: '{{step.us}}', coded: '{{step.has_codes}}', one_code: '{{step.one_code}}', taxes: TAXES }),
+      tax_code_id: '{{step.code_id}}', parts_tax_code_id: '{{step.parts_code_id}}', tax_way: '{{step.tax_way}}', days: '{{step.days_n}}', us: '{{step.us}}', coded: '{{step.has_codes}}', one_code: '{{step.one_code}}', by_itself: '{{step.by_itself}}', taxes: TAXES }),
     ...keepBooks(B, entities.books),
     { id: 'card', transform: 'to_summary', fields: [{ label: 'Company', value: '{{step.company.result.QueryResponse.CompanyInfo.0.CompanyName}}' }, { label: 'Work', value: '{{step.values.work_item}}' }, { label: 'Parts', value: '{{step.values.part_item}}' }, { label: 'Tax code for work', value: '{{step.values.tax_code}}' },
       { label: 'Tax code for parts', value: '{{step.values.parts_tax_code}}' }, { label: 'Days to pay', value: '{{step.values.days}}' }] },

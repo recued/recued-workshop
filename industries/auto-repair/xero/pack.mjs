@@ -4,7 +4,7 @@
  *  Every line names the account the money goes to, by its code, and a tax rate. Xero takes the tax of a line as it is told, so what the invoice comes to is
  *  exactly what the driver agreed to. One sign-in can open several organisations, and then each call names the one it is for. */
 import { CLEAR, PUBLISHER, RECUED, any, canary, entity, first, fresh, guard, numbers, object, operation, pack, recipe, refuse, settings, sure, yesNo } from '../../../shared/parts.mjs';
-import { NET, SAYS, TAX, TAXES, TRY, asSaid, byKind, invoiceRecipe, keepBooks, samePerson } from '../invoice.mjs';
+import { NET, SAYS, TAX, TAXES, TRY, amount, asSaid, byKind, invoiceRecipe, keepBooks, samePerson } from '../invoice.mjs';
 import { C, SLUG as SHOP_PACK, count, is, known } from '../steps.mjs';
 
 const VERSION = 1, SLUG = `${SHOP_PACK}-xero`, CORE = 'accounting-xero', SERVICE = 'Xero';
@@ -58,7 +58,7 @@ const makeInvoice = invoiceRecipe({
     'body.Type': 'ACCREC', 'body.Contact': '{{step.whom.sent}}', 'body.LineItems': '{{step.billed}}', 'body.LineAmountTypes': 'Exclusive', 'body.Date': '{{step.today}}', 'body.DueDate': '{{step.due}}',
     'body.Reference': '{{step.about.title}} · {{step.short}}', 'body.CurrencyCode': '{{step.rates.record.currency}}', 'body.Status': '{{step.whom.status}}', 'header.idempotency-key': TRY, ...IN } }],
   theirs: '{{step.created.result.Invoices.0}}',
-  reads: { id: '{{item.InvoiceID}}', number: asSaid('{{item.InvoiceNumber}}'), total: 'round({{item.Total}}, 2)', text: asSaid('round({{item.Total}}, 2)'), currency: { $concat: { parts: ['{{item.CurrencyCode}}'], fallback: '{{step.rates.record.currency}}' } } },
+  reads: { id: '{{item.InvoiceID}}', number: asSaid('{{item.InvoiceNumber}}'), total: 'round({{item.Total}}, 2)', text: amount('{{item.Total}}'), currency: { $concat: { parts: ['{{item.CurrencyCode}}'], fallback: '{{step.rates.record.currency}}' } } },
   asides: [{ $ternary: { if: BOOK('approved'), then: null, else: 'It is a draft there until somebody approves it.' } },
     { $ternary: { if: '{{step.taxed_before}}', then: 'Some of it was agreed when the shop had another tax. The amounts are as agreed, so look at the tax rate there.', else: null } }],
 });

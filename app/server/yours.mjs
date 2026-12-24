@@ -33,13 +33,13 @@ export const makeYours = ({ settings, kitNow, shop, format, folder, save, get = 
   const askAt = (i) => { const ask = kitNow().asks[Number(i)]; if (ask === undefined) throw new OwnerError('other'); return ask; };
   const recipeOf = async (line, { recipe: recipe_id }) => { const { recipe } = await line.call('recipe.get', { recipe_id }); if (recipe === null) throw new OwnerError('pack'); return recipe.recipe; };
   const fieldsOf = ({ fields, list }, variables) => (fields ?? Object.keys(variables)).filter((name) => name !== EMPTIED && name !== list?.as);
-  /** What a field can be, by its name, where another service knows that, such as the accounts of the shop's books. When it cannot be read now, the form is there
-   *  all the same, and says why. */
+  /** What a field can be, by its name, where another service knows that, such as the accounts of the shop's books. `null` is not an empty list: there, the shop has
+   *  nothing to say. When it cannot be read now, the form is there all the same, and says why. */
   const choicesOf = async (line, { known, connection }) => {
     if (known === undefined) return {};
     try {
       const [{ data }] = (await runAsOwner(line, kitNow(), known.recipe, {}, connection)).output.render;
-      return { choices: Object.fromEntries(Object.entries(known.of).map(([name, from]) => [name, (data[from] ?? []).map((one) => (typeof one === 'string' ? { value: one } : one))])) };
+      return { choices: Object.fromEntries(Object.entries(known.of).map(([name, from]) => [name, data[from] === null ? null : (data[from] ?? []).map((one) => (typeof one === 'string' ? { value: one } : one))])) };
     } catch (error) { if (!(error instanceof OwnerError) || error.why === 'silent') throw error; return { unread: whyOf(error) }; }
   };
   /** The schedules the owner's Recued has for a recipe that runs by itself each day, and the one to show and to change. Recued skips one that is on
@@ -101,10 +101,11 @@ export const makeYours = ({ settings, kitNow, shop, format, folder, save, get = 
       if (list && id === null) return { ...about, rows: (await savedList(line, kitNow(), list)).map((record) => ({ id: record.id, ...list.row(record) })), add: list.add, none: list.none, undo: list.undo?.name };
       const from = list ? id !== '' && { ...list, id } : ask.saved, saved = from ? await savedNow(line, kitNow(), from) : null; if (list && id !== '' && saved === null) throw new OwnerError('other');
       const { choices, unread } = await choicesOf(line, ask);
-      return { ...about, unread, fields: fieldsOf(ask, variables).map((name) => {
+      // What was saved before is shown all the same, or nobody could empty it.
+      return { ...about, unread, fields: fieldsOf(ask, variables).filter((name) => choices?.[name] !== null || (saved?.[name] ?? '') !== '').map((name) => {
         const one = variables[name], { label, help } = one, yes = isYesNo(one), usual = ask.usual?.[name] ?? (yes ? false : one.default);
         // Of a few to choose from, the recipe's own default is “as it was” wherever something else is usual.
-        return { name, label, help, type: yes ? 'boolean' : one.type, options: yes ? undefined : one.options?.filter((option) => option === usual || option !== one.default), choices: choices?.[name], value: saved?.[name] ?? usual ?? '' };
+        return { name, label, help, type: yes ? 'boolean' : one.type, options: yes ? undefined : one.options?.filter((option) => option === usual || option !== one.default), choices: choices?.[name] ?? undefined, value: saved?.[name] ?? usual ?? '' };
       }) };
     },
     'POST /api/setup/ask': async ({ owner, body: { i, id = '', undo, values = {} } }) => {

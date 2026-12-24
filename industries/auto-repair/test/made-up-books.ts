@@ -1,7 +1,7 @@
 /** A made-up QuickBooks, and below it a made-up Xero, for the tests of the shop's invoices. They refuse what the real ones refuse, so a call that the real one
- *  would not take does not pass here either. The QuickBooks was held against a test company of Intuit's in the United States on 24 December 2026: how it answers a
- *  request that comes twice, rounds a tax, takes one it is told, compares names, and the words it refuses with. What it does for other countries, and all of Xero,
- *  has only been read in what each says of its API. */
+ *  would not take does not pass here either. The QuickBooks was held against two test companies of Intuit's in the United States on 24 December 2026: how it answers a
+ *  request that comes twice, rounds a tax, takes one it is told, for which place it works one out, compares names, and the words it refuses with. What it does for
+ *  other countries, and all of Xero, has only been read in what each says of its API. */
 type Row = Record<string, any>;
 export const TOKEN = 'a-key-of-the-shops';
 const cents = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
@@ -30,10 +30,12 @@ export const connectionTo = (vendor: string, base_url: string, name = vendor) =>
   auth: { type: 'oauth2_refresh', refresh_token: 'to-renew-it', client_id: 'the-shops-own-app', client_secret: 'its-secret', token_endpoint: RENEWS[vendor]!, current_access_token: 'one-that-ran-out', expires_at: 1 } });
 
 export const QUICKBOOKS = 'https://quickbooks.api.intuit.com/v3/company/123';
-/** `rates`: its tax codes, each with a percentage. `automatic`: what a company in the United States adds by itself. */
+/** `rates`: the tax codes it made, each with a percentage. `automatic`: the percentage at its own place, of a company in the United States whose sales tax QuickBooks works out by itself. */
 export const quickBooks = ({ country = 'ES', currency = 'EUR', rates = { 'IVA 21%': 21, 'IVA 10%': 10 } as Record<string, number>, automatic = 0, numbers = true, name = 'Taller Rueda SL' } = {}) => {
   // The first three are always on its list, and it does not say of them that they are in use. The third is no tax that an invoice can have.
-  const us = country === 'US', codes: Row[] = [...(us ? ['TAX', 'NON', 'CustomSalesTax'].map((Id) => ({ Id, Name: Id, rate: 0 })) : []), ...Object.entries(rates).map(([Name, rate], i) => ({ Id: String(i + 2), Name, rate, Active: true }))];
+  const us = country === 'US', codes: Row[] = [...(us ? ['TAX', 'NON', 'CustomSalesTax'].map((Id) => ({ Id, Name: Id, rate: 0 })) : []), ...Object.entries(rates).map(([Name, rate], i) => ({ Id: String(i + 2), Name, rate, Active: true, TaxCodeConfigType: us ? 'USER_DEFINED' : 'SYSTEM_GENERATED' }))];
+  /** Where it works the tax out by itself, it makes a code for each place it does that for: its own, and one for whoever lives in another state. */
+  const HERE = { Id: '91', Name: 'US-Our town', rate: automatic, Active: true, TaxCodeConfigType: 'SYSTEM_GENERATED' }, ELSEWHERE = { ...HERE, Id: '90', Name: 'Out of scope', rate: 0 }; if (automatic > 0) codes.push(HERE, ELSEWHERE);
   const items: Row[] = [['Labour', 'Service'], ['Parts', 'NonInventory'], ['Workshop', 'Category'], ['Pump', 'Inventory']].map(([Name, Type], i) => ({ Id: String(i + 11), Name, Type, Active: true }));
   const customers: Row[] = [], invoices: Row[] = [], answered = new Map<string, Row>(), asked: Array<{ method: string; what: string; body?: Row }> = [], others: string[] = [];
   /** `lose`: the next invoice is made, and its answer never comes. `refuse`: the next one is refused, as with a period that was closed. `status`: until it is 0
@@ -46,7 +48,7 @@ export const quickBooks = ({ country = 'ES', currency = 'EUR', rates = { 'IVA 21
   const low = (value: unknown) => (typeof value === 'string' ? value.toLowerCase() : value);
   const query = (text: string): Response => {
     const [, entity, where] = /^SELECT \* FROM (\w+)(?: WHERE (.+?))?(?: ORDERBY MetaData\.CreateTime DESC)?(?: MAXRESULTS \d+)?$/.exec(text) ?? [];
-    const rows = ({ Customer: customers, Item: items, Invoice: [...invoices].reverse(), TaxCode: codes, CompanyInfo: [{ CompanyName: name, Country: country }], Preferences: [{ CurrencyPrefs: { HomeCurrency: { value: currency } }, TaxPrefs: { UsingSalesTax: true, ...(automatic > 0 ? { PartnerTaxEnabled: true } : {}) } }] } as Record<string, Row[]>)[entity ?? ''];
+    const rows = ({ Customer: customers, Item: items, Invoice: [...invoices].reverse(), TaxCode: codes, CompanyInfo: [{ CompanyName: name, Country: country }], Preferences: [{ CurrencyPrefs: { HomeCurrency: { value: currency } }, TaxPrefs: { UsingSalesTax: true, ...(automatic > 0 || !us ? { PartnerTaxEnabled: true } : {}) } }] } as Record<string, Row[]>)[entity ?? ''];
     if (rows === undefined) return fault('4000', 'Error parsing query', `QueryParserError: ${text}`);
     if (where === undefined) return json({ QueryResponse: rows.length > 0 ? { [entity!]: rows.map(only) } : {} });
     if (where === 'Active = true') return json({ QueryResponse: { [entity!]: rows.filter((row) => row.Active !== false).map(only) } });
@@ -72,12 +74,16 @@ export const quickBooks = ({ country = 'ES', currency = 'EUR', rates = { 'IVA 21
       if (us ? !['TAX', 'NON'].includes(code) : (body.GlobalTaxCalculation === 'TaxExcluded') !== codes.some((one) => one.Id === code)) return fault('6000', 'A business validation error has occurred while processing your request', 'Make sure all your transactions have a tax rate before you save.');
       net = cents(net + line.Amount); if (code !== undefined && code !== 'NON') perCode.set(code, cents((perCode.get(code) ?? 0) + line.Amount));
     }
+    // By itself it works the tax out for the place the invoice is shipped to, and that is where the customer lives unless the invoice says otherwise. A code that the company made counts for
+    // everybody, and one that QuickBooks made changes nothing. And whom it has as exempt pays none.
+    const customer = customers.find((one) => one.Id === body.CustomerRef?.value), away = (body.ShipAddr ?? customer?.ShipAddr)?.City !== undefined;
+    const taken = codes.find((one) => one.Id === told && one.TaxCodeConfigType === 'USER_DEFINED') ?? (automatic > 0 ? (away ? ELSEWHERE : HERE) : undefined), exempt = customer?.Taxable === false;
     // On the sum of what has one rate, not line by line.
-    for (const [code, sum] of perCode) tax = cents(tax + sum * (us ? codes.find((one) => one.Id === told)?.rate ?? automatic : codes.find((one) => one.Id === code)!.rate) / 100);
-    // It takes the tax that it is told, however much that is, but only along with a tax code. Zero is as if nobody had told it.
-    if (us && told !== undefined && tax > 0) tax = cents(Number(body.TxnTaxDetail.TotalTax ?? 0)) || tax;
+    for (const [code, sum] of perCode) tax = cents(tax + sum * (us ? (exempt ? 0 : taken?.rate ?? 0) : codes.find((one) => one.Id === code)!.rate) / 100);
+    // It takes the tax that it is told, however much that is. Where it does not work it out by itself, only along with a tax code. Zero is as if nobody had told it.
+    if (us && taken !== undefined && tax > 0) tax = cents(Number(body.TxnTaxDetail?.TotalTax ?? 0)) || tax;
     return { Line: [...(body.Line as Row[]).filter((one) => one.DetailType !== 'SubTotalLineDetail').map((one, i) => ({ Id: String(i + 1), ...one })), { Amount: net, DetailType: 'SubTotalLineDetail', SubTotalLineDetail: {} }],
-      TxnTaxDetail: { ...(us && automatic > 0 && perCode.size > 0 ? { TxnTaxCodeRef: { value: '91' } } : {}), ...body.TxnTaxDetail, TotalTax: tax }, TotalAmt: cents(net + tax) };
+      TxnTaxDetail: { ...body.TxnTaxDetail, ...(us && taken !== undefined ? { TxnTaxCodeRef: { value: taken.Id } } : {}), TotalTax: tax }, TotalAmt: cents(net + tax) };
   };
   /** A change of one that is there. Without its lines it says yes, and leaves what there is to pay as it was. */
   const change = (body: Row): Response => {

@@ -148,6 +148,12 @@
                     "source_operation": "books.get"
                   },
                   {
+                    "maps_to": "by_itself",
+                    "field_path": "b4",
+                    "type": "boolean",
+                    "source_operation": "books.get"
+                  },
+                  {
                     "maps_to": "taxes",
                     "field_path": "t1",
                     "type": "string",
