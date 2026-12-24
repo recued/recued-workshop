@@ -115,6 +115,19 @@ your Recued can read what is kept with a car, and that includes the number, the 
 page at app.recued.com, which hands the sign-in to the Recued on your own computer. Your keys never go there. The steps are in
 [Recued's guide](https://recued.com/docs/guides/connections).
 
+**What to enter at Intuit** where the details of your app want addresses:
+
+| Intuit asks for | Enter |
+|:--|:--|
+| End User License Agreement | `https://github.com/recued/recued-workshop/blob/main/LICENSE` |
+| Privacy Policy | `https://github.com/recued/recued-workshop/blob/main/industries/auto-repair/quickbooks/PRIVACY.md` |
+| Host domain | `app.recued.com` |
+| Launch URL, and connect or reconnect URL | `https://app.recued.com` |
+| Disconnect URL | `https://github.com/recued/recued-workshop/blob/main/industries/auto-repair/quickbooks/DISCONNECTED.md` |
+
+[The second](quickbooks/PRIVACY.md) says what this part does with your books, so read it before you put your name to it. Nobody has filled in Intuit's form with these
+addresses yet. If it refuses one, try a page of your own website.
+
 ⚠ QuickBooks was tried on 24 December 2026, with two test companies in the United States: one whose sales tax is set up by hand, and one in California where QuickBooks
 works it out by itself. The sign-in for real books, companies in other countries, and Xero were only tried with made-up ones, written from what each says of its API.
 Look at your first invoices there before you send them.
