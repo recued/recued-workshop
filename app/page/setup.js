@@ -1,0 +1,363 @@
+/** The setup page. It puts the app in place with one press, after it has listed all that the press does, and later it is where the owner
+ *  makes the app their own. Its words are its own and always these: the shop's own words come from a layout, and here there may be none. */
+import { isDay, makeFormat, typedNumber } from './format.js';
+import { button, copyText, group, h, icon, note, sheet, wear, working } from './ui.js';
+import { WORDS, makeSay } from './words.js';
+
+const root = document.querySelector('#app'), page = h('main', { class: 'setup' });
+/** What this window opened the setup with. It is kept for this address alone, so nothing else on the computer is ever sent it, and only until
+ *  the window is closed. */
+const KEPT = 'setup';
+let token = null; try { token = sessionStorage.getItem(KEPT); } catch { /* then a reload asks for the link again */ }
+const keepToken = (value) => { token = value; try { sessionStorage.setItem(KEPT, value); } catch { /* as above */ } };
+const plain = makeSay({}), ask = async (path, body, method = body === undefined ? 'GET' : 'POST') => fetch(`/api/setup${path}`, { method, headers: { ...(token ? { 'x-setup': token } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+  .then((reply) => reply.json(), () => ({ ok: false, why: 'offline' })).catch(() => ({ ok: false, why: 'app' }));
+/** Whether nobody on the way can read what is typed here: the page is open on the app's own computer, or came over https. */
+const isPrivate = location.protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+
+/** Why something did not work, and what to do about it. */
+const WHY = {
+  silent: 'Recued did not answer. Start it, then try again.',
+  command: 'Recued is on this computer, but it gave no pairing code. Run “recued status” in a terminal to see what it needs, then try again.',
+  stranger: (port) => `At port ${port} on this computer, where Recued should be, a program of another account answers. So nothing was sent there. Close that program and start Recued. If it is your Recued, and runs in another account or as administrator, use its https address.`,
+  unknown: (port) => `This computer does not say whose program answers at port ${port}, where Recued should be. So nothing was sent there. Use Recued’s https address: its certificate says who answers.`,
+  sent_on: (url) => `This address only sends one on to ${url}. Write that one.`,
+  code: 'This needs a pairing code. On the computer Recued runs on, run “recued pair”.',
+  code_wrong: 'Recued does not take this code. Each one works once, for 15 minutes. Run “recued pair” for a new one.',
+  new: 'This Recued is new, and nobody has opened it yet. Run “recued pair”, open the link it shows, and keep the 24 words it gives you. Then come back here and press the button again.',
+  old: 'This Recued is too old for the app. Run “recued update”, then try again.',
+  unpublished: (pack) => `Recued’s marketplace does not have what this app needs of “${pack}” yet, so nothing was installed.`,
+  other_pack: (pack) => `There is a pack called “${pack}” that is not from the makers of this app, so it was not used, and nothing was installed.`,
+  level: (pack) => `The pack “${pack}” was in your Recued already, and it may only read there. In Recued, install it again with “Read + write”, then try again.`,
+  pack: 'Recued did not install the pack.', app_older: 'Recued has a newer pack than this app knows. Update the app, then try again.', pack_older: (pack) => `The pack “${pack}” in your Recued is older than this app needs. Update it in Recued, then try again.`,
+  often: 'Too many tries. Wait a minute.', address: 'This is not an address. Write it like 192.168.1.5:7717.', pass: 'This link was used already, or is older than ten minutes. Run “npm run setup” for a new one.',
+  here: 'Until the app is installed, only its own link opens this page. Run “npm run setup” on the app’s computer.', not_private: 'Somebody could read along here. Open this page on the app’s own computer, or at an address with https.',
+  closed: 'The setup is closed. Nobody used it for 15 minutes, or it was opened in another window. Run “npm run setup” to open it again.',
+  busy: 'The app is being installed right now, in another window.', already: 'The app is installed already. Load this page again.', not_yet: 'The app is not installed yet. Load this page again.', industry: 'This app does not know that industry any more. Load this page again.', stopped: 'The app was stopped while it installed.',
+  taken: 'Somebody has this name already. Add a letter, so people can tell them apart.', name: 'Write their name.', job: 'Choose what they do.', person: 'They are not on the list any more.',
+  number: (label) => plain('not_a_number', { what: label }), not_https: 'Write the whole address. It has to start with https://', unreached: 'This computer cannot reach that address.', other_door: 'Something answers there, but it is not this door of the app. Check which port the address leads to.',
+  port: (port) => `Another program on this computer has port ${port} on your network, so the app could not open there. Close that program, then try again.`,
+  draft_waits: 'A draft of the layout waits. Publish it or throw it away first, under “Words, stages and lists”.', not_json: 'There is no JSON object in this. Ask the AI for the changes as one JSON object, and paste all of it.', logo: 'Choose an SVG, PNG or JPG of at most 400 KB.',
+  offline: 'The app does not answer. Is its window still open?', app: 'Something went wrong in the app. Its window says what.',
+};
+const reason = ({ why, say }) => { const text = WHY[why]; return typeof text === 'function' ? text(say) : why === 'said' || why === 'layout' ? say : text === undefined ? say ?? WHY.app : say ? `${text} It says: ${say}` : text; };
+const STEPS = { connect: 'Connecting to Recued', recued: 'Checking that Recued is new enough', packs: 'Installing the packs', screens: 'Making the key for the screens', customers: 'Making the key for customers’ pages', you: 'Making your key', first: 'Preparing the first day', app: 'Starting the app' };
+
+let state = null, chosen = null;
+/** `left`: the person closed the question for a code, and knows that nothing happened. What did not work may have left something on in Recued:
+ *  that has its own place on the page, so the rest is not drawn anew. Somebody may have typed there. */
+const refuse = (got) => {
+  const more = state !== null && got.unfinished?.length > state.unfinished.length; if (state !== null && got.unfinished) keepLeft(got);
+  if (got.why === 'closed') closed(got); else if (got.why !== 'left') note(more ? `${reason(got)} Something it had made is still on in Recued: see the top of this page.` : reason(got), 'danger');
+};
+/** Asks the app, and for a pairing code first when it needs one: with Recued on another computer, nobody but the owner can get it. */
+const wantsCode = (got) => ['code', 'command'].includes(got?.why);
+const asked = async (path, body) => {
+  const got = await ask(path, body); if (got.ok || !wantsCode(got)) return got;
+  const connected = await sheet('Recued wants to know it is you', (close) => h('div', { class: 'form' }, h('p', {}, WHY[got.why]), codeForm('Connect', '/recued', () => close(true), { where: !state.installed })));
+  return connected ? ask(path, body) : { ok: false, why: 'left' };
+};
+/** Runs what a button asks for. `then` gets the answer when it worked. */
+const does = (el, path, body, then) => working(el, async () => { const got = await asked(path, typeof body === 'function' ? body() : body); if (!got.ok) { refuse(got); return got; } await then?.(got); return got; });
+const field = (id, label, input, help) => { input.id = id; return h('div', { class: 'field' }, h('label', { for: id }, label), input, help && h('p', { class: 'help' }, help)); };
+const part = (title, ...inside) => h('section', { class: 'part' }, h('h2', {}, title), ...inside);
+/** One thing that can be changed. It is asked for only when it is opened. */
+const fold = (title, says, fill) => { const body = h('div', { class: 'fold-body' }), el = h('details', { class: 'fold' }, h('summary', {}, h('span', {}, h('strong', {}, title), says && h('span', { class: 'help' }, says)), icon('next')), body); let filled = false;
+  el.addEventListener('toggle', async () => { if (!el.open || filled) return; filled = true; body.replaceChildren(h('p', { class: 'help' }, 'One moment…')); const inside = await fill(() => { filled = false; el.open = false; }); if (inside === null) { filled = false; el.open = false; } else body.replaceChildren(...[inside].flat()); }); return el; };
+const show = (...inside) => { page.replaceChildren(...inside.flat().filter(Boolean)); root.replaceChildren(page); };
+
+/** Where Recued is and a code from it, for a Recued on another computer. */
+const codeForm = (label, path, then, { where = true } = {}) => {
+  const url = h('input', { type: 'text', placeholder: '192.168.1.5:7717', value: nearby(state?.recued.url ?? '') ? state?.recued.url ?? '' : '', autocomplete: 'off', spellcheck: 'false' }), code = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'characters' });
+  const go = button(label, () => void working(go, async () => { const got = await ask(path, { code: code.value, ...(where ? { url: url.value } : {}) }); if (got.ok) await then(got); else refuse(got); }), { kind: 'main' });
+  code.addEventListener('keydown', (event) => { if (event.key === 'Enter') go.click(); });
+  return h('div', { class: 'form' }, where && field('recued-url', 'Recued’s address', url, 'As it is on your network, or empty for Recued on this computer. Use its https address if it has one: without https, anyone on the network between the two can read what passes, your keys with it.'), field('recued-code', 'A pairing code', code, 'Run “recued pair” on that computer. A code works once, for 15 minutes.'), h('div', { class: 'row' }, go));
+};
+
+/** For everyone who is not the owner, and for an owner whose link was used. */
+const closed = (got) => {
+  state = null;
+  show(h('h1', {}, 'The app’s setup'), got?.why === 'closed' && got.said && h('p', { class: 'banner info' }, got.said),
+    h('p', { class: 'lead' }, 'This page can do in Recued what its owner can, so it opens only for the owner.'),
+    part('On the app’s own computer', h('p', {}, 'In a terminal, in the app’s folder, run:'), h('p', { class: 'command' }, 'npm run setup'), h('p', { class: 'help' }, 'It opens this page for you, once.')),
+    got?.installed && !isPrivate && h('p', { class: 'help' }, 'From another device it opens only at an address with https. Here, somebody on the network could read along.'),
+    got?.installed && isPrivate && part('Or with a code from Recued', codeForm('Open the setup', '/open', (opened) => { keepToken(opened.token); return load(); }, { where: false })),
+    got?.installed && isPrivate && ownKeyFold());
+};
+const ownKeyFold = () => fold('You have a key from Recued already', 'For a contract you made there yourself. This makes the code its phone scans.', () => ownKey());
+const ownKey = () => {
+  const key = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false' }), made = h('div', { class: 'share' });
+  const kinds = [['phone', 'A phone'], ['desk', 'A desk'], ['wall', 'A wall screen']].map(([name, label], i) => { const input = h('input', { type: 'radio', name: 'as', value: name, checked: i === 0 }); return { name, input, el: h('label', {}, input, label) }; });
+  const make = button('Make the code', () => void working(make, async () => {
+    if (key.value.trim() === '') { key.focus(); return; }
+    const as = kinds.find((kind) => kind.input.checked).name;
+    const got = await fetch('/api/qr', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: key.value.trim(), as }) }).then((reply) => reply.json(), () => ({ ok: false, why: 'offline' }));
+    if (!got.ok) { made.replaceChildren(); note(got.why === 'key' ? 'Recued does not know this key, or it was turned off.' : reason(got), 'danger'); return; }
+    made.replaceChildren(...scan(got), h('p', { class: 'help' }, got.screens.length > 0 ? `It opens: ${got.screens.join(', ')}.` : 'Nothing is turned on for this key yet. Turn recipes on in Recued, on its contract.'),
+      // A wall screen is nobody. Anyone else has to be on the shop's list before they can change a thing.
+      ...(as !== 'wall' && !got.names ? [h('p', { class: 'banner warning' }, icon('warn'), h('span', {}, 'This key cannot say whose it is. Turn on “Set up this phone” for it in Recued: until then, whatever they change is refused.'))] : []));
+  }), { kind: 'main' });
+  key.addEventListener('keydown', (event) => { if (event.key === 'Enter') make.click(); });
+  return [field('key', 'The key', key), h('div', { class: 'field' }, h('span', {}, 'What is it for?'), h('div', { class: 'choices' }, kinds.map((kind) => kind.el))), h('div', { class: 'row' }, make), made];
+};
+
+/** The code for one device. Whoever scans it is that person, so it is on the screen only until it was used. */
+const nearby = (link) => !/^https?:\/\/(localhost|127\.)/.test(link);
+const scan = ({ link, svg }) => [...(nearby(link) ? [h('img', { class: 'qr', alt: 'The code to scan', src: `data:image/svg+xml,${encodeURIComponent(svg)}` }), h('p', {}, 'Scan this with the phone’s camera. Whoever scans it can do what this key may do, so show it only to them.')]
+  : [h('p', {}, 'This computer is on no network now, so no phone can reach the app yet. You can use it here.')]), h('div', { class: 'row' }, h('a', { class: 'button', target: '_blank', rel: 'noopener', href: `/${link.slice(link.indexOf('#')).replace('&as=phone', '&as=desk')}` }, 'Open it on this computer'))];
+const device = ({ name, as, ...made }) => {
+  const shown = h('div', { class: 'part' }, ...scan(made), h('p', { class: 'help' }, 'The code works for 15 minutes, or until you press “Done” or close the setup. It is for one person, on one phone or more. When a phone is lost, make a new code below: then the lost one is signed out.'));
+  const done = button('Done', () => working(done, async () => {
+    const got = await ask('/hide', {}); if (got.ok) { el.remove(); return; } if (got.why === 'closed') { refuse(got); return; }
+    // Nobody else needs to see it, and nobody may think that it is over.
+    shown.replaceChildren(h('p', { class: 'banner warning', role: 'alert' }, icon('warn'), h('span', {}, `${reason(got)} So the code may still work, for up to 15 minutes after it was made. Press “Done” again to end it.`)));
+  }), { kind: 'quiet' });
+  const el = h('section', { class: 'part device code' }, h('h2', {}, name === 'Owner' ? 'Your phone' : as === 'wall' ? `The screen “${name}”` : `${name}’s phone`), shown, h('div', { class: 'row' }, done)); return el;
+};
+
+/** What was made in Recued just before something stopped. Nobody was given a key to it, and the next thing that needs Recued turns it off by itself.
+ *  What was made in another Recued only its owner can turn off, there. `press`: whether there is a button for it, and not something else on the
+ *  page that does it as well. */
+const left = h('div', { class: 'slot' }); let pressed = true;
+const leftOn = (press = pressed) => {
+  pressed = press; const here = state.unfinished.filter((one) => !one.elsewhere), quoted = ({ name }) => (name === '' ? 'a contract' : `“${name}”`);
+  const box = (title, says, ...row) => h('section', { class: 'part device' }, h('h2', {}, title), h('p', {}, says), row.some(Boolean) && h('div', { class: 'row' }, row));
+  const off = button('Turn it off now', () => does(off, '/tidy', {}, async ({ off }) => { if (off > 0) note('Turned off', 'success'); await load(); }), { kind: 'main' });
+  const looked = (label, body) => { const el = button(label, () => does(el, '/looked', body, keepLeft)); return el; };
+  left.replaceChildren(...[
+    here.length > 0 && box('Something was left on in Recued', `Something stopped before it was finished, and what it had just made there is still on: ${here.map(quoted).join(', ')}. Nobody was given a key to it. It is turned off as soon as this page reaches Recued.`, press && off),
+    ...state.unfinished.filter((one) => one.elsewhere).map((one) => box('Something is on in another Recued', `Something stopped before it was finished in the Recued at ${one.elsewhere}, and this page works with another one now. Open Contracts there, and revoke ${quoted(one)}.`, looked('I revoked it', { contract_id: one.contract_id }))),
+    state.damaged && box('The app lost track of what it left on', 'A file of the app’s was damaged. It said what was still on in Recued after something had stopped halfway. Look there yourself, under Contracts, and revoke what this app made and nobody uses, such as a second “Owner”.', looked('I have looked', {})),
+  ].filter(Boolean));
+  return left;
+};
+const keepLeft = ({ unfinished, damaged }) => { Object.assign(state, { unfinished, damaged }); leftOn(); };
+/** Before anything is there: which shop it is, all that one press does, and the press. */
+const names = (list) => h('span', { class: 'help' }, list.join(' · '));
+const choose = () => {
+  const kits = state.kits; chosen ??= kits[0].id;
+  const list = h('ol', { class: 'does' }), go = button('Install', () => does(go, '/install', () => ({ kit: chosen }), () => load()), { kind: 'main large' }), elsewhere = !state.recued.here;
+  const draw = () => {
+    const kit = kits.find((one) => one.id === chosen), [first] = kit.jobs, item = (title, ...more) => h('li', {}, h('strong', {}, title), ...more);
+    go.lastChild.textContent = `Install ${kit.name}`;
+    list.replaceChildren(
+      item(`Puts ${kit.packs.length === 1 ? 'a pack' : `${kit.packs.length} packs`} on your Recued.`, h('span', { class: 'help' }, `${kit.packs.join(' · ')}. They may read, add and change their own records, which stay in your Recued. They delete nothing. ${kit.mails.map((name) => `“${name}” can also send email, once you have chosen a mailbox for it. `).join('')}${kit.notifies.map((name) => `“${name}” can also send you notifications in Recued. `).join('')}The AI in your own Recued can use them too: turn that off there, under Contracts, if you do not want it.`)),
+      item('Makes a key for the screens. It can run:', names(kit.screens)),
+      kit.customers.length > 0 ? item('Makes a key for customers’ pages. It can run only:', names(kit.customers)) : '',
+      item(`Makes a key for you, for the job “${first.name}”. It can run:`, names(first.recipes)),
+      item('Answers “Always” for these, so the first tap waits for nobody.', h('span', { class: 'help' }, 'Each recipe above runs for its own key without asking you. In Recued you can take that back at any time.')),
+      state.network ? item('Opens the app to phones on this network.', h('span', { class: 'help' }, `At ${state.network}, which is not https. Anyone on the same network can read what passes and pass for one of your people, so use a network that customers are not on. A safe address can come later. Your computer may ask whether to allow this.`)) : item('Starts the app on this computer.', h('span', { class: 'help' }, 'It is on no network now, so phones cannot reach it yet.')),
+      kit.starts ? item('Prepares the first day.', h('span', { class: 'help' }, kit.starts)) : '',
+      item('Keeps photos and videos on this computer.', h('span', { class: 'help' }, `In ${state.pictures}. Recued’s backup does not have them, so put this folder in yours.`)));
+  };
+  const cards = kits.map((kit) => { const input = h('input', { type: 'radio', name: 'kit', value: kit.id, checked: kit.id === chosen, onchange: () => { chosen = kit.id; draw(); } }); return h('label', { class: 'pick-kit' }, input, h('span', {}, h('strong', {}, kit.name), h('span', { class: 'help' }, kit.for))); });
+  draw();
+  const other = () => codeForm('Connect', '/recued', () => load());
+  show(h('h1', {}, 'Set up your shop'), h('p', { class: 'lead' }, 'One press puts everything in place. You can change all of it later.'), leftOn(),
+    group('Which one is yours?', h('div', { class: 'kits' }, cards)),
+    part('What the press does', list),
+    elsewhere && !state.recued.connected ? part('Recued is not on this computer', h('p', {}, 'If it runs on another one, connect to it first. If you do not have it yet, get it at ', h('a', { href: 'https://recued.com', target: '_blank', rel: 'noopener noreferrer' }, 'recued.com'), ', then open this page again.'), other()) : h('div', { class: 'go' }, go, h('p', { class: 'help' }, state.recued.connected ? 'Connected to your Recued.' : 'Recued on this computer has to be running.')),
+    !elsewhere && !state.recued.connected && fold('Recued runs on another computer', 'Connect to it with a pairing code.', other));
+};
+/** How far it is. The app starts again under this page at the end, so one question without an answer means nothing. */
+const watch = async () => {
+  for (;;) {
+    const { work } = state, at = work.steps.indexOf(work.at), code = wantsCode(work.failed), filled = work.steps.includes('first') && at >= work.steps.indexOf('first');
+    const again = async () => { const got = await ask('/install', { kit: work.kit }); if (got.ok) await load(); else refuse(got); };
+    show(h('h1', {}, work.failed ? 'It is not installed yet' : 'One moment'), work.failed && h('p', { class: 'banner danger', role: 'alert' }, icon('warn'), h('span', {}, reason(work.failed))),
+      h('ol', { class: 'steps', 'aria-live': 'polite' }, work.steps.map((step, i) => h('li', { class: i < at || work.done ? 'done' : i === at ? (work.failed ? 'failed' : 'now') : '' }, icon(i < at || work.done ? 'check' : work.failed && i === at ? 'close' : 'waiting'), STEPS[step]))),
+      work.failed && at > work.steps.indexOf('packs') && state.unfinished.length === 0 && !state.damaged && h('p', { class: 'help' }, `The keys it had made are turned off again. The packs${filled ? ', and anything it had filled in for the first day,' : ''} stay in your Recued. That does no harm, and the next try goes on with them.`), work.failed && leftOn(!code),
+      code && codeForm('Connect and go on', '/recued', again), work.failed && h('div', { class: 'row' }, button('Go back', () => { state.work = null; choose(); }, { kind: code ? 'quiet' : 'main' })));
+    if (!work.running) { if (work.done) await load(); return; }
+    await new Promise((done) => setTimeout(done, 500));
+    const next = await ask(''); if (next.ok) { state = next; if (next.installed && !next.work?.running) { await load(); return; } } else if (next.why === 'closed') { closed(next); return; }
+  }
+};
+
+/** People and screens: who has a key, one more of them, a new code for a lost phone, and off for someone who left. */
+const jobOf = (id) => state.kit.jobs.find((job) => job.id === id)?.name ?? '';
+const people = () => {
+  const name = h('input', { type: 'text', maxlength: 60, autocomplete: 'off' }), jobs = state.kit.jobs.map((job, i) => { const input = h('input', { type: 'radio', name: 'job', value: job.id, checked: i === 1 || state.kit.jobs.length === 1 }); return { job, input, el: h('label', { class: 'pick-kit' }, input, h('span', {}, h('strong', {}, job.name), h('span', { class: 'help' }, job.says))) }; });
+  const made = async () => { await load(); page.querySelector('.code')?.scrollIntoView({ block: 'start' }); };
+  const add = button('Make their code', () => does(add, '/person', () => ({ name: name.value, job: jobs.find((one) => one.input.checked)?.job.id }), made), { kind: 'main' });
+  name.addEventListener('keydown', (event) => { if (event.key === 'Enter') add.click(); });
+  return [
+    h('ul', { class: 'people' }, state.people.map((person) => {
+      const again = button('New code', () => does(again, '/code', { contract_id: person.contract_id }, made));
+      const off = button('Turn off', async () => { if (await sheet(`Turn off “${person.name}”?`, (close) => [h('p', {}, 'Their phone is signed out. What they did stays in Recued.'), h('div', { class: 'row end' }, button('Cancel', () => close(false)), button('Turn off', () => close(true), { kind: 'main' }))])) await does(off, '/off', { contract_id: person.contract_id }, () => load()); });
+      return h('li', {}, h('span', {}, h('strong', {}, person.name), h('span', { class: 'help' }, jobOf(person.job))), h('div', { class: 'row' }, again, off));
+    })),
+    group('Add someone', field('person-name', 'Their name, or the screen’s', name), h('div', { class: 'kits' }, jobs.map((one) => one.el)), h('div', { class: 'row' }, add)),
+    h('p', { class: 'help' }, 'Never let two people share a code: it is what says who did something. For anything finer, open their contract in Recued and turn single recipes on or off.'),
+  ];
+};
+
+/** A saved number as it would be typed. An amount has two places or none: 62.5 is shown as 62.50. */
+const shownNumber = (value) => fmt.plain(value).replace(/^(-?\d+[.,]\d)$/, (one) => `${one}0`);
+/** A recipe's own form, with what is saved now. `of`: one of several, or an empty one. */
+const formOf = async (i, close, of) => {
+  const got = await asked(`/ask?i=${i}${of === undefined ? '' : `&id=${encodeURIComponent(of)}`}`); if (!got.ok) { refuse(got); return null; }
+  const inputs = got.fields.map((one) => {
+    const id = `ask-${i}-${one.name}`, { type, options, value } = one;
+    if (type === 'boolean') { const input = h('input', { type: 'checkbox', id, checked: value === true }); return { one, read: () => input.checked, el: h('div', { class: 'field check' }, input, h('label', { for: id }, one.label), one.help && h('p', { class: 'help' }, one.help)) }; }
+    const number = type === 'number', input = options ? h('select', {}, options.map((option) => h('option', { value: option, selected: option === value }, option))) : type === 'long_text' ? h('textarea', { rows: Math.max(3, String(value ?? '').split('\n').length + 1), value: String(value ?? '') })
+      : h('input', { type: type === 'date' ? 'date' : 'text', inputmode: number ? 'decimal' : undefined, value: number ? shownNumber(value) : String(value ?? '') });
+    return { one, input, read: number ? () => { const typed = typedNumber(input.value, fmt.decimal); return typed === null ? '' : typed; } : () => input.value, el: field(id, one.label, input, one.help) };
+  });
+  const save = button('Save', () => {
+    const typed = inputs.map(({ one, input, read }) => ({ one, input, value: read() })), wrong = typed.find(({ value }) => value === undefined);
+    if (wrong) { wrong.input.focus(); note(WHY.number(wrong.one.label), 'danger'); return undefined; }
+    return does(save, '/ask', { i, id: of, values: Object.fromEntries(typed.map(({ one, value }) => [one.name, value])) }, ({ says }) => { note(says ? `Saved. ${says}` : 'Saved', 'success'); close(); });
+  }, { kind: 'main' });
+  return [h('div', { class: 'form' }, inputs.map(({ el }) => el), h('div', { class: 'row' }, save, of !== undefined && button('Back', close, { kind: 'quiet' })))];
+};
+/** Several of a kind, such as what customers can book: which there are, and one's form in their place. */
+const listOf = async (i) => {
+  const el = h('div', { class: 'form' });
+  const open = async (id) => { const inside = await formOf(i, () => void draw(), id); if (inside !== null) el.replaceChildren(...inside); };
+  const draw = async () => {
+    const got = await asked(`/ask?i=${i}`); if (!got.ok) { refuse(got); return false; }
+    el.replaceChildren(got.rows.length === 0 ? h('p', { class: 'help' }, got.none) : h('ul', { class: 'people' }, got.rows.map(({ id, name, says }) => {
+      const press = got.undo ? button(got.undo, () => does(press, '/ask', { i, id, undo: true }, () => draw())) : button('Change', () => working(press, () => open(id)));
+      return h('li', {}, h('span', {}, h('strong', {}, isDay(name) ? fmt.date(name) : name), says && h('span', { class: 'help' }, says)), press);
+    })), h('div', { class: 'row' }, button(got.add, () => void open(''), { kind: got.rows.length === 0 ? 'main' : 'plain' })));
+    return true;
+  };
+  return await draw() ? [el] : null;
+};
+
+/** What needs something else first, such as an AI or a mailbox. It is turned on for everyone with the job at once. */
+const extraForm = ({ recipe, name, needs, jobs, on, half }) => {
+  const turn = (to) => { const press = button(to ? 'Turn it on' : 'Turn it off', async () => { const got = await does(press, '/extra', { recipe, on: to }, () => note(to ? 'Turned on' : 'Turned off', 'success')); if (got !== undefined && got.why !== 'closed') await load(); }, { kind: to ? 'main' : 'plain' }); return press; };
+  const press = half ? [turn(true), turn(false)] : turn(!on);
+  return h('div', { class: 'form' }, half && h('p', { class: 'banner warning' }, icon('warn'), h('span', {}, 'This stopped halfway, so some may have it and some not. Press one of the two again.')), h('p', {}, needs), h('p', { class: 'help' }, `For everyone with the job ${jobs.map((id) => `“${jobOf(id)}”`).join(' or ')}, now and later. “${name}” then runs without asking you each time.`), h('div', { class: 'row' }, press));
+};
+
+const lookForm = () => {
+  const name = h('input', { type: 'text', maxlength: 60, value: state.look.name ?? '' }), accent = h('input', { type: 'color', value: state.look.accent ?? '#0b5fa5' }), file = h('input', { type: 'file', accept: 'image/svg+xml,image/png,image/jpeg' });
+  const logo = async (data) => { const got = await ask('/logo', { data }); if (!got.ok) { refuse(got); return false; } state.look.logo = data !== null; return true; };
+  const save = button('Save', () => void working(save, async () => {
+    if (file.files[0] && !(await logo(await new Promise((done) => { const reader = new FileReader(); reader.onload = () => done(reader.result); reader.onerror = () => done(''); reader.readAsDataURL(file.files[0]); })))) return;
+    const got = await asked('/look', { name: name.value, accent: accent.value }); if (!got.ok) { refuse(got); return; }
+    note('Saved. Every screen follows within a minute.', 'success'); await load();
+  }), { kind: 'main' });
+  const drop = state.look.logo && button('Take the logo away', () => void working(drop, async () => { if (await logo(null)) save.click(); }));
+  return h('div', { class: 'form' }, field('look-name', 'The name at the top', name), field('look-accent', 'The colour', accent, 'The other colours are made from it, so that everything can be read.'), field('look-logo', state.look.logo ? 'Another logo' : 'A logo', file, 'SVG, PNG or JPG.'), h('div', { class: 'row' }, save, drop));
+};
+
+/** A layout can name a recipe the app's own keys may not run. An AI may have written it, so nothing is turned on before the owner has read
+ *  what it is. */
+const allowMore = async (lacking) => {
+  if (lacking.length === 0) return true;
+  const list = (who, title) => { const some = lacking.filter((one) => one.who === who); return some.length > 0 && h('div', {}, h('p', {}, title), h('ul', { class: 'problems' }, some.map(({ name }) => h('li', {}, name)))); };
+  if (!await sheet('This layout needs more', (close) => h('div', { class: 'form' }, list('screens', 'The screens show nothing for it until their key may run:'), list('customers', 'Customers’ pages need, for anyone who has a link:'),
+    h('p', { class: 'help' }, 'If you do not know why it needs this, do not turn it on.'), h('div', { class: 'row end' }, button('Not now', () => close(false)), button('Turn on', () => close(true), { kind: 'main' }))))) return false;
+  const got = await asked('/layout/allow', {}); if (!got.ok) { refuse(got); return false; } note('Turned on', 'success'); return true;
+};
+/** Everything else is one JSON object that any AI can write. */
+const layoutForm = async () => {
+  const got = await asked('/layout'); if (!got.ok) { refuse(got); return null; }
+  const wish = h('textarea', { rows: 3, placeholder: 'We are a small place. Call the first stage “In the yard”, hide the last list, and use Spanish words.' }), pasted = h('textarea', { rows: 5, spellcheck: 'false' }), said = h('div', { 'aria-live': 'polite' });
+  const waits = (draft) => said.replaceChildren(draft ? h('div', { class: 'share' }, h('p', { class: 'banner info' }, 'A draft waits. Nobody at work sees it until you publish it.'), h('div', { class: 'row' }, h('a', { class: 'button', target: '_blank', rel: 'noopener', href: `/#/draft/${encodeURIComponent(got.layout)}` }, 'Look at it'), act('publish', 'Publish it', 'main', 'Published. Every screen follows within a minute.'), act('drop', 'Throw it away', 'plain', 'Thrown away')), h('p', { class: 'help' }, 'To look at it, be signed in to the app on this computer.')) : '');
+  const act = (what, label, kind, done) => { const el = button(label, () => does(el, '/layout/do', { does: what }, async ({ lacking }) => { note(done, 'success'); if (what !== 'drop') await allowMore(lacking); await load(); }), { kind }); return el; };
+  const copy = button('Copy this for your AI', () => void working(copy, async () => { if (await copyText(got.text + wish.value.trim())) note('Copied. Paste it into any AI chat.', 'success'); else note('This browser does not let the page copy.', 'danger'); }), { kind: 'main' });
+  const check = button('Keep it as a draft', () => does(check, '/layout', () => ({ changes: pasted.value, note: wish.value }), ({ problems }) => {
+    if (problems.length === 0) { pasted.value = ''; waits(true); return; }
+    const list = problems.map((problem) => `- ${problem}`).join('\n'), again = button('Copy this for your AI', async () => { if (await copyText(`This cannot be used yet:\n${list}\n\nAnswer with the whole JSON object again.`)) note('Copied', 'success'); });
+    said.replaceChildren(h('div', { class: 'share' }, h('p', { class: 'banner warning' }, 'This cannot be used yet:'), h('ul', { class: 'problems' }, problems.map((problem) => h('li', {}, problem))), h('div', { class: 'row' }, again)));
+  }), { kind: 'main' });
+  const more = got.lacking.length > 0 && button('See what it is', async () => { if (await allowMore(got.lacking)) await load(); });
+  waits(got.draft);
+  return h('div', { class: 'form' }, more && h('div', { class: 'share' }, h('p', { class: 'banner warning' }, icon('warn'), h('span', {}, 'The layout your shop uses needs something that is not turned on.')), h('div', { class: 'row' }, more)), field('layout-wish', '1. What should be different?', wish), h('div', { class: 'row' }, copy), h('p', { class: 'help' }, 'It copies how a layout is written, what your shop has now, and your wish. There is nothing about your work or your customers in it.'),
+    field('layout-answer', '2. Paste what the AI wrote', pasted), h('div', { class: 'row' }, check), said, got.changed && h('div', { class: 'row' }, act('back', 'Bring back the one before', 'quiet', 'The one before is back')));
+};
+
+/** The names on the internet: one for customers, one for the shop's own phones. */
+const caddy = (name, port, inside) => `${name} {\n${inside ? '\t@outside not remote_ip private_ranges 100.64.0.0/10\n\tabort @outside\n' : ''}\treverse_proxy 127.0.0.1:${port}\n}`;
+const addressForm = (door, now, port, label, help) => {
+  const url = h('input', { type: 'text', inputmode: 'url', placeholder: door === 'customer' ? 'https://offers.example.com' : 'https://staff.example.com', value: /^https:/.test(now) ? now : '', autocomplete: 'off', spellcheck: 'false' });
+  const save = button('Save', () => void working(save, async () => {
+    const send = (sure) => ask('/address', { door, url: url.value.trim(), sure }); let got = await send(false);
+    if (got.why === 'unreached' && await sheet('This computer cannot reach it', (close) => [h('p', {}, 'It may still work from outside: some routers do not let a computer reach its own name. Try the address on a phone that is not on this network.'), h('div', { class: 'row end' }, button('Cancel', () => close(false)), button('Keep it all the same', () => close(true), { kind: 'main' }))])) got = await send(true);
+    else if (got.why === 'unreached') return;
+    if (!got.ok) { refuse(got); return; }
+    note('Saved', 'success'); await load();
+  }), { kind: 'main' });
+  return h('div', { class: 'form' }, h('p', {}, help), field(`address-${door}`, label, url), h('p', { class: 'help' }, 'It needs a name of yours and a certificate. With Caddy on this computer, this does both:'), h('pre', { class: 'command' }, caddy(door === 'customer' ? 'offers.example.com' : 'staff.example.com', port, door === 'staff')), h('div', { class: 'row' }, save));
+};
+
+/** Where anybody can book. Until it has an address it can be looked at here, on the app's own computer. */
+const bookingPage = ({ url, svg }, port) => {
+  const here = ['localhost', '127.0.0.1'].includes(location.hostname), code = svg && `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  if (!url) return here && h('div', { class: 'row' }, h('a', { class: 'button plain', target: '_blank', rel: 'noopener', href: `http://127.0.0.1:${port}/` }, 'Look at your booking page here'));
+  return h('div', { class: 'share' }, h('p', {}, 'This is your booking page. Put its address on your website, on your place in Google Maps and on your invoices, and hang the code up where people see it.'), h('p', { class: 'link' }, url),
+    h('div', { class: 'row' }, button('Copy', async () => { if (await copyText(url)) note('Copied', 'success'); else getSelection().selectAllChildren(document.querySelector('.share .link')); }), h('a', { class: 'button plain', download: 'booking-page.svg', href: code }, 'Save the code to print')), h('img', { class: 'qr', alt: 'The code that opens your booking page', src: code }));
+};
+
+const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
+/** The app's door opens anew under this page. Gives back why it could not, or nothing. */
+const reopened = async () => { for (let i = 0; i < 60; i += 1) { await wait(500); const next = await ask('?by_itself'); if (next.ok && !next.moving?.now) return next.moving; if (next.why === 'closed') return next; } return { why: 'offline' }; };
+/** The router gave this computer another address. */
+const movedAway = () => {
+  // Installed while it was on no network, it had none for phones to know.
+  const before = new URL(state.staff_url).hostname, first = before === '127.0.0.1';
+  const use = button(first ? 'Let phones in' : 'Use the new address', () => does(use, '/moved', {}, async ({ restarts }) => { if (!restarts || await reopened() === undefined) note('Now make everyone a new code', 'success'); await load(); }), { kind: 'main' });
+  return h('section', { class: 'part device' }, h('h2', {}, first ? 'This computer is on a network now' : 'This computer has another address now'), h('p', {}, first ? `Phones can reach the app at ${state.moved}, once you press the button.` : `The shop’s phones look for it at ${before}, and it is at ${state.moved}.`), state.moving?.why && h('p', { class: 'banner danger', role: 'alert' }, icon('warn'), h('span', {}, `${reason(state.moving)} ${state.moving.stuck ? 'It could not go back to how it was either. Close its window, and start it again with “npm start”.' : 'All is as it was.'}`)), h('p', { class: 'help' }, `${first ? 'Let' : 'If this keeps happening, let'} your router always give this computer the same address. Then ${first ? 'phones always find it' : 'set it here once more, and it stays'}.`), h('div', { class: 'row' }, use));
+};
+/** Why the app itself gets nothing from Recued. It goes on trying, and so does this page. */
+const GOES = {
+  starting: 'The app is still asking Recued for what its screens show.', no_layout: 'Recued answers, but the app does not have what its screens look like yet. It tries again every half minute.',
+  silent: 'Recued does not answer the app, so its screens show nothing new. Is it running? The app tries again by itself.', paused: 'Recued is paused. Nothing works in the app until you start it again there.',
+  refused: (kit) => `Recued refuses what the screens ask for. Look there, under Contracts, whether every recipe of “${kit.name}: screens” is on. The app’s window may say more.`,
+  board_key_off: (kit) => `“${kit.name}: screens” was revoked in Recued, so the app can show nothing.`,
+  stopped: 'The app itself is not running. Its window says why.',
+};
+/** Once it runs: the last code, and everything that can be made one's own, each opened only when it is wanted. */
+const manage = () => {
+  if (state.kit === undefined) { show(h('h1', {}, 'The app’s setup'), h('p', { class: 'lead' }, 'The settings of this app name no industry it knows, so there is nothing to change here.'), ownKeyFold()); return; }
+  const { kit, look, device: one, asks, extras, book, staff_url, customer_url, ports } = state, fresh = state.work?.done === true;
+  /** What has to be filled in before some work can start is open right after the install, and in the list with the rest later. */
+  const askFolds = (wanted) => asks.flatMap(({ name, why, before, several }, i) => { if (wanted(before) !== true) return []; const el = fold(name, why, (close) => (several ? listOf(i) : formOf(i, close))); if (fresh && before) el.open = true; return [el]; });
+  const firsts = fresh ? askFolds((before) => before !== undefined) : [], title = h('h1', {}), status = h('div', { class: 'slot', 'aria-live': 'polite' });
+  const tell = (goes) => {
+    const why = GOES[goes], anew = goes === 'board_key_off' && button('Make a new key for the screens', () => does(anew, '/screens', {}, () => load()), { kind: 'main' });
+    title.textContent = !fresh ? 'The app’s setup' : why === undefined ? `${kit.name} is ready` : `${kit.name} is installed`;
+    status.replaceChildren(...(why === undefined ? [] : [h('p', { class: 'banner warning' }, icon('warn'), h('span', {}, typeof why === 'function' ? why(kit) : why)), ...(anew ? [h('div', { class: 'row' }, anew)] : [])]));
+  };
+  tell(state.goes);
+  show(title, h('p', { class: 'lead' }, look.name && look.name.toLowerCase() !== kit.name.toLowerCase() ? `${look.name}, with ${kit.name}` : kit.for),
+    status, state.moved && movedAway(), leftOn(),
+    one && device(one),
+    firsts.length > 0 && part(`Before ${asks.find(({ before }) => before).before}`, ...firsts),
+    part('Make it yours', h('p', { class: 'help' }, 'Nothing here is needed to start. Come back with “npm run setup” whenever you like.'),
+      fold('People and screens', state.people.map((person) => person.name).join(', '), () => people()),
+      askFolds((before) => !fresh || before === undefined),
+      extras.map((extra) => fold(extra.name, extra.half ? 'Not finished' : extra.on ? 'On' : 'Off', () => extraForm(extra))),
+      fold('Name, colour and logo', 'What people see at the top of every page.', () => lookForm()),
+      fold('Words, stages and lists', 'What things are called, the steps work goes through, and what is checked. An AI writes it from a few words of yours.', () => layoutForm()),
+      kit.customers.length > 0 && fold('A page for your customers', customer_url ? `At ${customer_url}` : book ? 'They have none yet, so you book for them and write down their answers. With an address on the internet, they do both by themselves.' : 'They have none yet, so you write down their answers. With an address on the internet, they answer by themselves.', () => [book && bookingPage(book, ports.customer), addressForm('customer', customer_url, ports.customer, 'The address customers open', `${book ? 'Anybody can book there. ' : ''}Customers open a link from you, look at the pictures and answer line by line. That page has a door of its own, and only that door goes on the internet.`)].filter(Boolean)),
+      fold('A safe address for the shop’s phones', staff_url.startsWith('https:') ? `At ${staff_url}` : `Now ${staff_url}, which is not https. With https nobody can read along or pass for somebody else, and the camera opens inside the app.`, () => [addressForm('staff', staff_url, ports.staff, 'The address the shop’s phones open', 'Keep this door inside: only for the shop’s own network, or a private one such as Tailscale.'), h('p', { class: 'help' }, 'Phones know the old address, so make everyone a new code afterwards.')])),
+    h('div', { class: 'row end' }, button('Close the setup', async (event) => { await does(event.currentTarget, '/close', {}, ({ gone }) => { show(h('h1', {}, 'The setup is closed'), h('p', { class: 'lead' }, gone ? 'It is no longer among the devices in your Recued. The app goes on running.' : 'The app goes on running.'),
+      !gone && h('p', { class: 'banner warning', role: 'alert' }, icon('warn'), h('span', {}, 'Recued did not confirm that the setup is off your devices. Look there, under Settings → Devices, and revoke “Workshop setup” if it is still in the list.')), h('p', {}, 'To open it again, run “npm run setup”.'), h('div', { class: 'row' }, h('a', { class: 'button main', href: '/' }, 'Open the app'))); }); })));
+  // While the app gets nothing, the page looks again, and changes only what says so. That does not keep the page open.
+  void (async () => { for (let goes = state.goes; goes !== 'ok' && title.isConnected;) { await wait(3000); const next = title.isConnected ? await ask('?by_itself') : {}; if (next.ok && next.goes !== goes) { goes = next.goes; tell(goes); } if (next.why === 'closed') return; } })();
+};
+
+const load = async () => {
+  const got = await ask(''); if (!got.ok) { if (got.why === 'closed') closed(state === null ? got : { ...got, said: WHY.closed }); else show(h('h1', {}, 'The app’s setup'), h('p', { class: 'lead' }, reason(got)), h('div', { class: 'row' }, button('Try again', () => void load(), { kind: 'main' }))); return; }
+  state = got;
+  if (state.work?.running) return void watch();
+  if (state.installed) manage(); else if (state.work?.failed) await watch(); else choose();
+};
+
+const { words = {}, look = {} } = await fetch('/api/look').then((reply) => reply.json()).catch(() => ({}));
+const say = makeSay({ lang: words.lang ?? WORDS.lang, close: plain('close') }), fmt = makeFormat(say); wear(look, say); document.title = 'Setup';
+const passIn = () => new URLSearchParams(location.hash.slice(1)).get('pass'), pass = passIn();
+// The link pasted into a window that has this page open already.
+addEventListener('hashchange', () => { if (passIn() !== null) location.reload(); });
+if (pass !== null) {
+  // It works once, so what a history keeps of it opens nothing.
+  history.replaceState(null, '', location.pathname); show(h('h1', {}, 'One moment'));
+  const got = await ask('/open', { pass }); if (got.ok) keepToken(got.token); else note(reason(got), 'danger');
+}
+await load();

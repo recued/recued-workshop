@@ -1,0 +1,172 @@
+/** The app as a shop's owner gets it: one press puts everything on a Recued that has only what everyone's has, and the rest is changed
+ *  later, on the same page. The Recued is a throwaway one, its marketplace is this folder, and the program runs as on a shop's computer. */
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { after, before, it } from 'node:test';
+import { readKits } from '../../app/server/kits.mjs';
+import { hands } from '../../industries/auto-repair/test/hands.mjs';
+import { codeOn, fits as fitsIn, makeDevice, makeNetwork, says, untilTrue } from '../helpers/browser.mjs';
+import { startFloor } from '../helpers/shop.mjs';
+import { isClosed } from '../helpers/strangers.mjs';
+
+const APP = resolve(import.meta.dirname, '../..'), [REPAIR, QUEUE] = ['auto-repair', 'queue-desk'].map((id) => (kits) => kits.find((kit) => kit.id === id));
+const isFree = (port) => new Promise((done) => { const server = createServer(); server.once('error', () => done(false)); server.listen(port, '127.0.0.1', () => server.close(() => done(true))); });
+/** The app has a door for the shop and one for customers, side by side. */
+const freePair = async () => { for (;;) { const port = 20_000 + 2 * Math.floor(Math.random() * 15_000); if (await isFree(port) && await isFree(port + 1)) return port; } };
+
+/** The program on a computer of its own: another home, nothing installed but Recued, and no browser that opens by itself. */
+const makeComputer = async (folder, name, bin) => {
+  const home = join(folder, name), file = join(home, 'settings', 'config.json'), port = await freePair(), running = new Set(); mkdirSync(home);
+  let all = '';
+  const start = (...args) => {
+    const child = spawn(process.execPath, ['app/server/main.mjs', ...args], { cwd: APP, env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, WORKSHOP_CONFIG: file, WORKSHOP_ADDRESS: '127.0.0.1', WORKSHOP_PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let said = ''; running.add(child); const over = new Promise((done) => { child.once('exit', (code) => { running.delete(child); done(code); }); });
+    for (const one of [child.stdout, child.stderr]) { one.setEncoding('utf8'); one.on('data', (text) => { said += text; all += text; }); }
+    const until = async (pattern) => { const end = Date.now() + 30_000; for (;;) { const found = pattern.exec(said); if (found) return found[0]; if (Date.now() > end || child.exitCode !== null) throw new Error(`it never said ${pattern}, but: ${said}`); await new Promise((done) => { setTimeout(done, 30); }); } };
+    return { link: () => until(/http:\S+#pass=\S+/), until, over, end: () => { child.kill('SIGTERM'); return over; } };
+  };
+  return { file, base: `http://127.0.0.1:${port}`, customers: `http://127.0.0.1:${port + 1}`, start, said: () => all, kept: () => JSON.parse(readFileSync(file, 'utf8')), stop: () => { for (const child of running) child.kill('SIGKILL'); } };
+};
+
+let folder, floor, shop, desk, page, program, anna, phone, ben, car, kits, contractsBefore;
+before(async () => {
+  folder = mkdtempSync(join(tmpdir(), 'shop-install-')); kits = await readKits(); floor = await startFloor({ market: true, always: false });
+  shop = await makeComputer(folder, 'garage', floor.bin); desk = makeDevice({ size: 'desk' }); program = shop.start(); page = await desk.open(await program.link());
+});
+after(async () => { for (const one of [desk, phone, ben]) await one?.end(); shop?.stop(); await floor?.stop(); if (folder) rmSync(folder, { recursive: true, force: true }); });
+
+const contracts = async () => (await floor.owner('collection.contract.listContracts', {})).contracts.filter((one) => one.lifecycle_state === 'active');
+const setups = async () => (await floor.owner('pair.list')).devices.filter((one) => one.display_name === 'Workshop setup' && one.revoked_at === null);
+/** Opens one of the page's folds, unless it is open. */
+const fold = async (title, on = page) => { const one = on.locator('.fold', { hasText: title }); if (!(await one.evaluate((el) => el.open))) await one.locator('summary').click(); await one.locator('.button, .field').first().waitFor(); return one; };
+const codeNow = (on = page) => codeOn(on);
+/** A person's screens say who is signed in, or ask for a name when nobody has given one. */
+const scan = async (device, link) => { const on = await device.open(link); await on.waitForSelector('#your-name, .pane'); return on; };
+const fits = (what, on = page) => fitsIn(on, what);
+
+it('⛔ a Recued that nobody has opened yet is told what to do first, and nothing is left there', async () => {
+  await page.waitForSelector('.kits'); await fits('the choice'); assert.deepEqual(await page.locator('.pick-kit strong').allTextContents(), ['Auto Repair', 'Queue Desk']);
+  assert.deepEqual(await page.evaluate(() => [location.origin, location.hash, document.cookie]), [shop.base, '', ''], 'the pass has left the address, and there is no cookie');
+  await page.click('.go .button'); await says(page, 'keep the 24 words', '.banner'); await fits('what is wrong'); assert.ok(!existsSync(shop.file), 'no settings'); await page.click('text=Go back');
+  // Its owner does that now. Before, nobody could have looked.
+  await floor.open(); contractsBefore = (await contracts()).map((one) => one.contract_id); assert.deepEqual(await setups(), []); assert.deepEqual((await contracts()).filter((one) => /Auto Repair|^Owner$/.test(one.display_name)), []);
+});
+
+it('⛔ one press installs it, with keys that can run what the page said and nothing else', async () => {
+  await page.click('.go .button'); await says(page, 'Auto Repair is ready', 'h1', 90_000); await fits('the page right after'); const kept = shop.kept(), kit = REPAIR(kits);
+  assert.deepEqual((await contracts()).filter((one) => !contractsBefore.includes(one.contract_id)).map((one) => one.display_name).sort(), ['Auto Repair: customers’ page', 'Auto Repair: screens', 'Owner']);
+  for (const [contract_id, recipes] of [[kept.contracts.screens, kit.keys.screens], [kept.contracts.customers, kit.keys.customers], [kept.people[0].contract_id, kit.jobs[0].recipes]]) {
+    const { grants } = await floor.owner('contract.grant.read', { contract_id }); assert.deepEqual(grants.filter((one) => one.granted).map((one) => one.entry_key).sort(), recipes.map((id) => `recipe.recued-workshop/${id}`).sort());
+    assert.deepEqual((await floor.owner('collection.contract.approvalsAhead', { contract_id })).recipes, [], 'nothing asks the first time');
+  }
+  assert.ok(isClosed(shop.file), 'only its owner can read the settings'); assert.deepEqual(Object.keys(kept).filter((name) => /bearer|owner|pair|instance/i.test(name)), [], 'the setup keeps no way back into Recued');
+  const link = await codeNow(); for (const secret of [kept.board_key, kept.page_key, kept.secret, new URLSearchParams(new URL(link).hash.slice(1)).get('in')]) assert.ok(secret.length > 20 && !shop.said().includes(secret), 'no key is ever printed');
+  assert.equal((await fetch(`${shop.customers}/setup`)).status, 404, 'customers have no such page');
+});
+
+it('⛔ the owner’s phone is in by its code, and receives a car while nothing waits for them in Recued', async () => {
+  phone = makeDevice(); const own = await scan(phone, await codeNow()); await own.fill('#your-name', 'Anna'); await own.click('text=Start'); await own.waitForSelector('.pane'); anna = hands(own, shop.base);
+  car = await anna.receive({ plate: '1234 ONE', car: 'Seat Ibiza', customer_name: 'Lola Ruiz', customer_phone: '+34 600 111 222', wrong: 'Squeals.' }); assert.deepEqual(await floor.asks(), []);
+});
+
+it('the rates are typed as people type them, and then work has a price', async () => {
+  // The same marks mean something else in another place, and a wrong price would go out to a customer.
+  const save = '.fold[open] >> text=Save', rate = async () => { await page.reload(); await fold('Your repair shop’s rates'); return page.inputValue('#ask-0-hourly_rate'); };
+  await page.fill('#ask-0-hourly_rate', 'sixty'); await page.click(save); await says(page, 'Hourly rate is not a number.', '.note.danger'); assert.equal(await page.evaluate(() => document.activeElement.id), 'ask-0-hourly_rate');
+  await page.fill('#ask-0-hourly_rate', '1,250'); await page.click(save); await says(page, 'Saved'); assert.equal(await rate(), '1250');
+  await page.fill('#ask-0-hourly_rate', '62,50'); await page.fill('#ask-0-vat_percent', '21'); await page.uncheck('#ask-0-prices_include_vat'); await page.fill('#ask-0-shop_name', 'Taller Rueda'); await page.fill('#ask-0-shop_phone', '+34 600 000 000'); await page.click(save); await says(page, 'Saved');
+  assert.deepEqual([await rate(), await page.inputValue('#ask-0-vat_percent')], ['62.50', '21']); await fits('the rates');
+  await anna.line(car, 'Work', { what: 'Fit front pads', hours: '2' }); assert.match(await anna.page.textContent('.work'), /2 h × €62\.50€151\.25/); assert.deepEqual(await floor.asks(), []);
+});
+
+it('⛔ somebody added by name is in without typing it, sees their own job, and is out the moment they are turned off', async () => {
+  await fold('People and screens'); await page.fill('#person-name', 'Ben'); await fits('the people'); await page.click('text=Make their code'); await says(page, 'Ben’s phone', '.device'); await fits('a code');
+  ben = makeDevice({ engine: 'webkit' }); const his = await scan(ben, await codeNow()); assert.equal(await his.locator('#your-name').count(), 0); await his.locator('.card', { hasText: '1234 ONE' }).waitFor();
+  assert.equal(await his.locator('text=Receive a car').count(), 0); assert.equal(await anna.page.locator('.tabs a', { hasText: 'Receive a car' }).count(), 1); assert.deepEqual((await floor.owner('records.get', { owner: { publisher: 'recued-workshop', pack_slug: 'shop-app' }, entity: 'person', id: shop.kept().people[1].contract_id })).record.name, 'Ben');
+  await fold('People and screens'); await page.locator('.people li', { hasText: 'Ben' }).locator('text=Turn off').click(); await page.waitForSelector('dialog.sheet'); await fits('the question'); await page.click('dialog.sheet .main');
+  await says(his, 'This device is signed out', '.alone h1', 5000); assert.equal(await his.locator('.card').count(), 0); assert.deepEqual(shop.kept().people.map((one) => one.name), ['Owner']); assert.equal((await contracts()).filter((one) => one.display_name === 'Ben').length, 0);
+});
+
+it('⛔ the owner is told each morning once they turn it on, at the time they choose, also when they had paused it in Recued', async () => {
+  const recipe_id = 'tell-me-each-morning', NAME = 'Tell me each morning', own = page.locator('.fold', { hasText: NAME }), at = (what) => own.locator(`[id$="-${what}"]`), there = async () => (await floor.owner('schedules.list', { recipe_id })).schedules.map((one) => [one.cron_expression, one.enabled, one.missed_policy]);
+  const form = async () => { await page.reload(); await fold(NAME); return [await at('on').isChecked(), await at('at').inputValue()]; }, save = async () => { await own.locator('.button.main').click(); await says(page, 'Saved'); };
+  assert.deepEqual(await form(), [false, '07:00']); await fits(NAME); assert.deepEqual(await there(), []); await at('on').check(); await at('at').selectOption('07:30'); await save(); assert.deepEqual(await there(), [['30 7 * * *', true, 'catch_up']]); assert.deepEqual(await form(), [true, '07:30']);
+  // Recued runs nothing of a recipe that is paused there.
+  const { dishes: [dish] } = await floor.owner('dishes.list', { recipe_id }); await floor.owner('dishes.update', { dish_id: dish.dish_id, enabled: false }); assert.deepEqual(await form(), [false, '07:30']); await at('on').check(); await save();
+  assert.equal((await floor.owner('dishes.list', { recipe_id })).dishes[0].enabled, true); assert.deepEqual(await there(), [['30 7 * * *', true, 'catch_up']]); await form(); await at('on').uncheck(); await save(); assert.deepEqual(await there(), [['30 7 * * *', false, 'catch_up']]); assert.deepEqual(await floor.asks(), []);
+});
+
+it('customers have a page once it has an address, and until then the phone says so', async () => {
+  await anna.quotation(car); await anna.page.click('.work .actions .main'); await anna.page.click('dialog.sheet .main'); await says(anna.page, 'has no address on the internet yet', 'dialog.sheet'); await anna.page.click('dialog.sheet .main'); await anna.page.waitForSelector('dialog.sheet', { state: 'detached' });
+  const form = await fold('A page for your customers'); await fits('the address'); await page.fill('#address-customer', 'http://offers.invalid'); await form.locator('text=Save').click(); await says(page, 'https://', '.note.danger');
+  await page.fill('#address-customer', 'https://offers.invalid'); await form.locator('text=Save').click(); await page.click('text=Keep it all the same'); await says(page, 'At https://offers.invalid', '.fold');
+  await anna.quotation(car); await anna.page.locator('.with-customer button', { hasText: 'link' }).first().click(); await anna.page.waitForSelector('.share .link'); const link = new URL(await anna.page.textContent('.share .link')); assert.equal(link.origin, 'https://offers.invalid');
+  const theirs = makeDevice(); try { const sees = await theirs.open(`${shop.customers}${link.pathname}`); await sees.waitForSelector('.offer-lines'); assert.match(await sees.textContent('body'), /Taller Rueda[\s\S]*Fit front pads/); assert.deepEqual(theirs.problems, []); } finally { await theirs.end(); }
+  await anna.page.click('dialog.sheet [aria-label="Close"]');
+});
+
+it('⛔ the name, the colour, the logo and the words are the shop’s own, on the phones too, and a layout that cannot be used changes nothing', async () => {
+  const look = await fold('Name, colour and logo'); await page.fill('#look-name', 'Taller Rueda'); await page.fill('#look-accent', '#1c7c54'); await page.setInputFiles('#look-logo', { name: 'logo.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 40"><rect width="80" height="40" fill="#1c7c54"/></svg>') }); await fits('the look');
+  await look.locator('text=Save').click(); await says(page, 'Taller Rueda, with Auto Repair', '.lead'); await anna.board(); await untilTrue(anna.page, () => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() === '#1c7c54' && document.querySelector('img[src^="/logo"]')?.naturalWidth > 0, undefined, 20_000);
+  const words = await fold('Words, stages and lists'); await page.fill('#layout-answer', '{"words":{"thing":7}}'); await words.locator('text=Keep it as a draft').click(); await page.waitForSelector('.problems li'); await fits('what is wrong with a layout');
+  await page.fill('#layout-answer', 'Here it is:\n```json\n{"name":"Taller Rueda","look":{"accent":"#1c7c54","logo":true},"stages":[{"id":"received","name":"In the yard"}]}\n```'); await words.locator('text=Keep it as a draft').click(); await says(page, 'A draft waits', '.banner'); await anna.page.reload(); await anna.board(); assert.doesNotMatch(await anna.page.textContent('body'), /In the yard/, 'nobody at work sees a draft');
+  await words.locator('text="Publish it"').click(); await says(page, 'Published'); await says(anna.page, 'In the yard', 'main');
+});
+
+it('⛔ the key of the screens, revoked in Recued, is made anew on the page, and the board goes on', async () => {
+  const screens = async () => (await contracts()).filter((one) => one.display_name === 'Auto Repair: screens'), [old] = await screens(); await floor.owner('collection.contract.revokeContract', { contract_id: old.contract_id, reason: 'A test' });
+  await untilTrue(page, async () => (await (await fetch('/api/setup?by_itself', { headers: { 'x-setup': sessionStorage.getItem('setup') } })).json()).goes === 'board_key_off'); await page.reload(); await says(page, 'was revoked in Recued', '.banner'); await fits('a revoked key');
+  await page.click('text=Make a new key for the screens'); await page.locator('main .banner').waitFor({ state: 'detached' }); const now = await screens(); assert.equal(now.length, 1); assert.notEqual(now[0].contract_id, old.contract_id); assert.equal(shop.kept().contracts.screens, now[0].contract_id); assert.deepEqual(await floor.asks(), []);
+  await floor.owner('contract.grant.read', { contract_id: now[0].contract_id }).then(({ grants }) => assert.deepEqual(grants.filter((one) => one.granted).map((one) => one.entry_key.split('/').at(-1)).sort(), [...REPAIR(kits).keys.screens].sort()));
+});
+
+it('⛔ closed, the setup is gone from the owner’s devices, and “npm run setup” opens the page of the app that runs', async () => {
+  assert.equal((await setups()).length, 1); await page.locator('button', { hasText: 'Close the setup' }).click(); await says(page, 'no longer among the devices', '.lead'); assert.deepEqual(await setups(), []); await page.reload(); await says(page, 'npm run setup', 'main');
+  // A browser is handed the file and never the link. Safari's engine and Chrome's both go on from it.
+  const again = async () => { const one = shop.start('--setup'), link = await one.link(); assert.equal(await one.over, 0); return link; }, door = pathToFileURL(join(shop.file, '..', 'setup.html')).href;
+  await again(); const safari = makeDevice({ engine: 'webkit', size: 'desk' }); try { const own = await safari.open(door); await says(own, 'People and screens', '.fold'); assert.equal(await own.evaluate(() => location.href), `${shop.base}/setup`); assert.deepEqual(safari.problems, []); } finally { await safari.end(); }
+  const link = await again(); await page.goto(door); await says(page, 'People and screens', '.fold');
+  const second = makeDevice({ size: 'desk' }); try { const other = await second.open(link); await other.reload(); await says(other, 'npm run setup', 'main'); assert.equal(await other.locator('.fold', { hasText: 'People and screens' }).count(), 0, 'a link works once'); } finally { await second.end(); }
+});
+
+it('⛔ after the computer was off, the phones are still signed in, and the people are still there', async () => {
+  assert.equal(await program.end(), 0); program = shop.start(); await program.until(/For the shop: \S+/); await anna.page.goto('about:blank'); await anna.page.goto(shop.base); await anna.page.locator('.card', { hasText: '1234 ONE' }).waitFor(); assert.equal(await anna.page.locator('#your-name').count(), 0);
+  assert.deepEqual([desk.problems, phone.problems, ben.problems], [[], [], []]);
+});
+
+it('⛔ cut off from Recued right after a key was made there, it says that something is still on, and the next press turns that off', async () => {
+  const line = await makeNetwork(Number(new URL(floor.recued).port), { host: '::1', name: '[::1]' }), far = await makeComputer(folder, 'far', floor.bin), one = makeDevice({ size: 'desk' }), named = async () => (await contracts()).filter(({ contract_id }) => !before.has(contract_id)).map((each) => each.display_name).sort(), before = new Set((await contracts()).map((each) => each.contract_id));
+  const code = () => /Pairing code:\s*(\S+)/.exec(execFileSync(join(floor.bin, 'recued'), ['pair', '--no-url-prefill'], { encoding: 'utf8' }))[1];
+  /** What a browser sends over its line is covered with four bytes that go along with it. The name of a call is in the first thing sent of it. */
+  const calls = (name) => (bytes) => { for (let at = 0; at + 8 < bytes.length; at += 1) { if (bytes[at] !== 0x81) continue; const size = bytes[at + 1] & 0x7f, from = at + 2 + (size === 126 ? 2 : size === 127 ? 8 : 0), mask = bytes.subarray(from, from + 4); if (Buffer.from(bytes.subarray(from + 4).map((byte, i) => byte ^ mask[i % 4])).toString('latin1').includes(`"${name}"`)) return true; } return false; };
+  try {
+    const program = far.start(), on = await one.open(await program.link()); await on.locator('.fold', { hasText: 'on another computer' }).locator('summary').click(); await on.fill('#recued-url', line.url); await on.fill('#recued-code', code()); await on.click('text="Connect"'); await says(on, 'Connected to your Recued', '.go');
+    line.cutAfter(calls('chat.inbound_token.issue')); await on.click('.go .button'); await says(on, 'Recued did not answer', '.banner', 60_000); await says(on, 'Something was left on in Recued', 'h2'); await fits('what was left on', on); assert.equal(await on.locator('text=Nothing is half done').count(), 0);
+    assert.deepEqual(await named(), ['Auto Repair: screens']); const stray = (await contracts()).find((each) => !before.has(each.contract_id)); const { tokens } = await floor.owner('chat.inbound_token.list'); assert.equal(tokens.filter((each) => each.revoked_at === null && each.contract_id === stray.contract_id).length, 1, 'with a key nobody was told of'); assert.ok(!existsSync(far.file));
+    // This computer has a Recued of its own as well. It is not the one that was typed, so it is not asked.
+    line.back(); await on.click('text=Go back'); await on.click('.go .button'); await says(on, 'This needs a pairing code', '.banner'); await fits('the question for a code', on); await on.fill('#recued-url', line.url); await on.fill('#recued-code', code()); await on.click('text=Connect and go on'); await says(on, 'Auto Repair is ready', 'h1', 90_000);
+    assert.deepEqual(await named(), ['Auto Repair: customers’ page', 'Auto Repair: screens', 'Owner']); assert.equal(await on.locator('text=Something was left on').count(), 0); assert.equal(far.kept().recued, line.url);
+    // Closed while nothing reaches Recued, it stays on the owner's list, and says so. The next line takes it off.
+    const [was, ...more] = await setups(); assert.deepEqual(more, []); line.cut(); await on.locator('button', { hasText: 'Close the setup' }).click(); await says(on, 'did not confirm', '.banner', 60_000); assert.deepEqual((await setups()).map((each) => each.instance_id), [was.instance_id]);
+    line.back(); const again = far.start('--setup'); await on.goto(await again.link()); assert.equal(await again.over, 0); await on.locator('.fold', { hasText: 'rates' }).locator('summary').click(); await on.fill('dialog #recued-code', code()); await on.click('dialog >> text="Connect"'); await says(on, 'Hourly rate', '.fold');
+    const now = await setups(); assert.equal(now.length, 1); assert.notEqual(now[0].instance_id, was.instance_id); await on.locator('button', { hasText: 'Close the setup' }).click(); await says(on, 'no longer among the devices', '.lead'); assert.deepEqual(await setups(), []); assert.deepEqual(one.problems, []); assert.equal(await program.end(), 0);
+  } finally { far.stop(); await one.end(); line.stop(); }
+});
+
+it('another industry goes on the same Recued, with its first line and counter, and takes nothing from this one', async () => {
+  const office = await makeComputer(folder, 'office', floor.bin), two = makeDevice({ size: 'desk' }), hers = makeDevice();
+  try {
+    const at = office.start(), on = await two.open(await at.link()); await on.click('.pick-kit >> text=Queue Desk'); assert.match(await on.textContent('.does'), /3 packs[\s\S]*Queue Desk · /); await on.click('.go .button'); await says(on, 'Queue Desk is ready', 'h1', 90_000);
+    // A name in letters that an id cannot have.
+    const lines = await fold('Add a line', on); await on.fill('#ask-0-name', '取件'); await on.fill('#ask-0-code', 'B'); await lines.locator('text=Save').click(); await says(on, 'Saved');
+    const give = await scan(hers, await codeNow(on)); await give.fill('#your-name', 'Cruz'); await give.click('text=Start'); await give.waitForSelector('.pane'); await give.locator('.tabs a', { hasText: 'Give a number' }).click(); await give.waitForFunction(() => document.querySelector('.form-pane #field-queue')?.options.length > 2);
+    assert.deepEqual((await give.locator('#field-queue option').allTextContents()).filter(Boolean).slice(-2).sort(), ['General', '取件']); await give.selectOption('#field-queue', { label: '取件' }); await give.click('.form-end button'); await give.locator('.thing-title', { hasText: 'B-1' }).waitFor(); assert.deepEqual(await floor.asks(), []);
+    assert.deepEqual([two.problems, hers.problems], [[], []]); assert.equal(office.kept().industry, QUEUE(kits).id); assert.equal(await at.end(), 0);
+  } finally { office.stop(); await two.end(); await hers.end(); }
+  await anna.page.reload(); await anna.page.locator('.card', { hasText: '1234 ONE' }).waitFor();
+});

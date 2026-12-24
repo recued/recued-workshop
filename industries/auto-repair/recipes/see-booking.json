@@ -1,0 +1,335 @@
+{
+  "recipe_id": "see-booking",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "See a booking",
+    "description": "Use “See a booking” in Recued. Only for the shop app: one booking with its day and time, what the car needs, who drives it, and who changed what.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "staff",
+      "shop",
+      "booking"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "id": {
+      "label": "Booking",
+      "type": "string",
+      "help": "The booking’s id, as “See the bookings” gives it."
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, use “Cars in the shop” and “One car’s visit”."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "booking",
+      "op": "recued-workshop.auto-repair.booking.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.booking.record}} is_null",
+      "fail_reason": "This booking is not on the shop’s list."
+    },
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "today",
+      "transform": "date_format",
+      "date": "{{step.now}}",
+      "format": "YYYY-MM-DD",
+      "time_zone": "{{context.server.time_zone}}"
+    },
+    {
+      "id": "aged",
+      "transform": "map",
+      "array": [
+        "{{step.booking.record}}"
+      ],
+      "apply": "date_diff",
+      "field": "day",
+      "to": "{{step.today}}",
+      "unit": "days",
+      "output_field": "ago"
+    },
+    {
+      "id": "nearer",
+      "transform": "map",
+      "array": "{{step.aged}}",
+      "expression": "min(1, max(-2, {{item.ago}}))",
+      "output_field": "near"
+    },
+    {
+      "id": "by_day",
+      "transform": "enrich_by",
+      "array": "{{step.nearer}}",
+      "with": [
+        {
+          "near": -2,
+          "stage": "later"
+        },
+        {
+          "near": -1,
+          "stage": "tomorrow"
+        },
+        {
+          "near": 0,
+          "stage": "today"
+        },
+        {
+          "near": 1,
+          "stage": "missed"
+        }
+      ],
+      "key": "near",
+      "fields": {
+        "day_stage": "stage"
+      }
+    },
+    {
+      "id": "by_state",
+      "transform": "enrich_by",
+      "array": "{{step.by_day}}",
+      "with": [
+        {
+          "state": "asked",
+          "stage": "asked",
+          "todo": true
+        },
+        {
+          "state": "cancelled",
+          "stage": "cancelled"
+        }
+      ],
+      "key": "state",
+      "fields": {
+        "own_stage": "stage",
+        "own_todo": "todo"
+      }
+    },
+    {
+      "id": "rows",
+      "transform": "map",
+      "array": "{{step.by_state}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "stage": {
+          "$concat": {
+            "parts": [
+              "{{item.own_stage}}"
+            ],
+            "fallback": "{{item.day_stage}}"
+          }
+        },
+        "day": "{{item.day}}",
+        "time": "{{item.time}}",
+        "plate": "{{item.plate}}",
+        "car": "{{item.car}}",
+        "customer": "{{item.customer_name}}",
+        "phone": "{{item.customer_phone}}",
+        "title": {
+          "$concat": {
+            "parts": [
+              "{{item.time}}",
+              "{{item.plate}}"
+            ],
+            "separator": " · "
+          }
+        },
+        "work": {
+          "$concat": {
+            "parts": [
+              "{{item.service}}",
+              "{{item.wrong}}"
+            ],
+            "separator": ": "
+          }
+        },
+        "news": {
+          "$ternary": {
+            "if": "{{item.news}}",
+            "then": "{{item.changed_by}}: {{item.last_change}}",
+            "else": ""
+          }
+        },
+        "todo": {
+          "$ternary": {
+            "if": "{{item.news}}",
+            "then": true,
+            "else": {
+              "$ternary": {
+                "if": "{{item.own_todo}}",
+                "then": true,
+                "else": false
+              }
+            }
+          }
+        },
+        "last_change": "{{item.last_change}}",
+        "changed_by": "{{item.changed_by}}",
+        "revision": "{{item._record.revision}}"
+      }
+    },
+    {
+      "id": "title",
+      "transform": "trim",
+      "input": "{{step.booking.record.plate}} {{step.booking.record.car}}"
+    },
+    {
+      "id": "closed",
+      "transform": "all",
+      "conditions": [
+        "{{step.booking.record.open}} equal false",
+        "{{step.booking.record.news}} equal false"
+      ]
+    },
+    {
+      "id": "service_parts",
+      "transform": "split",
+      "input": "{{step.booking.record.service_ref}}",
+      "delimiter": "/"
+    },
+    {
+      "id": "when",
+      "transform": "template",
+      "template": "{{step.booking.record.day}} {{step.booking.record.time}}"
+    },
+    {
+      "id": "facts",
+      "transform": "flatten",
+      "array": [
+        [
+          {
+            "name": "when",
+            "label": "Day and time",
+            "value": "{{step.when}}"
+          },
+          {
+            "name": "service",
+            "label": "What for",
+            "value": "{{step.booking.record.service}}"
+          },
+          {
+            "name": "plate",
+            "label": "Number plate",
+            "value": "{{step.booking.record.plate}}"
+          },
+          {
+            "name": "car",
+            "label": "Car",
+            "value": "{{step.booking.record.car}}"
+          },
+          {
+            "name": "customer_name",
+            "label": "Driver",
+            "value": "{{step.booking.record.customer_name}}"
+          },
+          {
+            "name": "customer_phone",
+            "label": "Phone",
+            "value": "{{step.booking.record.customer_phone}}"
+          },
+          {
+            "name": "customer_email",
+            "label": "Email",
+            "value": "{{step.booking.record.customer_email}}"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "story_found",
+      "op": "recued-workshop.shop-app.change.search",
+      "args": {
+        "filters": {
+          "industry": "auto-repair",
+          "thing": "{{step.booking.record.id}}"
+        },
+        "sort": "-_record.created_at",
+        "limit": 100
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "story",
+      "transform": "map",
+      "array": "{{step.story_found.records}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "who": "{{item.who}}",
+        "what": "{{item.what}}",
+        "at": "{{item._record.created_at}}"
+      }
+    },
+    {
+      "id": "thing",
+      "transform": "merge",
+      "sources": [
+        {
+          "id": "{{step.booking.record.id}}",
+          "title": "{{step.title}}",
+          "stage": "{{step.rows.0.stage}}",
+          "counts_as": "{{step.booking.record.state}}",
+          "revision": "{{step.booking.record._record.revision}}",
+          "closed": "{{step.closed}}",
+          "question": "{{step.rows.0.news}}",
+          "text": "{{step.booking.record.wrong}}",
+          "facts": "{{step.facts}}",
+          "story": "{{step.story}}",
+          "values": {
+            "service": "{{step.service_parts.1}}",
+            "wrong": "{{step.booking.record.wrong}}"
+          }
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.thing"
+      }
+    ]
+  }
+}

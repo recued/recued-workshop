@@ -1,0 +1,296 @@
+/** The setup page's side of the server. The page can do in Recued what its owner can, so it opens only for them: for whoever starts this
+ *  program on this computer, who is handed a pass, or, once the app is installed, for someone with a pairing code from its Recued. Recued
+ *  is asked for nothing until a button needs it, and is let go of as soon as the page is closed. No key of the owner's is ever written down. */
+import { randomBytes } from 'node:crypto';
+import { mkdirSync, rmSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+import QRCode from 'qrcode';
+import { DEFAULTS, configFile, writeConfig } from './config.mjs';
+import { Refused, isPrivate, json, jsonOf, makeLimit } from './http.mjs';
+import { install, letRun, makeKey, newKey, stopRun, turnOff, unlessEnded } from './install.mjs';
+import { addressHere } from './network.mjs';
+import { exactly } from './listener.mjs';
+import { OwnerError, pairOwner } from './owner.mjs';
+import { proofOf, takePass } from './pass.mjs';
+import { codeFrom, findRecued } from './recued.mjs';
+import { same } from './secrets.mjs';
+import { makeStandIns } from './stand-ins.mjs';
+import { makeUnfinished } from './unfinished.mjs';
+import { makeYours } from './yours.mjs';
+
+/** How long the page stays open when nobody touches it. */
+const MINUTE = 60_000, OPEN_FOR = 15 * MINUTE;
+/** Where Recued is, as a person types it: with or without http, and nothing after the address. */
+const originOf = (typed) => { try { const { protocol, origin } = new URL(exactly(/^https?:\/\//i.test(typed) ? typed : `http://${typed}`)); return /^https?:$/.test(protocol) ? origin : null; } catch { return null; } };
+
+/** Why, for the page to put into words, and what Recued itself said about it. */
+const whyOf = (error) => (error instanceof OwnerError ? { why: error.why, ...(error.message !== error.why ? { say: error.message } : {}) } : { why: 'app' });
+
+/** `settings.current` is the app's own settings, or null before it is set up. `begin` starts the app with new ones, also in the place of one
+ *  that runs. */
+export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = () => null, format = '', ports = { staff: 8790, customer: 8791 }, pictures = join(homedir(), 'Shop pictures'),
+  local = findRecued(), askCode = codeFrom, pair = pairOwner, address = addressHere, get = fetch, now = Date.now, standIns = makeStandIns({ now }), log = () => {} }) => {
+  const folder = dirname(file), unfinished = makeUnfinished(join(folder, 'unfinished.json'));
+  /** The one open page: its token, the line to Recued once there is one, what is under way, and the code last made for a device. */
+  let open = null;
+  /** Devices of the setup's that may still be on the owner's list: a line that was cut cannot take itself off. The next one does it. */
+  let behind = [];
+  const tries = makeLimit(6, now);
+  /** A new line to Recued. One that broke off after the code went out may have left its device there, though nobody ever had the line. */
+  const lineTo = async (url, code) => { try { return { url, owner: await pair({ url, code }) }; } catch (error) { if (error.device) behind.push({ url, id: error.device }); throw error; } };
+  const letGo = async ({ url, owner }) => { if (owner !== null && !(await owner.leave())) behind.push({ url, id: owner.id }); };
+  /** A page is over: the code it showed opens nothing any more, and Recued is let go of. */
+  const over = async (was) => { if (was === null) return; hide(was); await letGo(was); };
+  const leave = async () => { const was = open; open = null; await over(was); if (behind.length > 0) log('Recued did not confirm that the setup is off your devices. Look there, under Settings → Devices, for “Workshop setup”.'); };
+  const close = () => { if (open !== null && !open.work?.running && now() - open.seen > OPEN_FOR) void leave(); };
+  const idle = setInterval(close, MINUTE); idle.unref();
+  /** `by_itself`: the page looks again without anybody there, and that keeps it open no longer. */
+  const mine = (req, by_itself) => { close(); if (open === null || !same(String(req.headers['x-setup'] ?? ''), open.token)) return null; if (!by_itself) open.seen = now(); return open; };
+  /** One thing after the other, whoever asks. Two presses never make the same person twice, and another window takes over only between two. */
+  let last = Promise.resolve();
+  const inTurn = (task) => { const next = last.then(task); last = next.catch(() => undefined); return next; };
+  /** Nothing cuts into an install: its keys would be left behind. */
+  const free = () => { if (open?.work?.running) throw new OwnerError('busy'); };
+
+  const kitNow = () => kits.find((kit) => kit.id === settings.current?.industry);
+  /** Written first and used then, so the app never goes by something that is in no file. */
+  const save = (more) => { writeConfig({ ...settings.current, ...more }, file); Object.assign(settings.current, more); };
+
+  /** What got into the settings is in use. The app can stop between the two, and then it stands on the list as well. */
+  const cross = () => { const { contracts = {}, people = [] } = settings.current ?? {}; unfinished.drop([...Object.values(contracts), ...people.map(({ contract_id }) => contract_id)]); };
+  /** Turns off what was made in this Recued and got into no settings. Each one that Recued confirmed counts for the page. What does not work now
+   *  is tried again on the next line; the first reason is given back, for whoever asked for just this. */
+  const tidy = async (one) => {
+    cross(); let failed;
+    for (const { recued, contract_id } of unfinished.list()) if (recued === one.url) await turnOff(one.owner, contract_id).then(() => { one.off += 1; unfinished.drop([contract_id]); }, (error) => { if (error.why === 'silent') throw error; failed ??= error; });
+    return failed;
+  };
+  /** What was made is written down before anything else is done with it. Where that cannot be, on a full disk, it is turned off on the spot. */
+  const noted = (one, contract_id, name) => unfinished.add({ recued: one.url, contract_id, name });
+  const making = (one) => async (contract_id, name) => {
+    try { noted(one, contract_id, name); } catch (error) {
+      await turnOff(one.owner, contract_id).catch(() => log(`“${name}” is still on in Recued, and the app could not write that down. Look there, under Contracts, and revoke it.`)); throw error;
+    }
+  };
+  /** What is still on, by name. One that was made in another Recued this page cannot turn off: its owner does, and says so here. */
+  const leftNow = (one) => {
+    cross(); const here = originOf(settings.current?.recued ?? one.url ?? '');
+    return { unfinished: unfinished.list().map(({ recued, contract_id, name = '' }) => ({ contract_id, name, ...(here !== null && recued !== here ? { elsewhere: recued } : {}) })), ...(unfinished.isDamaged() ? { damaged: true } : {}) };
+  };
+  /** When making something fails, what there is of it goes at once, over a new line if the old one is what failed. */
+  const orNothing = async (one, task) => { try { return await task(); } catch (error) { if (unfinished.list().length > 0) await ownerOf(one).then(() => tidy(one)).catch(() => undefined); throw error; } };
+
+  /** What earlier lines could not do any more, this one does: it takes their devices off, and turns off what they had made. */
+  const catchUp = async (one) => {
+    for (const { id } of behind.filter(({ url }) => url === one.url)) await one.owner.call('pair.revoke', { instance_id: id }).catch(unlessEnded).then(() => { behind = behind.filter((each) => each.id !== id); }, () => undefined);
+    await tidy(one);
+  };
+  /** Gives the page its line to Recued. If the page was closed meanwhile nobody is there to use it, so it is let go. */
+  const attach = async (one, { url, owner }) => {
+    if (open !== one) { await letGo({ url, owner }); throw new OwnerError('closed'); }
+    const was = { url: one.url, owner: one.owner }; Object.assign(one, { url, owner }); await letGo(was); await catchUp(one); return owner;
+  };
+  /** Recued as its owner. On this computer its own command gives the code; from another one, somebody has to type it. */
+  const ownerOf = async (one) => {
+    if (one.owner?.open()) return one.owner;
+    const wanted = settings.current?.recued ?? one.url;
+    // The app, or this page, works with a Recued at another address. The one here is not even asked then: Recued keeps one code at a time, so
+    // a new one could end the code that the owner has in hand.
+    if (local === null || (wanted !== null && !wanted.startsWith('http://127.0.0.1:'))) throw new OwnerError('code');
+    const { code, url } = await askCode(local); if (wanted !== null && originOf(wanted) !== originOf(url)) throw new OwnerError('code');
+    return attach(one, await lineTo(url, code));
+  };
+  const typedCode = async (from, code, address) => {
+    if (!tries(from)) throw new OwnerError('often');
+    const url = originOf(settings.current?.recued ?? address);
+    if (url === null) throw new OwnerError('address');
+    if (String(code ?? '').trim() === '') throw new OwnerError('code_wrong');
+    return lineTo(url, String(code));
+  };
+
+  /** The page opens. The one before is over at once, and lets go of Recued before this one asks it for anything. */
+  const begun = async (res, got) => {
+    const was = open, token = randomBytes(24).toString('base64url'); open = { token, seen: now(), owner: null, url: null, work: null, device: null, off: 0, ...got };
+    json(res, 200, { ok: true, token }); await over(was);
+  };
+  const enter = async (req, res, { pass, code }) => {
+    // Whoever reads along could take the page over, and it can do what the owner can.
+    if (!isPrivate(req)) throw new OwnerError('not_private');
+    if (pass !== undefined) return inTurn(() => { free(); if (!takePass(folder, pass, now)) throw new OwnerError('pass'); return begun(res); });
+    // A code says who its Recued belongs to. Until the app has one of its own, anybody's Recued could give one.
+    if (settings.current === null) throw new OwnerError('here');
+    const got = await typedCode('door', code);
+    return inTurn(async () => { try { free(); } catch (error) { await letGo(got); throw error; } await begun(res, got); await catchUp(open).catch(() => undefined); });
+  };
+
+  /** Where phones reach this computer, and whether they may: a computer on no network answers only itself. */
+  const doorAt = (network, port) => ({ staff_url: `http://${network ?? '127.0.0.1'}:${port}`, staff_listen: { host: network === null || network === '127.0.0.1' ? '127.0.0.1' : '0.0.0.0', port } });
+  /** A router can give this computer another address than the one the phones know. A name on the internet does not change. */
+  const movedTo = async () => { const { protocol, hostname } = new URL(settings.current.staff_url), network = await address(); return protocol === 'http:' && network !== null && network !== hostname ? network : undefined; };
+
+  /** The code a phone scans. A desk or a screen opens the same link on its own browser. */
+  const hide = (one) => { if (one.device !== null) standIns.end(one.device.standIn); one.device = null; };
+  const codeFor = async (one, key, name, as) => {
+    const standIn = standIns.give(key), link = `${settings.current.staff_url}/#in=${standIn}&as=${as}${name === 'Owner' ? '' : `&name=${encodeURIComponent(name)}`}`;
+    one.device = { standIn, name, as, link, svg: await QRCode.toString(link, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }) };
+  };
+  const shownNow = ({ device }) => { if (device === null || !standIns.isGood(device.standIn)) return null; const { standIn, ...shown } = device; return shown; };
+
+  /** All of the install. The settings are written once everything is made, and if the app cannot start with them, all of it is undone. */
+  const run = async (one, kit) => {
+    const { work } = one, step = (id) => { if (work.stop) throw new OwnerError('stopped'); work.at = id; };
+    try {
+      await orNothing(one, async () => {
+        step('connect'); const { screens, customers, you } = await install(await ownerOf(one), kit, step, making(one));
+        step('app');
+        const network = await address();
+        mkdirSync(pictures, { recursive: true, mode: 0o700 });
+        try {
+          await begin(writeConfig({
+            ...DEFAULTS, recued: one.url, industry: kit.id, board_key: screens.key, page_key: customers?.key ?? '',
+            contracts: { screens: screens.contract_id, ...(customers ? { customers: customers.contract_id } : {}) },
+            people: [{ name: 'Owner', job: kit.jobs[0].id, contract_id: you.contract_id }],
+            pictures, ...doorAt(network, ports.staff), customer_url: '', customer_listen: { host: '127.0.0.1', port: ports.customer },
+          }, file));
+        } catch (error) { rmSync(file, { force: true }); throw error; }
+        // It is installed now, whatever is left of an earlier try.
+        await tidy(one).catch(() => undefined); await codeFor(one, you.key, 'Owner', 'phone');
+      });
+      work.done = true;
+    } catch (error) {
+      if (!(error instanceof OwnerError)) log(`The install stopped: ${error?.stack ?? error}`);
+      work.failed = whyOf(error);
+    } finally { work.running = false; one.seen = now(); }
+  };
+
+  /** What the page lists before anyone agrees: every pack, every key, and every recipe each key may run. */
+  const mayDo = (kit, what) => [kit.pack, ...kit.brings].filter(({ needs }) => needs.includes(what)).map(({ name }) => name);
+  const planOf = (kit) => ({ id: kit.id, name: kit.name, for: kit.for, packs: [kit.pack, ...kit.brings].map(({ name }) => name), mails: mayDo(kit, 'mail_send'), notifies: mayDo(kit, 'notification_send'),
+    screens: kit.keys.screens.map(kit.nameOf), starts: kit.starts, customers: kit.keys.customers.map(kit.nameOf), jobs: kit.jobs.map(({ id, name, says, as, recipes }) => ({ id, name, says, as, recipes: recipes.map(kit.nameOf) })) });
+  const personAt = (contract_id) => { const one = settings.current?.people?.find((person) => person.contract_id === contract_id); if (one === undefined) throw new OwnerError('person'); return one; };
+  const extrasOn = () => settings.current.extras ?? [], halfway = () => settings.current.halfway ?? [];
+  /** What a job may do now: its own recipes, and what the owner turned on for it since. */
+  const mayOf = (kit, job) => { const on = kit.extras.filter(({ recipe, jobs }) => extrasOn().includes(recipe) && jobs.includes(job.id)); return { recipes: [...job.recipes, ...on.flatMap(({ recipes }) => recipes)], also: on.flatMap(({ also = [] }) => also) }; };
+  const installed = () => { if (settings.current === null || kitNow() === undefined) throw new OwnerError('not_yet'); return kitNow(); };
+  /** What the app gets from Recued now. It goes on trying by itself, and it can show something once it has the industry's layout. */
+  const goes = () => { const now = shop(); if (now === null) return 'stopped'; const { recued } = now.status(); return recued === 'ok' && !now.layouts().has(kitNow().layout) ? 'no_layout' : recued; };
+  const yours = makeYours({ settings, kitNow, shop, format, folder, get, save });
+
+  const stateOf = async (one) => {
+    const kit = kitNow(), { work } = one, always = { recued: { here: local !== null, connected: one.owner?.open() === true, url: one.url }, work, ...leftNow(one) };
+    if (settings.current === null) { const network = await address(); return { ...always, kits: kits.map(planOf), pictures, network: network === null ? null : `http://${network}:${ports.staff}` }; }
+    const { people = [], staff_url, customer_url, staff_listen, customer_listen } = settings.current;
+    return { ...always, device: shownNow(one), installed: true, moved: await movedTo(), moving: one.moving, ...(kit ? { kit: planOf(kit), goes: goes() } : {}), staff_url, customer_url, ports: { staff: staff_listen.port, customer: customer_listen.port },
+      people: people.map(({ name, job, contract_id }) => ({ name, job, contract_id })),
+      ...(kit ? { ...await yours.about(), extras: kit.extras.map(({ recipe, name, needs, jobs }) => ({ recipe, name, needs, jobs, on: extrasOn().includes(recipe), half: halfway().includes(recipe) })) } : {}) };
+  };
+  const api = {
+    /** From another computer's Recued: where it is, and a code from it. An install that failed before is over with that. */
+    'POST /api/setup/recued': async (one, { code, url }) => { await attach(one, await typedCode('page', code, String(url ?? '').trim() || (one.url ?? DEFAULTS.recued))); if (one.work?.failed) one.work = null; return {}; },
+    'POST /api/setup/install': async (one, { kit: id }) => {
+      const kit = kits.find((each) => each.id === id);
+      if (settings.current !== null) throw new OwnerError('already');
+      if (kit === undefined) throw new OwnerError('industry');
+      one.work = { running: true, kit: id, at: 'connect', steps: ['connect', 'recued', 'packs', 'screens', ...(kit.keys.customers.length > 0 ? ['customers'] : []), 'you', ...(kit.first.length > 0 ? ['first'] : []), 'app'] };
+      one.running = run(one, kit); return {};
+    },
+    /** Turns off what something that stopped halfway left on. A line to Recued does that by itself, as soon as there is one. */
+    'POST /api/setup/tidy': async (one) => { const before = one.off; await ownerOf(one); const failed = await tidy(one); if (failed !== undefined) throw failed; return { off: one.off - before, ...leftNow(one) }; },
+    /** The owner turned one off themselves, in a Recued this page does not work with. Without a name: they looked for what a damaged list no
+     *  longer says. */
+    'POST /api/setup/looked': async (one, { contract_id }) => {
+      if (contract_id === undefined) unfinished.looked(); else if (leftNow(one).unfinished.some((each) => each.contract_id === contract_id && each.elsewhere)) unfinished.drop([contract_id]); else throw new OwnerError('other');
+      return leftNow(one);
+    },
+    /** One more person or screen: a contract with their name on it, what their job may do, and a code for their device. */
+    'POST /api/setup/person': async (one, { name, job: id }) => {
+      const kit = installed(), { people } = settings.current, job = kit.jobs.find((each) => each.id === id), called = String(name ?? '').trim().slice(0, 60);
+      if (job === undefined) throw new OwnerError('job'); if (called === '') throw new OwnerError('name');
+      if (people.some((person) => person.name.toLowerCase() === called.toLowerCase())) throw new OwnerError('taken');
+      const { key, contract_id } = await orNothing(one, async () => {
+        const made = await makeKey(await ownerOf(one), { name: called, ...mayOf(kit, job), publisher: kit.publisher }, making(one));
+        save({ people: [...people, { name: called, job: job.id, contract_id: made.contract_id }] }); return made;
+      });
+      unfinished.drop([contract_id]); await codeFor(one, key, called, job.as); return {};
+    },
+    /** The key of the screens was revoked in Recued. A new one may do what the first one could. */
+    'POST /api/setup/screens': async (one) => {
+      const kit = installed(), name = `${kit.name}: screens`, old = settings.current.contracts?.screens, { contract_id } = await orNothing(one, async () => {
+        const made = await makeKey(await ownerOf(one), { name, recipes: kit.keys.screens, publisher: kit.publisher }, making(one));
+        // Only its key may have been turned off. Then the old one goes too, now or on the next line.
+        if (old !== undefined) noted(one, old, name);
+        save({ board_key: made.key, contracts: { ...settings.current.contracts, screens: made.contract_id } }); return made;
+      });
+      unfinished.drop([contract_id]); await tidy(one).catch(() => undefined); await shop()?.readLayouts(); return {};
+    },
+    /** For another phone, or a lost one. The old key stops at once, so only one phone has a person's key. */
+    'POST /api/setup/code': async (one, { contract_id }) => {
+      const kit = installed(), { name, job: id } = personAt(contract_id), owner = await ownerOf(one);
+      try { await codeFor(one, await newKey(owner, { contract_id, name }), name, kit.jobs.find((job) => job.id === id)?.as ?? 'phone'); } finally { shop()?.recheck(); }
+      return {};
+    },
+    'POST /api/setup/off': async (one, { contract_id }) => {
+      const person = personAt(contract_id); await turnOff(await ownerOf(one), contract_id);
+      if (one.device?.name === person.name) hide(one);
+      save({ people: settings.current.people.filter((each) => each !== person) }); shop()?.recheck(); return {};
+    },
+    /** The phones find this computer at its new address. Everyone needs a new code: the old one leads to the old address. */
+    'POST /api/setup/moved': async (one) => {
+      installed(); const network = await movedTo(); if (network === undefined) return {};
+      const { staff_url, staff_listen } = settings.current, next = doorAt(network, staff_listen.port);
+      if (next.staff_listen.host === staff_listen.host) { save(next); hide(one); return {}; }
+      // The answer goes out over the door that then opens anew, so the page asks afterwards what came of it. Where it cannot open, all stays as it was.
+      one.moving = { now: true };
+      setTimeout(() => void inTurn(async () => {
+        let came; try { save(next); await begin(settings.current); hide(one); } catch (error) {
+          log(String(error?.stack ?? error)); came = error?.code === 'EADDRINUSE' ? { why: 'port', say: String(staff_listen.port) } : { why: 'app' };
+          // The way back can fail as well. Then nothing is as it was, and the page may not say so.
+          try { save({ staff_url, staff_listen }); await begin(settings.current); } catch (again) { log(String(again?.stack ?? again)); came.stuck = true; }
+        }
+        one.moving = came;
+      }), 200);
+      return { restarts: true };
+    },
+    /** Something the job can do from now on, or no more: for everyone who has it, and for whoever gets it later. Until it is so for everyone it is
+     *  neither on nor off, and that is written down first: a stop on the way must not look like the one or the other. */
+    'POST /api/setup/extra': async (one, { recipe, on }) => {
+      const kit = installed(), extra = kit.extras.find((each) => each.recipe === recipe); if (extra === undefined) throw new OwnerError('other');
+      const owner = await ownerOf(one), what = { recipes: extra.recipes, also: extra.also, publisher: kit.publisher }, others = extrasOn().filter((each) => each !== recipe), half = halfway().filter((each) => each !== recipe);
+      save({ extras: others, halfway: [...half, recipe] });
+      try { for (const { contract_id, job } of settings.current.people) if (extra.jobs.includes(job)) await (on === true ? letRun : stopRun)(owner, contract_id, what).catch(unlessEnded); } finally { shop()?.recheck(); }
+      save({ extras: [...others, ...(on === true ? [recipe] : [])], halfway: half }); return {};
+    },
+    /** The code was scanned, or is not wanted any more. */
+    'POST /api/setup/hide': async (one) => { hide(one); return {}; },
+    'POST /api/setup/close': async () => { await leave(); return { gone: behind.length === 0 }; },
+    ...Object.fromEntries(Object.entries(yours.api).map(([name, does]) => [name, (one, body, url) => { installed(); return does({ owner: () => ownerOf(one), body, url, hide: () => hide(one) }); }])),
+  };
+
+  const route = async (req, res, url) => {
+    const name = `${req.method} ${url.pathname}`;
+    // `npm run setup` asks this before it sends a browser here.
+    if (name === 'GET /api/setup/here') return json(res, 200, { here: proofOf(folder, req.socket.localPort, url.searchParams.get('n'), now) });
+    const body = req.method === 'POST' ? await jsonOf(req, 600_000) : {}; let one = null;
+    try {
+      if (name === 'POST /api/setup/open') return await enter(req, res, body);
+      one = mine(req, url.searchParams.has('by_itself'));
+      if (one === null) return json(res, 200, { ok: false, why: 'closed', installed: settings.current !== null });
+      if (name === 'GET /api/setup') return json(res, 200, { ok: true, ...(await stateOf(one)) });
+      if (api[name] === undefined) throw new Refused(404, { why: 'page' });
+      return json(res, 200, { ok: true, ...(await inTurn(() => { free(); if (open !== one) throw new OwnerError('closed'); return api[name](one, body, url); })) });
+    } catch (error) {
+      if (error instanceof Refused || res.headersSent) throw error;
+      if (!(error instanceof OwnerError)) log(`${name}: ${error?.stack ?? error}`);
+      // What did not work may have left something on, whatever it was. The page says so at once.
+      return json(res, 200, { ok: false, ...whyOf(error), ...(one !== null && one === open ? leftNow(one) : {}) });
+    }
+  };
+  /** When the program ends, what is under way ends first: an install turns off what it had made, and anything else gets a moment to finish. */
+  const stop = async () => {
+    clearInterval(idle);
+    if (open?.work?.running) { open.work.stop = true; log('Turning off what was made so far. One moment.'); await open.running; }
+    await Promise.race([last, new Promise((done) => { setTimeout(done, 5000).unref(); })]); await leave();
+  };
+  return { route, stop };
+};

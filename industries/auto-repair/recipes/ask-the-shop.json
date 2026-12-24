@@ -1,0 +1,169 @@
+{
+  "recipe_id": "ask-the-shop",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Ask the shop",
+    "description": "Use “Ask the shop” in Recued. Only for the shop app’s page for drivers: it leaves the driver’s question on their car, where the front desk sees it on the board. A quotation stays open to answer.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "customer",
+      "shop",
+      "quotation"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "link": {
+      "label": "The link’s fingerprint",
+      "type": "string",
+      "help": "It is made from the secret in the driver’s link. The app sends it."
+    },
+    "question": {
+      "label": "Question",
+      "type": "long_text"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "page_only",
+      "transform": "template",
+      "template": "page",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This works only behind the customer page of the shop app."
+    },
+    {
+      "id": "link_length",
+      "transform": "string_length",
+      "input": "{{config.link}}",
+      "fail_on": "{{step.link_length}} not_equal 64",
+      "fail_reason": "This link does not open anything."
+    },
+    {
+      "id": "door",
+      "op": "recued-workshop.auto-repair.link.get",
+      "args": {
+        "id": "{{config.link}}"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.door.record}} is_null",
+      "fail_reason": "This link does not open anything."
+    },
+    {
+      "id": "visit",
+      "op": "recued-workshop.auto-repair.visit.get",
+      "args": {
+        "id": "{{step.door.record.thing}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "driver",
+      "transform": "default",
+      "value": "{{step.visit.record.customer_name}}",
+      "fallback": "The driver"
+    },
+    {
+      "id": "visit_open",
+      "guard": "{{step.visit.record.archived}} not_equal false",
+      "fail_reason": "There is no car in the shop to ask about. Call the shop instead."
+    },
+    {
+      "id": "question_needed",
+      "guard": "{{config.question}} is_empty",
+      "fail_reason": "Write your question."
+    },
+    {
+      "id": "question",
+      "transform": "truncate",
+      "input": "{{config.question}}",
+      "max_length": 500,
+      "suffix": "…"
+    },
+    {
+      "id": "already",
+      "transform": "compare",
+      "left": "{{step.visit.record.question}}",
+      "operator": "equal",
+      "right": "{{step.question}}"
+    },
+    {
+      "id": "title",
+      "transform": "default",
+      "value": "{{step.visit.record.plate}}",
+      "fallback": "{{step.visit.record.car}}"
+    },
+    {
+      "id": "saved",
+      "op": "recued-workshop.auto-repair.visit.update",
+      "skip_when": "{{step.already}} equal true",
+      "args": {
+        "id": "{{step.visit.record.id}}",
+        "expected_version": 1,
+        "expected_revision": "{{step.visit.record._record.revision}}",
+        "set": {
+          "question": "{{step.question}}",
+          "changed_by": "{{step.driver}}",
+          "changed_by_id": "",
+          "last_change": "Asked a question"
+        },
+        "unset": []
+      }
+    },
+    {
+      "id": "after",
+      "transform": "coalesce",
+      "values": [
+        "{{step.saved.record}}",
+        "{{step.visit.record}}"
+      ]
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "auto-repair-{{step.after.id}}-r{{step.after._record.revision}}",
+        "values": {
+          "who": "{{step.after.changed_by}}",
+          "person_id": "{{step.after.changed_by_id}}",
+          "industry": "auto-repair",
+          "thing": "{{step.after.id}}",
+          "title": "{{step.title}}",
+          "what": "{{step.after.last_change}}"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "already": "{{step.already}}",
+          "id": "{{step.after.id}}",
+          "revision": "{{step.after._record.revision}}",
+          "stage": "{{step.after.stage}}",
+          "say": "Sent. The shop will answer you."
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

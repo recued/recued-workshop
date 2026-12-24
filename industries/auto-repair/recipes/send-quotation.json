@@ -1,0 +1,697 @@
+{
+  "recipe_id": "send-quotation",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Send the quotation",
+    "description": "Use “Send the quotation” in Recued. Only for the shop app: it keeps the undecided work and parts, with their prices and the pictures chosen, as one version the driver can open and answer, and moves the car to “With the driver”. A later change is a new version at the same link.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "staff",
+      "shop",
+      "quotation"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "id": {
+      "label": "Car",
+      "type": "string",
+      "help": "The visit’s id, as the board shows it."
+    },
+    "seen": {
+      "label": "The version on the screen",
+      "type": "number",
+      "help": "The app sends it, so nobody overwrites what someone else has just changed."
+    },
+    "lines_seen": {
+      "label": "The list on the screen",
+      "type": "number",
+      "help": "The version of all lines together, as “See a car” gives it. The app sends it, so no line goes out that this person has not seen."
+    },
+    "tap": {
+      "label": "This tap",
+      "type": "string",
+      "help": "The app gives each tap an id of its own, so one sent twice is done once."
+    },
+    "link": {
+      "label": "The link’s fingerprint",
+      "type": "string",
+      "help": "It is made from the secret in the driver’s link. The app sends it."
+    },
+    "pictures": {
+      "label": "Pictures to show",
+      "type": "array",
+      "default": [],
+      "help": "The ids of the pictures the driver sees with it."
+    },
+    "note": {
+      "label": "A word to the driver",
+      "type": "long_text",
+      "default": ""
+    },
+    "valid_until": {
+      "label": "Valid until",
+      "type": "date",
+      "optional": true
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, use “Cars in the shop” and “One car’s visit”."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "visit",
+      "op": "recued-workshop.auto-repair.visit.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "missing",
+      "guard": "{{step.visit.record}} is_null",
+      "fail_reason": "This car is not in the shop’s list."
+    },
+    {
+      "id": "left",
+      "guard": "{{step.visit.record.archived}} equal true",
+      "fail_reason": "This car has left the shop, so its visit cannot change any more."
+    },
+    {
+      "id": "rates",
+      "op": "recued-workshop.auto-repair.rates.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "rates_needed",
+      "guard": "{{step.rates.record}} is_null",
+      "fail_reason": "The owner sets the hourly rate and VAT first, in Recued: “Your repair shop’s rates”."
+    },
+    {
+      "id": "tap_needed",
+      "guard": "{{config.tap}} is_empty",
+      "fail_reason": "The app gives each tap an id of its own, and this one came without it."
+    },
+    {
+      "id": "link_length",
+      "transform": "string_length",
+      "input": "{{config.link}}",
+      "fail_on": "{{step.link_length}} not_equal 64",
+      "fail_reason": "This link does not open anything."
+    },
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "today",
+      "transform": "date_format",
+      "date": "{{step.now}}",
+      "format": "YYYY-MM-DD",
+      "time_zone": "{{context.server.time_zone}}"
+    },
+    {
+      "id": "versions",
+      "op": "recued-workshop.auto-repair.quotation.search",
+      "args": {
+        "filters": {
+          "visit_ref": "visit/{{step.visit.record.id}}"
+        },
+        "sort": "-number",
+        "limit": 50
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "this_version",
+      "transform": "find",
+      "array": "{{step.versions.records}}",
+      "field": "id",
+      "operator": "equal",
+      "value": "q-{{config.tap}}"
+    },
+    {
+      "id": "already",
+      "transform": "compare",
+      "left": "{{step.this_version}}",
+      "operator": "is_not_null"
+    },
+    {
+      "id": "beaten",
+      "transform": "all",
+      "conditions": [
+        "{{step.already}} equal false",
+        "{{config.seen}} not_equal {{step.visit.record._record.revision}}"
+      ]
+    },
+    {
+      "id": "refused",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": false,
+          "why": "first",
+          "who": "{{step.visit.record.changed_by}}",
+          "what": "{{step.visit.record.last_change}}",
+          "at": "{{step.visit.record._record.updated_at}}",
+          "id": "{{step.visit.record.id}}",
+          "revision": "{{step.visit.record._record.revision}}",
+          "say": "{{step.visit.record.changed_by}} was first: {{step.visit.record.last_change}}."
+        }
+      ],
+      "skip_when": "{{step.beaten}} equal false",
+      "stop_when": "{{step.beaten}} equal true"
+    },
+    {
+      "id": "lines_found",
+      "op": "recued-workshop.auto-repair.line.search",
+      "args": {
+        "filters": {
+          "visit_ref": "visit/{{step.visit.record.id}}"
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "to_send",
+      "transform": "filter",
+      "array": "{{step.lines_found.records}}",
+      "field": "state",
+      "operator": "in",
+      "value": [
+        "open",
+        "offered"
+      ]
+    },
+    {
+      "id": "line_rows",
+      "transform": "count",
+      "input": "{{step.lines_found.records}}"
+    },
+    {
+      "id": "lines_now",
+      "transform": "reduce",
+      "array": "{{step.lines_found.records}}",
+      "operator": "sum",
+      "field": "_record.revision",
+      "initial": "{{step.line_rows}}"
+    },
+    {
+      "id": "newest",
+      "transform": "max_by",
+      "array": "{{step.lines_found.records}}",
+      "field": "_record.updated_at"
+    },
+    {
+      "id": "lines_moved",
+      "transform": "all",
+      "conditions": [
+        "{{step.already}} equal false",
+        "{{config.lines_seen}} not_equal {{step.lines_now}}"
+      ]
+    },
+    {
+      "id": "refused_lines",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": false,
+          "why": "first",
+          "who": "{{step.newest.changed_by}}",
+          "what": "“{{step.newest.what}}” is not as it was on this screen",
+          "at": "{{step.newest._record.updated_at}}",
+          "id": "{{step.visit.record.id}}",
+          "revision": "{{step.visit.record._record.revision}}",
+          "say": "{{step.newest.changed_by}} changed “{{step.newest.what}}” first."
+        }
+      ],
+      "skip_when": "{{step.lines_moved}} equal false",
+      "stop_when": "{{step.lines_moved}} equal true"
+    },
+    {
+      "id": "line_count",
+      "transform": "count",
+      "input": "{{step.to_send}}",
+      "skip_when": "{{step.already}} equal true"
+    },
+    {
+      "id": "unpriced",
+      "transform": "filter",
+      "array": "{{step.to_send}}",
+      "field": "total",
+      "operator": "is_null",
+      "skip_when": "{{step.already}} equal true"
+    },
+    {
+      "id": "something",
+      "guard": "{{step.line_count}} equal 0",
+      "fail_reason": "There is nothing to send. Add work or a part first."
+    },
+    {
+      "id": "priced",
+      "guard": "{{step.unpriced}} is_not_empty",
+      "fail_reason": "Every line needs a price before it goes to the driver."
+    },
+    {
+      "id": "short_enough",
+      "guard": "{{step.line_count}} greater 80",
+      "fail_reason": "A quotation holds at most 80 lines."
+    },
+    {
+      "id": "worded",
+      "transform": "partition",
+      "array": "{{step.to_send}}",
+      "field": "words",
+      "operator": "is_not_empty"
+    },
+    {
+      "id": "side_0",
+      "transform": "map",
+      "array": "{{step.worded.matched}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "at": "{{item._record.created_at}}",
+        "kind": "{{item.kind}}",
+        "what": "{{item.words}}",
+        "hours": "{{item.hours}}",
+        "quantity": "{{item.quantity}}",
+        "price": "{{item.price}}",
+        "total": "{{item.total}}",
+        "promised": "{{item.promised_on}}"
+      }
+    },
+    {
+      "id": "side_1",
+      "transform": "map",
+      "array": "{{step.worded.unmatched}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "at": "{{item._record.created_at}}",
+        "kind": "{{item.kind}}",
+        "what": "{{item.what}}",
+        "hours": "{{item.hours}}",
+        "quantity": "{{item.quantity}}",
+        "price": "{{item.price}}",
+        "total": "{{item.total}}",
+        "promised": "{{item.promised_on}}"
+      }
+    },
+    {
+      "id": "sides",
+      "transform": "flatten",
+      "array": [
+        "{{step.side_0}}",
+        "{{step.side_1}}"
+      ]
+    },
+    {
+      "id": "version_lines",
+      "transform": "sort",
+      "array": "{{step.sides}}",
+      "fields": [
+        {
+          "field": "at",
+          "direction": "asc"
+        },
+        {
+          "field": "id",
+          "direction": "asc"
+        }
+      ]
+    },
+    {
+      "id": "lines_text",
+      "transform": "json_stringify",
+      "input": "{{step.version_lines}}"
+    },
+    {
+      "id": "total_sum",
+      "transform": "sum",
+      "array": "{{step.version_lines}}",
+      "field": "total"
+    },
+    {
+      "id": "total_rounded",
+      "transform": "round",
+      "input": "{{step.total_sum}}",
+      "precision": 2
+    },
+    {
+      "id": "total",
+      "transform": "decimal_math",
+      "left": "{{step.total_rounded}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 2
+    },
+    {
+      "id": "pictures_found",
+      "op": "recued-workshop.auto-repair.picture.search",
+      "args": {
+        "filters": {
+          "visit_ref": "visit/{{step.visit.record.id}}"
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "pictures",
+      "transform": "filter",
+      "array": "{{step.pictures_found.records}}",
+      "conditions": [
+        {
+          "field": "id",
+          "operator": "in",
+          "value": "{{config.pictures}}"
+        },
+        {
+          "field": "shown",
+          "operator": "equal",
+          "value": true
+        },
+        {
+          "field": "gone",
+          "operator": "equal",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "picture_rows",
+      "transform": "map",
+      "array": "{{step.pictures}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "kind": "{{item.kind}}",
+        "of": "{{item.of}}",
+        "caption": "{{item.caption}}",
+        "seconds": "{{item.seconds}}"
+      }
+    },
+    {
+      "id": "shown_text",
+      "transform": "json_stringify",
+      "input": {
+        "pictures": "{{step.picture_rows}}",
+        "note": "{{config.note}}",
+        "shop": "{{step.rates.record.shop_name}}",
+        "phone": "{{step.rates.record.shop_phone}}"
+      }
+    },
+    {
+      "id": "last_number",
+      "transform": "default",
+      "value": "{{step.versions.records.0.number}}",
+      "fallback": 0
+    },
+    {
+      "id": "number",
+      "transform": "math",
+      "expression": "{{step.last_number}} + 1"
+    },
+    {
+      "id": "open_versions",
+      "transform": "filter",
+      "array": "{{step.versions.records}}",
+      "field": "state",
+      "operator": "equal",
+      "value": "sent"
+    },
+    {
+      "id": "usual_until",
+      "transform": "date_add",
+      "date": "{{step.today}}",
+      "amount": "{{step.rates.record.valid_days}}",
+      "unit": "days"
+    },
+    {
+      "id": "usual_day",
+      "transform": "date_format",
+      "date": "{{step.usual_until}}",
+      "format": "YYYY-MM-DD",
+      "time_zone": "UTC"
+    },
+    {
+      "id": "valid_until",
+      "transform": "default",
+      "value": "{{config.valid_until}}",
+      "fallback": "{{step.usual_day}}"
+    },
+    {
+      "id": "days_valid",
+      "transform": "date_diff",
+      "from": "{{step.today}}",
+      "to": "{{step.valid_until}}",
+      "unit": "days"
+    },
+    {
+      "id": "not_over",
+      "guard": "{{step.days_valid}} less 0",
+      "fail_reason": "The day it is valid until has already passed."
+    },
+    {
+      "id": "extra",
+      "transform": "compare",
+      "left": "{{step.visit.record.agreed}}",
+      "operator": "equal",
+      "right": true
+    },
+    {
+      "id": "place",
+      "transform": "ternary",
+      "if": "{{step.extra}}",
+      "then": {
+        "stage": "{{step.visit.record.stage}}",
+        "counts_as": "{{step.visit.record.counts_as}}",
+        "words": "Sent a quotation for extra work"
+      },
+      "else": {
+        "stage": "quoted",
+        "counts_as": "quoted",
+        "words": "Sent the quotation"
+      }
+    },
+    {
+      "id": "title",
+      "transform": "default",
+      "value": "{{step.visit.record.plate}}",
+      "fallback": "{{step.visit.record.car}}"
+    },
+    {
+      "id": "full_title",
+      "transform": "trim",
+      "input": "{{step.visit.record.plate}} {{step.visit.record.car}}"
+    },
+    {
+      "id": "line_ops",
+      "transform": "map",
+      "array": "{{step.to_send}}",
+      "expression": {
+        "entity": "line",
+        "action": "update",
+        "args": {
+          "id": "{{item.id}}",
+          "expected_version": 1,
+          "expected_revision": "{{item._record.revision}}",
+          "set": {
+            "state": "offered",
+            "quotation_ref": "quotation/q-{{config.tap}}",
+            "changed_by": "{{step.person.record.name}}",
+            "changed_by_id": "{{step.person.record.id}}"
+          }
+        }
+      }
+    },
+    {
+      "id": "old_ops",
+      "transform": "map",
+      "array": "{{step.open_versions}}",
+      "expression": {
+        "entity": "quotation",
+        "action": "update",
+        "args": {
+          "id": "{{item.id}}",
+          "expected_version": 1,
+          "expected_revision": "{{item._record.revision}}",
+          "set": {
+            "state": "replaced"
+          }
+        }
+      }
+    },
+    {
+      "id": "main_ops",
+      "transform": "flatten",
+      "array": [
+        [
+          {
+            "entity": "visit",
+            "action": "update",
+            "args": {
+              "id": "{{step.visit.record.id}}",
+              "expected_version": 1,
+              "expected_revision": "{{step.visit.record._record.revision}}",
+              "set": {
+                "stage": "{{step.place.stage}}",
+                "counts_as": "{{step.place.counts_as}}",
+                "waiting": true,
+                "changed_by": "{{step.person.record.name}}",
+                "changed_by_id": "{{step.person.record.id}}",
+                "last_change": "{{step.place.words}}: {{step.total}} {{step.rates.record.currency}}"
+              },
+              "unset": []
+            }
+          }
+        ],
+        [
+          {
+            "entity": "quotation",
+            "action": "create",
+            "args": {
+              "id": "q-{{config.tap}}",
+              "values": {
+                "visit_ref": "visit/{{step.visit.record.id}}",
+                "state": "sent",
+                "title": "{{step.full_title}}",
+                "customer_name": "{{step.visit.record.customer_name}}",
+                "currency": "{{step.rates.record.currency}}",
+                "sent_by": "{{step.person.record.name}}",
+                "lines": "{{step.lines_text}}",
+                "shown": "{{step.shown_text}}",
+                "number": "{{step.number}}",
+                "vat_percent": "{{step.rates.record.vat_percent}}",
+                "total": "{{step.total}}",
+                "valid_until": "{{step.valid_until}}",
+                "extra": "{{step.extra}}"
+              }
+            }
+          },
+          {
+            "entity": "link",
+            "action": "create",
+            "args": {
+              "id": "{{config.link}}",
+              "values": {
+                "thing": "{{step.visit.record.id}}"
+              }
+            }
+          }
+        ]
+      ]
+    },
+    {
+      "id": "ops",
+      "transform": "flatten",
+      "array": [
+        "{{step.main_ops}}",
+        "{{step.line_ops}}",
+        "{{step.old_ops}}"
+      ]
+    },
+    {
+      "id": "saved",
+      "op": "recued-workshop.auto-repair.visit.batch",
+      "skip_when": "{{step.already}} equal true",
+      "args": {
+        "ops": "{{step.ops}}"
+      }
+    },
+    {
+      "id": "after",
+      "transform": "coalesce",
+      "values": [
+        "{{step.saved.results.0.record}}",
+        "{{step.visit.record}}"
+      ]
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "auto-repair-{{step.after.id}}-r{{step.after._record.revision}}",
+        "values": {
+          "who": "{{step.after.changed_by}}",
+          "person_id": "{{step.after.changed_by_id}}",
+          "industry": "auto-repair",
+          "thing": "{{step.after.id}}",
+          "title": "{{step.title}}",
+          "what": "{{step.after.last_change}}"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "already": "{{step.already}}",
+          "id": "{{step.after.id}}",
+          "revision": "{{step.after._record.revision}}",
+          "stage": "{{step.after.stage}}",
+          "say": "{{step.place.words}}: {{step.total}} {{step.rates.record.currency}}. Now give the driver the link.",
+          "offer": "q-{{config.tap}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.refused"
+      },
+      {
+        "type": "json",
+        "source": "step.refused_lines"
+      },
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

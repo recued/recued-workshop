@@ -1,0 +1,323 @@
+{
+  "recipe_id": "change-car-picture",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Change a picture of a car",
+    "description": "Use “Change a picture of a car” in Recued. Only for the shop app: it changes a picture’s caption, whether the driver may see it, or takes it off the car. The app then deletes its file. A picture the driver was sent with a quotation stays, because what was sent never changes.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "staff",
+      "shop",
+      "photos"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "id": {
+      "label": "Car",
+      "type": "string",
+      "help": "The visit’s id, as the board shows it."
+    },
+    "picture": {
+      "label": "Picture",
+      "type": "string"
+    },
+    "seen": {
+      "label": "The version on the screen",
+      "type": "number",
+      "help": "The version of this picture on the screen."
+    },
+    "caption": {
+      "label": "Caption",
+      "type": "string",
+      "optional": true
+    },
+    "shown": {
+      "label": "The driver may see it",
+      "type": "boolean",
+      "optional": true
+    },
+    "remove": {
+      "label": "Take it off",
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, use “Cars in the shop” and “One car’s visit”."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "visit",
+      "op": "recued-workshop.auto-repair.visit.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "missing",
+      "guard": "{{step.visit.record}} is_null",
+      "fail_reason": "This car is not in the shop’s list."
+    },
+    {
+      "id": "left",
+      "guard": "{{step.visit.record.archived}} equal true",
+      "fail_reason": "This car has left the shop, so its visit cannot change any more."
+    },
+    {
+      "id": "found",
+      "op": "recued-workshop.auto-repair.picture.get",
+      "args": {
+        "id": "{{config.picture}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "picture_there",
+      "guard": "{{step.found.record.visit_ref}} not_equal visit/{{step.visit.record.id}}",
+      "fail_reason": "This picture is not one of this car’s."
+    },
+    {
+      "id": "caption_now",
+      "transform": "coalesce",
+      "values": [
+        "{{config.caption}}",
+        "{{step.found.record.caption}}"
+      ]
+    },
+    {
+      "id": "shown_now",
+      "transform": "coalesce",
+      "values": [
+        "{{config.shown}}",
+        "{{step.found.record.shown}}"
+      ]
+    },
+    {
+      "id": "gone",
+      "transform": "any",
+      "conditions": [
+        "{{config.remove}} equal true",
+        "{{step.found.record.gone}} equal true"
+      ]
+    },
+    {
+      "id": "already",
+      "transform": "all",
+      "conditions": [
+        "{{step.caption_now}} equal {{step.found.record.caption}}",
+        "{{step.shown_now}} equal {{step.found.record.shown}}",
+        "{{step.gone}} equal {{step.found.record.gone}}"
+      ]
+    },
+    {
+      "id": "beaten",
+      "transform": "all",
+      "conditions": [
+        "{{step.already}} equal false",
+        "{{config.seen}} not_equal {{step.found.record._record.revision}}"
+      ]
+    },
+    {
+      "id": "refused",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": false,
+          "why": "first",
+          "who": "{{step.found.record.changed_by}}",
+          "what": "Changed this picture",
+          "at": "{{step.found.record._record.updated_at}}",
+          "id": "{{step.found.record.id}}",
+          "revision": "{{step.found.record._record.revision}}",
+          "say": "{{step.found.record.changed_by}} changed this picture first."
+        }
+      ],
+      "skip_when": "{{step.beaten}} equal false",
+      "stop_when": "{{step.beaten}} equal true"
+    },
+    {
+      "id": "takes_off",
+      "transform": "all",
+      "conditions": [
+        "{{step.gone}} equal true",
+        "{{step.found.record.gone}} equal false"
+      ]
+    },
+    {
+      "id": "versions",
+      "op": "recued-workshop.auto-repair.quotation.search",
+      "args": {
+        "filters": {
+          "visit_ref": "visit/{{step.visit.record.id}}"
+        },
+        "limit": 50
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.takes_off}} equal false"
+    },
+    {
+      "id": "sent_with",
+      "transform": "find",
+      "array": "{{step.versions.records}}",
+      "field": "shown",
+      "operator": "contains",
+      "value": "{{step.found.record.id}}"
+    },
+    {
+      "id": "not_sent",
+      "guard": "{{step.sent_with}} is_not_null",
+      "fail_reason": "The driver was sent this picture with a quotation, so it stays with this visit. You can still hide it, and the next quotation goes without it."
+    },
+    {
+      "id": "saved",
+      "op": "recued-workshop.auto-repair.picture.update",
+      "skip_when": "{{step.already}} equal true",
+      "args": {
+        "id": "{{step.found.record.id}}",
+        "expected_version": 1,
+        "expected_revision": "{{step.found.record._record.revision}}",
+        "set": {
+          "caption": "{{step.caption_now}}",
+          "shown": "{{step.shown_now}}",
+          "gone": "{{step.gone}}",
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}"
+        },
+        "unset": []
+      }
+    },
+    {
+      "id": "after",
+      "transform": "coalesce",
+      "values": [
+        "{{step.saved.record}}",
+        "{{step.found.record}}"
+      ]
+    },
+    {
+      "id": "title",
+      "transform": "default",
+      "value": "{{step.visit.record.plate}}",
+      "fallback": "{{step.visit.record.car}}"
+    },
+    {
+      "id": "hidden",
+      "transform": "all",
+      "conditions": [
+        "{{step.shown_now}} equal false",
+        "{{step.found.record.shown}} equal true"
+      ]
+    },
+    {
+      "id": "let_see",
+      "transform": "all",
+      "conditions": [
+        "{{step.shown_now}} equal true",
+        "{{step.found.record.shown}} equal false"
+      ]
+    },
+    {
+      "id": "did",
+      "transform": "filter",
+      "array": [
+        {
+          "is": "{{step.takes_off}}",
+          "what": "Took a picture off"
+        },
+        {
+          "is": "{{step.hidden}}",
+          "what": "Hid a picture from the driver"
+        },
+        {
+          "is": "{{step.let_see}}",
+          "what": "Let the driver see a picture"
+        },
+        {
+          "is": true,
+          "what": "Wrote what a picture shows"
+        }
+      ],
+      "field": "is",
+      "operator": "equal",
+      "value": true
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "skip_when": "{{step.already}} equal true",
+      "args": {
+        "id": "auto-repair-picture-{{step.after.id}}-r{{step.after._record.revision}}",
+        "values": {
+          "who": "{{step.after.changed_by}}",
+          "person_id": "{{step.after.changed_by_id}}",
+          "industry": "auto-repair",
+          "thing": "{{step.visit.record.id}}",
+          "title": "{{step.title}}",
+          "what": "{{step.did.0.what}}"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "already": "{{step.already}}",
+          "id": "{{step.after.id}}",
+          "file": "{{step.after.file}}",
+          "gone": "{{step.after.gone}}",
+          "revision": "{{step.after._record.revision}}",
+          "say": "Saved."
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.refused"
+      },
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

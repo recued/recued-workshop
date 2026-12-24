@@ -1,0 +1,161 @@
+{
+  "recipe_id": "see-cars",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "See the cars",
+    "description": "Use “See the cars” in Recued. Only for the shop app: every car in the shop with its stage, what is wrong, who drives it and when it is promised. The app reads it every three seconds for all its screens.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "staff",
+      "shop",
+      "board"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {},
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, use “Cars in the shop” and “One car’s visit”."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} equal gone",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "visits",
+      "op": "recued-workshop.auto-repair.visit.search",
+      "args": {
+        "filters": {
+          "archived": false
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all"
+    },
+    {
+      "id": "rows",
+      "transform": "map",
+      "array": "{{step.visits.records}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "stage": "{{item.stage}}",
+        "plate": "{{item.plate}}",
+        "car": "{{item.car}}",
+        "customer": "{{item.customer_name}}",
+        "wrong": "{{item.wrong}}",
+        "promised": "{{item.promised_on}}",
+        "question": "{{item.question}}",
+        "waiting": "{{item.waiting}}",
+        "agreed": "{{item.agreed}}",
+        "since": "{{item._record.created_at}}",
+        "changed": "{{item._record.updated_at}}",
+        "last_change": "{{item.last_change}}",
+        "changed_by": "{{item.changed_by}}",
+        "revision": "{{item._record.revision}}"
+      }
+    },
+    {
+      "id": "table",
+      "transform": "to_table",
+      "array": "{{step.rows}}",
+      "columns": [
+        {
+          "field": "stage",
+          "label": "Stage"
+        },
+        {
+          "field": "plate",
+          "label": "Plate"
+        },
+        {
+          "field": "car",
+          "label": "Car"
+        },
+        {
+          "field": "customer",
+          "label": "Driver"
+        },
+        {
+          "field": "wrong",
+          "label": "What is wrong"
+        },
+        {
+          "field": "promised",
+          "label": "Promised"
+        },
+        {
+          "field": "question",
+          "label": "Question"
+        },
+        {
+          "field": "waiting",
+          "label": "With the driver"
+        },
+        {
+          "field": "agreed",
+          "label": "Said yes"
+        },
+        {
+          "field": "since",
+          "label": "Came in",
+          "format": "date"
+        },
+        {
+          "field": "changed",
+          "label": "Changed",
+          "format": "date"
+        },
+        {
+          "field": "last_change",
+          "label": "Last change"
+        },
+        {
+          "field": "changed_by",
+          "label": "By"
+        },
+        {
+          "field": "revision",
+          "label": "Version"
+        },
+        {
+          "field": "id",
+          "label": "Visit"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "table",
+        "source": "step.table"
+      }
+    ]
+  }
+}

@@ -1,0 +1,346 @@
+{
+  "recipe_id": "change-shop-layout",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Change the layout",
+    "description": "Use “Change the layout” in Recued. It shows how the shop app looks for one industry, saves a draft of the shop’s own words, colours, stages, screens and checklist points, and publishes it. First run it to read what is there now and how a draft is written.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/shop-app",
+    "tags": [
+      "pack:shop-app",
+      "shop",
+      "layout",
+      "look"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "layout": {
+      "label": "Which layout",
+      "type": "string",
+      "default": "auto-repair",
+      "help": "The industry’s id, such as auto-repair or queue-desk."
+    },
+    "action": {
+      "label": "What to do",
+      "type": "enum",
+      "options": [
+        "Show it",
+        "Save a draft",
+        "Publish the draft",
+        "Throw the draft away",
+        "Bring back the one before"
+      ],
+      "default": "Show it"
+    },
+    "changes": {
+      "label": "The changes",
+      "type": "string",
+      "default": "",
+      "help": "The shop’s own changes as JSON. Needed only to save a draft."
+    },
+    "note": {
+      "label": "What was asked for",
+      "type": "string",
+      "default": "",
+      "help": "In a few words, such as “a bike shop, four stages, green”."
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "which",
+      "guard": "{{config.layout}} is_empty",
+      "fail_reason": "Say which layout: the industry’s id, such as auto-repair."
+    },
+    {
+      "id": "found",
+      "op": "recued-workshop.shop-app.layout.get",
+      "args": {
+        "id": "{{config.layout}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "saves",
+      "transform": "compare",
+      "left": "{{config.action}}",
+      "operator": "equal",
+      "right": "Save a draft"
+    },
+    {
+      "id": "publishes",
+      "transform": "compare",
+      "left": "{{config.action}}",
+      "operator": "equal",
+      "right": "Publish the draft"
+    },
+    {
+      "id": "drops",
+      "transform": "compare",
+      "left": "{{config.action}}",
+      "operator": "equal",
+      "right": "Throw the draft away"
+    },
+    {
+      "id": "restores",
+      "transform": "compare",
+      "left": "{{config.action}}",
+      "operator": "equal",
+      "right": "Bring back the one before"
+    },
+    {
+      "id": "parsed",
+      "transform": "json_parse",
+      "input": "{{config.changes}}"
+    },
+    {
+      "id": "size",
+      "transform": "utf8_byte_length",
+      "input": "{{config.changes}}"
+    },
+    {
+      "id": "not_json",
+      "transform": "all",
+      "conditions": [
+        "{{step.saves}} equal true",
+        "{{step.parsed}} is_null"
+      ]
+    },
+    {
+      "id": "json_needed",
+      "guard": "{{step.not_json}} equal true",
+      "fail_reason": "The changes are not a JSON object. Run this with “Show it” to read how they are written."
+    },
+    {
+      "id": "too_long",
+      "transform": "all",
+      "conditions": [
+        "{{step.saves}} equal true",
+        "{{step.size}} greater 65536"
+      ]
+    },
+    {
+      "id": "shorter",
+      "guard": "{{step.too_long}} equal true",
+      "fail_reason": "The changes are longer than 64 KB. A layout is words, colours and lists, so leave out anything else."
+    },
+    {
+      "id": "no_draft",
+      "transform": "all",
+      "conditions": [
+        "{{step.publishes}} equal true",
+        "{{step.found.record.draft}} is_empty"
+      ]
+    },
+    {
+      "id": "draft_needed",
+      "guard": "{{step.no_draft}} equal true",
+      "fail_reason": "There is no draft to publish. Save one first."
+    },
+    {
+      "id": "older",
+      "op": "recued-workshop.shop-app.layout_before.search",
+      "args": {
+        "filters": {
+          "layout_ref": "layout/{{config.layout}}"
+        },
+        "sort": "-_record.created_at",
+        "limit": 1
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.found.record}} is_null"
+    },
+    {
+      "id": "nothing_older",
+      "transform": "all",
+      "conditions": [
+        "{{step.restores}} equal true",
+        "{{step.older.records.0.id}} is_null"
+      ]
+    },
+    {
+      "id": "older_needed",
+      "guard": "{{step.nothing_older}} equal true",
+      "fail_reason": "Nothing was published before this."
+    },
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "started",
+      "op": "recued-workshop.shop-app.layout.create",
+      "skip_when": "{{step.found.record}} is_not_null",
+      "args": {
+        "id": "{{config.layout}}",
+        "values": {}
+      }
+    },
+    {
+      "id": "row",
+      "transform": "coalesce",
+      "values": [
+        "{{step.found.record}}",
+        "{{step.started.record}}"
+      ]
+    },
+    {
+      "id": "replaces",
+      "transform": "any",
+      "conditions": [
+        "{{step.publishes}} equal true",
+        "{{step.restores}} equal true"
+      ]
+    },
+    {
+      "id": "keeps",
+      "transform": "all",
+      "conditions": [
+        "{{step.replaces}} equal true",
+        "{{step.row.changes}} is_not_empty"
+      ]
+    },
+    {
+      "id": "keep",
+      "op": "recued-workshop.shop-app.layout_before.create",
+      "skip_when": "{{step.keeps}} equal false",
+      "args": {
+        "id": "{{config.layout}}-{{step.row._record.revision}}",
+        "values": {
+          "layout_ref": "layout/{{config.layout}}",
+          "changes": "{{step.row.changes}}",
+          "note": "{{step.row.note}}"
+        }
+      }
+    },
+    {
+      "id": "save_draft",
+      "op": "recued-workshop.shop-app.layout.update",
+      "skip_when": "{{step.saves}} equal false",
+      "args": {
+        "id": "{{step.row.id}}",
+        "expected_version": 1,
+        "expected_revision": "{{step.row._record.revision}}",
+        "set": {
+          "draft": "{{config.changes}}",
+          "drafted_at": "{{step.now}}",
+          "note": "{{config.note}}"
+        },
+        "unset": []
+      }
+    },
+    {
+      "id": "publish",
+      "op": "recued-workshop.shop-app.layout.update",
+      "skip_when": "{{step.publishes}} equal false",
+      "args": {
+        "id": "{{step.row.id}}",
+        "expected_version": 1,
+        "expected_revision": "{{step.row._record.revision}}",
+        "set": {
+          "changes": "{{step.row.draft}}",
+          "published_at": "{{step.now}}"
+        },
+        "unset": [
+          "draft",
+          "drafted_at"
+        ]
+      }
+    },
+    {
+      "id": "drop",
+      "op": "recued-workshop.shop-app.layout.update",
+      "skip_when": "{{step.drops}} equal false",
+      "args": {
+        "id": "{{step.row.id}}",
+        "expected_version": 1,
+        "expected_revision": "{{step.row._record.revision}}",
+        "set": {},
+        "unset": [
+          "draft",
+          "drafted_at"
+        ]
+      }
+    },
+    {
+      "id": "restore",
+      "op": "recued-workshop.shop-app.layout.update",
+      "skip_when": "{{step.restores}} equal false",
+      "args": {
+        "id": "{{step.row.id}}",
+        "expected_version": 1,
+        "expected_revision": "{{step.row._record.revision}}",
+        "set": {
+          "changes": "{{step.older.records.0.changes}}",
+          "published_at": "{{step.now}}"
+        },
+        "unset": []
+      }
+    },
+    {
+      "id": "kept",
+      "transform": "coalesce",
+      "values": [
+        "{{step.save_draft.record}}",
+        "{{step.publish.record}}",
+        "{{step.drop.record}}",
+        "{{step.restore.record}}",
+        "{{step.row}}"
+      ]
+    },
+    {
+      "id": "now_changes",
+      "transform": "json_parse",
+      "input": "{{step.kept.changes}}"
+    },
+    {
+      "id": "now_draft",
+      "transform": "json_parse",
+      "input": "{{step.kept.draft}}"
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "layout": "{{config.layout}}",
+          "action": "{{config.action}}",
+          "now": "{{step.now_changes}}",
+          "draft": "{{step.now_draft}}",
+          "published_at": "{{step.kept.published_at}}",
+          "how_to_write_changes": [
+            "The changes are one JSON object. It replaces the shop’s earlier changes as a whole, so start from “now” and keep what should stay. The app’s LAYOUT.md has the whole format; these are the usual changes.",
+            "The industry’s own layout has the ids to name: run its “… layout” recipe, such as “The repair shop’s layout”.",
+            "words: any word the app says, for example {\"thing\":\"bike\",\"things\":\"bikes\",\"customer\":\"rider\"}.",
+            "fields: what a field is called on every screen, for example {\"plate\":\"Frame number\"}.",
+            "look: {\"accent\":\"#1c7c54\",\"corners\":\"soft|round|square\",\"font\":\"system|serif|rounded|mono\",\"spacing\":\"tight|normal|roomy\"}. The app refuses colours that cannot be read on each other.",
+            "stages: a list. {\"id\":\"received\",\"name\":\"In the yard\"} renames one of the pack’s. {\"id\":\"washing\",\"name\":\"Washing\",\"after\":\"approved\"} adds the shop’s own; “after” names one of the pack’s, and the new stage follows its rules. {\"id\":\"inspected\",\"hide\":true} leaves a column out.",
+            "checklists: {\"inspection\":{\"rename\":{\"Front pads\":\"Brake pads, front\"},\"hide\":[\"Leaks\"],\"add\":[{\"group\":\"Brakes\",\"points\":[\"Handbrake travel\"]}]}}. A renamed point keeps its history.",
+            "screens: a list, by id: {\"id\":\"cars\",\"name\":\"The yard\"} renames one, {\"id\":\"receive\",\"hide\":true} leaves it out.",
+            "For an industry without a pack layout, write a whole one: {\"layout\":1,\"name\":\"…\",\"words\":{…},\"stages\":[…],\"screens\":[…]}, with only the blocks board, page, form, checklist, lines, offer and number, and only recipes the shop has.",
+            "Save it as a draft first. The app’s preview page (…/#/draft) draws the draft with made-up data, or says what is wrong with it. Then the owner publishes it."
+          ]
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

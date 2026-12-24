@@ -1,0 +1,102 @@
+/** The pages customers see: the one where anybody books a time, and the one behind their own link. Neither knows more than its own address, and
+ *  neither keeps anything on the device. */
+import { book } from './blocks/book.js';
+import { offer } from './blocks/offer.js';
+import { newTap } from './fields.js';
+import { makeFormat } from './format.js';
+import { makeSteady } from './steady.js';
+import { button, h, logo, wear } from './ui.js';
+import { makeSay } from './words.js';
+
+const steady = makeSteady(), root = document.querySelector('#app'), here = location.pathname.replace(/\/+$/, ''), books = here === '/book';
+const ask = async (path, body, at = here) => {
+  try {
+    const reply = await fetch(path === '' ? at : `${at}/${path}`, { signal: AbortSignal.timeout(60_000), ...(body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}) });
+    return await reply.json();
+  } catch { return { ok: false, why: 'offline' }; }
+};
+const NOT_NOW = new Set(['offline', 'silent', 'paused', 'busy', 'refused', 'app', 'moved']);
+/** The time was free when the page was opened. */
+const GONE = new Set(['full', 'closed', 'time', 'until', 'past', 'soon', 'late']);
+
+let say = makeSay(), block = null, read = 0, timer = 0, worn = '', waiting = false;
+/** Nothing to show: a wrong link says so, and anything else is worth another try. */
+const alone = (why) => {
+  const wrong = !NOT_NOW.has(why); document.title = say(wrong ? 'offer_bad_link' : 'offer_later');
+  root.replaceChildren(h('main', { class: 'alone' }, h('h1', {}, say(wrong ? 'offer_bad_link' : 'offer_later')), wrong ? h('p', {}, say('offer_bad_link_help')) : button(say('try_again'), () => void load(), { kind: 'main' })));
+  block = null;
+};
+/** A refusal in words: too much from here, the shop's own reason, or that its computer is not there now. */
+const reason = (got) => (got.why === 'enough' ? say('book_enough') : got.say ?? say(NOT_NOW.has(got.why) ? 'offer_later' : 'problem_app'));
+
+/** The shop's own words and look, which a refusal brings too. */
+const dress = ({ words, look }) => { const wearing = JSON.stringify([words, look]); if (wearing !== worn) { worn = wearing; say = makeSay(words); wear(look, say); block = null; } };
+const show = (look, shop, title) => {
+  root.replaceChildren(h('header', { class: 'top customer-top' }, logo(look), h('p', { class: 'shop-name' }, shop)), h('main', { class: 'pane offer-pane' }, block.el));
+  document.title = title;
+};
+/** What a booking or a change to one came to. The time may be gone, and that is said in the shop's language and not in its recipe's. */
+const settled = (did) => {
+  if (did.asked) return { done: true, held: true };
+  const { done, why, say: told } = did.answer ?? {}; if (did.ok && done !== false) return { done: true };
+  return GONE.has(why) ? { done: false, gone: true, say: say('times_gone') } : { done: false, say: did.ok ? why === 'enough' ? say('book_enough') : told ?? say('booking_not_taken') : reason(did) };
+};
+/** What came of something that waited for the owner, where the page does not show that by itself. */
+const cameOf = ({ of, do: what, done, ...rest }) => {
+  if (of === 'answer') return [rest.say ?? say(done ? 'offer_thanks' : 'offer_not_taken'), done ? 'success' : 'warning'];
+  return done ? what === 'move' && [say('booking_moved'), 'success'] : [settled({ ok: true, answer: { done, ...rest } }).say, 'warning'];
+};
+
+/** The same tap however often it is sent, so a booking whose answer was lost on the way is not made twice. Once it is answered, the next one is another:
+ *  somebody with two of them goes back in their browser, to this very page. */
+let tap = newTap();
+const loadBook = async () => {
+  const got = await ask('times'); if (!got.ok) { if (got.words) dress(got); alone(got.why); return; }
+  const { name, look } = got.layout; dress(got.layout);
+  block = book({ say, fmt: makeFormat(say), name, form: got, times: got.times, look: async () => { const now = await ask('times'); return now.ok ? now.times : null; },
+    send: async (args) => {
+      // From here on it is the customer's own page, also while the shop has to say yes first.
+      const did = await ask('', { tap, args }), came = settled(did); if (came.done) { tap = newTap(); location.assign(did.url); } return came;
+    } });
+  show(look, got.times.shop || name, `${say('book_title')} · ${got.times.shop || name}`);
+};
+
+const loadVisit = async ({ keep_told = false } = {}) => {
+  const got = await ask('offer'); read = Date.now();
+  if (!got.ok) {
+    // It did not get through this time, or the app was started anew and knows no more of what waits. What is on the page stays, and it looks again.
+    if (block !== null && (got.why !== 'link' || waiting)) { soon(); return; }
+    if (got.words) dress(got); alone(got.why); return;
+  }
+  waiting = got.waits?.do === 'book';
+  const { name, look } = got.layout; dress(got.layout);
+  if (block === null) {
+    block = offer({
+      say, fmt: makeFormat(say), name, asks: got.asks, signs: got.signs, src: (id) => `${here}/p/${id}`, calendar: `${here}/booking.ics`, again: got.books ? '/book' : undefined,
+      answer: async (given) => {
+        const did = await ask('answer', given);
+        // Held until the owner says yes: the answer is with the shop, and this page shows it once it counts.
+        if (did.asked) { soon(); return { done: true, held: true, say: say('offer_held') }; }
+        if (!did.ok) return { done: false, say: reason(did) };
+        await loadVisit({ keep_told: true });
+        return { done: did.answer?.done === true, say: did.answer?.say ?? (did.answer?.done === false ? say('offer_not_taken') : undefined) };
+      },
+      ask: async (given) => { const did = await ask('ask', given); if (did.asked) return { done: true, say: say('offer_asked') }; return did.ok ? { done: did.answer?.done === true, say: did.answer?.say } : { done: false, say: reason(did) }; },
+      ...(got.moves ? {
+        times: async () => { const now = await ask('times'); return now.ok ? now.times : null; },
+        change: async (given) => { const came = settled(await ask('change', given)); if (came.done) await loadVisit({ keep_told: true }); if (came.held) soon(3000); return came; },
+      } : {}),
+    });
+    show(look, got.offer.shop || got.offer.shown?.shop || name, got.offer.title || name);
+  }
+  const one = block, came = got.said && cameOf(got.said);
+  steady(() => { one.show(got.offer, { keep_told, held: got.held, waits: got.waits }); if (came) one.tell(...came); });
+  if (got.held || got.waits || got.offer.changing) soon(); else if (!got.offer.closed) soon(120_000);
+};
+/** While something is under way at the shop, the page looks again by itself: soon when the shop is about to answer, else now and then. */
+const soon = (wait = 10_000) => { clearTimeout(timer); timer = setTimeout(() => { if (document.hidden) soon(wait); else void loadVisit({ keep_told: true }); }, wait); };
+const load = books ? loadBook : loadVisit;
+
+wear({}, say);
+if (!books) document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - read > 20_000) void loadVisit({ keep_told: true }); });
+await load();

@@ -1,0 +1,123 @@
+{
+  "recipe_id": "set-up-shop-phone",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Set up this phone",
+    "description": "Use “Set up this phone” in Recued. Only for the shop app, on a phone with a key of its own. It puts the person who uses the phone on the shop’s list, once. After that it only says who uses the phone.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/shop-app",
+    "tags": [
+      "pack:shop-app",
+      "staff",
+      "shop",
+      "people"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "name": {
+      "label": "Who uses this phone",
+      "type": "string",
+      "default": "",
+      "help": "Their name, as the shop knows them. It is kept the first time only."
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, open “People in the shop” to see who is set up."
+    },
+    {
+      "id": "found",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "gone",
+      "guard": "{{step.found.record.status}} equal gone",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "nameless",
+      "transform": "all",
+      "conditions": [
+        "{{step.found.record}} is_null",
+        "{{config.name}} is_empty"
+      ]
+    },
+    {
+      "id": "name_needed",
+      "guard": "{{step.nameless}} equal true",
+      "fail_reason": "Say who uses this phone."
+    },
+    {
+      "id": "added",
+      "op": "recued-workshop.shop-app.person.create",
+      "skip_when": "{{step.found.record}} is_not_null",
+      "args": {
+        "id": "{{context.caller.contract_id}}",
+        "values": {
+          "name": "{{config.name}}",
+          "status": "here"
+        }
+      }
+    },
+    {
+      "id": "person",
+      "transform": "coalesce",
+      "values": [
+        "{{step.added.record}}",
+        "{{step.found.record}}"
+      ]
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "skip_when": "{{step.found.record}} is_not_null",
+      "args": {
+        "id": "person-{{step.person.id}}",
+        "values": {
+          "who": "{{step.person.name}}",
+          "person_id": "{{step.person.id}}",
+          "industry": "shop-app",
+          "thing": "{{step.person.id}}",
+          "title": "{{step.person.name}}",
+          "what": "Set up a phone"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "id": "{{step.person.id}}",
+          "name": "{{step.person.name}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

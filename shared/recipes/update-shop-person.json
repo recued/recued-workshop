@@ -1,0 +1,158 @@
+{
+  "recipe_id": "update-shop-person",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Change a person in the shop",
+    "description": "Use “Change a person in the shop” in Recued. It corrects a name, or marks someone as gone or back. The taps of someone marked as gone are refused, even with a key that still works. Turn their key off as well: until then their phone still shows the board. What they changed before keeps their name.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/shop-app",
+    "tags": [
+      "pack:shop-app",
+      "shop",
+      "people",
+      "staff"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "person_id": {
+      "label": "Person",
+      "type": "record_ref",
+      "entity": "person"
+    },
+    "name": {
+      "label": "Name",
+      "type": "string",
+      "default": "",
+      "help": "Leave it empty to keep the name."
+    },
+    "status": {
+      "label": "Works here",
+      "type": "enum",
+      "options": [
+        "as it is",
+        "here",
+        "gone"
+      ],
+      "default": "as it is"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "found",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{config.person_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "missing",
+      "guard": "{{step.found.record}} is_null",
+      "fail_reason": "Choose someone from the list in Person."
+    },
+    {
+      "id": "name",
+      "transform": "default",
+      "value": "{{config.name}}",
+      "fallback": "{{step.found.record.name}}"
+    },
+    {
+      "id": "kept",
+      "transform": "compare",
+      "left": "{{config.status}}",
+      "operator": "equal",
+      "right": "as it is"
+    },
+    {
+      "id": "status",
+      "transform": "ternary",
+      "if": "{{step.kept}}",
+      "then": "{{step.found.record.status}}",
+      "else": "{{config.status}}"
+    },
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "leaves",
+      "transform": "compare",
+      "left": "{{step.status}}",
+      "operator": "equal",
+      "right": "gone"
+    },
+    {
+      "id": "gone_since",
+      "transform": "coalesce",
+      "values": [
+        "{{step.found.record.gone_at}}",
+        "{{step.now}}"
+      ]
+    },
+    {
+      "id": "gone_at",
+      "transform": "ternary",
+      "if": "{{step.leaves}}",
+      "then": "{{step.gone_since}}",
+      "else": null
+    },
+    {
+      "id": "same",
+      "transform": "all",
+      "conditions": [
+        "{{step.name}} equal {{step.found.record.name}}",
+        "{{step.status}} equal {{step.found.record.status}}"
+      ]
+    },
+    {
+      "id": "saved",
+      "op": "recued-workshop.shop-app.person.update",
+      "skip_when": "{{step.same}} equal true",
+      "args": {
+        "id": "{{step.found.record.id}}",
+        "expected_version": 1,
+        "expected_revision": "{{step.found.record._record.revision}}",
+        "set": {
+          "name": "{{step.name}}",
+          "status": "{{step.status}}",
+          "gone_at": "{{step.gone_at}}"
+        },
+        "unset": []
+      }
+    },
+    {
+      "id": "card",
+      "transform": "to_summary",
+      "fields": [
+        {
+          "label": "Name",
+          "value": "{{step.name}}"
+        },
+        {
+          "label": "Works here",
+          "value": "{{step.status}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "summary",
+        "source": "step.card"
+      }
+    ]
+  }
+}

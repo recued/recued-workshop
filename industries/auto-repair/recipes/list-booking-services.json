@@ -1,0 +1,115 @@
+{
+  "recipe_id": "list-booking-services",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Services drivers can book",
+    "description": "Use “Services drivers can book” in Recued. It lists what a driver can choose on the booking page, with prices and limits, and what is no longer offered. Open one to change it.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "shop",
+      "bookings",
+      "services",
+      "prices"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair"
+  ],
+  "variables": {},
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "found",
+      "op": "recued-workshop.auto-repair.service.search",
+      "args": {
+        "sort": "_record.created_at",
+        "limit": 100
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "rows",
+      "transform": "map",
+      "array": "{{step.found.records}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "name": "{{item.name}}",
+        "price": "{{item.price | number}}",
+        "price_from": "{{item.price_from}}",
+        "a_day": "{{item.a_day}}",
+        "until": "{{item.until}}",
+        "asks_first": "{{item.asks_first}}",
+        "off": "{{item.off}}",
+        "actions": [
+          {
+            "kind": "recipe.run",
+            "label": "Change",
+            "recipe_id": "save-booking-service",
+            "config": {
+              "service": "{{item.id}}"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "table",
+      "transform": "to_table",
+      "array": "{{step.rows}}",
+      "columns": [
+        {
+          "field": "name",
+          "label": "Service"
+        },
+        {
+          "field": "price",
+          "label": "Price"
+        },
+        {
+          "field": "price_from",
+          "label": "Lowest price"
+        },
+        {
+          "field": "a_day",
+          "label": "At most a day"
+        },
+        {
+          "field": "until",
+          "label": "Only until"
+        },
+        {
+          "field": "asks_first",
+          "label": "Confirmed first"
+        },
+        {
+          "field": "off",
+          "label": "Not offered"
+        },
+        {
+          "field": "id",
+          "label": "Service id"
+        },
+        {
+          "field": "actions",
+          "label": "Actions",
+          "type": "action"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "table",
+        "source": "step.table"
+      }
+    ]
+  }
+}

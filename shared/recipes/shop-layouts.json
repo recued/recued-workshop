@@ -1,0 +1,75 @@
+{
+  "recipe_id": "shop-layouts",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "The shop’s layouts for the app",
+    "description": "Use “The shop’s layouts for the app” in Recued. Only for the shop app’s own key. It hands the app each layout this shop has changed: what is published, and the draft that waits. The app draws from it and shows the draft on its preview page.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/shop-app",
+    "tags": [
+      "pack:shop-app",
+      "staff",
+      "shop",
+      "layout"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.shop-app"
+  ],
+  "variables": {},
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. To see or change a layout in Recued, use “Change the layout”."
+    },
+    {
+      "id": "found",
+      "op": "recued-workshop.shop-app.layout.search",
+      "args": {
+        "sort": "-_record.updated_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all"
+    },
+    {
+      "id": "layouts",
+      "transform": "map",
+      "array": "{{step.found.records}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "changes": "{{item.changes}}",
+        "draft": "{{item.draft}}",
+        "note": "{{item.note}}",
+        "published_at": "{{item.published_at}}",
+        "revision": "{{item._record.revision}}"
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "layouts": "{{step.layouts}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

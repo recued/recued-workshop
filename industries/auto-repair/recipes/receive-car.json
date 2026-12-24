@@ -1,0 +1,402 @@
+{
+  "recipe_id": "receive-car",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Receive a car",
+    "description": "Use “Receive a car” in Recued. Only for the shop app: it opens a visit for a car that came in, with the car, its driver, what is wrong and when it is promised. The car then waits for inspection.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "staff",
+      "shop",
+      "reception"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "tap": {
+      "label": "This tap",
+      "type": "string",
+      "help": "The app gives each tap an id of its own, so one sent twice is done once."
+    },
+    "link": {
+      "label": "The link’s fingerprint",
+      "type": "string",
+      "help": "It is made from the secret in the driver’s link. The app sends it."
+    },
+    "plate": {
+      "label": "Number plate",
+      "type": "string",
+      "default": ""
+    },
+    "car": {
+      "label": "Car",
+      "type": "string",
+      "default": "",
+      "help": "Make, model and colour, as the shop would say it."
+    },
+    "customer_name": {
+      "label": "Driver",
+      "type": "string",
+      "default": ""
+    },
+    "customer_phone": {
+      "label": "Phone",
+      "type": "string",
+      "default": ""
+    },
+    "customer_email": {
+      "label": "Email",
+      "type": "string",
+      "default": ""
+    },
+    "wrong": {
+      "label": "What is wrong",
+      "type": "long_text",
+      "help": "In the driver’s words."
+    },
+    "mileage": {
+      "label": "Mileage",
+      "type": "number",
+      "optional": true
+    },
+    "promised_on": {
+      "label": "Promised for",
+      "type": "date",
+      "optional": true
+    },
+    "deposit": {
+      "label": "Deposit",
+      "type": "number",
+      "optional": true
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, use “Cars in the shop” and “One car’s visit”."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "tap_needed",
+      "guard": "{{config.tap}} is_empty",
+      "fail_reason": "The app gives each tap an id of its own, and this one came without it."
+    },
+    {
+      "id": "link_length",
+      "transform": "string_length",
+      "input": "{{config.link}}",
+      "fail_on": "{{step.link_length}} not_equal 64",
+      "fail_reason": "This link does not open anything."
+    },
+    {
+      "id": "plate_upper",
+      "transform": "uppercase",
+      "input": "{{config.plate}}"
+    },
+    {
+      "id": "plate_typed",
+      "transform": "trim",
+      "input": "{{step.plate_upper}}"
+    },
+    {
+      "id": "email_off",
+      "transform": "all",
+      "conditions": [
+        "{{config.customer_email}} is_not_empty",
+        "{{config.customer_email}} not_contains @"
+      ]
+    },
+    {
+      "id": "email_check",
+      "guard": "{{step.email_off}} equal true",
+      "fail_reason": "That email address has no @ in it."
+    },
+    {
+      "id": "typed_mileage",
+      "transform": "decimal_math",
+      "left": "{{config.mileage}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 0
+    },
+    {
+      "id": "typed_deposit",
+      "transform": "decimal_math",
+      "left": "{{config.deposit}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 4
+    },
+    {
+      "id": "unread",
+      "transform": "filter",
+      "array": [
+        {
+          "typed": "{{config.mileage}}",
+          "read": "{{step.typed_mileage}}"
+        },
+        {
+          "typed": "{{config.deposit}}",
+          "read": "{{step.typed_deposit}}"
+        }
+      ],
+      "conditions": [
+        {
+          "field": "typed",
+          "operator": "is_not_empty"
+        },
+        {
+          "field": "read",
+          "operator": "is_null"
+        }
+      ]
+    },
+    {
+      "id": "numbers_off",
+      "transform": "any",
+      "conditions": [
+        "{{step.unread}} is_not_empty",
+        "{{step.typed_mileage}} less 0",
+        "{{step.typed_deposit}} less 0"
+      ]
+    },
+    {
+      "id": "numbers_ok",
+      "guard": "{{step.numbers_off}} equal true",
+      "fail_reason": "Write the mileage as a whole number, and the deposit as a number such as 49.90."
+    },
+    {
+      "id": "no_car",
+      "transform": "all",
+      "conditions": [
+        "{{step.plate_typed}} is_empty",
+        "{{config.car}} is_empty"
+      ]
+    },
+    {
+      "id": "car_needed",
+      "guard": "{{step.no_car}} equal true",
+      "fail_reason": "Write the number plate, or what car it is."
+    },
+    {
+      "id": "no_driver",
+      "transform": "all",
+      "conditions": [
+        "{{config.customer_name}} is_empty",
+        "{{config.customer_phone}} is_empty"
+      ]
+    },
+    {
+      "id": "driver_needed",
+      "guard": "{{step.no_driver}} equal true",
+      "fail_reason": "Write who the driver is: a name or a phone number."
+    },
+    {
+      "id": "wrong_needed",
+      "guard": "{{config.wrong}} is_empty",
+      "fail_reason": "Write what the car came in for."
+    },
+    {
+      "id": "visit",
+      "op": "recued-workshop.auto-repair.visit.get",
+      "args": {
+        "id": "{{config.tap}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "already",
+      "transform": "compare",
+      "left": "{{step.visit.record}}",
+      "operator": "is_not_null"
+    },
+    {
+      "id": "plate_tight",
+      "transform": "replace",
+      "input": "{{step.plate_typed}}",
+      "pattern": " ",
+      "replacement": "",
+      "all": true
+    },
+    {
+      "id": "plate_letters",
+      "transform": "replace",
+      "input": "{{step.plate_tight}}",
+      "pattern": "-",
+      "replacement": "",
+      "all": true
+    },
+    {
+      "id": "plate_sha",
+      "transform": "sha256",
+      "input": "{{step.plate_letters}}"
+    },
+    {
+      "id": "plate_short",
+      "transform": "truncate",
+      "input": "{{step.plate_sha}}",
+      "max_length": 12,
+      "suffix": ""
+    },
+    {
+      "id": "plate_number",
+      "transform": "to_number",
+      "input": "0x{{step.plate_short}}"
+    },
+    {
+      "id": "plate_print",
+      "transform": "ternary",
+      "if": "{{step.plate_letters}}",
+      "then": "{{step.plate_number}}",
+      "else": null
+    },
+    {
+      "id": "miles_read",
+      "transform": "to_number",
+      "input": "{{step.typed_mileage}}"
+    },
+    {
+      "id": "miles",
+      "transform": "ternary",
+      "if": "{{step.typed_mileage}}",
+      "then": "{{step.miles_read}}",
+      "else": null
+    },
+    {
+      "id": "promised",
+      "transform": "ternary",
+      "if": "{{config.promised_on}}",
+      "then": "{{config.promised_on}}",
+      "else": null
+    },
+    {
+      "id": "opened",
+      "op": "recued-workshop.auto-repair.visit.batch",
+      "skip_when": "{{step.already}} equal true",
+      "args": {
+        "ops": [
+          {
+            "entity": "visit",
+            "action": "create",
+            "args": {
+              "id": "{{config.tap}}",
+              "values": {
+                "plate": "{{step.plate_typed}}",
+                "plate_print": "{{step.plate_print}}",
+                "car": "{{config.car}}",
+                "customer_name": "{{config.customer_name}}",
+                "customer_phone": "{{config.customer_phone}}",
+                "customer_email": "{{config.customer_email}}",
+                "wrong": "{{config.wrong}}",
+                "mileage": "{{step.miles}}",
+                "promised_on": "{{step.promised}}",
+                "deposit": "{{step.typed_deposit}}",
+                "stage": "received",
+                "counts_as": "received",
+                "changed_by": "{{step.person.record.name}}",
+                "changed_by_id": "{{step.person.record.id}}",
+                "last_change": "Received the car",
+                "question": "",
+                "archived": false,
+                "waiting": false,
+                "cancelled": false
+              }
+            }
+          },
+          {
+            "entity": "link",
+            "action": "create",
+            "args": {
+              "id": "{{config.link}}",
+              "values": {
+                "thing": "{{config.tap}}"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "after",
+      "transform": "coalesce",
+      "values": [
+        "{{step.opened.results.0.record}}",
+        "{{step.visit.record}}"
+      ]
+    },
+    {
+      "id": "title",
+      "transform": "default",
+      "value": "{{step.after.plate}}",
+      "fallback": "{{step.after.car}}"
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "auto-repair-{{step.after.id}}-r{{step.after._record.revision}}",
+        "values": {
+          "who": "{{step.after.changed_by}}",
+          "person_id": "{{step.after.changed_by_id}}",
+          "industry": "auto-repair",
+          "thing": "{{step.after.id}}",
+          "title": "{{step.title}}",
+          "what": "{{step.after.last_change}}"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "already": "{{step.already}}",
+          "id": "{{step.after.id}}",
+          "revision": "{{step.after._record.revision}}",
+          "stage": "{{step.after.stage}}",
+          "say": "{{step.title}} is in."
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

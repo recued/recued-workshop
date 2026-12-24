@@ -1,0 +1,618 @@
+{
+  "recipe_id": "record-answer",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Record an answer given in person",
+    "description": "Use “Record an answer given in person” in Recued. Only for the shop app: it keeps a driver’s answer to a quotation given at the counter or by phone, with who took it. It follows the same rules as an answer on the driver’s own page: an old price is refused, and the car moves on with the yes.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "staff",
+      "shop",
+      "quotation"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "id": {
+      "label": "Car",
+      "type": "string",
+      "help": "The visit’s id, as the board shows it."
+    },
+    "offer": {
+      "label": "Quotation",
+      "type": "string"
+    },
+    "yes": {
+      "label": "The driver said yes",
+      "type": "boolean"
+    },
+    "chosen": {
+      "label": "Lines",
+      "type": "array",
+      "default": [],
+      "help": "The ids of the lines that were left in, as the quotation shows them."
+    },
+    "total": {
+      "label": "The total on the screen",
+      "type": "string",
+      "default": "0"
+    },
+    "how": {
+      "label": "How they said it",
+      "type": "enum",
+      "options": [
+        "at the counter",
+        "by phone"
+      ],
+      "default": "at the counter"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, use “Cars in the shop” and “One car’s visit”."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "visit",
+      "op": "recued-workshop.auto-repair.visit.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "missing",
+      "guard": "{{step.visit.record}} is_null",
+      "fail_reason": "This car is not in the shop’s list."
+    },
+    {
+      "id": "quotation",
+      "op": "recued-workshop.auto-repair.quotation.get",
+      "args": {
+        "id": "{{config.offer}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "quotation_here",
+      "guard": "{{step.quotation.record.visit_ref}} not_equal visit/{{step.visit.record.id}}",
+      "fail_reason": "This quotation is not one of this car’s."
+    },
+    {
+      "id": "visit_open",
+      "guard": "{{step.visit.record.archived}} equal true",
+      "fail_reason": "This visit is over, so its quotation cannot be answered any more."
+    },
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "today",
+      "transform": "date_format",
+      "date": "{{step.now}}",
+      "format": "YYYY-MM-DD",
+      "time_zone": "{{context.server.time_zone}}"
+    },
+    {
+      "id": "version_lines",
+      "transform": "json_parse",
+      "input": "{{step.quotation.record.lines}}"
+    },
+    {
+      "id": "wanted",
+      "transform": "ternary",
+      "if": "{{config.yes}}",
+      "then": "accepted",
+      "else": "declined"
+    },
+    {
+      "id": "asked_for",
+      "transform": "ternary",
+      "if": "{{config.yes}}",
+      "then": "{{config.chosen}}",
+      "else": []
+    },
+    {
+      "id": "picked",
+      "transform": "filter",
+      "array": "{{step.version_lines}}",
+      "field": "id",
+      "operator": "in",
+      "value": "{{step.asked_for}}"
+    },
+    {
+      "id": "chosen",
+      "transform": "pluck",
+      "array": "{{step.picked}}",
+      "field": "id"
+    },
+    {
+      "id": "chosen_text",
+      "transform": "json_stringify",
+      "input": "{{step.chosen}}"
+    },
+    {
+      "id": "chosen_total_sum",
+      "transform": "sum",
+      "array": "{{step.picked}}",
+      "field": "total"
+    },
+    {
+      "id": "chosen_total_rounded",
+      "transform": "round",
+      "input": "{{step.chosen_total_sum}}",
+      "precision": 2
+    },
+    {
+      "id": "chosen_total",
+      "transform": "decimal_math",
+      "left": "{{step.chosen_total_rounded}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 2
+    },
+    {
+      "id": "screen_total",
+      "transform": "decimal_math",
+      "left": "{{config.total}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 2
+    },
+    {
+      "id": "chosen_count",
+      "transform": "count",
+      "input": "{{step.chosen}}"
+    },
+    {
+      "id": "asked_count",
+      "transform": "count",
+      "input": "{{step.asked_for}}"
+    },
+    {
+      "id": "line_count",
+      "transform": "count",
+      "input": "{{step.version_lines}}"
+    },
+    {
+      "id": "nothing_picked",
+      "transform": "all",
+      "conditions": [
+        "{{config.yes}} equal true",
+        "{{step.chosen_count}} equal 0"
+      ]
+    },
+    {
+      "id": "pick_one",
+      "guard": "{{step.nothing_picked}} equal true",
+      "fail_reason": "Choose at least one line, or say no to all of them."
+    },
+    {
+      "id": "offered",
+      "op": "recued-workshop.auto-repair.line.search",
+      "args": {
+        "filters": {
+          "visit_ref": "{{step.quotation.record.visit_ref}}",
+          "state": "offered"
+        },
+        "limit": 200
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "its_lines",
+      "transform": "filter",
+      "array": "{{step.offered.records}}",
+      "field": "quotation_ref",
+      "operator": "equal",
+      "value": "quotation/{{step.quotation.record.id}}"
+    },
+    {
+      "id": "split",
+      "transform": "partition",
+      "array": "{{step.its_lines}}",
+      "field": "id",
+      "operator": "in",
+      "value": "{{step.chosen}}"
+    },
+    {
+      "id": "live_count",
+      "transform": "count",
+      "input": "{{step.split.matched}}"
+    },
+    {
+      "id": "answered",
+      "transform": "compare",
+      "left": "{{step.quotation.record.state}}",
+      "operator": "in",
+      "right": [
+        "accepted",
+        "declined"
+      ]
+    },
+    {
+      "id": "already",
+      "transform": "all",
+      "conditions": [
+        "{{step.quotation.record.state}} equal {{step.wanted}}",
+        "{{step.quotation.record.chosen}} equal {{step.chosen_text}}"
+      ]
+    },
+    {
+      "id": "other_answer",
+      "transform": "all",
+      "conditions": [
+        "{{step.answered}} equal true",
+        "{{step.already}} equal false"
+      ]
+    },
+    {
+      "id": "to_check",
+      "transform": "all",
+      "conditions": [
+        "{{step.answered}} equal false",
+        "{{config.yes}} equal true"
+      ]
+    },
+    {
+      "id": "days_left",
+      "transform": "date_diff",
+      "from": "{{step.today}}",
+      "to": "{{step.quotation.record.valid_until}}",
+      "unit": "days"
+    },
+    {
+      "id": "expired",
+      "transform": "all",
+      "conditions": [
+        "{{step.answered}} equal false",
+        "{{step.days_left}} less 0"
+      ]
+    },
+    {
+      "id": "screen_off",
+      "transform": "any",
+      "conditions": [
+        "{{step.chosen_total}} not_equal {{step.screen_total}}",
+        "{{step.chosen_count}} not_equal {{step.asked_count}}"
+      ]
+    },
+    {
+      "id": "price_wrong",
+      "transform": "all",
+      "conditions": [
+        "{{step.to_check}} equal true",
+        "{{step.screen_off}} equal true"
+      ]
+    },
+    {
+      "id": "changing",
+      "transform": "all",
+      "conditions": [
+        "{{step.to_check}} equal true",
+        "{{step.live_count}} not_equal {{step.chosen_count}}"
+      ]
+    },
+    {
+      "id": "reasons",
+      "transform": "filter",
+      "array": [
+        {
+          "is": "{{step.other_answer}}",
+          "why": "answered",
+          "say": "This quotation was already answered."
+        },
+        {
+          "is": "{{step.quotation.record.state}}",
+          "why": "newer",
+          "say": "The shop has sent a newer quotation. Nothing was kept from this one."
+        },
+        {
+          "is": "{{step.expired}}",
+          "why": "expired",
+          "say": "This quotation is no longer valid. Ask the shop for a new one."
+        },
+        {
+          "is": "{{step.price_wrong}}",
+          "why": "price",
+          "say": "The price has changed since this page was opened. Nothing was kept. Here is the price now."
+        },
+        {
+          "is": "{{step.changing}}",
+          "why": "changing",
+          "say": "The shop is changing this quotation. Nothing was kept; the new one comes at the same link."
+        }
+      ],
+      "field": "is",
+      "operator": "in",
+      "value": [
+        true,
+        "replaced"
+      ]
+    },
+    {
+      "id": "refused",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": false,
+          "why": "{{step.reasons.0.why}}",
+          "say": "{{step.reasons.0.say}}",
+          "state": "{{step.quotation.record.state}}"
+        }
+      ],
+      "skip_when": "{{step.reasons}} is_empty",
+      "stop_when": "{{step.reasons}} is_not_empty"
+    },
+    {
+      "id": "extra",
+      "transform": "compare",
+      "left": "{{step.quotation.record.extra}}",
+      "operator": "equal",
+      "right": true
+    },
+    {
+      "id": "agreed",
+      "transform": "any",
+      "conditions": [
+        "{{config.yes}} equal true",
+        "{{step.extra}} equal true"
+      ]
+    },
+    {
+      "id": "back_to_work",
+      "transform": "all",
+      "conditions": [
+        "{{step.extra}} equal true",
+        "{{step.visit.record.counts_as}} equal ready"
+      ]
+    },
+    {
+      "id": "goes_ahead",
+      "transform": "any",
+      "conditions": [
+        "{{step.extra}} equal false",
+        "{{step.back_to_work}} equal true"
+      ]
+    },
+    {
+      "id": "moves",
+      "transform": "all",
+      "conditions": [
+        "{{config.yes}} equal true",
+        "{{step.goes_ahead}} equal true"
+      ]
+    },
+    {
+      "id": "place",
+      "transform": "ternary",
+      "if": "{{step.moves}}",
+      "then": {
+        "stage": "approved",
+        "counts_as": "approved"
+      },
+      "else": {
+        "stage": "{{step.visit.record.stage}}",
+        "counts_as": "{{step.visit.record.counts_as}}"
+      }
+    },
+    {
+      "id": "agreed_before",
+      "transform": "ternary",
+      "if": "{{step.extra}}",
+      "then": "{{step.visit.record.agreed_total}}",
+      "else": "0"
+    },
+    {
+      "id": "agreed_total",
+      "transform": "decimal_math",
+      "left": "{{step.agreed_before}}",
+      "operator": "add",
+      "right": "{{step.chosen_total}}",
+      "decimal_places": 4
+    },
+    {
+      "id": "said",
+      "transform": "ternary",
+      "if": "{{config.yes}}",
+      "then": "The driver said yes {{config.how}} to {{step.chosen_count}} of {{step.line_count}} lines, {{step.chosen_total}} {{step.quotation.record.currency}}",
+      "else": "The driver said no {{config.how}}"
+    },
+    {
+      "id": "yes_ops",
+      "transform": "map",
+      "array": "{{step.split.matched}}",
+      "expression": {
+        "entity": "line",
+        "action": "update",
+        "args": {
+          "id": "{{item.id}}",
+          "expected_version": 1,
+          "expected_revision": "{{item._record.revision}}",
+          "set": {
+            "state": "accepted",
+            "decided_at": "{{step.now}}",
+            "changed_by": "{{step.person.record.name}}",
+            "changed_by_id": "{{step.person.record.id}}"
+          }
+        }
+      }
+    },
+    {
+      "id": "no_ops",
+      "transform": "map",
+      "array": "{{step.split.unmatched}}",
+      "expression": {
+        "entity": "line",
+        "action": "update",
+        "args": {
+          "id": "{{item.id}}",
+          "expected_version": 1,
+          "expected_revision": "{{item._record.revision}}",
+          "set": {
+            "state": "declined",
+            "decided_at": "{{step.now}}",
+            "changed_by": "{{step.person.record.name}}",
+            "changed_by_id": "{{step.person.record.id}}"
+          }
+        }
+      }
+    },
+    {
+      "id": "title",
+      "transform": "default",
+      "value": "{{step.visit.record.plate}}",
+      "fallback": "{{step.visit.record.car}}"
+    },
+    {
+      "id": "main_ops",
+      "transform": "flatten",
+      "array": [
+        [
+          {
+            "entity": "visit",
+            "action": "update",
+            "args": {
+              "id": "{{step.visit.record.id}}",
+              "expected_version": 1,
+              "expected_revision": "{{step.visit.record._record.revision}}",
+              "set": {
+                "stage": "{{step.place.stage}}",
+                "counts_as": "{{step.place.counts_as}}",
+                "waiting": false,
+                "agreed": "{{step.agreed}}",
+                "agreed_total": "{{step.agreed_total}}",
+                "answered_at": "{{step.now}}",
+                "changed_by": "{{step.person.record.name}}",
+                "changed_by_id": "{{step.person.record.id}}",
+                "last_change": "{{step.said}}"
+              },
+              "unset": []
+            }
+          }
+        ],
+        [
+          {
+            "entity": "quotation",
+            "action": "update",
+            "args": {
+              "id": "{{step.quotation.record.id}}",
+              "expected_version": 1,
+              "expected_revision": "{{step.quotation.record._record.revision}}",
+              "set": {
+                "state": "{{step.wanted}}",
+                "chosen": "{{step.chosen_text}}",
+                "chosen_total": "{{step.chosen_total}}",
+                "answered_by": "{{step.person.record.name}}",
+                "how": "{{config.how}}",
+                "answered_at": "{{step.now}}"
+              }
+            }
+          }
+        ]
+      ]
+    },
+    {
+      "id": "ops",
+      "transform": "flatten",
+      "array": [
+        "{{step.main_ops}}",
+        "{{step.yes_ops}}",
+        "{{step.no_ops}}"
+      ]
+    },
+    {
+      "id": "saved",
+      "op": "recued-workshop.auto-repair.visit.batch",
+      "skip_when": "{{step.already}} equal true",
+      "args": {
+        "ops": "{{step.ops}}"
+      }
+    },
+    {
+      "id": "after",
+      "transform": "coalesce",
+      "values": [
+        "{{step.saved.results.0.record}}",
+        "{{step.visit.record}}"
+      ]
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "auto-repair-{{step.after.id}}-r{{step.after._record.revision}}",
+        "values": {
+          "who": "{{step.after.changed_by}}",
+          "person_id": "{{step.after.changed_by_id}}",
+          "industry": "auto-repair",
+          "thing": "{{step.after.id}}",
+          "title": "{{step.title}}",
+          "what": "{{step.after.last_change}}"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "already": "{{step.already}}",
+          "id": "{{step.after.id}}",
+          "revision": "{{step.after._record.revision}}",
+          "stage": "{{step.after.stage}}",
+          "say": "{{step.said}}."
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.refused"
+      },
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

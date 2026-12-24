@@ -1,0 +1,97 @@
+{
+  "layout": 1,
+  "name": "Queue Desk",
+  "words": {
+    "thing": "number",
+    "things": "numbers",
+    "customer": "visitor",
+    "nothing_on": "Nothing is turned on for you yet. Ask the owner."
+  },
+  "look": {
+    "accent": "#2f6f57",
+    "corners": "round",
+    "font": "rounded",
+    "spacing": "roomy",
+    "colors": {
+      "light": { "background": "#f4f8f5", "text": "#1d2b24", "accent": "#2f6f57" },
+      "dark": { "background": "#16251e", "text": "#e8f1ec", "accent": "#7fbf9c" }
+    }
+  },
+  "fields": {
+    "queue": { "label": "Line", "choices": "pick-waiting-line" },
+    "need": { "label": "What they need", "help": "Whoever serves them reads it.", "long": true },
+    "people": { "label": "How many people" },
+    "visitor_name": { "label": "Name" },
+    "visitor_phone": { "label": "Phone", "keyboard": "tel" },
+    "counter": { "label": "Counter", "choices": "pick-service-counter" }
+  },
+  "stages": [
+    { "id": "waiting", "name": "In line", "by_hand": false },
+    { "id": "called", "name": "Called", "by_hand": false },
+    { "id": "skipped", "name": "Did not come", "by_hand": false }
+  ],
+  "screens": [
+    {
+      "id": "give",
+      "name": "Give a number",
+      "block": "form",
+      "on": ["phone", "desk"],
+      "runs": "give-queue-number",
+      "groups": [
+        { "name": "Who", "fields": ["visitor_name", "visitor_phone"] },
+        { "name": "What for", "fields": ["queue", "need", "people"] }
+      ],
+      "button": "Give a number",
+      "keeps": ["queue"],
+      "opens": "given"
+    },
+    {
+      "id": "given",
+      "name": "Number given",
+      "block": "page",
+      "on": ["phone", "desk"],
+      "from": "see-queue-number"
+    },
+    {
+      "id": "call",
+      "name": "Call the next",
+      "block": "form",
+      "on": ["phone", "desk"],
+      "runs": "call-next-number",
+      "groups": [
+        { "name": "Where you are", "fields": ["counter", "queue"] }
+      ],
+      "button": "Call the next",
+      "keeps": ["counter", "queue"],
+      "opens": "ticket"
+    },
+    {
+      "id": "line",
+      "name": "Who is in line",
+      "block": "board",
+      "on": ["phone", "desk"],
+      "from": "see-waiting-line",
+      "card": { "title": "number", "lines": ["visitor", "need", "queue", "counter"], "since": "since" },
+      "opens": "ticket"
+    },
+    {
+      "id": "ticket",
+      "name": "Number",
+      "block": "page",
+      "on": ["phone", "desk"],
+      "from": "see-queue-number",
+      "actions": [
+        { "name": "Finished", "runs": "finish-queue-number", "stages": ["waiting", "called", "skipped"], "main": ["called"], "fields": [] },
+        { "name": "Did not come", "runs": "pass-queue-number", "stages": ["called"], "fields": [] },
+        { "name": "Back in the line", "runs": "put-queue-number-back", "stages": ["skipped"], "main": ["skipped"], "fields": [] }
+      ]
+    },
+    {
+      "id": "now",
+      "name": "Now calling",
+      "block": "number",
+      "on": ["wall"],
+      "from": "now-calling"
+    }
+  ]
+}

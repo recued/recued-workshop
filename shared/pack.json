@@ -1,0 +1,630 @@
+{
+  "manifest_version": 2,
+  "min_recued_version": "26.12.15",
+  "slug": "shop-app",
+  "publisher": "recued-workshop",
+  "name": "Shop App",
+  "description": "Use Shop App in Recued with the shop app, where people who work for you see and do only what you turned on for them. It keeps who they are, what each of them changed, and the shop’s own words, colours and stages. It holds no industry of its own: install the one you work in, such as Auto Repair, beside it.",
+  "version": 1,
+  "recipes": [],
+  "requires": [
+    "install_bulk_pack"
+  ],
+  "tags": [
+    "pack:shop-app",
+    "shop",
+    "staff",
+    "people",
+    "layout",
+    "records",
+    "local-first",
+    "workflow"
+  ],
+  "pack_kind": "app_pack",
+  "service_kind": "workflow",
+  "contents": [
+    {
+      "type": "composition",
+      "composition": {
+        "schema_version": 1,
+        "slug": "shop-app",
+        "ingredients": [
+          {
+            "slug": "shop-app-records",
+            "kind": "storage",
+            "entities": {
+              "person": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "person.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "name",
+                    "field_path": "s1",
+                    "type": "string",
+                    "source_operation": "person.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "status",
+                    "field_path": "s2",
+                    "type": "string",
+                    "source_operation": "person.get"
+                  },
+                  {
+                    "maps_to": "gone_at",
+                    "field_path": "dt1",
+                    "type": "datetime",
+                    "optional": true,
+                    "date_granularity": "datetime",
+                    "source_operation": "person.get"
+                  }
+                ]
+              },
+              "change": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "change.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "who",
+                    "field_path": "s1",
+                    "type": "string",
+                    "source_operation": "change.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "person_id",
+                    "field_path": "s6",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "change.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "industry",
+                    "field_path": "s2",
+                    "type": "string",
+                    "source_operation": "change.get"
+                  },
+                  {
+                    "maps_to": "thing",
+                    "field_path": "s3",
+                    "type": "string",
+                    "source_operation": "change.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "title",
+                    "field_path": "s4",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "change.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "what",
+                    "field_path": "s5",
+                    "type": "string",
+                    "source_operation": "change.get",
+                    "pii": "content"
+                  }
+                ]
+              },
+              "layout": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "layout.get"
+                  },
+                  {
+                    "maps_to": "changes",
+                    "field_path": "t1",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "layout.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "draft",
+                    "field_path": "t2",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "layout.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "note",
+                    "field_path": "s1",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "layout.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "drafted_at",
+                    "field_path": "dt1",
+                    "type": "datetime",
+                    "optional": true,
+                    "date_granularity": "datetime",
+                    "source_operation": "layout.get"
+                  },
+                  {
+                    "maps_to": "published_at",
+                    "field_path": "dt2",
+                    "type": "datetime",
+                    "optional": true,
+                    "date_granularity": "datetime",
+                    "source_operation": "layout.get"
+                  }
+                ]
+              },
+              "layout_before": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "layout_before.search"
+                  },
+                  {
+                    "maps_to": "layout_ref",
+                    "field_path": "r1",
+                    "type": "string",
+                    "source_operation": "layout_before.search"
+                  },
+                  {
+                    "maps_to": "changes",
+                    "field_path": "t1",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "layout_before.search",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "note",
+                    "field_path": "s1",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "layout_before.search",
+                    "pii": "content"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "operations": [
+          {
+            "op": "person.get",
+            "ingredient": "shop-app-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read one person of the shop by the contract their key belongs to.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "person"
+            }
+          },
+          {
+            "op": "person.search",
+            "ingredient": "shop-app-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Page the people of the shop, by whether they still work there.",
+            "args": [
+              {
+                "key": "filters",
+                "type": "object"
+              },
+              {
+                "key": "sort",
+                "type": "string"
+              },
+              {
+                "key": "cursor",
+                "type": "string"
+              },
+              {
+                "key": "limit",
+                "type": "number"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "search",
+              "entity": "person",
+              "filter_fields": [
+                "status",
+                "name"
+              ],
+              "sort_fields": [
+                "_record.created_at"
+              ]
+            }
+          },
+          {
+            "op": "person.create",
+            "ingredient": "shop-app-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Put a person on the shop’s list. Under the contract their key belongs to.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string"
+              },
+              {
+                "key": "values",
+                "type": "object",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "create",
+              "entity": "person"
+            }
+          },
+          {
+            "op": "person.update",
+            "ingredient": "shop-app-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Change a person’s name, or mark them as gone or back. Nothing is written when somebody changed it since it was read.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              },
+              {
+                "key": "expected_version",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "expected_revision",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "set",
+                "type": "object"
+              },
+              {
+                "key": "unset",
+                "type": "array"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "update",
+              "entity": "person"
+            }
+          },
+          {
+            "op": "change.get",
+            "ingredient": "shop-app-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read one line of what staff changed.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "change"
+            }
+          },
+          {
+            "op": "change.search",
+            "ingredient": "shop-app-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Page what staff changed, newest first, for one person or one thing.",
+            "args": [
+              {
+                "key": "filters",
+                "type": "object"
+              },
+              {
+                "key": "sort",
+                "type": "string"
+              },
+              {
+                "key": "cursor",
+                "type": "string"
+              },
+              {
+                "key": "limit",
+                "type": "number"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "search",
+              "entity": "change",
+              "filter_fields": [
+                "industry",
+                "thing",
+                "person_id",
+                "who"
+              ],
+              "sort_fields": [
+                "_record.created_at"
+              ]
+            }
+          },
+          {
+            "op": "change.create",
+            "ingredient": "shop-app-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Write down who did it. One line for each change: who made it, to what, and what it was. The same id leaves one line.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string"
+              },
+              {
+                "key": "values",
+                "type": "object",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "create",
+              "entity": "change"
+            }
+          },
+          {
+            "op": "layout.get",
+            "ingredient": "shop-app-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read the shop’s own changes to one layout, and the draft that waits to be published.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "layout"
+            }
+          },
+          {
+            "op": "layout.search",
+            "ingredient": "shop-app-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "List the layouts this shop has changed.",
+            "args": [
+              {
+                "key": "filters",
+                "type": "object"
+              },
+              {
+                "key": "sort",
+                "type": "string"
+              },
+              {
+                "key": "cursor",
+                "type": "string"
+              },
+              {
+                "key": "limit",
+                "type": "number"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "search",
+              "entity": "layout",
+              "filter_fields": [
+                "published_at"
+              ],
+              "sort_fields": [
+                "_record.updated_at"
+              ]
+            }
+          },
+          {
+            "op": "layout.create",
+            "ingredient": "shop-app-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Start this shop’s own changes to one layout.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string"
+              },
+              {
+                "key": "values",
+                "type": "object",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "create",
+              "entity": "layout"
+            }
+          },
+          {
+            "op": "layout.update",
+            "ingredient": "shop-app-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Change the shop’s own layout. The draft, or what is published. Nothing is written when somebody changed it since it was read.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              },
+              {
+                "key": "expected_version",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "expected_revision",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "set",
+                "type": "object"
+              },
+              {
+                "key": "unset",
+                "type": "array"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "update",
+              "entity": "layout"
+            }
+          },
+          {
+            "op": "layout_before.search",
+            "ingredient": "shop-app-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "List what was published before, newest first.",
+            "args": [
+              {
+                "key": "filters",
+                "type": "object"
+              },
+              {
+                "key": "sort",
+                "type": "string"
+              },
+              {
+                "key": "cursor",
+                "type": "string"
+              },
+              {
+                "key": "limit",
+                "type": "number"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "search",
+              "entity": "layout_before",
+              "filter_fields": [
+                "layout_ref"
+              ],
+              "sort_fields": [
+                "_record.created_at"
+              ]
+            }
+          },
+          {
+            "op": "layout_before.create",
+            "ingredient": "shop-app-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Keep the layout that was published before.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string"
+              },
+              {
+                "key": "values",
+                "type": "object",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "create",
+              "entity": "layout_before"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "recipe",
+      "slug": "set-up-shop-phone",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "list-shop-people",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "update-shop-person",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "list-staff-changes",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "change-shop-layout",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "shop-layouts",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "shop-app-require-records-runtime",
+      "version": 1,
+      "visible": false
+    }
+  ]
+}

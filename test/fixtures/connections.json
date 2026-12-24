@@ -1,0 +1,90 @@
+{
+ "how": "Taken from a real Linux 7.2, a Mac (Darwin 27.3) and a Windows 11 on 2026-12-23: only the rows of the ports in question, with other names for the account and the computer. In each, `from` is the port the app has and `port` the one it asks. The strangers are programs of other accounts.",
+ "linux": {
+  "uid": 1002,
+  "ours": {
+   "port": 7001,
+   "from": 55348,
+   "tcp": "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   2: 0100007F:1B59 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1002        0 9020855 1 0000000000000000 100 0 0 10 0\n   4: 0100007F:D834 0100007F:1B59 01 00000000:00000000 00:00000000 00000000  1002        0 9021708 2 0000000000000000 20 0 0 10 -1\n   5: 0100007F:1B59 0100007F:D834 01 00000000:00000000 00:00000000 00000000  1002        0 9021709 1 0000000000000000 20 0 0 10 -1\n",
+   "tcp6": "  sl  local_address                         remote_address                        st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+  },
+  "every_address": {
+   "port": 7002,
+   "from": 59276,
+   "tcp": "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   5: 0100007F:E78C 0100007F:1B5A 01 00000000:00000000 00:00000000 00000000  1002        0 9021711 2 0000000000000000 20 0 0 10 -1\n",
+   "tcp6": "  sl  local_address                         remote_address                        st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   1: 00000000000000000000000000000000:1B5A 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000  1002        0 9015172 1 0000000000000000 100 0 0 10 0\n   2: 0000000000000000FFFF00000100007F:1B5A 0000000000000000FFFF00000100007F:E78C 01 00000000:00000000 00:00000000 00000000  1002        0 9015173 1 0000000000000000 20 0 0 10 -1\n"
+  },
+  "by_ipv6": {
+   "port": 7002,
+   "from": 49964,
+   "tcp": "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   5: 0100007F:E78C 0100007F:1B5A 06 00000000:00000000 03:00001767 00000000     0        0 0 3 0000000000000000\n",
+   "tcp6": "  sl  local_address                         remote_address                        st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   1: 00000000000000000000000000000000:1B5A 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000  1002        0 9015172 1 0000000000000000 100 0 0 10 0\n   2: 00000000000000000000000001000000:C32C 00000000000000000000000001000000:1B5A 01 00000000:00000000 00:00000000 00000000  1002        0 9021712 2 0000000000000000 20 0 0 10 -1\n   3: 00000000000000000000000001000000:1B5A 00000000000000000000000001000000:C32C 01 00000000:00000000 00:00000000 00000000  1002        0 9021713 1 0000000000000000 20 0 0 10 -1\n"
+  },
+  "stranger": {
+   "port": 7003,
+   "from": 39374,
+   "tcp": "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   3: 0100007F:1B5B 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1001        0 9017906 1 0000000000000000 100 0 0 10 0\n   5: 0100007F:99CE 0100007F:1B5B 01 00000000:00000000 00:00000000 00000000  1002        0 9021714 2 0000000000000000 20 0 0 10 -1\n   6: 0100007F:1B5B 0100007F:99CE 01 00000000:00000000 00:00000000 00000000  1001        0 9021715 1 0000000000000000 20 0 0 10 -1\n",
+   "tcp6": "  sl  local_address                         remote_address                        st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+  },
+  "stranger_every_address": {
+   "port": 7004,
+   "from": 51226,
+   "tcp": "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   7: 0100007F:C81A 0100007F:1B5C 01 00000000:00000000 00:00000000 00000000  1002        0 9021716 2 0000000000000000 20 0 0 10 -1\n",
+   "tcp6": "  sl  local_address                         remote_address                        st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   0: 00000000000000000000000000000000:1B5C 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000  1001        0 9016972 1 0000000000000000 100 0 0 10 0\n   3: 0000000000000000FFFF00000100007F:1B5C 0000000000000000FFFF00000100007F:C81A 01 00000000:00000000 00:00000000 00000000  1001        0 9016976 1 0000000000000000 20 0 0 10 -1\n"
+  },
+  "computer": {
+   "port": 7005,
+   "from": 36034,
+   "tcp": "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   0: 00000000:1B5D 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 9021687 1 0000000000000000 100 0 0 10 0\n   4: 0100007F:1B5D 0100007F:8CC2 01 00000000:00000000 00:00000000 00000000     0        0 9021718 1 0000000000000000 20 0 0 10 -1\n   8: 0100007F:8CC2 0100007F:1B5D 01 00000000:00000000 00:00000000 00000000  1002        0 9021717 2 0000000000000000 20 0 0 10 -1\n",
+   "tcp6": "  sl  local_address                         remote_address                        st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+  },
+  "waits": {
+   "port": 7006,
+   "from": 43822,
+   "tcp": "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   1: 0100007F:1B5E 00000000:0000 0A 00000000:00000001 00:00000000 00000000  1001        0 9017916 2 0000000000000000 100 0 0 10 0\n   7: 0100007F:AB2E 0100007F:1B5E 01 00000000:00000000 00:00000000 00000000  1002        0 9021719 2 0000000000000000 20 0 0 10 -1\n   8: 0100007F:1B5E 0100007F:AB2E 01 00000000:00000000 00:00000000 00000000  1001        0 0 1 0000000000000000 20 0 0 10 -1\n",
+   "tcp6": "  sl  local_address                         remote_address                        st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+  }
+ },
+ "darwin": {
+  "ours": {
+   "port": 58533,
+   "from": 58534,
+   "lsof": "p54691\nf12\nn127.0.0.1:58533\nf13\nn127.0.0.1:58534->127.0.0.1:58533\nf14\nn127.0.0.1:58533->127.0.0.1:58534\n"
+  },
+  "every_address": {
+   "port": 58535,
+   "from": 58536,
+   "lsof": "p54691\nf13\nn*:58535\nf14\nn127.0.0.1:58535->127.0.0.1:58536\nf15\nn127.0.0.1:58536->127.0.0.1:58535\n"
+  },
+  "by_ipv6": {
+   "port": 58535,
+   "from": 58537,
+   "lsof": "p54691\nf13\nn*:58535\nf14\nn[::1]:58535->[::1]:58537\nf15\nn[::1]:58537->[::1]:58535\n"
+  },
+  "waits": {
+   "port": 58535,
+   "from": 58538,
+   "lsof": "p54691\nf13\nn*:58535\nf15\nn127.0.0.1:58538->127.0.0.1:58535\n"
+  },
+  "stranger": {
+   "port": 445,
+   "from": 58539,
+   "lsof": "p54691\nf14\nn127.0.0.1:58539->127.0.0.1:445\n"
+  }
+ },
+ "win32": {
+  "whoami": "shop-pc\\owner\r\n",
+  "ours": {
+   "port": 7021,
+   "from": 58361,
+   "netstat": "\r\nActive Connections\r\n\r\n  Proto  Local Address          Foreign Address        State           PID\r\n  TCP    127.0.0.1:7021         0.0.0.0:0              LISTENING       2624\r\n  TCP    127.0.0.1:7021         127.0.0.1:58361        ESTABLISHED     2624\r\n  TCP    127.0.0.1:58361        127.0.0.1:7021         ESTABLISHED     2492\r",
+   "tasklist": "\"node.exe\",\"2624\",\"Services\",\"0\",\"54,516 K\"\r\n"
+  },
+  "stranger": {
+   "port": 7010,
+   "from": 58362,
+   "netstat": "\r\nActive Connections\r\n\r\n  Proto  Local Address          Foreign Address        State           PID\r\n  TCP    127.0.0.1:7010         0.0.0.0:0              LISTENING       2496\r\n  TCP    127.0.0.1:7010         127.0.0.1:58362        ESTABLISHED     2496\r\n  TCP    127.0.0.1:58345        127.0.0.1:7010         TIME_WAIT       0\r\n  TCP    127.0.0.1:58347        127.0.0.1:7010         TIME_WAIT       0\r\n  TCP    127.0.0.1:58356        127.0.0.1:7010         TIME_WAIT       0\r\n  TCP    127.0.0.1:58359        127.0.0.1:7010         TIME_WAIT       0\r\n  TCP    127.0.0.1:58362        127.0.0.1:7010         ESTABLISHED     2492\r",
+   "tasklist": "INFO: No tasks are running which match the specified criteria.\r\n"
+  }
+ }
+}

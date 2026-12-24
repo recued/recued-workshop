@@ -1,0 +1,820 @@
+{
+  "recipe_id": "auto-repair-layout",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "The repair shop’s layout",
+    "description": "Use “The repair shop’s layout” in Recued. It hands over the layout the shop app draws a repair shop from: its words, stages, screens and the points of an inspection. Read it before you change the layout, so your changes name stages and points that exist.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "shop",
+      "layout"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair"
+  ],
+  "variables": {},
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "layout": 1,
+          "name": "Auto repair",
+          "words": {
+            "thing": "car",
+            "things": "cars",
+            "customer": "driver",
+            "offer": "quotation"
+          },
+          "look": {
+            "accent": "#0b5fa5",
+            "corners": "soft",
+            "font": "system"
+          },
+          "stages": [
+            {
+              "id": "received",
+              "name": "Waiting for inspection",
+              "tells": "Your car is with us. We look at it next."
+            },
+            {
+              "id": "inspected",
+              "name": "Ready to quote",
+              "tells": "We have looked at your car and are working out what it needs."
+            },
+            {
+              "id": "quoted",
+              "name": "With the driver",
+              "by_hand": false,
+              "tells": "We need your answer to go on."
+            },
+            {
+              "id": "approved",
+              "name": "Go ahead",
+              "tells": "We are working on your car."
+            },
+            {
+              "id": "ready",
+              "name": "Ready to collect",
+              "tells": "Your car is ready. You can collect it."
+            }
+          ],
+          "pictures": {
+            "runs": "add-car-picture",
+            "changes": "change-car-picture",
+            "keep_video_days": 90
+          },
+          "fields": {
+            "plate": {
+              "label": "Number plate",
+              "capitals": true
+            },
+            "car": {
+              "label": "Car",
+              "help": "Make, model and colour, as the shop would say it."
+            },
+            "mileage": "Mileage",
+            "customer_name": "Driver",
+            "customer_phone": {
+              "label": "Phone",
+              "keyboard": "tel"
+            },
+            "customer_email": {
+              "label": "Email",
+              "keyboard": "email"
+            },
+            "wrong": {
+              "label": "What is wrong",
+              "long": true,
+              "help": "In the driver’s words."
+            },
+            "promised_on": "Promised for",
+            "deposit": "Deposit",
+            "agreed_total": "Agreed",
+            "next_due": {
+              "label": "Next service or inspection",
+              "help": "If you know the day. A month before it, the driver is on the list “To contact”."
+            },
+            "work": "Work",
+            "on_day": "When",
+            "total": "Total",
+            "valid_until": "Valid until",
+            "what": "What",
+            "hours": "Hours",
+            "quantity": "Quantity",
+            "price": {
+              "label": "Price",
+              "help": "For one hour or one part. Leave it empty on work to use the shop’s hourly rate."
+            },
+            "words": {
+              "label": "In the driver’s words",
+              "long": true,
+              "help": "This is what the driver reads. Leave it empty to show the line as you wrote it."
+            },
+            "part": "Part number",
+            "stage": "Stage",
+            "reason": "Why",
+            "how": "How did they say it?",
+            "service": {
+              "label": "What for",
+              "choices": "see-free-times"
+            },
+            "when": {
+              "label": "Day and time",
+              "times": "see-free-times",
+              "of": "service",
+              "over": "anyway"
+            },
+            "anyway": "Also when it is full or closed"
+          },
+          "screens": [
+            {
+              "id": "cars",
+              "name": "Cars",
+              "block": "board",
+              "from": "see-cars",
+              "on": [
+                "phone",
+                "desk",
+                "wall"
+              ],
+              "opens": "car",
+              "card": {
+                "title": "plate",
+                "lines": [
+                  "car",
+                  "customer",
+                  "wrong"
+                ],
+                "alert": "question",
+                "due": "promised",
+                "since": "changed"
+              }
+            },
+            {
+              "id": "bookings",
+              "name": "Bookings",
+              "block": "board",
+              "from": "see-bookings",
+              "on": [
+                "phone",
+                "desk"
+              ],
+              "opens": "booking",
+              "stages": [
+                {
+                  "id": "asked",
+                  "name": "To confirm"
+                },
+                {
+                  "id": "cancelled",
+                  "name": "Cancelled by the driver",
+                  "hide": true
+                },
+                {
+                  "id": "missed",
+                  "name": "Not come yet"
+                },
+                {
+                  "id": "today",
+                  "name": "Today"
+                },
+                {
+                  "id": "tomorrow",
+                  "name": "Tomorrow"
+                },
+                {
+                  "id": "later",
+                  "name": "Later"
+                }
+              ],
+              "every": 15,
+              "counts": "todo",
+              "card": {
+                "title": "title",
+                "lines": [
+                  "car",
+                  "work",
+                  "customer"
+                ],
+                "alert": "news",
+                "due": "day"
+              }
+            },
+            {
+              "id": "contact",
+              "name": "To contact",
+              "block": "board",
+              "from": "see-who-to-contact",
+              "on": [
+                "phone",
+                "desk"
+              ],
+              "opens": "message",
+              "stages": [
+                {
+                  "id": "ready",
+                  "name": "Ready to collect",
+                  "hide": true
+                },
+                {
+                  "id": "tomorrow",
+                  "name": "Comes next",
+                  "hide": true
+                },
+                {
+                  "id": "quotation",
+                  "name": "No answer yet",
+                  "hide": true
+                },
+                {
+                  "id": "declined",
+                  "name": "Said no to work",
+                  "hide": true
+                },
+                {
+                  "id": "due",
+                  "name": "Next service",
+                  "hide": true
+                },
+                {
+                  "id": "thanks",
+                  "name": "Say thank you",
+                  "hide": true
+                },
+                {
+                  "id": "done",
+                  "name": "Done today",
+                  "hide": true
+                }
+              ],
+              "every": 30,
+              "counts": "todo",
+              "empty": "Nobody to contact now.",
+              "card": {
+                "title": "title",
+                "lines": [
+                  "customer",
+                  "car",
+                  "what"
+                ],
+                "due": "day",
+                "since": "since"
+              }
+            },
+            {
+              "id": "receive",
+              "name": "Receive a car",
+              "block": "form",
+              "runs": "receive-car",
+              "on": [
+                "phone",
+                "desk"
+              ],
+              "opens": "car",
+              "pictures": "reception",
+              "groups": [
+                {
+                  "name": "The car",
+                  "fields": [
+                    "plate",
+                    "car",
+                    "mileage"
+                  ]
+                },
+                {
+                  "name": "The driver",
+                  "fields": [
+                    "customer_name",
+                    "customer_phone",
+                    "customer_email"
+                  ]
+                },
+                {
+                  "name": "What it needs",
+                  "fields": [
+                    "wrong",
+                    "promised_on",
+                    "deposit"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "book",
+              "name": "Book a car in",
+              "block": "form",
+              "runs": "book-car",
+              "on": [
+                "phone",
+                "desk"
+              ],
+              "opens": "booking",
+              "button": "Book it in",
+              "groups": [
+                {
+                  "name": "What it needs",
+                  "fields": [
+                    "service",
+                    "wrong"
+                  ],
+                  "needs_one": true
+                },
+                {
+                  "name": "When it comes",
+                  "fields": [
+                    "when",
+                    "anyway"
+                  ]
+                },
+                {
+                  "name": "The car",
+                  "fields": [
+                    "plate",
+                    "car"
+                  ],
+                  "needs_one": true
+                },
+                {
+                  "name": "The driver",
+                  "fields": [
+                    "customer_name",
+                    "customer_phone",
+                    "customer_email"
+                  ],
+                  "needs_one": true
+                }
+              ]
+            },
+            {
+              "id": "booking",
+              "name": "Booking",
+              "block": "page",
+              "from": "see-booking",
+              "link": "Here is your booking at {shop}. If you cannot come, please say so there: {link}",
+              "answers": {
+                "runs": "notice-booking",
+                "name": "Seen",
+                "title": "New from the driver"
+              },
+              "actions": [
+                {
+                  "name": "The car is here",
+                  "runs": "receive-booked-car",
+                  "opens": "car",
+                  "fields": [
+                    "mileage",
+                    "promised_on"
+                  ],
+                  "stages": [
+                    "asked",
+                    "missed",
+                    "today",
+                    "tomorrow",
+                    "later"
+                  ],
+                  "main": [
+                    "today",
+                    "missed"
+                  ]
+                },
+                {
+                  "name": "Confirm",
+                  "runs": "change-booking",
+                  "sets": {
+                    "confirm": true
+                  },
+                  "fields": [],
+                  "stages": [
+                    "asked"
+                  ],
+                  "main": [
+                    "asked"
+                  ]
+                },
+                {
+                  "name": "Choose another time",
+                  "runs": "change-booking",
+                  "fields": [
+                    "when",
+                    "anyway"
+                  ],
+                  "stages": [
+                    "asked",
+                    "missed",
+                    "today",
+                    "tomorrow",
+                    "later"
+                  ]
+                },
+                {
+                  "name": "It did not come",
+                  "runs": "end-booking",
+                  "sets": {
+                    "how": "did not come"
+                  },
+                  "fields": [],
+                  "stages": [
+                    "missed",
+                    "today"
+                  ],
+                  "confirm": "Did this car not come?"
+                },
+                {
+                  "name": "Correct details",
+                  "runs": "change-booking",
+                  "quiet": true,
+                  "fields": [
+                    "service",
+                    "wrong",
+                    "plate",
+                    "car",
+                    "customer_name",
+                    "customer_phone",
+                    "customer_email"
+                  ],
+                  "stages": [
+                    "asked",
+                    "missed",
+                    "today",
+                    "tomorrow",
+                    "later"
+                  ]
+                },
+                {
+                  "name": "Cancel the booking",
+                  "runs": "end-booking",
+                  "quiet": true,
+                  "fields": [
+                    "reason"
+                  ],
+                  "stages": [
+                    "asked",
+                    "missed",
+                    "today",
+                    "tomorrow",
+                    "later"
+                  ],
+                  "confirm": "Cancel this booking?"
+                }
+              ]
+            },
+            {
+              "id": "car",
+              "name": "Car",
+              "block": "page",
+              "from": "see-car",
+              "link": "Here you can see how your car is doing at {shop}: {link}",
+              "answers": {
+                "runs": "correct-car",
+                "sets": {
+                  "answered": true
+                }
+              },
+              "actions": [
+                {
+                  "name": "Inspect",
+                  "opens": "inspect",
+                  "stages": [
+                    "received",
+                    "inspected",
+                    "approved"
+                  ],
+                  "main": [
+                    "received"
+                  ]
+                },
+                {
+                  "name": "Work and parts",
+                  "opens": "quotation",
+                  "main": [
+                    "inspected",
+                    "quoted"
+                  ]
+                },
+                {
+                  "name": "Move on",
+                  "runs": "move-car",
+                  "stage": "next",
+                  "stages": [
+                    "received",
+                    "approved"
+                  ],
+                  "main": [
+                    "approved"
+                  ]
+                },
+                {
+                  "name": "Hand over",
+                  "runs": "hand-over-car",
+                  "stages": [
+                    "ready"
+                  ],
+                  "main": [
+                    "ready"
+                  ],
+                  "fields": [
+                    "mileage",
+                    "next_due"
+                  ],
+                  "confirm": "Hand over this car?"
+                },
+                {
+                  "name": "Correct details",
+                  "runs": "correct-car",
+                  "quiet": true,
+                  "fields": [
+                    "plate",
+                    "car",
+                    "mileage",
+                    "customer_name",
+                    "customer_phone",
+                    "customer_email",
+                    "wrong",
+                    "promised_on",
+                    "deposit"
+                  ]
+                },
+                {
+                  "name": "Move to another stage",
+                  "runs": "move-car",
+                  "quiet": true,
+                  "fields": [
+                    "stage"
+                  ]
+                },
+                {
+                  "name": "Cancel the visit",
+                  "runs": "cancel-visit",
+                  "quiet": true,
+                  "fields": [
+                    "deposit",
+                    "reason"
+                  ],
+                  "confirm": "Cancel this visit?"
+                }
+              ]
+            },
+            {
+              "id": "inspect",
+              "name": "Inspect",
+              "block": "checklist",
+              "from": "see-car",
+              "runs": "save-check",
+              "checklist": "inspection",
+              "pictures": true,
+              "marks": [
+                {
+                  "value": "ok",
+                  "name": "OK",
+                  "tone": "success"
+                },
+                {
+                  "value": "soon",
+                  "name": "Soon",
+                  "tone": "warning"
+                },
+                {
+                  "value": "now",
+                  "name": "Now",
+                  "tone": "danger"
+                }
+              ],
+              "then": {
+                "name": "Ready to quote",
+                "runs": "move-car",
+                "stage": "inspected",
+                "stages": [
+                  "received"
+                ]
+              }
+            },
+            {
+              "id": "quotation",
+              "name": "Work and parts",
+              "block": "lines",
+              "from": "see-car",
+              "runs": "save-line",
+              "kinds": [
+                {
+                  "value": "work",
+                  "name": "Work",
+                  "fields": [
+                    "what",
+                    "hours",
+                    "price",
+                    "words",
+                    "promised_on"
+                  ]
+                },
+                {
+                  "value": "part",
+                  "name": "Part",
+                  "fields": [
+                    "what",
+                    "part",
+                    "quantity",
+                    "price",
+                    "words",
+                    "promised_on"
+                  ]
+                }
+              ],
+              "words": "put-in-customer-words",
+              "sends": "send-quotation",
+              "emails": "email-quotation",
+              "records": "record-answer",
+              "remove": "removed",
+              "follow": [
+                {
+                  "do": "ordered",
+                  "name": "Ordered",
+                  "states": [
+                    "accepted"
+                  ],
+                  "kinds": [
+                    "part"
+                  ]
+                },
+                {
+                  "do": "done",
+                  "name": "Done",
+                  "states": [
+                    "accepted",
+                    "ordered"
+                  ]
+                },
+                {
+                  "do": "returned",
+                  "name": "Sent back",
+                  "states": [
+                    "ordered"
+                  ]
+                },
+                {
+                  "do": "kept",
+                  "name": "Kept",
+                  "states": [
+                    "ordered"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "message",
+              "name": "Message",
+              "block": "message",
+              "from": "see-message",
+              "runs": "note-contact",
+              "emails": "email-message"
+            },
+            {
+              "id": "offer",
+              "name": "For you",
+              "block": "offer",
+              "on": [
+                "customer"
+              ],
+              "from": "see-my-visit",
+              "runs": "answer-quotation",
+              "asks": "ask-the-shop",
+              "changes": "change-my-booking",
+              "times": "see-free-times"
+            },
+            {
+              "id": "booking-page",
+              "name": "Book a time",
+              "block": "book",
+              "on": [
+                "customer"
+              ],
+              "from": "see-free-times",
+              "runs": "book-online",
+              "groups": [
+                {
+                  "name": "What does your car need?",
+                  "fields": [
+                    "service",
+                    "wrong"
+                  ],
+                  "needs_one": true
+                },
+                {
+                  "name": "When will you bring it?",
+                  "fields": [
+                    "when"
+                  ]
+                },
+                {
+                  "name": "Your car",
+                  "fields": [
+                    "plate",
+                    "car"
+                  ],
+                  "needs_one": true
+                },
+                {
+                  "name": "You",
+                  "fields": [
+                    "customer_name",
+                    "customer_phone",
+                    "customer_email"
+                  ]
+                }
+              ],
+              "fields": {
+                "wrong": {
+                  "label": "In your own words",
+                  "long": true,
+                  "help": "Such as a noise, a smell or a warning light."
+                },
+                "car": {
+                  "label": "Car",
+                  "help": "Make, model and colour."
+                },
+                "customer_name": "Your name",
+                "customer_phone": {
+                  "label": "Phone",
+                  "help": "The shop calls you here if something changes."
+                },
+                "customer_email": {
+                  "label": "Email",
+                  "help": "Only if you want."
+                }
+              }
+            }
+          ],
+          "checklists": {
+            "inspection": [
+              {
+                "group": "Brakes",
+                "points": [
+                  "Front pads",
+                  "Front discs",
+                  "Rear pads",
+                  "Rear discs",
+                  "Brake fluid",
+                  "Handbrake"
+                ]
+              },
+              {
+                "group": "Tyres",
+                "points": [
+                  "Front left tyre",
+                  "Front right tyre",
+                  "Rear left tyre",
+                  "Rear right tyre"
+                ]
+              },
+              {
+                "group": "Lights",
+                "points": [
+                  "Headlights",
+                  "Brake lights",
+                  "Indicators",
+                  "Number plate light"
+                ]
+              },
+              {
+                "group": "Under the bonnet",
+                "points": [
+                  "Engine oil",
+                  "Coolant",
+                  "Battery",
+                  "Belts",
+                  "Air filter"
+                ]
+              },
+              {
+                "group": "Under the car",
+                "points": [
+                  "Suspension",
+                  "Exhaust",
+                  "Leaks"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

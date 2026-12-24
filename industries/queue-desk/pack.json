@@ -1,0 +1,107 @@
+{
+  "manifest_version": 2,
+  "min_recued_version": "26.12.15",
+  "slug": "queue-desk-staff",
+  "publisher": "recued-workshop",
+  "name": "Queue Desk for Staff",
+  "description": "Use Queue Desk for Staff in Recued to run a take-a-number line from phones, a desk and a wall screen, in the shop app. Each person has a key of their own. They give a number, call the next person to their counter, finish a number, set one aside or put it back, and Recued keeps who did what. Two counters never call the same person.",
+  "version": 1,
+  "recipes": [],
+  "requires": [
+    "install_bulk_pack"
+  ],
+  "tags": [
+    "pack:queue-desk-staff",
+    "queue",
+    "ticket",
+    "take-a-number",
+    "counter",
+    "waiting-room",
+    "shop",
+    "staff",
+    "local-first",
+    "workflow"
+  ],
+  "pack_kind": "app_pack",
+  "service_kind": "workflow",
+  "dependencies": [
+    {
+      "type": "pack",
+      "slug": "queue-desk",
+      "min_version": 5
+    },
+    {
+      "type": "pack",
+      "slug": "shop-app",
+      "min_version": 1
+    }
+  ],
+  "contents": [
+    {
+      "type": "recipe",
+      "slug": "see-waiting-line",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "see-queue-number",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "give-queue-number",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "call-next-number",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "finish-queue-number",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "pass-queue-number",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "put-queue-number-back",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "now-calling",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "pick-waiting-line",
+      "version": 1,
+      "visible": false
+    },
+    {
+      "type": "recipe",
+      "slug": "pick-service-counter",
+      "version": 1,
+      "visible": false
+    },
+    {
+      "type": "recipe",
+      "slug": "queue-desk-layout",
+      "version": 1,
+      "visible": false
+    }
+  ]
+}

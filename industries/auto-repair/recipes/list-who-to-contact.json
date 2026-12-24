@@ -1,0 +1,897 @@
+{
+  "recipe_id": "list-who-to-contact",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Whom to contact",
+    "description": "Use “Whom to contact” in Recued. It lists the drivers your people should write to or call today, and why: a car that is ready or comes next, a quotation without an answer, work they said no to, the next service, or a thank-you. It answers “who needs a call today?”. It sends nothing: your people do that in the shop app.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "shop",
+      "contact",
+      "customers",
+      "calls",
+      "messages",
+      "follow-up",
+      "today"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair"
+  ],
+  "variables": {},
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "today",
+      "transform": "date_format",
+      "date": "{{step.now}}",
+      "format": "YYYY-MM-DD",
+      "time_zone": "{{context.server.time_zone}}"
+    },
+    {
+      "id": "wording",
+      "op": "recued-workshop.auto-repair.wording.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "messages",
+      "transform": "ternary",
+      "if": "{{step.wording.record}}",
+      "then": "{{step.wording.record}}",
+      "else": {
+        "ready": "Hello {customer}.\nYour car ({car}) is ready to collect.\nWhat you agreed to comes to {total}.\nHere you can see what was done: {link}\n{shop}\n{phone}",
+        "tomorrow": "Hello {customer}.\nWe expect your car ({car}) on {when}.\nIf you cannot come, please say so here: {link}\n{shop}\n{phone}",
+        "quotation": "Hello {customer}.\nWe wait for your answer before we work on your car ({car}).\nYou can look at the quotation and answer it here: {link}\nIf you have a question, call us: {phone}\n{shop}",
+        "declined": "Hello {customer}.\nWhen your car ({car}) was here, you left this for later: {work}.\nShall we do it now? Call us: {phone}\nYou can choose a time here: {book}\nIf you would rather not get messages like this, just tell us.\n{shop}",
+        "due": "Hello {customer}.\nThe next service or inspection of your car ({car}) is due: {when}.\nTo bring it in, call us: {phone}\nYou can choose a time here: {book}\nIf you would rather not get messages like this, just tell us.\n{shop}",
+        "thanks": "Hello {customer}.\nThank you for bringing your car to us. We hope all is well with it.\nHow was it? A short review helps us and other drivers: {review}\nIf you would rather not get messages like this, just tell us.\n{shop}",
+        "review": ""
+      }
+    },
+    {
+      "id": "sent_ones",
+      "transform": "filter",
+      "array": [
+        {
+          "id": "ready",
+          "text": "{{step.messages.ready}}",
+          "needs": "nothing"
+        },
+        {
+          "id": "tomorrow",
+          "text": "{{step.messages.tomorrow}}",
+          "needs": "nothing"
+        },
+        {
+          "id": "quotation",
+          "text": "{{step.messages.quotation}}",
+          "needs": "nothing"
+        },
+        {
+          "id": "declined",
+          "text": "{{step.messages.declined}}",
+          "needs": "nothing"
+        },
+        {
+          "id": "due",
+          "text": "{{step.messages.due}}",
+          "needs": "nothing"
+        },
+        {
+          "id": "thanks",
+          "text": "{{step.messages.thanks}}",
+          "needs": "{{step.messages.review}}"
+        }
+      ],
+      "conditions": [
+        {
+          "field": "text",
+          "operator": "is_not_empty"
+        },
+        {
+          "field": "needs",
+          "operator": "is_not_empty"
+        }
+      ]
+    },
+    {
+      "id": "reasons",
+      "transform": "pluck",
+      "array": "{{step.sent_ones}}",
+      "field": "id"
+    },
+    {
+      "id": "midnight",
+      "transform": "date_parse",
+      "input": "{{step.today}}T00:00:00",
+      "time_zone": "{{context.server.time_zone}}"
+    },
+    {
+      "id": "today_ms",
+      "transform": "date_parse",
+      "input": "{{step.today}}T00:00:00Z"
+    },
+    {
+      "id": "moments",
+      "transform": "map",
+      "array": [
+        {
+          "away": 1
+        },
+        {
+          "away": 2
+        },
+        {
+          "away": 3
+        },
+        {
+          "away": 4
+        },
+        {
+          "away": 5
+        },
+        {
+          "away": 6
+        },
+        {
+          "away": 7
+        },
+        {
+          "away": 8
+        },
+        {
+          "away": 9
+        },
+        {
+          "away": 10
+        },
+        {
+          "away": 11
+        },
+        {
+          "away": 12
+        },
+        {
+          "away": 13
+        },
+        {
+          "away": 14
+        },
+        {
+          "away": 15
+        },
+        {
+          "away": 16
+        },
+        {
+          "away": 17
+        },
+        {
+          "away": 18
+        },
+        {
+          "away": 19
+        },
+        {
+          "away": 20
+        },
+        {
+          "away": 21
+        },
+        {
+          "away": 22
+        },
+        {
+          "away": 23
+        },
+        {
+          "away": 24
+        },
+        {
+          "away": 25
+        },
+        {
+          "away": 26
+        },
+        {
+          "away": 27
+        },
+        {
+          "away": 28
+        },
+        {
+          "away": 29
+        },
+        {
+          "away": 30
+        }
+      ],
+      "expression": {
+        "ms": "{{step.today_ms}} + {{item.away}} * 86400000"
+      }
+    },
+    {
+      "id": "dated",
+      "transform": "map",
+      "array": "{{step.moments}}",
+      "apply": "date_format",
+      "field": "ms",
+      "format": "YYYY-MM-DD",
+      "time_zone": "UTC",
+      "output_field": "day"
+    },
+    {
+      "id": "named",
+      "transform": "map",
+      "array": "{{step.dated}}",
+      "apply": "date_format",
+      "field": "ms",
+      "format": "dddd",
+      "time_zone": "UTC",
+      "output_field": "weekday"
+    },
+    {
+      "id": "hours",
+      "op": "recued-workshop.auto-repair.hours.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "offered",
+      "transform": "json_parse",
+      "input": "{{step.hours.record.offered}}"
+    },
+    {
+      "id": "open_weekdays",
+      "transform": "pluck",
+      "array": "{{step.offered}}",
+      "field": "weekday"
+    },
+    {
+      "id": "closed_days",
+      "op": "recued-workshop.auto-repair.day.search",
+      "args": {
+        "filters": {
+          "closed": true,
+          "day": {
+            "op": "gte",
+            "value": "{{step.today}}"
+          }
+        },
+        "sort": "day",
+        "limit": 200
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "closed_ids",
+      "transform": "pluck",
+      "array": "{{step.closed_days.records}}",
+      "field": "id"
+    },
+    {
+      "id": "workdays",
+      "transform": "filter",
+      "array": "{{step.named}}",
+      "conditions": [
+        {
+          "field": "weekday",
+          "operator": "in",
+          "value": "{{step.open_weekdays}}"
+        },
+        {
+          "field": "day",
+          "operator": "not_in",
+          "value": "{{step.closed_ids}}"
+        }
+      ]
+    },
+    {
+      "id": "cars",
+      "op": "recued-workshop.auto-repair.visit.search",
+      "args": {
+        "filters": {
+          "archived": false
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all"
+    },
+    {
+      "id": "booked",
+      "op": "recued-workshop.auto-repair.booking.search",
+      "args": {
+        "filters": {
+          "open": true
+        },
+        "sort": "day",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all"
+    },
+    {
+      "id": "sent",
+      "op": "recued-workshop.auto-repair.quotation.search",
+      "args": {
+        "filters": {
+          "state": "sent"
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "ready",
+      "transform": "map",
+      "array": "{{step.cars.records}}",
+      "expression": {
+        "id": "ready.{{item.id}}",
+        "stage": "{{item.counts_as}}",
+        "title": {
+          "$concat": {
+            "parts": [
+              "{{item.plate}}"
+            ],
+            "separator": "",
+            "fallback": "{{item.car}}"
+          }
+        },
+        "car": "{{item.car}}",
+        "customer": "{{item.customer_name}}",
+        "phone": "{{item.customer_phone}}",
+        "email": "{{item.customer_email}}",
+        "what": "",
+        "day": null,
+        "since": "{{item._record.updated_at}}"
+      }
+    },
+    {
+      "id": "coming",
+      "transform": "filter",
+      "array": "{{step.booked.records}}",
+      "conditions": [
+        {
+          "field": "day",
+          "operator": "equal",
+          "value": "{{step.workdays.0.day}}"
+        },
+        {
+          "field": "state",
+          "operator": "equal",
+          "value": "booked"
+        }
+      ]
+    },
+    {
+      "id": "by_time",
+      "transform": "sort",
+      "array": "{{step.coming}}",
+      "field": "at",
+      "direction": "asc"
+    },
+    {
+      "id": "tomorrow",
+      "transform": "map",
+      "array": "{{step.by_time}}",
+      "expression": {
+        "id": "tomorrow.{{item.id}}.{{item.day}}",
+        "stage": "tomorrow",
+        "title": {
+          "$concat": {
+            "parts": [
+              "{{item.plate}}"
+            ],
+            "separator": "",
+            "fallback": "{{item.car}}"
+          }
+        },
+        "car": "{{item.car}}",
+        "customer": "{{item.customer_name}}",
+        "phone": "{{item.customer_phone}}",
+        "email": "{{item.customer_email}}",
+        "what": {
+          "$concat": {
+            "parts": [
+              "{{item.time}}",
+              "{{item.service}}"
+            ],
+            "separator": " · "
+          }
+        },
+        "day": "{{item.day}}",
+        "since": null
+      }
+    },
+    {
+      "id": "refs",
+      "transform": "map",
+      "array": "{{step.cars.records}}",
+      "expression": {
+        "ref": "visit/{{item.id}}",
+        "about": "{{item.id}}",
+        "plate": "{{item.plate}}",
+        "plate_print": "{{item.plate_print}}",
+        "car": "{{item.car}}",
+        "customer_name": "{{item.customer_name}}",
+        "customer_phone": "{{item.customer_phone}}",
+        "customer_email": "{{item.customer_email}}"
+      }
+    },
+    {
+      "id": "quoted",
+      "transform": "enrich_by",
+      "array": "{{step.sent.records}}",
+      "with": "{{step.refs}}",
+      "key": "visit_ref",
+      "with_key": "ref",
+      "fields": {
+        "about": "about",
+        "plate": "plate",
+        "car": "car",
+        "customer_name": "customer_name",
+        "customer_phone": "customer_phone",
+        "customer_email": "customer_email"
+      }
+    },
+    {
+      "id": "halved",
+      "transform": "map",
+      "array": "{{step.quoted}}",
+      "apply": "split",
+      "field": "total",
+      "delimiter": ".",
+      "output_field": "amount"
+    },
+    {
+      "id": "priced",
+      "transform": "map",
+      "array": "{{step.halved}}",
+      "apply": "truncate",
+      "field": "amount.1",
+      "max_length": 2,
+      "suffix": "",
+      "output_field": "hundredths"
+    },
+    {
+      "id": "quotes",
+      "transform": "map",
+      "array": "{{step.priced}}",
+      "expression": {
+        "id": "quotation.{{item.about}}.{{item.id}}",
+        "stage": "quotation",
+        "title": {
+          "$concat": {
+            "parts": [
+              "{{item.plate}}"
+            ],
+            "separator": "",
+            "fallback": "{{item.car}}"
+          }
+        },
+        "car": "{{item.car}}",
+        "customer": "{{item.customer_name}}",
+        "phone": "{{item.customer_phone}}",
+        "email": "{{item.customer_email}}",
+        "what": "{{item.amount.0}}.{{item.hundredths}} {{item.currency}}",
+        "day": null,
+        "since": "{{item._record.created_at}}",
+        "sent_ms": "{{item._record.created_at | date_ms}}"
+      }
+    },
+    {
+      "id": "two_days",
+      "transform": "math",
+      "expression": "{{step.midnight}} - 86400000"
+    },
+    {
+      "id": "unanswered",
+      "transform": "filter",
+      "array": "{{step.quotes}}",
+      "field": "sent_ms",
+      "operator": "less",
+      "value": "{{step.two_days}}"
+    },
+    {
+      "id": "rows",
+      "op": "recued-workshop.auto-repair.contact.search",
+      "args": {
+        "filters": {
+          "from": {
+            "op": "lte",
+            "value": "{{step.today}}"
+          },
+          "until": {
+            "op": "gte",
+            "value": "{{step.today}}"
+          }
+        },
+        "sort": "from",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all"
+    },
+    {
+      "id": "nevers",
+      "op": "recued-workshop.auto-repair.contact.search",
+      "args": {
+        "filters": {
+          "never": true
+        },
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all"
+    },
+    {
+      "id": "both",
+      "transform": "flatten",
+      "array": [
+        "{{step.rows.records}}",
+        "{{step.nevers.records}}"
+      ]
+    },
+    {
+      "id": "spaced",
+      "transform": "map",
+      "array": "{{step.both}}",
+      "apply": "replace",
+      "field": "customer_phone",
+      "pattern": " ",
+      "replacement": "",
+      "all": true,
+      "output_field": "phone_key"
+    },
+    {
+      "id": "dashed",
+      "transform": "map",
+      "array": "{{step.spaced}}",
+      "apply": "replace",
+      "field": "phone_key",
+      "pattern": "-",
+      "replacement": "",
+      "all": true,
+      "output_field": "phone_key"
+    },
+    {
+      "id": "keyed",
+      "transform": "map",
+      "array": "{{step.dashed}}",
+      "apply": "lowercase",
+      "field": "customer_email",
+      "output_field": "email_key"
+    },
+    {
+      "id": "offer_rows",
+      "transform": "filter",
+      "array": "{{step.keyed}}",
+      "field": "offer",
+      "operator": "equal",
+      "value": true
+    },
+    {
+      "id": "marked",
+      "transform": "map",
+      "array": "{{step.offer_rows}}",
+      "expression": {
+        "$concat": {
+          "parts": [
+            "{{item.plate_print}}"
+          ],
+          "separator": "",
+          "fallback": "{{item.id}}"
+        }
+      },
+      "output_field": "mark"
+    },
+    {
+      "id": "one_each",
+      "transform": "unique",
+      "array": "{{step.marked}}",
+      "field": "mark"
+    },
+    {
+      "id": "around",
+      "transform": "flatten",
+      "array": [
+        "{{step.cars.records}}",
+        "{{step.booked.records}}"
+      ]
+    },
+    {
+      "id": "here_now",
+      "transform": "map",
+      "array": "{{step.around}}",
+      "expression": [
+        {
+          "$concat": {
+            "parts": [
+              "{{item.plate_print}}"
+            ],
+            "separator": "",
+            "fallback": "-"
+          }
+        }
+      ]
+    },
+    {
+      "id": "unwilling",
+      "transform": "filter",
+      "array": "{{step.keyed}}",
+      "field": "never",
+      "operator": "equal",
+      "value": true
+    },
+    {
+      "id": "none_for",
+      "transform": "map",
+      "array": "{{step.unwilling}}",
+      "expression": [
+        {
+          "$concat": {
+            "parts": [
+              "{{item.plate_print}}"
+            ],
+            "separator": "",
+            "fallback": "-"
+          }
+        },
+        {
+          "$concat": {
+            "parts": [
+              "{{item.phone_key}}"
+            ],
+            "separator": "",
+            "fallback": "-"
+          }
+        },
+        {
+          "$concat": {
+            "parts": [
+              "{{item.email_key}}"
+            ],
+            "separator": "",
+            "fallback": "-"
+          }
+        }
+      ]
+    },
+    {
+      "id": "left_alone",
+      "transform": "flatten",
+      "depth": 2,
+      "array": [
+        "{{step.here_now}}",
+        "{{step.none_for}}"
+      ]
+    },
+    {
+      "id": "open_offers",
+      "transform": "filter",
+      "array": "{{step.one_each}}",
+      "conditions": [
+        {
+          "field": "how",
+          "operator": "is_empty"
+        },
+        {
+          "field": "mark",
+          "operator": "not_in",
+          "value": "{{step.left_alone}}"
+        },
+        {
+          "field": "phone_key",
+          "operator": "not_in",
+          "value": "{{step.left_alone}}"
+        },
+        {
+          "field": "email_key",
+          "operator": "not_in",
+          "value": "{{step.left_alone}}"
+        }
+      ]
+    },
+    {
+      "id": "offers",
+      "transform": "map",
+      "array": "{{step.open_offers}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "stage": "{{item.reason}}",
+        "title": {
+          "$concat": {
+            "parts": [
+              "{{item.plate}}"
+            ],
+            "separator": "",
+            "fallback": "{{item.car}}"
+          }
+        },
+        "car": "{{item.car}}",
+        "customer": "{{item.customer_name}}",
+        "phone": "{{item.customer_phone}}",
+        "email": "{{item.customer_email}}",
+        "what": "{{item.what}}",
+        "day": "{{item.day}}",
+        "since": null
+      }
+    },
+    {
+      "id": "cards",
+      "transform": "flatten",
+      "array": [
+        "{{step.ready}}",
+        "{{step.tomorrow}}",
+        "{{step.unanswered}}",
+        "{{step.offers}}"
+      ]
+    },
+    {
+      "id": "with_row",
+      "transform": "enrich_by",
+      "array": "{{step.cards}}",
+      "with": "{{step.rows.records}}",
+      "key": "id",
+      "with_key": "id",
+      "fields": {
+        "how": "how",
+        "revision": "_record.revision"
+      }
+    },
+    {
+      "id": "wanted",
+      "transform": "filter",
+      "array": "{{step.with_row}}",
+      "conditions": [
+        {
+          "field": "stage",
+          "operator": "in",
+          "value": "{{step.reasons}}"
+        },
+        {
+          "field": "how",
+          "operator": "is_empty"
+        }
+      ]
+    },
+    {
+      "id": "reachable",
+      "transform": "filter",
+      "array": "{{step.wanted}}",
+      "mode": "any",
+      "conditions": [
+        {
+          "field": "phone",
+          "operator": "is_not_empty"
+        },
+        {
+          "field": "email",
+          "operator": "is_not_empty"
+        }
+      ]
+    },
+    {
+      "id": "to_do",
+      "transform": "map",
+      "array": "{{step.reachable}}",
+      "expression": true,
+      "output_field": "todo"
+    },
+    {
+      "id": "in_words",
+      "transform": "enrich_by",
+      "array": "{{step.to_do}}",
+      "with": [
+        {
+          "id": "ready",
+          "name": "Ready to collect"
+        },
+        {
+          "id": "tomorrow",
+          "name": "Comes next"
+        },
+        {
+          "id": "quotation",
+          "name": "No answer yet"
+        },
+        {
+          "id": "declined",
+          "name": "Said no to work"
+        },
+        {
+          "id": "due",
+          "name": "Next service"
+        },
+        {
+          "id": "thanks",
+          "name": "Say thank you"
+        }
+      ],
+      "key": "stage",
+      "with_key": "id",
+      "fields": {
+        "why": "name"
+      }
+    },
+    {
+      "id": "table",
+      "transform": "to_table",
+      "array": "{{step.in_words}}",
+      "columns": [
+        {
+          "field": "why",
+          "label": "Why"
+        },
+        {
+          "field": "title",
+          "label": "Plate"
+        },
+        {
+          "field": "car",
+          "label": "Car"
+        },
+        {
+          "field": "customer",
+          "label": "Driver"
+        },
+        {
+          "field": "phone",
+          "label": "Phone"
+        },
+        {
+          "field": "email",
+          "label": "Email"
+        },
+        {
+          "field": "what",
+          "label": "What"
+        },
+        {
+          "field": "day",
+          "label": "Day"
+        },
+        {
+          "field": "since",
+          "label": "Since",
+          "format": "date"
+        },
+        {
+          "field": "id",
+          "label": "Card"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "table",
+        "source": "step.table",
+        "group_by": "why"
+      }
+    ]
+  }
+}

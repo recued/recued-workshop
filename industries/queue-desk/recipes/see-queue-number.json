@@ -1,0 +1,264 @@
+{
+  "recipe_id": "see-queue-number",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "See one number",
+    "description": "Use “See one number” in Recued. Only for the shop app: one number in full. Who it is for and what they need, their line, how many are ahead of them, the counter that called them, and who did what.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/queue-desk-staff",
+    "tags": [
+      "pack:queue-desk-staff",
+      "staff",
+      "shop",
+      "queue"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-core.queue-desk",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "id": {
+      "label": "Number",
+      "type": "string",
+      "help": "The ticket’s id, as the board shows it."
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, use “The line for one service type” and “Call the next number”."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "ticket",
+      "op": "recued-core.queue-desk.ticket.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "missing",
+      "guard": "{{step.ticket.record}} is_null",
+      "fail_reason": "This number is not in Queue Desk any more."
+    },
+    {
+      "id": "place",
+      "op": "recued-core.queue-desk.ticket.count",
+      "args": {
+        "filters": {
+          "queue_ref": "{{step.ticket.record.queue_ref}}",
+          "session_key": "{{step.ticket.record.session_key}}",
+          "taken_at": {
+            "op": "lte",
+            "value": "{{step.ticket.record.taken_at}}"
+          }
+        }
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "number",
+      "transform": "template",
+      "template": "{{step.ticket.record.code}}-{{step.place.count}}"
+    },
+    {
+      "id": "ahead",
+      "op": "recued-core.queue-desk.ticket.count",
+      "args": {
+        "filters": {
+          "queue_ref": "{{step.ticket.record.queue_ref}}",
+          "session_key": "{{step.ticket.record.session_key}}",
+          "status": "waiting",
+          "taken_at": {
+            "op": "lt",
+            "value": "{{step.ticket.record.taken_at}}"
+          }
+        }
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.ticket.record.status}} not_equal waiting"
+    },
+    {
+      "id": "title",
+      "transform": "trim",
+      "input": "{{step.number}} {{step.ticket.record.visitor_name}}"
+    },
+    {
+      "id": "line_id",
+      "transform": "replace",
+      "input": "{{step.ticket.record.queue_ref}}",
+      "pattern": "queue/",
+      "replacement": ""
+    },
+    {
+      "id": "line",
+      "op": "recued-core.queue-desk.queue.get",
+      "args": {
+        "id": "{{step.line_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "counter_id",
+      "transform": "replace",
+      "input": "{{step.ticket.record.counter_ref}}",
+      "pattern": "counter/",
+      "replacement": ""
+    },
+    {
+      "id": "counter",
+      "op": "recued-core.queue-desk.counter.get",
+      "args": {
+        "id": "{{step.counter_id}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.counter_id}} is_empty"
+    },
+    {
+      "id": "came",
+      "transform": "date_format",
+      "skip_when": "{{step.ticket.record.taken_at}} is_null",
+      "date": "{{step.ticket.record.taken_at}}",
+      "format": "HH:mm",
+      "time_zone": "{{context.server.time_zone}}"
+    },
+    {
+      "id": "was_called",
+      "transform": "date_format",
+      "skip_when": "{{step.ticket.record.called_at}} is_null",
+      "date": "{{step.ticket.record.called_at}}",
+      "format": "HH:mm",
+      "time_zone": "{{context.server.time_zone}}"
+    },
+    {
+      "id": "done",
+      "transform": "compare",
+      "left": "{{step.ticket.record.status}}",
+      "operator": "equal",
+      "right": "done"
+    },
+    {
+      "id": "story_found",
+      "op": "recued-workshop.shop-app.change.search",
+      "args": {
+        "filters": {
+          "industry": "queue-desk",
+          "thing": "{{step.ticket.record.id}}"
+        },
+        "sort": "-_record.created_at",
+        "limit": 100
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "story",
+      "transform": "map",
+      "array": "{{step.story_found.records}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "who": "{{item.who}}",
+        "what": "{{item.what}}",
+        "at": "{{item._record.created_at}}"
+      }
+    },
+    {
+      "id": "facts",
+      "transform": "map",
+      "array": [
+        {
+          "name": "queue",
+          "label": "Line",
+          "value": "{{step.line.record.name}}"
+        },
+        {
+          "name": "ahead",
+          "label": "Ahead of them",
+          "value": "{{step.ahead.count}}"
+        },
+        {
+          "name": "counter",
+          "label": "Counter",
+          "value": "{{step.counter.record.name}}"
+        },
+        {
+          "name": "visitor_name",
+          "label": "Name",
+          "value": "{{step.ticket.record.visitor_name}}"
+        },
+        {
+          "name": "visitor_phone",
+          "label": "Phone",
+          "value": "{{step.ticket.record.visitor_mobile}}"
+        },
+        {
+          "name": "people",
+          "label": "People",
+          "value": "{{step.ticket.record.party_size}}"
+        },
+        {
+          "name": "came",
+          "label": "Came at",
+          "value": "{{step.came}}"
+        },
+        {
+          "name": "was_called",
+          "label": "Called at",
+          "value": "{{step.was_called}}"
+        }
+      ],
+      "expression": "{{item}}"
+    },
+    {
+      "id": "thing",
+      "transform": "merge",
+      "sources": [
+        {
+          "id": "{{step.ticket.record.id}}",
+          "title": "{{step.title}}",
+          "stage": "{{step.ticket.record.status}}",
+          "revision": "{{step.ticket.record._record.revision}}",
+          "closed": "{{step.done}}",
+          "text": "{{step.ticket.record.note}}",
+          "facts": "{{step.facts}}",
+          "story": "{{step.story}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.thing"
+      }
+    ]
+  }
+}

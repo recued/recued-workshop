@@ -1,0 +1,318 @@
+{
+  "recipe_id": "put-in-customer-words",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Put it in the driver’s words",
+    "description": "Use “Put it in the driver’s words” in Recued. Only for the shop app: an AI writes one plain sentence for each line that has no words for the driver yet, from the mechanic’s note. It writes no prices. The front desk reads them before sending.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "staff",
+      "shop",
+      "quotation",
+      "ai"
+    ],
+    "budget_ms": 60000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "id": {
+      "label": "Car",
+      "type": "string",
+      "help": "The visit’s id, as the board shows it."
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, use “Cars in the shop” and “One car’s visit”."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "visit",
+      "op": "recued-workshop.auto-repair.visit.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "missing",
+      "guard": "{{step.visit.record}} is_null",
+      "fail_reason": "This car is not in the shop’s list."
+    },
+    {
+      "id": "left",
+      "guard": "{{step.visit.record.archived}} equal true",
+      "fail_reason": "This car has left the shop, so its visit cannot change any more."
+    },
+    {
+      "id": "lines_found",
+      "op": "recued-workshop.auto-repair.line.search",
+      "args": {
+        "filters": {
+          "visit_ref": "visit/{{step.visit.record.id}}",
+          "state": "open"
+        },
+        "sort": "_record.created_at",
+        "limit": 50
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "wordless",
+      "transform": "filter",
+      "array": "{{step.lines_found.records}}",
+      "field": "words",
+      "operator": "is_empty"
+    },
+    {
+      "id": "refused",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "already": true,
+          "count": 0,
+          "say": "Every line has words for the driver."
+        }
+      ],
+      "skip_when": "{{step.wordless}} is_not_empty",
+      "stop_when": "{{step.wordless}} is_empty"
+    },
+    {
+      "id": "checks_found",
+      "op": "recued-workshop.auto-repair.check.search",
+      "args": {
+        "filters": {
+          "visit_ref": "visit/{{step.visit.record.id}}"
+        },
+        "limit": 200
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "notes",
+      "transform": "map",
+      "array": "{{step.checks_found.records}}",
+      "expression": {
+        "ref": "check/{{item.id}}",
+        "note": "{{item.note}}",
+        "reading": "{{item.reading}}",
+        "label": "{{item.label}}"
+      }
+    },
+    {
+      "id": "noted",
+      "transform": "enrich_by",
+      "array": "{{step.wordless}}",
+      "with": "{{step.notes}}",
+      "key": "check_ref",
+      "with_key": "ref",
+      "fields": {
+        "note": "note",
+        "reading": "reading",
+        "point": "label"
+      }
+    },
+    {
+      "id": "to_write",
+      "transform": "map",
+      "array": "{{step.noted}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "kind": "{{item.kind}}",
+        "what": "{{item.what}}",
+        "point": "{{item.point}}",
+        "mechanic_note": "{{item.note}}",
+        "reading": "{{item.reading}}"
+      }
+    },
+    {
+      "id": "written",
+      "op": "core.ai.rewrite",
+      "args": {
+        "llm.data": "{{step.to_write}}",
+        "llm.id_field": "id",
+        "llm.style": "one plain, friendly sentence for a driver who knows nothing about cars",
+        "llm.instructions": "Each item is one line of a repair quotation: work to do or a part to fit, the point that was inspected, what the mechanic noted and a reading. Write one sentence that says what is wrong and what the shop will do about it, in the language of that item’s “what” and note, whatever language the other items or this instruction are in. Write to the driver as “you”, and name nobody. Say why it matters only if the note says so. Never write a price, a time, a promise, or anything the item does not say.",
+        "llm.model_hint": "fast",
+        "llm.pii_fields": {
+          "what": "content",
+          "mechanic_note": "content"
+        }
+      }
+    },
+    {
+      "id": "short",
+      "transform": "map",
+      "array": "{{step.written}}",
+      "apply": "truncate",
+      "field": "rewritten",
+      "max_length": 600,
+      "suffix": "",
+      "output_field": "rewritten"
+    },
+    {
+      "id": "rows",
+      "transform": "enrich_by",
+      "array": "{{step.short}}",
+      "with": "{{step.wordless}}",
+      "key": "id",
+      "fields": {
+        "revision": "_record.revision"
+      }
+    },
+    {
+      "id": "usable",
+      "transform": "filter",
+      "array": "{{step.rows}}",
+      "conditions": [
+        {
+          "field": "rewritten",
+          "operator": "is_not_empty"
+        },
+        {
+          "field": "revision",
+          "operator": "is_not_null"
+        }
+      ]
+    },
+    {
+      "id": "usable_count",
+      "transform": "count",
+      "input": "{{step.usable}}"
+    },
+    {
+      "id": "ai_answered",
+      "guard": "{{step.usable_count}} equal 0",
+      "fail_reason": "The AI wrote nothing usable. Try again, or write the words yourself."
+    },
+    {
+      "id": "word_ops",
+      "transform": "map",
+      "array": "{{step.usable}}",
+      "expression": {
+        "entity": "line",
+        "action": "update",
+        "args": {
+          "id": "{{item.id}}",
+          "expected_version": 1,
+          "expected_revision": "{{item.revision}}",
+          "set": {
+            "words": "{{item.rewritten}}",
+            "changed_by": "{{step.person.record.name}}",
+            "changed_by_id": "{{step.person.record.id}}"
+          }
+        }
+      }
+    },
+    {
+      "id": "saved",
+      "op": "recued-workshop.auto-repair.visit.batch",
+      "args": {
+        "ops": "{{step.word_ops}}"
+      }
+    },
+    {
+      "id": "word_keys",
+      "transform": "map",
+      "array": "{{step.usable}}",
+      "expression": "{{item.id}}-r{{item.revision}}"
+    },
+    {
+      "id": "word_text",
+      "transform": "json_stringify",
+      "input": "{{step.word_keys}}"
+    },
+    {
+      "id": "word_print",
+      "transform": "sha256",
+      "input": "{{step.word_text}}"
+    },
+    {
+      "id": "title",
+      "transform": "default",
+      "value": "{{step.visit.record.plate}}",
+      "fallback": "{{step.visit.record.car}}"
+    },
+    {
+      "id": "by_person",
+      "transform": "merge",
+      "sources": [
+        {
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}"
+        }
+      ]
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "auto-repair-words-{{step.word_print}}",
+        "values": {
+          "who": "{{step.by_person.changed_by}}",
+          "person_id": "{{step.by_person.changed_by_id}}",
+          "industry": "auto-repair",
+          "thing": "{{step.visit.record.id}}",
+          "title": "{{step.title}}",
+          "what": "Had an AI write {{step.usable_count}} lines in the driver’s words"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "already": false,
+          "count": "{{step.usable_count}}",
+          "say": "Read the words before you send them."
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.refused"
+      },
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

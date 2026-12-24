@@ -1,0 +1,127 @@
+/** The only part of the app that is open to the internet: the page where anybody books a time (book.mjs), and the one behind a customer's link.
+ *  It runs with a key of its own, which can book, open one visit whose link it was given, take what its customer says, and nothing else. */
+import { makeSay } from '../page/words.js';
+import { forAnybody, makeBook } from './book.mjs';
+import { calendarOf } from './calendar.mjs';
+import { OPENED, TAP, untilSettled } from './door.mjs';
+import { layoutFor } from './layout.mjs';
+import { Refused, fromOwnPage, json, jsonOf, makeLimit, oneOf } from './http.mjs';
+import { isId, sendFile } from './pictures.mjs';
+import { hashOf } from './secrets.mjs';
+import { makeWaits } from './waits.mjs';
+
+const PRIVATE = { 'x-robots-tag': 'noindex, nofollow' };
+
+/** How far something is on its way through the shop, in the words the layout has for customers. What the shop itself calls its stages stays there. */
+export const wayOf = ({ stages }, { stage, counts_as }) => {
+  const pack = stages.find((one) => one.id === counts_as), at = stages.find((one) => one.id === stage) ?? pack; if (at === undefined) return undefined;
+  const shown = stages.filter((one) => one.hide !== true || one === at);
+  return { n: shown.indexOf(at) + 1, of: shown.length, tells: at.tells ?? pack?.tells };
+};
+
+export const makeCustomer = ({ shop, door, pictures, secrets, config, files, now = Date.now }) => {
+  /** What each link showed last, so its pictures need no further question to Recued. */
+  const opened = new Map();
+  const calls = makeLimit(60, now), pictureCalls = makeLimit(400, now), changes = makeLimit(20, now, 3_600_000);
+  /** Behind a proxy on this computer every request comes from here, and the proxy says who really asked. */
+  const from = (req) => { const near = req.socket.remoteAddress ?? ''; const named = String(req.headers['x-forwarded-for'] ?? '').split(',').at(-1).trim(); return oneOf(/^(::1|127\.|::ffff:127\.)/.test(near) && named ? named : near); };
+  const may = (req) => calls(from(req));
+
+  /** A refusal is in the shop's words too, and looks like the rest of the shop. */
+  const refusal = (why, { words, look } = shop.plain('offer')) => ({ ok: false, why, words, look });
+  /** What is the shop's own to put right, such as a key turned off, is only "not now" to a customer. */
+  const told = (outcome) => (outcome.asked ? { ok: false, asked: true } : outcome.why === 'out' || outcome.why === 'off' ? { ok: false, why: 'refused' } : outcome);
+  /** A layout with the one screen of this kind, if this page's key can run it, or why not. */
+  const screenIn = async (id, block) => {
+    const read = await shop.who(config.page_key), whole = shop.layouts().get(id).layout;
+    if (!read.ok) return { why: read.why === 'out' ? 'refused' : read.why, layout: whole };
+    const layout = layoutFor(whole, read.person.tools), screen = layout.screens.find((one) => one.block === block);
+    return screen === undefined ? { why: 'refused', layout } : { id, layout, screen, tools: read.person.tools };
+  };
+  const waits = makeWaits({ follow: (ref) => door.follow(config.page_key, ref, OPENED), over: (of, one) => { if (of !== 'answer') book.changed(one.layout); shop.refresh(); } });
+  const book = makeBook({ shop, door, secrets, config, files, screenIn, refusal, told, from, may, waits, now });
+  /** The layout a link belongs to. A guessed link ends here, unasked. */
+  const pageOf = async (link) => {
+    const id = secrets.layoutOf(link, [...shop.layouts().keys()]);
+    if (id === undefined) throw new Refused(404, refusal('link'));
+    return { ...await screenIn(id, 'offer'), link, hash: hashOf(link) };
+  };
+  const read = (page, recipe, args = {}) => door.run(config.page_key, page.tools.get(recipe), { ...args, link: page.hash }, OPENED);
+
+  const show = async (page) => {
+    let said; for (const of of ['book', 'change', 'answer']) said ??= await waits.settle(of, page.hash);
+    const got = await read(page, page.screen.from), { name, words, look } = page.layout, asked = waits.get('book', page.hash), change = waits.get('change', page.hash);
+    const reply = (offer, more) => ({ ok: true, layout: { name, words, look }, offer, said, ...more, asks: page.screen.asks !== undefined, moves: page.screen.changes !== undefined && page.screen.times !== undefined, books: book.here(), signs: page.tools.get(page.screen.runs)?.fields.name !== undefined });
+    // A booking the owner has yet to allow is not in Recued. The page shows what was asked for, and later that it came to nothing.
+    if (!got.ok && got.why === 'said' && asked !== undefined) {
+      const { ref, when, shop: at = name, phone } = asked, open = ref !== undefined;
+      return reply({ title: makeSay(words)('calendar_title', { shop: at }), shop: at, phone, offer: null, lines: [], visit: null, booking: { state: open ? 'asked' : 'cancelled', open, when } }, open ? { waits: { do: 'book' } } : {});
+    }
+    if (!got.ok) return refusal(got.why === 'said' ? 'link' : told(got).why ?? 'refused', page.layout);
+    if (opened.size > 2000) opened.delete(opened.keys().next().value);
+    opened.set(page.hash, { at: now(), layout: page.id, pictures: new Set((got.answer?.shown?.pictures ?? []).map((p) => p.id)) });
+    const { visit, ...rest } = got.answer ?? {}, { stage, counts_as, ...about } = visit ?? {}, { offer, yes, chosen } = waits.get('answer', page.hash) ?? {};
+    return reply({ ...rest, ...(visit ? { visit: { ...about, way: wayOf(page.layout, { stage, counts_as }) } } : {}) }, { held: offer !== undefined && offer === rest.offer ? { yes, chosen } : undefined, waits: change && { do: change.do, when: change.when } });
+  };
+
+  /** What the page behind a link can send: the recipe it runs, and exactly what goes to it. */
+  const SENDS = {
+    answer: ({ runs }, body) => [runs, { offer: String(body.offer ?? ''), yes: body.yes === true, chosen: Array.isArray(body.chosen) ? body.chosen.map(String).slice(0, 200) : [], total: String(body.total ?? '0'), name: String(body.name ?? '').slice(0, 200) }],
+    ask: ({ asks }, body) => [asks, { offer: String(body.offer ?? ''), question: String(body.question ?? '').slice(0, 2000) }],
+    change: ({ changes: recipe }, body) => [recipe, { do: body.do === 'cancel' ? 'cancel' : 'move', ...(typeof body.when === 'string' ? { when: body.when.slice(0, 40) } : {}) }],
+  };
+
+  return async (req, res, url) => {
+    const [, area, link, what, id, size] = url.pathname.split('/');
+    if (req.method === 'POST' && !fromOwnPage(req)) throw new Refused(403, { why: 'page' });
+    if (area === 'book' && what === undefined) { await book.route(req, res, link || undefined); return; }
+    if (area === '' && req.method === 'GET' && book.here()) { res.writeHead(302, { location: '/book' }); res.end(); return; }
+    if (area !== 'q') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') throw new Refused(404, { why: 'page' });
+      if (files.send(req, res, url.pathname)) return;
+      throw new Refused(404, { why: 'page' });
+    }
+    if (what === undefined && req.method === 'GET') { res.setHeader('x-robots-tag', PRIVATE['x-robots-tag']); files.send(req, res, '/customer.html'); return; }
+
+    if (what === 'p' && isId(id) && req.method === 'GET') {
+      if (!pictureCalls(from(req))) throw new Refused(429, { ok: false, why: 'busy' });
+      let seen = opened.get(hashOf(link));
+      if (seen === undefined || now() - seen.at > 600_000) { const page = await pageOf(link); if (page.why || !(await show(page)).ok) throw new Refused(404, { why: 'link' }); seen = opened.get(page.hash); }
+      // A customer sees only the pictures in the version they were sent.
+      if (!seen.pictures.has(id)) throw new Refused(404, { why: 'gone' });
+      const file = size === 'small' ? await pictures.small(seen.layout, id) : await pictures.find(seen.layout, id);
+      if (file === null) throw new Refused(404, { why: 'gone' });
+      return sendFile(req, res, file, PRIVATE);
+    }
+
+    if (!may(req)) throw new Refused(429, refusal('busy'));
+    const page = await pageOf(link);
+    if (page.why) return json(res, 200, refusal(page.why, page.layout), PRIVATE);
+    if (what === 'offer' && req.method === 'GET') return json(res, 200, await show(page), PRIVATE);
+    if (what === 'times' && req.method === 'GET' && page.screen.times) {
+      // Not the ones everybody is shown: what this customer has booked themselves counts as free here.
+      const got = await read(page, page.screen.times); return json(res, 200, got.ok ? { ok: true, times: forAnybody(got.answer ?? {}) } : told(got), PRIVATE);
+    }
+    if (what === 'booking.ics' && req.method === 'GET') {
+      const got = await read(page, page.screen.from), booking = got.answer?.booking; if (!Number.isFinite(booking?.starts_at) || !booking.open) throw new Refused(404, { why: 'gone' });
+      const file = calendarOf({ id: `${page.hash.slice(0, 32)}@recued-workshop`, starts_at: booking.starts_at, title: makeSay(page.layout.words)('calendar_title', { shop: got.answer.shop || page.layout.name }), url: config.customer_url && `${config.customer_url.replace(/\/+$/, '')}/q/${link}`, now: now() });
+      res.writeHead(200, { 'content-type': 'text/calendar; charset=utf-8', 'content-disposition': 'inline; filename="booking.ics"', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...PRIVATE }); res.end(file); return;
+    }
+    if (req.method !== 'POST' || !Object.hasOwn(SENDS, what)) throw new Refused(404, { why: 'page' });
+    const [recipe, args] = SENDS[what](page.screen, await jsonOf(req, 50_000));
+    if (recipe === undefined) throw new Refused(404, { why: 'page' });
+    if (what === 'change' && !changes(page.hash)) throw new Refused(429, refusal('enough', page.layout));
+    // The same version was answered already, or the booking changed, and that waits for the owner: they are not asked a second time.
+    const before = waits.get(what, page.hash);
+    if (before !== undefined && before.offer === args.offer) {
+      const said = await waits.settle(what, page.hash);
+      if (waits.get(what, page.hash) !== undefined) return json(res, 200, { ok: false, asked: true }, PRIVATE);
+      if (said !== undefined && what === 'answer') { const { done, why, say } = said; return json(res, 200, { ok: true, answer: { done, why, say } }, PRIVATE); }
+    }
+    const outcome = await untilSettled(() => door.run(config.page_key, page.tools.get(recipe), { ...args, link: page.hash }, TAP));
+    if (outcome.asked && what !== 'ask') waits.put(what, page.hash, { ...args, ref: outcome.ref, layout: page.id });
+    if (what === 'change') book.changed(page.id);
+    if (outcome.ok) shop.refresh();
+    json(res, 200, told(outcome), PRIVATE);
+  };
+};

@@ -1,0 +1,106 @@
+{
+  "recipe_id": "pick-waiting-line",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Lines to choose from",
+    "description": "Use “Lines to choose from” in Recued. Only for the shop app’s forms: the lines by name, in the owner’s order. It says which are closed; people still waiting in one can be called.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/queue-desk-staff",
+    "tags": [
+      "pack:queue-desk-staff",
+      "staff",
+      "shop",
+      "queue"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-core.queue-desk",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {},
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, use “The line for one service type” and “Call the next number”."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} equal gone",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "lines",
+      "op": "recued-core.queue-desk.queue.search",
+      "args": {
+        "sort": "sort_order",
+        "limit": 100
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "opened",
+      "transform": "map",
+      "array": "{{step.lines.records}}",
+      "apply": "compare",
+      "field": "status",
+      "operator": "equal",
+      "right": "open",
+      "output_field": "open"
+    },
+    {
+      "id": "rows",
+      "transform": "map",
+      "array": "{{step.opened}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "name": {
+          "$ternary": {
+            "if": "{{item.open}}",
+            "then": "{{item.name}}",
+            "else": "{{item.name}} (closed)"
+          }
+        }
+      }
+    },
+    {
+      "id": "table",
+      "transform": "to_table",
+      "array": "{{step.rows}}",
+      "columns": [
+        {
+          "field": "name",
+          "label": "Name"
+        },
+        {
+          "field": "id",
+          "label": "Id"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "table",
+        "source": "step.table"
+      }
+    ]
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "recued-workshop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Ready-made setups of Recued, one for each industry: an app for a shop's staff and its customers, and the packs that keep the shop's records.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "setup": "node app/server/main.mjs --setup",
+    "start": "node app/server/main.mjs",
+    "packs": "node shared/build.mjs",
+    "test": "node --test 'test/*.test.mjs'",
+    "test:packs": "node test/packs/run.mjs",
+    "test:shop": "node --test --test-concurrency=3 'test/shop/*.test.mjs' 'industries/*/test/*.test.mjs'"
+  },
+  "dependencies": {
+    "qrcode": "1.5.4",
+    "sharp": "0.35.6",
+    "undici": "7.30.5"
+  },
+  "devDependencies": {
+    "playwright-core": "1.61.1"
+  }
+}

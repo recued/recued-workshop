@@ -1,0 +1,463 @@
+{
+  "recipe_id": "set-driver-messages",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Your messages to drivers",
+    "description": "Use “Your messages to drivers” in Recued. It sets the words of the messages your people send to drivers from the list “To contact”, and where drivers can write a review. What you leave empty stays as it was. A message you empty is one nobody is asked to send. It also says which drivers want no offers, and lets one have them again.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "shop",
+      "contact",
+      "customers",
+      "messages"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair"
+  ],
+  "variables": {
+    "ready": {
+      "type": "long_text",
+      "default": "",
+      "label": "The car is ready",
+      "help": "Names in braces are filled in: {customer}, {car}, {plate}, {when}, {work}, {total}, {shop}, {phone}, {link} for the driver’s own page and {book} for the page to book. A line whose name has nothing to say is left out. Leave a message empty, and nobody is asked to send it."
+    },
+    "tomorrow": {
+      "type": "long_text",
+      "default": "",
+      "label": "The working day before a booking"
+    },
+    "quotation": {
+      "type": "long_text",
+      "default": "",
+      "label": "No answer to a quotation after two days"
+    },
+    "declined": {
+      "type": "long_text",
+      "default": "",
+      "label": "Work they said no to, a week later"
+    },
+    "due": {
+      "type": "long_text",
+      "default": "",
+      "label": "The next service, a month before"
+    },
+    "thanks": {
+      "type": "long_text",
+      "default": "",
+      "label": "A thank-you, the day after",
+      "help": "Only with an address for reviews, which {review} stands for."
+    },
+    "review": {
+      "label": "The address where drivers write reviews",
+      "type": "string",
+      "default": "",
+      "help": "With it, the list also reminds you to thank each driver the day after."
+    },
+    "again": {
+      "label": "Offers again to",
+      "type": "string",
+      "default": "",
+      "help": "A driver who wanted no more offers and wants them after all: their number plate, phone number or email address."
+    },
+    "clear": {
+      "label": "Fields to empty",
+      "type": "array",
+      "default": [],
+      "help": "The names of fields the person emptied. Any other field left empty keeps what was there."
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "before",
+      "op": "recued-workshop.auto-repair.wording.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "base",
+      "transform": "ternary",
+      "if": "{{step.before.record}}",
+      "then": "{{step.before.record}}",
+      "else": {
+        "ready": "Hello {customer}.\nYour car ({car}) is ready to collect.\nWhat you agreed to comes to {total}.\nHere you can see what was done: {link}\n{shop}\n{phone}",
+        "tomorrow": "Hello {customer}.\nWe expect your car ({car}) on {when}.\nIf you cannot come, please say so here: {link}\n{shop}\n{phone}",
+        "quotation": "Hello {customer}.\nWe wait for your answer before we work on your car ({car}).\nYou can look at the quotation and answer it here: {link}\nIf you have a question, call us: {phone}\n{shop}",
+        "declined": "Hello {customer}.\nWhen your car ({car}) was here, you left this for later: {work}.\nShall we do it now? Call us: {phone}\nYou can choose a time here: {book}\nIf you would rather not get messages like this, just tell us.\n{shop}",
+        "due": "Hello {customer}.\nThe next service or inspection of your car ({car}) is due: {when}.\nTo bring it in, call us: {phone}\nYou can choose a time here: {book}\nIf you would rather not get messages like this, just tell us.\n{shop}",
+        "thanks": "Hello {customer}.\nThank you for bringing your car to us. We hope all is well with it.\nHow was it? A short review helps us and other drivers: {review}\nIf you would rather not get messages like this, just tell us.\n{shop}",
+        "review": ""
+      }
+    },
+    {
+      "id": "was",
+      "transform": "defaults",
+      "fields": {
+        "ready": {
+          "value": "{{step.base.ready}}",
+          "fallback": ""
+        },
+        "tomorrow": {
+          "value": "{{step.base.tomorrow}}",
+          "fallback": ""
+        },
+        "quotation": {
+          "value": "{{step.base.quotation}}",
+          "fallback": ""
+        },
+        "declined": {
+          "value": "{{step.base.declined}}",
+          "fallback": ""
+        },
+        "due": {
+          "value": "{{step.base.due}}",
+          "fallback": ""
+        },
+        "thanks": {
+          "value": "{{step.base.thanks}}",
+          "fallback": ""
+        },
+        "review": {
+          "value": "{{step.base.review}}",
+          "fallback": ""
+        }
+      }
+    },
+    {
+      "id": "stays",
+      "transform": "omit",
+      "source": "{{step.was}}",
+      "fields": "{{config.clear}}"
+    },
+    {
+      "id": "next",
+      "transform": "defaults",
+      "fields": {
+        "ready": {
+          "value": "{{config.ready}}",
+          "fallback": "{{step.stays.ready}}"
+        },
+        "tomorrow": {
+          "value": "{{config.tomorrow}}",
+          "fallback": "{{step.stays.tomorrow}}"
+        },
+        "quotation": {
+          "value": "{{config.quotation}}",
+          "fallback": "{{step.stays.quotation}}"
+        },
+        "declined": {
+          "value": "{{config.declined}}",
+          "fallback": "{{step.stays.declined}}"
+        },
+        "due": {
+          "value": "{{config.due}}",
+          "fallback": "{{step.stays.due}}"
+        },
+        "thanks": {
+          "value": "{{config.thanks}}",
+          "fallback": "{{step.stays.thanks}}"
+        },
+        "review": {
+          "value": "{{config.review}}",
+          "fallback": "{{step.stays.review}}"
+        }
+      }
+    },
+    {
+      "id": "no_address",
+      "transform": "all",
+      "conditions": [
+        "{{step.next.review}} is_not_empty",
+        "{{step.next.review}} not_contains ://"
+      ]
+    },
+    {
+      "id": "address_check",
+      "guard": "{{step.no_address}} equal true",
+      "fail_reason": "Write the whole address for reviews, with https:// in front."
+    },
+    {
+      "id": "nevers",
+      "op": "recued-workshop.auto-repair.contact.search",
+      "args": {
+        "filters": {
+          "never": true
+        },
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all"
+    },
+    {
+      "id": "again_upper",
+      "transform": "uppercase",
+      "input": "{{config.again}}"
+    },
+    {
+      "id": "plate_tight",
+      "transform": "replace",
+      "input": "{{step.again_upper}}",
+      "pattern": " ",
+      "replacement": "",
+      "all": true
+    },
+    {
+      "id": "plate_letters",
+      "transform": "replace",
+      "input": "{{step.plate_tight}}",
+      "pattern": "-",
+      "replacement": "",
+      "all": true
+    },
+    {
+      "id": "plate_sha",
+      "transform": "sha256",
+      "input": "{{step.plate_letters}}"
+    },
+    {
+      "id": "plate_short",
+      "transform": "truncate",
+      "input": "{{step.plate_sha}}",
+      "max_length": 12,
+      "suffix": ""
+    },
+    {
+      "id": "plate_number",
+      "transform": "to_number",
+      "input": "0x{{step.plate_short}}"
+    },
+    {
+      "id": "plate_print",
+      "transform": "ternary",
+      "if": "{{step.plate_letters}}",
+      "then": "{{step.plate_number}}",
+      "else": null
+    },
+    {
+      "id": "same_driver",
+      "transform": "filter",
+      "array": "{{step.nevers.records}}",
+      "mode": "any",
+      "conditions": [
+        {
+          "field": "plate_print",
+          "operator": "equal",
+          "value": "{{step.plate_print}}"
+        },
+        {
+          "field": "customer_phone",
+          "operator": "equal",
+          "value": "{{config.again}}"
+        },
+        {
+          "field": "customer_email",
+          "operator": "equal",
+          "value": "{{config.again}}"
+        }
+      ]
+    },
+    {
+      "id": "willing",
+      "transform": "ternary",
+      "if": "{{config.again}}",
+      "then": "{{step.same_driver}}",
+      "else": []
+    },
+    {
+      "id": "nobody",
+      "transform": "all",
+      "conditions": [
+        "{{config.again}} is_not_empty",
+        "{{step.willing}} is_empty"
+      ],
+      "fail_on": "{{step.nobody}} equal true",
+      "fail_reason": "Nobody by this number plate, phone number or email address wanted no offers."
+    },
+    {
+      "id": "willing_ops",
+      "transform": "map",
+      "array": "{{step.willing}}",
+      "expression": {
+        "entity": "contact",
+        "action": "update",
+        "args": {
+          "id": "{{item.id}}",
+          "expected_version": 1,
+          "expected_revision": "{{item._record.revision}}",
+          "set": {
+            "never": false,
+            "how": null,
+            "changed_by": "The owner",
+            "changed_by_id": "",
+            "last_change": "Offers again"
+          }
+        }
+      }
+    },
+    {
+      "id": "let_them",
+      "op": "recued-workshop.auto-repair.visit.batch",
+      "skip_when": "{{step.willing}} is_empty",
+      "args": {
+        "ops": "{{step.willing_ops}}"
+      }
+    },
+    {
+      "id": "willing_ids",
+      "transform": "pluck",
+      "array": "{{step.willing}}",
+      "field": "id"
+    },
+    {
+      "id": "unwilling",
+      "transform": "filter",
+      "array": "{{step.nevers.records}}",
+      "field": "id",
+      "operator": "not_in",
+      "value": "{{step.willing_ids}}"
+    },
+    {
+      "id": "unwilling_names",
+      "transform": "map",
+      "array": "{{step.unwilling}}",
+      "expression": {
+        "$concat": {
+          "parts": [
+            "{{item.customer_name}}",
+            "{{item.plate}}"
+          ],
+          "separator": " ",
+          "fallback": "{{item.customer_phone}}"
+        }
+      }
+    },
+    {
+      "id": "want_none",
+      "transform": "join",
+      "array": "{{step.unwilling_names}}",
+      "separator": ", "
+    },
+    {
+      "id": "values",
+      "transform": "merge",
+      "sources": [
+        {
+          "ready": "{{step.next.ready}}",
+          "tomorrow": "{{step.next.tomorrow}}",
+          "quotation": "{{step.next.quotation}}",
+          "declined": "{{step.next.declined}}",
+          "due": "{{step.next.due}}",
+          "thanks": "{{step.next.thanks}}",
+          "review": "{{step.next.review}}"
+        }
+      ]
+    },
+    {
+      "id": "made",
+      "op": "recued-workshop.auto-repair.wording.create",
+      "skip_when": "{{step.before.record}} is_not_null",
+      "args": {
+        "id": "shop",
+        "values": "{{step.values}}"
+      }
+    },
+    {
+      "id": "same",
+      "transform": "all",
+      "conditions": [
+        "{{step.values.ready}} equal {{step.before.record.ready}}",
+        "{{step.values.tomorrow}} equal {{step.before.record.tomorrow}}",
+        "{{step.values.quotation}} equal {{step.before.record.quotation}}",
+        "{{step.values.declined}} equal {{step.before.record.declined}}",
+        "{{step.values.due}} equal {{step.before.record.due}}",
+        "{{step.values.thanks}} equal {{step.before.record.thanks}}",
+        "{{step.values.review}} equal {{step.before.record.review}}"
+      ]
+    },
+    {
+      "id": "no_change",
+      "transform": "any",
+      "conditions": [
+        "{{step.before.record}} is_null",
+        "{{step.same}} equal true"
+      ]
+    },
+    {
+      "id": "changed",
+      "op": "recued-workshop.auto-repair.wording.update",
+      "skip_when": "{{step.no_change}} equal true",
+      "args": {
+        "id": "shop",
+        "expected_version": 1,
+        "expected_revision": "{{step.before.record._record.revision}}",
+        "set": "{{step.values}}",
+        "unset": []
+      }
+    },
+    {
+      "id": "saved",
+      "transform": "coalesce",
+      "values": [
+        "{{step.made.record}}",
+        "{{step.changed.record}}",
+        "{{step.before.record}}"
+      ]
+    },
+    {
+      "id": "card",
+      "transform": "to_summary",
+      "fields": [
+        {
+          "label": "The car is ready",
+          "value": "{{step.saved.ready}}"
+        },
+        {
+          "label": "The working day before a booking",
+          "value": "{{step.saved.tomorrow}}"
+        },
+        {
+          "label": "No answer to a quotation after two days",
+          "value": "{{step.saved.quotation}}"
+        },
+        {
+          "label": "Work they said no to, a week later",
+          "value": "{{step.saved.declined}}"
+        },
+        {
+          "label": "The next service, a month before",
+          "value": "{{step.saved.due}}"
+        },
+        {
+          "label": "A thank-you, the day after",
+          "value": "{{step.saved.thanks}}"
+        },
+        {
+          "label": "Reviews",
+          "value": "{{step.saved.review}}"
+        },
+        {
+          "label": "Want no offers",
+          "value": "{{step.want_none}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "summary",
+        "source": "step.card"
+      }
+    ]
+  }
+}

@@ -1,0 +1,211 @@
+/** What a phone, a desk or a wall screen can ask of this app. Every tap runs with the key of the person who made it. */
+import QRCode from 'qrcode';
+import { bookedIn } from './book.mjs';
+import { OPENED, TAP, untilSettled } from './door.mjs';
+import { BLOCKS, recipesOf } from './layout.mjs';
+import { Refused, bodyOf, cookieOf, fromOwnPage, isPrivate, json, jsonOf } from './http.mjs';
+import { MAX_PART, MAX_PARTS, isId, sendFile } from './pictures.mjs';
+import { hashOf } from './secrets.mjs';
+
+const YEAR = 31_536_000;
+const KINDS = ['phone', 'desk', 'wall'];
+/** The recipe that puts a person on the shop's list. */
+const SET_UP = 'set-up-shop-phone';
+/** What a call came to is an answer, not an error of the app's, so it goes back as 200 with its reason. */
+const STATUS = { out: 401 };
+
+export const makeStaff = ({ shop, door, pictures, secrets, config, files, old, sample, format, setup, standIns }) => {
+  /** The address can change while the app runs, so it is looked at each time. */
+  const cookie = (value, age) => `shop=${value}; Path=/; Max-Age=${age}; HttpOnly; SameSite=Strict${config.staff_url.startsWith('https:') ? '; Secure' : ''}`;
+  /** `lost`: the browser had no cookie this app can open. That says nothing about the person's key, so the page throws nothing away. */
+  const signedOut = (res, lost) => json(res, 401, { ok: false, why: 'out', ...(lost ? { lost: true } : {}) }, { 'set-cookie': cookie('', 0) });
+  /** Uploads that wait for the owner's answer: the phone asks again, and the question must not be asked twice. `fresh` says the
+   *  file was made for this one, so it goes if the answer is no. */
+  const asked = new Map();
+  /** Which thing a call that waits for the owner is about, so the others hear of it once it is done. */
+  const held = new Map();
+  const after = (req, outcome, layout, id, ran) => {
+    if (outcome.asked && typeof id === 'string') { if (held.size > 500) held.delete(held.keys().next().value); held.set(outcome.ref, { layout, id, ran }); }
+    if (!outcome.ok) return;
+    shop.refresh(ran);
+    if (typeof id === 'string') shop.touched(layout, id, req.headers['x-screen']);
+  };
+
+  /** The person behind the cookie, or the answer that nobody is. */
+  const whoIs = async (req, res, options) => {
+    const session = secrets.unseal(cookieOf(req, 'shop') ?? '');
+    if (session === null || typeof session.key !== 'string') { signedOut(res, true); return null; }
+    const read = await shop.who(session.key, options);
+    if (!read.ok) { if (read.why === 'out') signedOut(res); else json(res, 200, { ok: false, why: read.why }); return null; }
+    return { ...session, person: read.person };
+  };
+  const layoutOf = (person, id) => { const one = shop.layoutsFor(person).find((l) => l.id === id); if (one === undefined) throw new Refused(404, { why: 'layout' }); return one.layout; };
+  const run = async (person, recipe, args, rank = TAP) => {
+    const tool = person.tools.get(recipe);
+    if (tool === undefined) return { ok: false, why: 'off' };
+    const outcome = await untilSettled(() => door.run(person.key, tool, args, rank));
+    if (outcome.why === 'out') shop.out(person);
+    return outcome;
+  };
+  /** A recipe that takes the customer's link is given its fingerprint, for the thing it is about or the one this tap makes. The phone cannot
+   *  know it, so what it says is never passed on. */
+  const withLink = (person, layout, recipe, { link: _theirs, ...args }) => {
+    const thing = args.id ?? args.tap; if (person.tools.get(recipe)?.fields.link === undefined || typeof thing !== 'string' || thing === '') return args;
+    layoutOf(person, layout); return { ...args, link: hashOf(secrets.linkFor(layout, thing)) };
+  };
+  const reply = (res, outcome) => (outcome.why === 'out' ? signedOut(res) : json(res, STATUS[outcome.why] ?? 200, outcome));
+  const customers = () => config.customer_url.replace(/\/+$/, ''), linkOf = (layout, thing) => `${customers()}/q/${secrets.linkFor(layout, thing)}`;
+
+  const api = {
+    /** Swaps the stand-in from the QR code, or a key itself, for a cookie no script can read. */
+    'POST /api/in': async (req, res) => {
+      const { key: shown, as } = await jsonOf(req), key = standIns.keyOf(shown);
+      if (key === undefined || key.length < 16 || key.length > 400) return json(res, 200, { ok: false, why: 'key' });
+      const read = await shop.who(key.trim(), { newest: true });
+      if (!read.ok) return json(res, 200, { ok: false, why: read.why === 'out' ? 'key' : read.why });
+      json(res, 200, { ok: true }, { 'set-cookie': cookie(secrets.seal({ key: key.trim(), as: KINDS.includes(as) ? as : 'phone' }), YEAR) });
+    },
+    /** Draws the QR code a new phone scans, and says first whether the key works and what it opens. A key is typed only where nobody can read along. */
+    'POST /api/qr': async (req, res) => {
+      if (!isPrivate(req)) return json(res, 200, { ok: false, why: 'not_private' });
+      const { key, as } = await jsonOf(req);
+      if (typeof key !== 'string' || key.trim().length < 16) return json(res, 200, { ok: false, why: 'key' });
+      const read = await shop.who(key.trim(), { newest: true });
+      if (!read.ok) return json(res, 200, { ok: false, why: read.why === 'out' ? 'key' : read.why });
+      const link = `${config.staff_url.replace(/\/+$/, '')}/#in=${standIns.give(key.trim())}&as=${KINDS.includes(as) ? as : 'phone'}`;
+      const screens = shop.layoutsFor(read.person).flatMap(({ layout }) => layout.screens.map((screen) => screen.name));
+      // `names`: whether this key can put its person on the shop's list, which every change they make asks for.
+      json(res, 200, { ok: true, link, screens, names: read.person.tools.has(SET_UP), svg: await QRCode.toString(link, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }) });
+    },
+
+    /** The shop's words and look, for the pages where nobody is signed in. There is nothing about the shop's work in them. */
+    'GET /api/look': async (req, res) => json(res, 200, { ok: true, ...shop.plain() }),
+    'GET /api/me': async (req, res) => {
+      const me = await whoIs(req, res); if (me === null) return;
+      const layouts = shop.layoutsFor(me.person);
+      const named = new Set(layouts.flatMap(({ layout }) => [...recipesOf(layout)]));
+      const setup = me.person.tools.has(SET_UP) ? SET_UP : undefined;
+      const tools = Object.fromEntries([...me.person.tools].filter(([name]) => named.has(name) || name === setup).map(([name, { title, fields, required }]) => [name, { title, fields, required }]));
+      json(res, 200, { ok: true, as: me.as, id: me.person.id.slice(0, 16), build: files.build, state: shop.status(), layouts, tools, ...(setup ? { setup } : {}) });
+    },
+    /** The open line to one screen: the board when it changes, Recued's state, and the news that its key was turned off. */
+    'GET /api/live': async (req, res, url) => {
+      const me = await whoIs(req, res); if (me === null) return;
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no', connection: 'keep-alive' });
+      const screen = { id: url.searchParams.get('screen'), person: me.person, send: (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`), close: () => res.end() };
+      const beat = setInterval(() => res.write(': here\n\n'), 15_000);
+      const leave = shop.listen(screen);
+      res.on('close', () => { clearInterval(beat); leave(); });
+    },
+
+    'POST /api/run': async (req, res) => {
+      const me = await whoIs(req, res); if (me === null) return;
+      const { layout, recipe, args = {}, reads = false } = await jsonOf(req, 1_000_000);
+      const outcome = await run(me.person, recipe, withLink(me.person, layout, recipe, args ?? {}), reads === true ? OPENED : TAP);
+      if (reads !== true) after(req, outcome, layout, args.id, recipe);
+      if (outcome.ok && reads !== true) {
+        const changes = shop.layoutsFor(me.person).find((l) => l.id === layout)?.layout.pictures?.changes;
+        if (recipe === changes && outcome.answer?.gone === true && isId(args.picture)) await pictures.remove(layout, args.picture);
+      }
+      reply(res, outcome);
+    },
+    'POST /api/follow': async (req, res) => {
+      const me = await whoIs(req, res); if (me === null) return;
+      const { ref } = await jsonOf(req), outcome = await door.follow(me.person.key, String(ref)), { layout, id, ran } = held.get(ref) ?? {};
+      if (!outcome.asked) held.delete(ref);
+      after(req, outcome, layout, id, ran);
+      reply(res, outcome);
+    },
+
+    /** The customer's link, and what goes out with it. The secret in it is made here; Recued is given only its hash. */
+    'POST /api/offer': async (req, res) => {
+      const me = await whoIs(req, res); if (me === null) return;
+      const { layout: id, screen: name, does, args = {} } = await jsonOf(req, 1_000_000);
+      const layout = layoutOf(me.person, id), screen = layout.screens.find((s) => s.id === name && (s.block === 'lines' || s.block === 'message' || s.link !== undefined));
+      if (screen === undefined || typeof args.id !== 'string') throw new Refused(404, { why: 'screen' });
+      const url = linkOf(id, args.id), secret = secrets.linkFor(id, args.id);
+      if (does === 'send' && screen.sends) {
+        const outcome = await run(me.person, screen.sends, withLink(me.person, id, screen.sends, args));
+        after(req, outcome, id, args.id, screen.sends);
+        return reply(res, outcome.ok && outcome.answer?.done === true ? { ...outcome, url } : outcome);
+      }
+      if (does === 'email' && screen.emails) {
+        if (!config.customer_url) return json(res, 200, { ok: false, why: 'no_address' });
+        const outcome = await run(me.person, screen.emails, { ...args, url, secret, body: String(args.body ?? '').replaceAll('{link}', url) });
+        after(req, outcome, id, args.id, screen.emails);
+        return reply(res, outcome);
+      }
+      // A link to a page nobody can open is worse than none.
+      if (does === 'link' && !config.customer_url) return json(res, 200, { ok: true, none: true });
+      if (does === 'link') return json(res, 200, { ok: true, url, ...(bookedIn(shop)?.[0] === id ? { book: `${customers()}/book` } : {}), svg: await QRCode.toString(url, { type: 'svg', margin: 1 }) });
+      throw new Refused(404, { why: 'off' });
+    },
+
+    /** The draft of a layout: what is wrong with it, or how it would look, with made-up things in it. */
+    'GET /api/draft': async (req, res, url) => {
+      const me = await whoIs(req, res); if (me === null) return;
+      // Whoever wrote the draft looks at it a moment later, so it is read now.
+      await shop.readLayouts();
+      const drafts = shop.drafts();
+      const one = drafts.find((d) => d.id === url.searchParams.get('layout')) ?? (drafts.length === 1 ? drafts[0] : null);
+      json(res, 200, { ok: true, drafts: drafts.map(({ id, note, problems, published }) => ({ id, note, problems, ...(published ? { published } : {}) })), ...(one?.layout ? { layout: one.layout, ...sample(one.layout, shop.toolOf) } : {}) });
+    },
+  };
+
+  /** A picture arrives in pieces, is put together, and only then recorded in Recued. If Recued or the owner refuses it, the file
+   *  goes, and the phone hears so: it has let go of its own copy by then. */
+  const picture = async (req, res, id, piece) => {
+    const me = await whoIs(req, res); if (me === null) return;
+    if (!isId(id)) throw new Refused(400, { why: 'picture' });
+    if (![...shop.layoutsFor(me.person)].some(({ layout }) => layout.pictures !== null)) throw new Refused(403, { ok: false, why: 'off' });
+    if (req.method === 'PUT') {
+      if (piece !== 'still' && !(/^\d{1,4}$/.test(piece) && Number(piece) < MAX_PARTS)) throw new Refused(400, { why: 'picture' });
+      const bytes = await bodyOf(req, MAX_PART);
+      if (bytes.length === 0) throw new Refused(400, { why: 'picture' });
+      await pictures.part(id, piece === 'still' ? 'still' : Number(piece), bytes);
+      return json(res, 200, { ok: true });
+    }
+    const { layout: name, thing, parts, of = '', caption = '', seconds, shown = true } = await jsonOf(req);
+    const layout = layoutOf(me.person, name);
+    if (layout.pictures === null) return json(res, 200, { ok: false, why: 'off' });
+    if (typeof thing !== 'string' || (parts !== null && !(Number.isInteger(parts) && parts >= 1 && parts <= MAX_PARTS))) throw new Refused(400, { why: 'picture' });
+    const waiting = asked.get(id);
+    let outcome, fresh = waiting?.fresh;
+    if (waiting) outcome = await door.follow(me.person.key, waiting.ref);
+    else {
+      const kept = await pictures.keep(name, id, parts);
+      if (!kept.ok) return json(res, 200, { ok: false, why: kept.missing ? 'missing' : 'picture', ...kept });
+      outcome = await run(me.person, layout.pictures.runs, { id: thing, picture: id, file: kept.name, fingerprint: kept.fingerprint, kind: kept.kind, of, caption, bytes: kept.bytes, ...(Number.isFinite(seconds) ? { seconds: Math.round(seconds) } : {}), shown }, OPENED);
+      if (outcome.ok || outcome.asked) old.add(name, id, thing, kept.kind);
+      fresh = kept.fresh === true;
+    }
+    if (outcome.asked) asked.set(id, { ref: outcome.ref, fresh }); else asked.delete(id);
+    if (fresh && ['said', 'no', 'off'].includes(outcome.why)) { await pictures.remove(name, id); outcome = { ...outcome, gone: true }; }
+    // Recued started again and no longer knows the question. The phone sends the picture's note once more, which asks anew.
+    if (outcome.why === 'gone') return json(res, 200, { ok: false, why: 'busy' });
+    after(req, outcome, name, thing, layout.pictures.runs);
+    reply(res, outcome);
+  };
+
+  return async (req, res, url) => {
+    const path = url.pathname, changes = req.method !== 'GET' && req.method !== 'HEAD';
+    if (changes && !fromOwnPage(req)) throw new Refused(403, { why: 'page' });
+    if (setup !== undefined && path.startsWith('/api/setup')) return setup.route(req, res, url);
+    const route = api[`${req.method} ${path}`];
+    if (route) return route(req, res, url);
+    const [, area, a, b, c] = path.split('/');
+    if (area === 'api' && a === 'picture' && b && ((req.method === 'PUT' && c) || (req.method === 'POST' && !c))) return picture(req, res, b, c);
+    if (changes) throw new Refused(404, { why: 'page' });
+    if (area === 'p' && a && isId(b)) {
+      const me = await whoIs(req, res); if (me === null) return;
+      if (!layoutOf(me.person, a).screens.some((screen) => BLOCKS[screen.block].thing)) throw new Refused(403, { why: 'off' });
+      const file = c === 'small' ? await pictures.small(a, b) : await pictures.find(a, b);
+      if (file === null) throw new Refused(404, { why: 'gone' });
+      return sendFile(req, res, file);
+    }
+    if (path === '/layout.md') { res.writeHead(200, { 'content-type': 'text/markdown; charset=utf-8', 'cache-control': 'no-store' }); res.end(format); return; }
+    if (path === '/sw.js') { files.send(req, res, path, (text) => text.replace('__BUILD__', files.build).replace('__FILES__', JSON.stringify(files.names.filter((n) => !/setup|customer|sw\.js/.test(n))))); return; }
+    if (files.send(req, res, path === '/' ? '/index.html' : path === '/setup' ? '/setup.html' : path)) return;
+    throw new Refused(404, { why: 'page' });
+  };
+};

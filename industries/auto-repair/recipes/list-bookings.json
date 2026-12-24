@@ -1,0 +1,327 @@
+{
+  "recipe_id": "list-bookings",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Who comes in",
+    "description": "Use “Who comes in” in Recued. It lists the shop’s bookings from today on, by day and time: each car, what it needs and who drives it, and the days the shop is closed. It answers “who comes in tomorrow?” and “is there still room on Friday?”.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "shop",
+      "bookings",
+      "cars",
+      "customers",
+      "schedule",
+      "tomorrow"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair"
+  ],
+  "variables": {},
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "today",
+      "transform": "date_format",
+      "date": "{{step.now}}",
+      "format": "YYYY-MM-DD",
+      "time_zone": "{{context.server.time_zone}}"
+    },
+    {
+      "id": "found",
+      "op": "recued-workshop.auto-repair.booking.search",
+      "args": {
+        "filters": {
+          "open": true,
+          "day": {
+            "op": "gte",
+            "value": "{{step.today}}"
+          }
+        },
+        "sort": "day",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all"
+    },
+    {
+      "id": "ordered",
+      "transform": "sort",
+      "array": "{{step.found.records}}",
+      "fields": [
+        {
+          "field": "day",
+          "direction": "asc"
+        },
+        {
+          "field": "at",
+          "direction": "asc"
+        }
+      ]
+    },
+    {
+      "id": "aged",
+      "transform": "map",
+      "array": "{{step.ordered}}",
+      "apply": "date_diff",
+      "field": "day",
+      "to": "{{step.today}}",
+      "unit": "days",
+      "output_field": "ago"
+    },
+    {
+      "id": "nearer",
+      "transform": "map",
+      "array": "{{step.aged}}",
+      "expression": "min(1, max(-2, {{item.ago}}))",
+      "output_field": "near"
+    },
+    {
+      "id": "by_day",
+      "transform": "enrich_by",
+      "array": "{{step.nearer}}",
+      "with": [
+        {
+          "near": -2,
+          "stage": "later"
+        },
+        {
+          "near": -1,
+          "stage": "tomorrow"
+        },
+        {
+          "near": 0,
+          "stage": "today"
+        },
+        {
+          "near": 1,
+          "stage": "missed"
+        }
+      ],
+      "key": "near",
+      "fields": {
+        "day_stage": "stage"
+      }
+    },
+    {
+      "id": "by_state",
+      "transform": "enrich_by",
+      "array": "{{step.by_day}}",
+      "with": [
+        {
+          "state": "asked",
+          "stage": "asked",
+          "todo": true
+        },
+        {
+          "state": "cancelled",
+          "stage": "cancelled"
+        }
+      ],
+      "key": "state",
+      "fields": {
+        "own_stage": "stage",
+        "own_todo": "todo"
+      }
+    },
+    {
+      "id": "rows",
+      "transform": "map",
+      "array": "{{step.by_state}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "stage": {
+          "$concat": {
+            "parts": [
+              "{{item.own_stage}}"
+            ],
+            "fallback": "{{item.day_stage}}"
+          }
+        },
+        "day": "{{item.day}}",
+        "time": "{{item.time}}",
+        "plate": "{{item.plate}}",
+        "car": "{{item.car}}",
+        "customer": "{{item.customer_name}}",
+        "phone": "{{item.customer_phone}}",
+        "title": {
+          "$concat": {
+            "parts": [
+              "{{item.time}}",
+              "{{item.plate}}"
+            ],
+            "separator": " · "
+          }
+        },
+        "work": {
+          "$concat": {
+            "parts": [
+              "{{item.service}}",
+              "{{item.wrong}}"
+            ],
+            "separator": ": "
+          }
+        },
+        "news": {
+          "$ternary": {
+            "if": "{{item.news}}",
+            "then": "{{item.changed_by}}: {{item.last_change}}",
+            "else": ""
+          }
+        },
+        "todo": {
+          "$ternary": {
+            "if": "{{item.news}}",
+            "then": true,
+            "else": {
+              "$ternary": {
+                "if": "{{item.own_todo}}",
+                "then": true,
+                "else": false
+              }
+            }
+          }
+        },
+        "last_change": "{{item.last_change}}",
+        "changed_by": "{{item.changed_by}}",
+        "revision": "{{item._record.revision}}"
+      }
+    },
+    {
+      "id": "table",
+      "transform": "to_table",
+      "array": "{{step.rows}}",
+      "columns": [
+        {
+          "field": "stage",
+          "label": "When"
+        },
+        {
+          "field": "day",
+          "label": "Day"
+        },
+        {
+          "field": "time",
+          "label": "Time"
+        },
+        {
+          "field": "plate",
+          "label": "Plate"
+        },
+        {
+          "field": "car",
+          "label": "Car"
+        },
+        {
+          "field": "work",
+          "label": "What for"
+        },
+        {
+          "field": "customer",
+          "label": "Driver"
+        },
+        {
+          "field": "phone",
+          "label": "Phone"
+        },
+        {
+          "field": "id",
+          "label": "Booking"
+        }
+      ]
+    },
+    {
+      "id": "hours",
+      "op": "recued-workshop.auto-repair.hours.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "closed_days",
+      "op": "recued-workshop.auto-repair.day.search",
+      "args": {
+        "filters": {
+          "closed": true,
+          "day": {
+            "op": "gte",
+            "value": "{{step.today}}"
+          }
+        },
+        "sort": "day",
+        "limit": 200
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "closed_list",
+      "transform": "pluck",
+      "array": "{{step.closed_days.records}}",
+      "field": "day"
+    },
+    {
+      "id": "closed_text",
+      "transform": "join",
+      "array": "{{step.closed_list}}",
+      "separator": ", "
+    },
+    {
+      "id": "card",
+      "transform": "to_summary",
+      "fields": [
+        {
+          "label": "Today is",
+          "value": "{{step.today}}"
+        },
+        {
+          "label": "Cars a day, at most",
+          "value": "{{step.hours.record.a_day}}"
+        },
+        {
+          "label": "Monday to Friday",
+          "value": "{{step.hours.record.weekdays}}"
+        },
+        {
+          "label": "Saturday",
+          "value": "{{step.hours.record.saturday}}"
+        },
+        {
+          "label": "Sunday",
+          "value": "{{step.hours.record.sunday}}"
+        },
+        {
+          "label": "Closed on",
+          "value": "{{step.closed_text}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "summary",
+        "source": "step.card"
+      },
+      {
+        "type": "table",
+        "source": "step.table",
+        "group_by": "day"
+      }
+    ]
+  }
+}

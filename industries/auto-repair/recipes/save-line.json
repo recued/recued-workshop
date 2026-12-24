@@ -1,0 +1,747 @@
+{
+  "recipe_id": "save-line",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Save a line of work or parts",
+    "description": "Use “Save a line of work or parts” in Recued. Only for the shop app: it adds or changes one line of work or one part, priced with the shop’s rates. A line the driver said yes to keeps its price; a changed line has to be sent again before a yes counts.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "staff",
+      "shop",
+      "quotation"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "id": {
+      "label": "Car",
+      "type": "string",
+      "help": "The visit’s id, as the board shows it."
+    },
+    "seen": {
+      "label": "The version on the screen",
+      "type": "number",
+      "help": "The version of this line on the screen. Leave it out for a new line.",
+      "optional": true
+    },
+    "line": {
+      "label": "Line",
+      "type": "string",
+      "default": "",
+      "help": "Leave it empty to add one."
+    },
+    "tap": {
+      "label": "This tap",
+      "type": "string",
+      "help": "The app gives each tap an id of its own, so one sent twice is done once.",
+      "default": ""
+    },
+    "kind": {
+      "label": "Kind",
+      "type": "enum",
+      "options": [
+        "work",
+        "part"
+      ],
+      "default": "work"
+    },
+    "what": {
+      "label": "What",
+      "type": "string",
+      "default": ""
+    },
+    "words": {
+      "label": "In the driver’s words",
+      "type": "long_text",
+      "default": ""
+    },
+    "part": {
+      "label": "Part number",
+      "type": "string",
+      "default": ""
+    },
+    "hours": {
+      "label": "Hours",
+      "type": "number",
+      "optional": true
+    },
+    "quantity": {
+      "label": "Quantity",
+      "type": "number",
+      "optional": true
+    },
+    "price": {
+      "label": "Price",
+      "type": "number",
+      "optional": true,
+      "help": "For one hour or one part. Work takes the shop’s hourly rate when this is empty."
+    },
+    "promised_on": {
+      "label": "Ready on",
+      "type": "date",
+      "optional": true
+    },
+    "check": {
+      "label": "From the check",
+      "type": "string",
+      "default": "",
+      "help": "The inspected point that asks for this."
+    },
+    "clear": {
+      "label": "Fields to empty",
+      "type": "array",
+      "default": [],
+      "help": "The names of fields the person emptied. Any other field left empty keeps what was there."
+    },
+    "do": {
+      "label": "What happened to it",
+      "type": "enum",
+      "options": [
+        "as it is",
+        "ordered",
+        "done",
+        "returned",
+        "kept",
+        "removed"
+      ],
+      "default": "as it is"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, use “Cars in the shop” and “One car’s visit”."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "visit",
+      "op": "recued-workshop.auto-repair.visit.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "missing",
+      "guard": "{{step.visit.record}} is_null",
+      "fail_reason": "This car is not in the shop’s list."
+    },
+    {
+      "id": "left",
+      "guard": "{{step.visit.record.archived}} equal true",
+      "fail_reason": "This car has left the shop, so its visit cannot change any more."
+    },
+    {
+      "id": "rates",
+      "op": "recued-workshop.auto-repair.rates.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "rates_needed",
+      "guard": "{{step.rates.record}} is_null",
+      "fail_reason": "The owner sets the hourly rate and VAT first, in Recued: “Your repair shop’s rates”."
+    },
+    {
+      "id": "line_id",
+      "transform": "default",
+      "value": "{{config.line}}",
+      "fallback": "l-{{config.tap}}"
+    },
+    {
+      "id": "no_id",
+      "transform": "all",
+      "conditions": [
+        "{{config.line}} is_empty",
+        "{{config.tap}} is_empty"
+      ]
+    },
+    {
+      "id": "tap_needed",
+      "guard": "{{step.no_id}} equal true",
+      "fail_reason": "The app gives each new line an id of its own, and this one came without it."
+    },
+    {
+      "id": "line",
+      "op": "recued-workshop.auto-repair.line.get",
+      "args": {
+        "id": "{{step.line_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "is_new",
+      "transform": "compare",
+      "left": "{{step.line.record}}",
+      "operator": "is_null"
+    },
+    {
+      "id": "lost",
+      "transform": "all",
+      "conditions": [
+        "{{step.is_new}} equal true",
+        "{{config.line}} is_not_empty"
+      ]
+    },
+    {
+      "id": "other_car",
+      "transform": "all",
+      "conditions": [
+        "{{step.is_new}} equal false",
+        "{{step.line.record.visit_ref}} not_equal visit/{{step.visit.record.id}}"
+      ]
+    },
+    {
+      "id": "not_here",
+      "transform": "any",
+      "conditions": [
+        "{{step.lost}} equal true",
+        "{{step.other_car}} equal true"
+      ]
+    },
+    {
+      "id": "line_there",
+      "guard": "{{step.not_here}} equal true",
+      "fail_reason": "This line is not on this car."
+    },
+    {
+      "id": "repeat",
+      "transform": "compare",
+      "left": "{{step.line.record.state}}",
+      "operator": "equal",
+      "right": "{{config.do}}"
+    },
+    {
+      "id": "may",
+      "transform": "switch",
+      "input": "{{config.do}}",
+      "cases": {
+        "as it is": [
+          "open",
+          "offered"
+        ],
+        "removed": [
+          "open",
+          "offered"
+        ],
+        "ordered": [
+          "accepted"
+        ],
+        "done": [
+          "accepted",
+          "ordered"
+        ],
+        "returned": [
+          "ordered"
+        ],
+        "kept": [
+          "ordered"
+        ]
+      },
+      "default": []
+    },
+    {
+      "id": "state_fits",
+      "transform": "compare",
+      "left": "{{step.line.record.state}}",
+      "operator": "in",
+      "right": "{{step.may}}"
+    },
+    {
+      "id": "allowed",
+      "transform": "any",
+      "conditions": [
+        "{{step.is_new}} equal true",
+        "{{step.state_fits}} equal true",
+        "{{step.repeat}} equal true"
+      ]
+    },
+    {
+      "id": "keeps",
+      "transform": "compare",
+      "left": "{{config.do}}",
+      "operator": "equal",
+      "right": "as it is"
+    },
+    {
+      "id": "locked",
+      "transform": "all",
+      "conditions": [
+        "{{step.allowed}} equal false",
+        "{{step.keeps}} equal true"
+      ]
+    },
+    {
+      "id": "line_open",
+      "guard": "{{step.locked}} equal true",
+      "fail_reason": "The driver has already answered this line, so it stays as it is. Add a new line for anything more."
+    },
+    {
+      "id": "line_ready",
+      "guard": "{{step.allowed}} equal false",
+      "fail_reason": "A line is ordered or done once the driver has said yes to it, and only an ordered part goes back or stays with the shop."
+    },
+    {
+      "id": "typed_hours",
+      "transform": "decimal_math",
+      "left": "{{config.hours}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 4
+    },
+    {
+      "id": "typed_quantity",
+      "transform": "decimal_math",
+      "left": "{{config.quantity}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 4
+    },
+    {
+      "id": "typed_price",
+      "transform": "decimal_math",
+      "left": "{{config.price}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 4
+    },
+    {
+      "id": "unread",
+      "transform": "filter",
+      "array": [
+        {
+          "typed": "{{config.hours}}",
+          "read": "{{step.typed_hours}}"
+        },
+        {
+          "typed": "{{config.quantity}}",
+          "read": "{{step.typed_quantity}}"
+        },
+        {
+          "typed": "{{config.price}}",
+          "read": "{{step.typed_price}}"
+        }
+      ],
+      "conditions": [
+        {
+          "field": "typed",
+          "operator": "is_not_empty"
+        },
+        {
+          "field": "read",
+          "operator": "is_null"
+        }
+      ]
+    },
+    {
+      "id": "numbers_off",
+      "transform": "any",
+      "conditions": [
+        "{{step.unread}} is_not_empty",
+        "{{step.typed_hours}} less 0",
+        "{{step.typed_quantity}} less 0",
+        "{{step.typed_price}} less 0"
+      ]
+    },
+    {
+      "id": "numbers_ok",
+      "guard": "{{step.numbers_off}} equal true",
+      "fail_reason": "Write hours, quantities and prices as numbers, such as 1.5 or 12.50."
+    },
+    {
+      "id": "kind",
+      "transform": "ternary",
+      "if": "{{step.is_new}}",
+      "then": "{{config.kind}}",
+      "else": "{{step.line.record.kind}}"
+    },
+    {
+      "id": "is_work",
+      "transform": "compare",
+      "left": "{{step.kind}}",
+      "operator": "equal",
+      "right": "work"
+    },
+    {
+      "id": "usual_price",
+      "transform": "ternary",
+      "if": "{{step.is_work}}",
+      "then": "{{step.rates.record.hourly_rate}}",
+      "else": null
+    },
+    {
+      "id": "was",
+      "transform": "defaults",
+      "fields": {
+        "what": {
+          "value": "{{step.line.record.what}}",
+          "fallback": null
+        },
+        "words": {
+          "value": "{{step.line.record.words}}",
+          "fallback": null
+        },
+        "part": {
+          "value": "{{step.line.record.part}}",
+          "fallback": null
+        },
+        "hours": {
+          "value": "{{step.line.record.hours}}",
+          "fallback": null
+        },
+        "quantity": {
+          "value": "{{step.line.record.quantity}}",
+          "fallback": null
+        },
+        "price": {
+          "value": "{{step.line.record.price}}",
+          "fallback": null
+        },
+        "promised_on": {
+          "value": "{{step.line.record.promised_on}}",
+          "fallback": null
+        }
+      }
+    },
+    {
+      "id": "stays",
+      "transform": "omit",
+      "source": "{{step.was}}",
+      "fields": "{{config.clear}}"
+    },
+    {
+      "id": "usual",
+      "transform": "defaults",
+      "fields": {
+        "quantity": {
+          "value": "{{step.stays.quantity}}",
+          "fallback": "1"
+        },
+        "price": {
+          "value": "{{step.stays.price}}",
+          "fallback": "{{step.usual_price}}"
+        }
+      }
+    },
+    {
+      "id": "next",
+      "transform": "defaults",
+      "fields": {
+        "what": {
+          "value": "{{config.what}}",
+          "fallback": "{{step.stays.what}}"
+        },
+        "words": {
+          "value": "{{config.words}}",
+          "fallback": "{{step.stays.words}}"
+        },
+        "part": {
+          "value": "{{config.part}}",
+          "fallback": "{{step.stays.part}}"
+        },
+        "hours": {
+          "value": "{{step.typed_hours}}",
+          "fallback": "{{step.stays.hours}}"
+        },
+        "quantity": {
+          "value": "{{step.typed_quantity}}",
+          "fallback": "{{step.usual.quantity}}"
+        },
+        "price": {
+          "value": "{{step.typed_price}}",
+          "fallback": "{{step.usual.price}}"
+        },
+        "promised_on": {
+          "value": "{{config.promised_on}}",
+          "fallback": "{{step.stays.promised_on}}"
+        }
+      }
+    },
+    {
+      "id": "what_needed",
+      "guard": "{{step.next.what}} is_empty",
+      "fail_reason": "Write what the work or the part is."
+    },
+    {
+      "id": "units",
+      "transform": "ternary",
+      "if": "{{step.is_work}}",
+      "then": "{{step.next.hours}}",
+      "else": "{{step.next.quantity}}"
+    },
+    {
+      "id": "vat_added",
+      "transform": "ternary",
+      "if": "{{step.rates.record.prices_include_vat}}",
+      "then": 0,
+      "else": "{{step.rates.record.vat_percent}}"
+    },
+    {
+      "id": "worked_out_exact",
+      "transform": "math",
+      "expression": "{{step.units}} * {{step.next.price}} * (100 + {{step.vat_added}}) / 100 + 0.0000001"
+    },
+    {
+      "id": "worked_out_rounded",
+      "transform": "round",
+      "input": "{{step.worked_out_exact}}",
+      "precision": 2
+    },
+    {
+      "id": "worked_out",
+      "transform": "decimal_math",
+      "left": "{{step.worked_out_rounded}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 2
+    },
+    {
+      "id": "unpriced",
+      "transform": "any",
+      "conditions": [
+        "{{step.units}} is_null",
+        "{{step.next.price}} is_null"
+      ]
+    },
+    {
+      "id": "total",
+      "transform": "ternary",
+      "if": "{{step.unpriced}}",
+      "then": null,
+      "else": "{{step.worked_out}}"
+    },
+    {
+      "id": "unchanged",
+      "transform": "all",
+      "conditions": [
+        "{{step.is_new}} equal false",
+        "{{step.keeps}} equal true",
+        "{{step.next.what}} equal {{step.was.what}}",
+        "{{step.next.words}} equal {{step.was.words}}",
+        "{{step.next.part}} equal {{step.was.part}}",
+        "{{step.next.hours}} equal {{step.was.hours}}",
+        "{{step.next.quantity}} equal {{step.was.quantity}}",
+        "{{step.next.price}} equal {{step.was.price}}",
+        "{{step.next.promised_on}} equal {{step.was.promised_on}}"
+      ]
+    },
+    {
+      "id": "already",
+      "transform": "any",
+      "conditions": [
+        "{{step.unchanged}} equal true",
+        "{{step.repeat}} equal true"
+      ]
+    },
+    {
+      "id": "beaten",
+      "transform": "all",
+      "conditions": [
+        "{{step.is_new}} equal false",
+        "{{step.already}} equal false",
+        "{{config.seen}} not_equal {{step.line.record._record.revision}}"
+      ]
+    },
+    {
+      "id": "refused",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": false,
+          "why": "first",
+          "who": "{{step.line.record.changed_by}}",
+          "what": "{{step.line.record.what}}",
+          "at": "{{step.line.record._record.updated_at}}",
+          "id": "{{step.line.record.id}}",
+          "revision": "{{step.line.record._record.revision}}",
+          "say": "{{step.line.record.changed_by}} changed “{{step.line.record.what}}” first."
+        }
+      ],
+      "skip_when": "{{step.beaten}} equal false",
+      "stop_when": "{{step.beaten}} equal true"
+    },
+    {
+      "id": "has_check",
+      "transform": "compare",
+      "left": "{{config.check}}",
+      "operator": "is_not_empty"
+    },
+    {
+      "id": "check_ref",
+      "transform": "ternary",
+      "if": "{{step.has_check}}",
+      "then": "check/{{config.check}}",
+      "else": null
+    },
+    {
+      "id": "made",
+      "op": "recued-workshop.auto-repair.line.create",
+      "skip_when": "{{step.is_new}} equal false",
+      "args": {
+        "id": "{{step.line_id}}",
+        "values": {
+          "visit_ref": "visit/{{step.visit.record.id}}",
+          "check_ref": "{{step.check_ref}}",
+          "kind": "{{step.kind}}",
+          "what": "{{step.next.what}}",
+          "words": "{{step.next.words}}",
+          "part": "{{step.next.part}}",
+          "hours": "{{step.next.hours}}",
+          "quantity": "{{step.next.quantity}}",
+          "price": "{{step.next.price}}",
+          "promised_on": "{{step.next.promised_on}}",
+          "total": "{{step.total}}",
+          "plate": "{{step.visit.record.plate}}",
+          "plate_print": "{{step.visit.record.plate_print}}",
+          "car": "{{step.visit.record.car}}",
+          "state": "open",
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}"
+        }
+      }
+    },
+    {
+      "id": "next_state",
+      "transform": "ternary",
+      "if": "{{step.keeps}}",
+      "then": "open",
+      "else": "{{config.do}}"
+    },
+    {
+      "id": "no_change",
+      "transform": "any",
+      "conditions": [
+        "{{step.is_new}} equal true",
+        "{{step.already}} equal true"
+      ]
+    },
+    {
+      "id": "changed",
+      "op": "recued-workshop.auto-repair.line.update",
+      "skip_when": "{{step.no_change}} equal true",
+      "args": {
+        "id": "{{step.line_id}}",
+        "expected_version": 1,
+        "expected_revision": "{{step.line.record._record.revision}}",
+        "set": {
+          "what": "{{step.next.what}}",
+          "words": "{{step.next.words}}",
+          "part": "{{step.next.part}}",
+          "hours": "{{step.next.hours}}",
+          "quantity": "{{step.next.quantity}}",
+          "price": "{{step.next.price}}",
+          "promised_on": "{{step.next.promised_on}}",
+          "total": "{{step.total}}",
+          "state": "{{step.next_state}}",
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}"
+        },
+        "unset": []
+      }
+    },
+    {
+      "id": "after",
+      "transform": "coalesce",
+      "values": [
+        "{{step.made.record}}",
+        "{{step.changed.record}}",
+        "{{step.line.record}}"
+      ]
+    },
+    {
+      "id": "title",
+      "transform": "default",
+      "value": "{{step.visit.record.plate}}",
+      "fallback": "{{step.visit.record.car}}"
+    },
+    {
+      "id": "verb",
+      "transform": "switch",
+      "input": "{{config.do}}",
+      "cases": {
+        "removed": "Took out",
+        "ordered": "Ordered",
+        "done": "Finished",
+        "returned": "Sent back",
+        "kept": "Kept"
+      },
+      "default": "Wrote"
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "skip_when": "{{step.already}} equal true",
+      "args": {
+        "id": "auto-repair-line-{{step.after.id}}-r{{step.after._record.revision}}",
+        "values": {
+          "who": "{{step.after.changed_by}}",
+          "person_id": "{{step.after.changed_by_id}}",
+          "industry": "auto-repair",
+          "thing": "{{step.visit.record.id}}",
+          "title": "{{step.title}}",
+          "what": "{{step.verb}} “{{step.after.what}}”"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "already": "{{step.already}}",
+          "id": "{{step.after.id}}",
+          "revision": "{{step.after._record.revision}}",
+          "state": "{{step.after.state}}",
+          "total": "{{step.after.total}}",
+          "say": "{{step.verb}} “{{step.after.what}}”."
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.refused"
+      },
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

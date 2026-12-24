@@ -1,0 +1,478 @@
+{
+  "recipe_id": "tell-me-each-morning",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Tell me each morning",
+    "description": "Use “Tell me each morning” in Recued. It sends you the numbers of “Your shop today” as one notification: how many cars come in and when the first one does, how many wait for an answer, are late or are ready, and how many parts are on order. Schedule it for each morning. It sends none on a day the shop takes no cars in, and none when there is nothing to say.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "shop",
+      "cars",
+      "booking",
+      "notification"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair"
+  ],
+  "variables": {
+    "channels": {
+      "label": "Where to",
+      "type": "array",
+      "options": [
+        "@notification_channels"
+      ],
+      "optional": true,
+      "help": "With none chosen it goes everywhere you get notifications from Recued."
+    }
+  },
+  "requires": [
+    "notification_send"
+  ],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "today",
+      "transform": "date_format",
+      "date": "{{step.now}}",
+      "format": "YYYY-MM-DD",
+      "time_zone": "{{context.server.time_zone}}"
+    },
+    {
+      "id": "today_ms",
+      "transform": "date_parse",
+      "input": "{{step.today}}T00:00:00Z"
+    },
+    {
+      "id": "visit",
+      "op": "recued-workshop.auto-repair.visit.search",
+      "args": {
+        "filters": {
+          "archived": false
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all"
+    },
+    {
+      "id": "booking",
+      "op": "recued-workshop.auto-repair.booking.search",
+      "args": {
+        "filters": {
+          "open": true
+        },
+        "sort": "day",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all"
+    },
+    {
+      "id": "line",
+      "op": "recued-workshop.auto-repair.line.search",
+      "args": {
+        "filters": {
+          "state": "ordered"
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all"
+    },
+    {
+      "id": "cars",
+      "transform": "map",
+      "array": "{{step.visit.records}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "plate": "{{item.plate}}",
+        "car": "{{item.car}}",
+        "customer": "{{item.customer_name}}",
+        "phone": "{{item.customer_phone}}",
+        "stage": "{{item.counts_as}}",
+        "promised": "{{item.promised_on}}",
+        "promised_ms": "{{item.promised_on | date_ms}}",
+        "question": "{{item.question}}",
+        "waiting": "{{item.waiting}}",
+        "wrong": "{{item.wrong}}",
+        "changed": "{{item._record.updated_at}}",
+        "actions": [
+          {
+            "kind": "recipe.run",
+            "label": "Open",
+            "recipe_id": "show-car-visit",
+            "config": {
+              "id": "{{item.id}}"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "booked",
+      "transform": "map",
+      "array": "{{step.booking.records}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "day": "{{item.day}}",
+        "day_ms": "{{item.day | date_ms}}",
+        "time": "{{item.time}}",
+        "at": "{{item.at}}",
+        "plate": "{{item.plate}}",
+        "car": "{{item.car}}",
+        "customer": "{{item.customer_name}}",
+        "phone": "{{item.customer_phone}}",
+        "needs": {
+          "$concat": {
+            "parts": [
+              "{{item.service}}",
+              "{{item.wrong}}"
+            ],
+            "separator": ": "
+          }
+        },
+        "state": "{{item.state}}",
+        "news": "{{item.news}}",
+        "what": "Booked for {{item.day}} at {{item.time}}. {{item.last_change}}"
+      }
+    },
+    {
+      "id": "booked_today",
+      "transform": "filter",
+      "array": "{{step.booked}}",
+      "field": "day",
+      "operator": "equal",
+      "value": "{{step.today}}"
+    },
+    {
+      "id": "coming",
+      "transform": "sort",
+      "array": "{{step.booked_today}}",
+      "field": "at",
+      "direction": "asc"
+    },
+    {
+      "id": "missed",
+      "transform": "filter",
+      "array": "{{step.booked}}",
+      "field": "day_ms",
+      "operator": "less",
+      "value": "{{step.today_ms}}"
+    },
+    {
+      "id": "questions",
+      "transform": "filter",
+      "array": "{{step.cars}}",
+      "field": "question",
+      "operator": "is_not_empty"
+    },
+    {
+      "id": "question_rows",
+      "transform": "map",
+      "array": "{{step.questions}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "plate": "{{item.plate}}",
+        "car": "{{item.car}}",
+        "customer": "{{item.customer}}",
+        "phone": "{{item.phone}}",
+        "what": "{{item.question}}"
+      }
+    },
+    {
+      "id": "from_drivers",
+      "transform": "filter",
+      "array": "{{step.booked}}",
+      "mode": "any",
+      "conditions": [
+        {
+          "field": "state",
+          "operator": "equal",
+          "value": "asked"
+        },
+        {
+          "field": "news",
+          "operator": "equal",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "for_shop",
+      "transform": "flatten",
+      "array": [
+        "{{step.question_rows}}",
+        "{{step.from_drivers}}"
+      ]
+    },
+    {
+      "id": "for_driver",
+      "transform": "filter",
+      "array": "{{step.cars}}",
+      "field": "waiting",
+      "operator": "equal",
+      "value": true
+    },
+    {
+      "id": "ready",
+      "transform": "filter",
+      "array": "{{step.cars}}",
+      "field": "stage",
+      "operator": "equal",
+      "value": "ready"
+    },
+    {
+      "id": "late",
+      "transform": "filter",
+      "array": "{{step.cars}}",
+      "conditions": [
+        {
+          "field": "promised_ms",
+          "operator": "less_or_equal",
+          "value": "{{step.today_ms}}"
+        },
+        {
+          "field": "stage",
+          "operator": "not_equal",
+          "value": "ready"
+        }
+      ]
+    },
+    {
+      "id": "parts",
+      "transform": "map",
+      "array": "{{step.line.records}}",
+      "expression": {
+        "what": "{{item.what}}",
+        "part": "{{item.part}}",
+        "plate": "{{item.plate}}",
+        "car": "{{item.car}}",
+        "promised": "{{item.promised_on}}",
+        "changed": "{{item._record.updated_at}}"
+      }
+    },
+    {
+      "id": "coming_count",
+      "transform": "count",
+      "input": "{{step.coming}}"
+    },
+    {
+      "id": "missed_count",
+      "transform": "count",
+      "input": "{{step.missed}}"
+    },
+    {
+      "id": "for_shop_count",
+      "transform": "count",
+      "input": "{{step.for_shop}}"
+    },
+    {
+      "id": "for_driver_count",
+      "transform": "count",
+      "input": "{{step.for_driver}}"
+    },
+    {
+      "id": "late_count",
+      "transform": "count",
+      "input": "{{step.late}}"
+    },
+    {
+      "id": "ready_count",
+      "transform": "count",
+      "input": "{{step.ready}}"
+    },
+    {
+      "id": "parts_count",
+      "transform": "count",
+      "input": "{{step.parts}}"
+    },
+    {
+      "id": "card",
+      "transform": "to_summary",
+      "fields": [
+        {
+          "label": "Today is",
+          "value": "{{step.today}}"
+        },
+        {
+          "label": "Comes in today",
+          "value": "{{step.coming_count}}"
+        },
+        {
+          "label": "Was booked and did not come",
+          "value": "{{step.missed_count}}"
+        },
+        {
+          "label": "Waits for the shop’s answer",
+          "value": "{{step.for_shop_count}}"
+        },
+        {
+          "label": "Waits for the driver’s answer",
+          "value": "{{step.for_driver_count}}"
+        },
+        {
+          "label": "Promised for today or before",
+          "value": "{{step.late_count}}"
+        },
+        {
+          "label": "Ready to collect",
+          "value": "{{step.ready_count}}"
+        },
+        {
+          "label": "Parts on order",
+          "value": "{{step.parts_count}}"
+        }
+      ]
+    },
+    {
+      "id": "numbers",
+      "transform": "map",
+      "array": [
+        {
+          "n": "{{step.coming_count}}",
+          "text": "Comes in today: {{step.coming_count}}, the first at {{step.coming.0.time}}"
+        },
+        {
+          "n": "{{step.missed_count}}",
+          "text": "Was booked and did not come: {{step.missed_count}}"
+        },
+        {
+          "n": "{{step.for_shop_count}}",
+          "text": "Waits for the shop’s answer: {{step.for_shop_count}}"
+        },
+        {
+          "n": "{{step.for_driver_count}}",
+          "text": "Waits for the driver’s answer: {{step.for_driver_count}}"
+        },
+        {
+          "n": "{{step.late_count}}",
+          "text": "Promised for today or before: {{step.late_count}}"
+        },
+        {
+          "n": "{{step.ready_count}}",
+          "text": "Ready to collect: {{step.ready_count}}"
+        },
+        {
+          "n": "{{step.parts_count}}",
+          "text": "Parts on order: {{step.parts_count}}"
+        }
+      ],
+      "expression": {
+        "n": "{{item.n}}",
+        "text": "{{item.text}}"
+      }
+    },
+    {
+      "id": "some",
+      "transform": "filter",
+      "array": "{{step.numbers}}",
+      "field": "n",
+      "operator": "greater",
+      "value": 0
+    },
+    {
+      "id": "some_text",
+      "transform": "pluck",
+      "array": "{{step.some}}",
+      "field": "text"
+    },
+    {
+      "id": "text",
+      "transform": "join",
+      "array": "{{step.some_text}}",
+      "separator": "\n"
+    },
+    {
+      "id": "hours",
+      "op": "recued-workshop.auto-repair.hours.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "day",
+      "op": "recued-workshop.auto-repair.day.get",
+      "args": {
+        "id": "{{step.today}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "offered",
+      "transform": "json_parse",
+      "input": "{{step.hours.record.offered}}"
+    },
+    {
+      "id": "open_weekdays",
+      "transform": "pluck",
+      "array": "{{step.offered}}",
+      "field": "weekday"
+    },
+    {
+      "id": "weekday",
+      "transform": "date_format",
+      "date": "{{step.today_ms}}",
+      "format": "dddd",
+      "time_zone": "UTC"
+    },
+    {
+      "id": "usual",
+      "transform": "compare",
+      "left": "{{step.weekday}}",
+      "operator": "in",
+      "right": "{{step.open_weekdays}}"
+    },
+    {
+      "id": "takes_cars",
+      "transform": "any",
+      "conditions": [
+        "{{step.usual}} equal true",
+        "{{step.hours.record}} is_null"
+      ]
+    },
+    {
+      "id": "sends",
+      "transform": "all",
+      "conditions": [
+        "{{step.text}} is_not_empty",
+        "{{step.takes_cars}} equal true",
+        "{{step.day.record.closed}} not_equal true"
+      ]
+    },
+    {
+      "id": "sent",
+      "op": "core.notification.send",
+      "skip_when": "{{step.sends}} equal false",
+      "args": {
+        "channels": "{{config.channels}}",
+        "title": "Your shop today",
+        "text": "{{step.text}}"
+      }
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "summary",
+        "source": "step.card"
+      }
+    ]
+  }
+}

@@ -1,0 +1,707 @@
+{
+  "recipe_id": "book-online",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Book online",
+    "description": "Use “Book online” in Recued. Only for the shop app’s page for drivers: it books a free time for a driver’s car. It holds to every limit in “Your booking times” and never gives a place twice, and one car can have three bookings open. Where the shop confirms bookings first, it only asks for the time.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "customer",
+      "shop",
+      "booking"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "tap": {
+      "label": "This tap",
+      "type": "string",
+      "help": "The app gives each tap an id of its own, so one sent twice is done once."
+    },
+    "link": {
+      "label": "The link’s fingerprint",
+      "type": "string",
+      "help": "It is made from the secret in the driver’s link. The app sends it."
+    },
+    "when": {
+      "label": "Day and time",
+      "type": "string",
+      "help": "One of the free times, such as “2026-12-28 08:30”."
+    },
+    "service": {
+      "label": "What for",
+      "type": "string",
+      "default": "",
+      "help": "The id of a service, as “See the free times” gives it. Leave it empty for anything else."
+    },
+    "plate": {
+      "label": "Number plate",
+      "type": "string",
+      "default": ""
+    },
+    "car": {
+      "label": "Car",
+      "type": "string",
+      "default": "",
+      "help": "Make, model and colour, as the shop would say it."
+    },
+    "customer_name": {
+      "label": "Your name",
+      "type": "string"
+    },
+    "customer_phone": {
+      "label": "Phone",
+      "type": "string"
+    },
+    "customer_email": {
+      "label": "Email",
+      "type": "string",
+      "default": ""
+    },
+    "wrong": {
+      "label": "What is wrong",
+      "type": "long_text",
+      "default": "",
+      "help": "In the driver’s words."
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "page_only",
+      "transform": "template",
+      "template": "page",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This works only behind the customer page of the shop app."
+    },
+    {
+      "id": "tap_needed",
+      "guard": "{{config.tap}} is_empty",
+      "fail_reason": "The app gives each tap an id of its own, and this one came without it."
+    },
+    {
+      "id": "link_length",
+      "transform": "string_length",
+      "input": "{{config.link}}",
+      "fail_on": "{{step.link_length}} not_equal 64",
+      "fail_reason": "This link does not open anything."
+    },
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "today",
+      "transform": "date_format",
+      "date": "{{step.now}}",
+      "format": "YYYY-MM-DD",
+      "time_zone": "{{context.server.time_zone}}"
+    },
+    {
+      "id": "booking",
+      "op": "recued-workshop.auto-repair.booking.get",
+      "args": {
+        "id": "{{config.tap}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "already",
+      "transform": "compare",
+      "left": "{{step.booking.record}}",
+      "operator": "is_not_null"
+    },
+    {
+      "id": "typed_length",
+      "transform": "string_length",
+      "input": "{{config.plate}} {{config.car}} {{config.customer_name}} {{config.customer_phone}} {{config.customer_email}} {{config.wrong}}",
+      "fail_on": "{{step.typed_length}} greater 3000",
+      "fail_reason": "That is too long. Write what the car needs in a few sentences."
+    },
+    {
+      "id": "plate_upper",
+      "transform": "uppercase",
+      "input": "{{config.plate}}"
+    },
+    {
+      "id": "plate_typed",
+      "transform": "trim",
+      "input": "{{step.plate_upper}}"
+    },
+    {
+      "id": "plate_tight",
+      "transform": "replace",
+      "input": "{{step.plate_typed}}",
+      "pattern": " ",
+      "replacement": "",
+      "all": true
+    },
+    {
+      "id": "plate_letters",
+      "transform": "replace",
+      "input": "{{step.plate_tight}}",
+      "pattern": "-",
+      "replacement": "",
+      "all": true
+    },
+    {
+      "id": "plate_sha",
+      "transform": "sha256",
+      "input": "{{step.plate_letters}}"
+    },
+    {
+      "id": "plate_short",
+      "transform": "truncate",
+      "input": "{{step.plate_sha}}",
+      "max_length": 12,
+      "suffix": ""
+    },
+    {
+      "id": "plate_number",
+      "transform": "to_number",
+      "input": "0x{{step.plate_short}}"
+    },
+    {
+      "id": "plate_print",
+      "transform": "ternary",
+      "if": "{{step.plate_letters}}",
+      "then": "{{step.plate_number}}",
+      "else": null
+    },
+    {
+      "id": "hours",
+      "op": "recued-workshop.auto-repair.hours.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.hours.record}} is_null",
+      "fail_reason": "The owner fills in “Your booking times” first."
+    },
+    {
+      "id": "service",
+      "op": "recued-workshop.auto-repair.service.get",
+      "args": {
+        "id": "{{config.service}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{config.service}} is_empty"
+    },
+    {
+      "id": "service_ref",
+      "transform": "ternary",
+      "if": "{{step.service.record.id}}",
+      "then": "service/{{step.service.record.id}}",
+      "else": null
+    },
+    {
+      "id": "service_name",
+      "transform": "coalesce",
+      "values": [
+        "{{step.service.record.name}}"
+      ]
+    },
+    {
+      "id": "when_parts",
+      "transform": "split",
+      "input": "{{config.when}}",
+      "delimiter": " "
+    },
+    {
+      "id": "when_ms",
+      "transform": "date_parse",
+      "input": "{{step.when_parts.0}}T{{step.when_parts.1}}:00Z"
+    },
+    {
+      "id": "day",
+      "transform": "date_format",
+      "date": "{{step.when_ms}}",
+      "format": "YYYY-MM-DD",
+      "time_zone": "UTC"
+    },
+    {
+      "id": "time",
+      "transform": "date_format",
+      "date": "{{step.when_ms}}",
+      "format": "HH:mm",
+      "time_zone": "UTC"
+    },
+    {
+      "id": "when_read",
+      "transform": "compare",
+      "left": "{{config.when}}",
+      "operator": "equal",
+      "right": "{{step.day}} {{step.time}}",
+      "fail_on": "{{step.when_read}} equal false",
+      "fail_reason": "Choose a day and a time."
+    },
+    {
+      "id": "slot",
+      "transform": "date_format",
+      "date": "{{step.when_ms}}",
+      "format": "dddd HH:mm",
+      "time_zone": "UTC"
+    },
+    {
+      "id": "at",
+      "transform": "date_diff",
+      "from": "{{step.day}}T00:00:00Z",
+      "to": "{{step.when_ms}}",
+      "unit": "minutes"
+    },
+    {
+      "id": "day_words",
+      "transform": "date_format",
+      "date": "{{step.when_ms}}",
+      "format": "dddd DD MMM",
+      "time_zone": "UTC"
+    },
+    {
+      "id": "clock",
+      "transform": "date_format",
+      "date": "{{step.now}}",
+      "format": "YYYY-MM-DDTHH:mm",
+      "time_zone": "{{context.server.time_zone}}"
+    },
+    {
+      "id": "minutes_ahead",
+      "transform": "date_diff",
+      "from": "{{step.clock}}:00Z",
+      "to": "{{step.when_ms}}",
+      "unit": "minutes"
+    },
+    {
+      "id": "offered",
+      "transform": "compare",
+      "left": "{{step.hours.record.offered}}",
+      "operator": "contains",
+      "right": "\"{{step.slot}}\""
+    },
+    {
+      "id": "days_away",
+      "transform": "date_diff",
+      "from": "{{step.today}}",
+      "to": "{{step.day}}",
+      "unit": "days"
+    },
+    {
+      "id": "day_row",
+      "op": "recued-workshop.auto-repair.day.get",
+      "args": {
+        "id": "{{step.day}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "on_day",
+      "op": "recued-workshop.auto-repair.booking.search",
+      "args": {
+        "filters": {
+          "open": true,
+          "day": "{{step.day}}"
+        },
+        "limit": 200
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "others",
+      "transform": "filter",
+      "array": "{{step.on_day.records}}",
+      "field": "id",
+      "operator": "not_equal",
+      "value": "{{config.tap}}"
+    },
+    {
+      "id": "day_count",
+      "transform": "count",
+      "input": "{{step.others}}"
+    },
+    {
+      "id": "at_time",
+      "transform": "filter",
+      "array": "{{step.others}}",
+      "field": "at",
+      "operator": "equal",
+      "value": "{{step.at}}"
+    },
+    {
+      "id": "time_count",
+      "transform": "count",
+      "input": "{{step.at_time}}"
+    },
+    {
+      "id": "for_service",
+      "transform": "filter",
+      "array": "{{step.others}}",
+      "field": "service_ref",
+      "operator": "equal",
+      "value": "service/{{step.service.record.id}}"
+    },
+    {
+      "id": "service_count",
+      "transform": "count",
+      "input": "{{step.for_service}}"
+    },
+    {
+      "id": "limits",
+      "transform": "defaults",
+      "fields": {
+        "most": {
+          "value": "{{step.service.record.a_day}}",
+          "fallback": 100000
+        },
+        "last": {
+          "value": "{{step.service.record.until_at}}",
+          "fallback": 100000
+        }
+      }
+    },
+    {
+      "id": "room",
+      "transform": "map",
+      "output_field": "left",
+      "expression": "{{item.of}} + {{item.plus}} - {{item.taken}}",
+      "array": [
+        {
+          "of": "{{step.days_away}}",
+          "plus": 1,
+          "why": "past",
+          "say": "That day is over. Choose another one."
+        },
+        {
+          "plus": 1,
+          "taken": "{{step.day_row.record.closed}}",
+          "why": "closed",
+          "say": "The shop is closed that day. Choose another one."
+        },
+        {
+          "of": "{{step.offered}}",
+          "why": "time",
+          "say": "The shop takes no cars in at that time. Choose one of the free times."
+        },
+        {
+          "of": "{{step.hours.record.online}}",
+          "why": "offline",
+          "say": "The shop takes no bookings here now. Please call."
+        },
+        {
+          "of": "{{step.days_away}}",
+          "plus": 1,
+          "taken": "{{step.hours.record.days_before}}",
+          "why": "soon",
+          "say": "That is too soon to book here. Call the shop, or choose a later day."
+        },
+        {
+          "of": "{{step.minutes_ahead}}",
+          "why": "past",
+          "say": "That time is over. Choose a later one."
+        },
+        {
+          "of": "{{step.hours.record.days_ahead}}",
+          "plus": 1,
+          "taken": "{{step.days_away}}",
+          "why": "late",
+          "say": "That is too far ahead to book. Choose an earlier day."
+        },
+        {
+          "of": "{{step.limits.last}}",
+          "plus": 1,
+          "taken": "{{step.at}}",
+          "why": "until",
+          "say": "That is too late in the day for this work. Choose an earlier time."
+        },
+        {
+          "of": "{{step.hours.record.a_day}}",
+          "taken": "{{step.day_count}}",
+          "why": "full",
+          "say": "That day is full. Choose another one."
+        },
+        {
+          "of": "{{step.limits.most}}",
+          "taken": "{{step.service_count}}",
+          "why": "full",
+          "say": "There is no place left for this work on that day. Choose another one."
+        },
+        {
+          "of": "{{step.hours.record.at_once}}",
+          "taken": "{{step.time_count}}",
+          "why": "full",
+          "say": "That time is taken. Choose another one."
+        }
+      ]
+    },
+    {
+      "id": "over",
+      "transform": "filter",
+      "array": "{{step.room}}",
+      "field": "left",
+      "operator": "less_or_equal",
+      "value": 0
+    },
+    {
+      "id": "its_bookings",
+      "op": "recued-workshop.auto-repair.booking.search",
+      "args": {
+        "filters": {
+          "plate_print": "{{step.plate_print}}",
+          "open": true
+        },
+        "limit": 3
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.plate_print}} is_null"
+    },
+    {
+      "id": "its_count",
+      "transform": "count",
+      "input": "{{step.its_bookings.records}}"
+    },
+    {
+      "id": "enough",
+      "transform": "filter",
+      "array": [
+        {
+          "of": "{{step.its_count}}",
+          "why": "enough",
+          "say": "This car has three bookings already. Call the shop."
+        }
+      ],
+      "field": "of",
+      "operator": "greater_or_equal",
+      "value": 3
+    },
+    {
+      "id": "missing",
+      "transform": "filter",
+      "array": [
+        {
+          "value": "{{config.customer_name}}",
+          "why": "missing",
+          "say": "Write your name."
+        },
+        {
+          "value": "{{config.customer_phone}}",
+          "why": "missing",
+          "say": "Write a phone number."
+        },
+        {
+          "value": "{{config.plate}}{{config.car}}",
+          "why": "missing",
+          "say": "Write the number plate, or what car it is."
+        },
+        {
+          "value": "{{step.service.record.name}}{{config.wrong}}",
+          "why": "missing",
+          "say": "Say what the car needs."
+        }
+      ],
+      "field": "value",
+      "operator": "is_empty"
+    },
+    {
+      "id": "reasons",
+      "transform": "flatten",
+      "array": [
+        "{{step.missing}}",
+        "{{step.over}}",
+        "{{step.enough}}"
+      ]
+    },
+    {
+      "id": "stops",
+      "transform": "all",
+      "conditions": [
+        "{{step.already}} equal false",
+        "{{step.reasons}} is_not_empty"
+      ]
+    },
+    {
+      "id": "refused",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": false,
+          "why": "{{step.reasons.0.why}}",
+          "say": "{{step.reasons.0.say}}"
+        }
+      ],
+      "skip_when": "{{step.stops}} equal false",
+      "stop_when": "{{step.stops}} equal true"
+    },
+    {
+      "id": "asks_first",
+      "transform": "any",
+      "conditions": [
+        "{{step.hours.record.confirms}} equal true",
+        "{{step.service.record.asks_first}} equal true"
+      ]
+    },
+    {
+      "id": "state",
+      "transform": "ternary",
+      "if": "{{step.asks_first}}",
+      "then": "asked",
+      "else": "booked"
+    },
+    {
+      "id": "day_op",
+      "transform": "ternary",
+      "if": "{{step.day_row.record.id}}",
+      "then": {
+        "entity": "day",
+        "action": "update",
+        "args": {
+          "id": "{{step.day}}",
+          "expected_version": 1,
+          "expected_revision": "{{step.day_row.record._record.revision}}",
+          "set": {
+            "last": "{{config.tap}}-new"
+          },
+          "unset": []
+        }
+      },
+      "else": {
+        "entity": "day",
+        "action": "create",
+        "args": {
+          "id": "{{step.day}}",
+          "values": {
+            "day": "{{step.day}}",
+            "closed": false,
+            "last": "{{config.tap}}-new"
+          }
+        }
+      }
+    },
+    {
+      "id": "ops",
+      "transform": "flatten",
+      "array": [
+        [
+          {
+            "entity": "booking",
+            "action": "create",
+            "args": {
+              "id": "{{config.tap}}",
+              "values": {
+                "day": "{{step.day}}",
+                "time": "{{step.time}}",
+                "at": "{{step.at}}",
+                "state": "{{step.state}}",
+                "service_ref": "{{step.service_ref}}",
+                "service": "{{step.service_name}}",
+                "plate": "{{step.plate_typed}}",
+                "plate_print": "{{step.plate_print}}",
+                "car": "{{config.car}}",
+                "customer_name": "{{config.customer_name}}",
+                "customer_phone": "{{config.customer_phone}}",
+                "customer_email": "{{config.customer_email}}",
+                "wrong": "{{config.wrong}}",
+                "open": true,
+                "listed": true,
+                "online": true,
+                "news": false,
+                "changed_by": "{{config.customer_name}}",
+                "changed_by_id": "",
+                "last_change": "Booked {{step.day_words}}, {{step.time}}"
+              }
+            }
+          }
+        ],
+        [
+          "{{step.day_op}}"
+        ],
+        [
+          {
+            "entity": "link",
+            "action": "create",
+            "args": {
+              "id": "{{config.link}}",
+              "values": {
+                "thing": "{{config.tap}}"
+              }
+            }
+          }
+        ]
+      ]
+    },
+    {
+      "id": "saved",
+      "op": "recued-workshop.auto-repair.booking.batch",
+      "skip_when": "{{step.already}} equal true",
+      "args": {
+        "ops": "{{step.ops}}"
+      }
+    },
+    {
+      "id": "after",
+      "transform": "coalesce",
+      "values": [
+        "{{step.saved.results.0.record}}",
+        "{{step.booking.record}}"
+      ]
+    },
+    {
+      "id": "title",
+      "transform": "default",
+      "value": "{{step.after.plate}}",
+      "fallback": "{{step.after.car}}"
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "auto-repair-booking-{{step.after.id}}-r{{step.after._record.revision}}",
+        "values": {
+          "who": "{{step.after.changed_by}}",
+          "person_id": "{{step.after.changed_by_id}}",
+          "industry": "auto-repair",
+          "thing": "{{step.after.id}}",
+          "title": "{{step.title}}",
+          "what": "{{step.after.last_change}}"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "already": "{{step.already}}",
+          "id": "{{step.after.id}}",
+          "revision": "{{step.after._record.revision}}",
+          "state": "{{step.after.state}}",
+          "when": "{{step.after.day}} {{step.after.time}}",
+          "say": "Booked."
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.refused"
+      },
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

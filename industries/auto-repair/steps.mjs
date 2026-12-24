@@ -1,0 +1,65 @@
+/** What the recipes of Auto Repair share: the version of its tables, the steps most of them start with, and the fields of a car and
+ *  its driver. */
+import { PUBLISHER, all, either, fresh, guard, numbers, person, staffOnly, sure } from '../../shared/parts.mjs';
+
+export const VERSION = 1;
+export const SLUG = 'auto-repair';
+export const DEPENDS = [`${PUBLISHER}.${SLUG}`, `${PUBLISHER}.shop-app`];
+export const C = (op) => `${PUBLISHER}.${SLUG}.${op}`;
+export const OWNER_INSTEAD = 'In Recued, use “Cars in the shop” and “One car’s visit”.';
+export const staff = [staffOnly(OWNER_INSTEAD), ...person];
+
+export const SEEN = { label: 'The version on the screen', type: 'number', help: 'The app sends it, so nobody overwrites what someone else has just changed.' };
+export const TAP = { label: 'This tap', type: 'string', help: 'The app gives each tap an id of its own, so one sent twice is done once.' };
+export const tapped = guard('tap_needed', '{{config.tap}} is_empty', 'The app gives each tap an id of its own, and this one came without it.');
+/** The driver's link opens what the row with its fingerprint names: a booking, and then the visit that came of it, since both have one id. */
+export const LINK = { label: 'The link’s fingerprint', type: 'string', help: 'It is made from the secret in the driver’s link. The app sends it.' };
+export const linkGiven = sure({ id: 'link_length', transform: 'string_length', input: '{{config.link}}' }, '{{step.link_length}} not_equal 64', 'This link does not open anything.');
+export const theDoor = [linkGiven, sure(fresh('door', C('link.get'), { id: '{{config.link}}' }), '{{step.door.record}} is_null', 'This link does not open anything.')];
+export const THING = '{{step.door.record.thing}}';
+export const linkOp = (thing) => ({ entity: 'link', action: 'create', args: { id: '{{config.link}}', values: { thing } } });
+export const is = (id, left, right) => ({ id, transform: 'compare', left, operator: 'equal', right });
+export const known = (id, value) => ({ id, transform: 'compare', left: value, operator: 'is_not_empty' });
+export const count = (id, input) => ({ id, transform: 'count', input });
+/** One number for a plate however it is written: “1234 BCD”, “1234-BCD” and “1234BCD” are one car. A car without a plate has none,
+ *  so it is never taken for another. It is a number because a visit has no field for text left. */
+export const printOf = (plate) => [
+  { id: 'plate_tight', transform: 'replace', input: plate, pattern: ' ', replacement: '', all: true }, { id: 'plate_letters', transform: 'replace', input: '{{step.plate_tight}}', pattern: '-', replacement: '', all: true },
+  { id: 'plate_sha', transform: 'sha256', input: '{{step.plate_letters}}' }, { id: 'plate_short', transform: 'truncate', input: '{{step.plate_sha}}', max_length: 12, suffix: '' },
+  { id: 'plate_number', transform: 'to_number', input: '0x{{step.plate_short}}' }, either('plate_print', '{{step.plate_letters}}', '{{step.plate_number}}', null),
+];
+/** The same change to many rows. A row that people open carries who changed it, or the next one to save it reads a wrong name. */
+export const ops = (entity_, id, array, set) => ({ id, transform: 'map', array, expression: { entity: entity_, action: 'update',
+  args: { id: '{{item.id}}', expected_version: VERSION, expected_revision: '{{item._record.revision}}', set } } });
+export const now = { id: 'now', transform: 'date_add', date: 'now', amount: 0, unit: 'seconds' };
+/** The day it is for the owner, as a plain date. */
+export const today = { id: 'today', transform: 'date_format', date: '{{step.now}}', format: 'YYYY-MM-DD', time_zone: '{{context.server.time_zone}}' };
+
+export const DETAILS = {
+  plate: { label: 'Number plate', type: 'string', default: '' },
+  car: { label: 'Car', type: 'string', default: '', help: 'Make, model and colour, as the shop would say it.' },
+  customer_name: { label: 'Driver', type: 'string', default: '' },
+  customer_phone: { label: 'Phone', type: 'string', default: '' },
+  customer_email: { label: 'Email', type: 'string', default: '' },
+  wrong: { label: 'What is wrong', type: 'long_text', default: '', help: 'In the driver’s words.' },
+  mileage: { label: 'Mileage', type: 'number', optional: true },
+  promised_on: { label: 'Promised for', type: 'date', optional: true },
+  deposit: { label: 'Deposit', type: 'number', optional: true },
+};
+/** A field that must be filled in has no default, so a form says so before anything is sent. */
+export const needed = ({ default: _none, ...field }) => field;
+/** What was there, without the fields the person emptied. */
+export const stays = (source) => ({ id: 'stays', transform: 'omit', source, fields: '{{config.clear}}' });
+export const TEXTS = ['plate', 'car', 'customer_name', 'customer_phone', 'customer_email', 'wrong'];
+export const typedDetails = [
+  { id: 'plate_upper', transform: 'uppercase', input: '{{config.plate}}' }, { id: 'plate_typed', transform: 'trim', input: '{{step.plate_upper}}' },
+  all('email_off', '{{config.customer_email}} is_not_empty', '{{config.customer_email}} not_contains @'), guard('email_check', '{{step.email_off}} equal true', 'That email address has no @ in it.'),
+  ...numbers({ typed_mileage: ['{{config.mileage}}', 0], typed_deposit: ['{{config.deposit}}'] }, 'Write the mileage as a whole number, and the deposit as a number such as 49.90.'),
+];
+
+/** A visit always says which car it is, who drives it and what is wrong. */
+export const complete = (plate, car, name, phone, wrong) => [
+  all('no_car', `${plate} is_empty`, `${car} is_empty`), guard('car_needed', '{{step.no_car}} equal true', 'Write the number plate, or what car it is.'),
+  all('no_driver', `${name} is_empty`, `${phone} is_empty`), guard('driver_needed', '{{step.no_driver}} equal true', 'Write who the driver is: a name or a phone number.'),
+  guard('wrong_needed', `${wrong} is_empty`, 'Write what the car came in for.'),
+];

@@ -1,0 +1,494 @@
+{
+  "recipe_id": "see-message",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "See a message to a driver",
+    "description": "Use “See a message to a driver” in Recued. Only for the shop app: one driver to contact, with the reason, their phone number and email address, the shop’s message for it and what goes into it. It also says who has contacted them already.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "staff",
+      "shop",
+      "contact"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "id": {
+      "label": "Card",
+      "type": "string",
+      "help": "Its id, as “See who to contact” gives it."
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, use “Cars in the shop” and “One car’s visit”."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "parts",
+      "transform": "split",
+      "input": "{{config.id}}",
+      "delimiter": "."
+    },
+    {
+      "id": "kind",
+      "transform": "find",
+      "array": [
+        {
+          "id": "ready",
+          "name": "Ready to collect",
+          "holds": 7,
+          "offer": false
+        },
+        {
+          "id": "tomorrow",
+          "name": "Comes next",
+          "holds": 30,
+          "offer": false
+        },
+        {
+          "id": "quotation",
+          "name": "No answer yet",
+          "holds": 7,
+          "offer": false
+        },
+        {
+          "id": "declined",
+          "name": "Said no to work",
+          "holds": 0,
+          "offer": true,
+          "from": 7,
+          "to": 37
+        },
+        {
+          "id": "due",
+          "name": "Next service",
+          "holds": 0,
+          "offer": true,
+          "from": -30,
+          "to": 14
+        },
+        {
+          "id": "thanks",
+          "name": "Say thank you",
+          "holds": 0,
+          "offer": true,
+          "from": 1,
+          "to": 5
+        }
+      ],
+      "field": "id",
+      "operator": "equal",
+      "value": "{{step.parts.0}}",
+      "fail_on": "{{step.kind}} is_null",
+      "fail_reason": "This is not on the list any more."
+    },
+    {
+      "id": "row",
+      "op": "recued-workshop.auto-repair.contact.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "made_up",
+      "transform": "all",
+      "conditions": [
+        "{{step.kind.offer}} equal true",
+        "{{step.row.record}} is_null"
+      ],
+      "fail_on": "{{step.made_up}} equal true",
+      "fail_reason": "This is not on the list any more."
+    },
+    {
+      "id": "of_booking",
+      "transform": "compare",
+      "left": "{{step.kind.id}}",
+      "operator": "equal",
+      "right": "tomorrow"
+    },
+    {
+      "id": "booking",
+      "op": "recued-workshop.auto-repair.booking.get",
+      "args": {
+        "id": "{{step.parts.1}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.of_booking}} equal false"
+    },
+    {
+      "id": "visit",
+      "op": "recued-workshop.auto-repair.visit.get",
+      "args": {
+        "id": "{{step.parts.1}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.of_booking}} equal true"
+    },
+    {
+      "id": "thing",
+      "transform": "coalesce",
+      "values": [
+        "{{step.booking.record}}",
+        "{{step.visit.record}}"
+      ],
+      "fail_on": "{{step.thing}} is_null",
+      "fail_reason": "This is not on the list any more."
+    },
+    {
+      "id": "title",
+      "transform": "default",
+      "value": "{{step.thing.plate}}",
+      "fallback": "{{step.thing.car}}"
+    },
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "today",
+      "transform": "date_format",
+      "date": "{{step.now}}",
+      "format": "YYYY-MM-DD",
+      "time_zone": "{{context.server.time_zone}}"
+    },
+    {
+      "id": "days_left",
+      "transform": "date_diff",
+      "from": "{{step.today}}",
+      "to": "{{step.row.record.until}}",
+      "unit": "days"
+    },
+    {
+      "id": "holds",
+      "transform": "any",
+      "conditions": [
+        "{{step.days_left}} greater_or_equal 0",
+        "{{step.row.record.never}} equal true"
+      ]
+    },
+    {
+      "id": "contacted",
+      "transform": "all",
+      "conditions": [
+        "{{step.row.record.how}} is_not_empty",
+        "{{step.holds}} equal true"
+      ]
+    },
+    {
+      "id": "quotation",
+      "op": "recued-workshop.auto-repair.quotation.get",
+      "args": {
+        "id": "{{step.parts.2}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.kind.id}} not_equal quotation"
+    },
+    {
+      "id": "rates",
+      "op": "recued-workshop.auto-repair.rates.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "hours",
+      "op": "recued-workshop.auto-repair.hours.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "wording",
+      "op": "recued-workshop.auto-repair.wording.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "messages",
+      "transform": "ternary",
+      "if": "{{step.wording.record}}",
+      "then": "{{step.wording.record}}",
+      "else": {
+        "ready": "Hello {customer}.\nYour car ({car}) is ready to collect.\nWhat you agreed to comes to {total}.\nHere you can see what was done: {link}\n{shop}\n{phone}",
+        "tomorrow": "Hello {customer}.\nWe expect your car ({car}) on {when}.\nIf you cannot come, please say so here: {link}\n{shop}\n{phone}",
+        "quotation": "Hello {customer}.\nWe wait for your answer before we work on your car ({car}).\nYou can look at the quotation and answer it here: {link}\nIf you have a question, call us: {phone}\n{shop}",
+        "declined": "Hello {customer}.\nWhen your car ({car}) was here, you left this for later: {work}.\nShall we do it now? Call us: {phone}\nYou can choose a time here: {book}\nIf you would rather not get messages like this, just tell us.\n{shop}",
+        "due": "Hello {customer}.\nThe next service or inspection of your car ({car}) is due: {when}.\nTo bring it in, call us: {phone}\nYou can choose a time here: {book}\nIf you would rather not get messages like this, just tell us.\n{shop}",
+        "thanks": "Hello {customer}.\nThank you for bringing your car to us. We hope all is well with it.\nHow was it? A short review helps us and other drivers: {review}\nIf you would rather not get messages like this, just tell us.\n{shop}",
+        "review": ""
+      }
+    },
+    {
+      "id": "message",
+      "transform": "find",
+      "array": [
+        {
+          "id": "ready",
+          "text": "{{step.messages.ready}}"
+        },
+        {
+          "id": "tomorrow",
+          "text": "{{step.messages.tomorrow}}"
+        },
+        {
+          "id": "quotation",
+          "text": "{{step.messages.quotation}}"
+        },
+        {
+          "id": "declined",
+          "text": "{{step.messages.declined}}"
+        },
+        {
+          "id": "due",
+          "text": "{{step.messages.due}}"
+        },
+        {
+          "id": "thanks",
+          "text": "{{step.messages.thanks}}"
+        }
+      ],
+      "field": "id",
+      "operator": "equal",
+      "value": "{{step.kind.id}}"
+    },
+    {
+      "id": "reason",
+      "transform": "find",
+      "field": "id",
+      "operator": "equal",
+      "value": "{{step.kind.id}}",
+      "array": [
+        {
+          "id": "ready",
+          "is": "{{step.visit.record.counts_as}} {{step.visit.record.archived}}",
+          "while": "ready false",
+          "say": "This car is not waiting to be collected any more."
+        },
+        {
+          "id": "tomorrow",
+          "is": "{{step.booking.record.state}} {{step.booking.record.day}}",
+          "while": "booked {{step.parts.2}}",
+          "say": "This booking was moved or cancelled."
+        },
+        {
+          "id": "quotation",
+          "is": "{{step.quotation.record.state}}",
+          "while": "sent",
+          "say": "The driver has answered, or there is a newer quotation."
+        }
+      ]
+    },
+    {
+      "id": "over",
+      "transform": "all",
+      "conditions": [
+        "{{step.reason}} is_not_null",
+        "{{step.reason.is}} not_equal {{step.reason.while}}"
+      ]
+    },
+    {
+      "id": "why_over",
+      "transform": "ternary",
+      "if": "{{step.over}}",
+      "then": "{{step.reason.say}}",
+      "else": ""
+    },
+    {
+      "id": "when",
+      "transform": "switch",
+      "input": "{{step.kind.id}}",
+      "cases": {
+        "tomorrow": "{{step.booking.record.day}} {{step.booking.record.time}}",
+        "due": "{{step.row.record.day}}"
+      },
+      "default": null
+    },
+    {
+      "id": "work",
+      "transform": "switch",
+      "input": "{{step.kind.id}}",
+      "cases": {
+        "tomorrow": "{{step.booking.record.service}}",
+        "declined": "{{step.row.record.what}}"
+      },
+      "default": null
+    },
+    {
+      "id": "total",
+      "transform": "switch",
+      "input": "{{step.kind.id}}",
+      "cases": {
+        "ready": "{{step.visit.record.agreed_total}}",
+        "quotation": "{{step.quotation.record.total}}"
+      },
+      "default": null
+    },
+    {
+      "id": "opens",
+      "transform": "ternary",
+      "if": "{{step.of_booking}}",
+      "then": "booking",
+      "else": "car"
+    },
+    {
+      "id": "told",
+      "transform": "ternary",
+      "if": "{{step.contacted}}",
+      "then": {
+        "who": "{{step.row.record.changed_by}}",
+        "what": "{{step.row.record.last_change}}",
+        "at": "{{step.row.record._record.updated_at}}"
+      },
+      "else": null
+    },
+    {
+      "id": "car",
+      "transform": "default",
+      "value": "{{step.thing.car}}",
+      "fallback": "{{step.title}}"
+    },
+    {
+      "id": "revision",
+      "transform": "default",
+      "value": "{{step.row.record._record.revision}}",
+      "fallback": 0
+    },
+    {
+      "id": "facts",
+      "transform": "flatten",
+      "array": [
+        [
+          {
+            "name": "customer_name",
+            "label": "Driver",
+            "value": "{{step.thing.customer_name}}"
+          },
+          {
+            "name": "customer_phone",
+            "label": "Phone",
+            "value": "{{step.thing.customer_phone}}"
+          },
+          {
+            "name": "customer_email",
+            "label": "Email",
+            "value": "{{step.thing.customer_email}}"
+          },
+          {
+            "name": "car",
+            "label": "Car",
+            "value": "{{step.thing.car}}"
+          },
+          {
+            "name": "work",
+            "label": "Work",
+            "value": "{{step.work}}"
+          },
+          {
+            "name": "on_day",
+            "label": "When",
+            "value": "{{step.when}}"
+          },
+          {
+            "name": "total",
+            "label": "Total",
+            "value": "{{step.total}}"
+          },
+          {
+            "name": "valid_until",
+            "label": "Valid until",
+            "value": "{{step.quotation.record.valid_until}}"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "id": "{{config.id}}",
+          "title": "{{step.title}}",
+          "stage": "{{step.kind.id}}",
+          "revision": "{{step.revision}}",
+          "closed": "{{step.over}}",
+          "say": "{{step.why_over}}",
+          "phone": "{{step.thing.customer_phone}}",
+          "email": "{{step.thing.customer_email}}",
+          "text": "{{step.message.text}}",
+          "facts": "{{step.facts}}",
+          "about": {
+            "screen": "{{step.opens}}",
+            "id": "{{step.parts.1}}"
+          },
+          "told": "{{step.told}}",
+          "offer": "{{step.kind.offer}}",
+          "books": "{{step.hours.record.online}}",
+          "money": {
+            "currency": "{{step.rates.record.currency}}",
+            "mailbox": "{{step.rates.record.mailbox}}"
+          },
+          "values": {
+            "customer": "{{step.thing.customer_name}}",
+            "car": "{{step.car}}",
+            "plate": "{{step.thing.plate}}",
+            "when": "{{step.when}}",
+            "work": "{{step.work}}",
+            "total": "{{step.total}}",
+            "shop": "{{step.rates.record.shop_name}}",
+            "phone": "{{step.rates.record.shop_phone}}",
+            "review": "{{step.messages.review}}"
+          }
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

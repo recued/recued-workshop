@@ -1,0 +1,309 @@
+{
+  "recipe_id": "now-calling",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Now calling",
+    "description": "Use “Now calling” in Recued. Only for the shop app’s wall screen: the number that was called last, the counter it goes to, and the ones called before it. It shows no names.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/queue-desk-staff",
+    "tags": [
+      "pack:queue-desk-staff",
+      "staff",
+      "shop",
+      "queue",
+      "wall"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-core.queue-desk",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {},
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, use “The line for one service type” and “Call the next number”."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} equal gone",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "lines",
+      "op": "recued-core.queue-desk.queue.search",
+      "args": {
+        "sort": "sort_order",
+        "limit": 100
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "line_keys",
+      "transform": "map",
+      "array": "{{step.lines.records}}",
+      "expression": {
+        "key": "queue/{{item.id}}@{{item.session_key}}",
+        "name": "{{item.name}}"
+      }
+    },
+    {
+      "id": "every_session",
+      "transform": "pluck",
+      "array": "{{step.lines.records}}",
+      "field": "session_key"
+    },
+    {
+      "id": "sessions",
+      "transform": "unique",
+      "array": "{{step.every_session}}"
+    },
+    {
+      "id": "called",
+      "op": "recued-core.queue-desk.ticket.search",
+      "args": {
+        "filters": {
+          "session_key": {
+            "op": "in",
+            "value": "{{step.sessions}}"
+          }
+        },
+        "sort": "-called_at",
+        "limit": 50
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.sessions}} is_empty"
+    },
+    {
+      "id": "present_keyed",
+      "transform": "map",
+      "array": "{{step.called.records}}",
+      "expression": "{{item.queue_ref}}@{{item.session_key}}",
+      "output_field": "key"
+    },
+    {
+      "id": "present_lined",
+      "transform": "enrich_by",
+      "array": "{{step.present_keyed}}",
+      "with": "{{step.line_keys}}",
+      "key": "key",
+      "fields": {
+        "line": "name"
+      }
+    },
+    {
+      "id": "present",
+      "transform": "filter",
+      "array": "{{step.present_lined}}",
+      "field": "line",
+      "operator": "is_not_null"
+    },
+    {
+      "id": "ever_called",
+      "transform": "filter",
+      "array": "{{step.present}}",
+      "field": "called_at",
+      "operator": "is_not_null"
+    },
+    {
+      "id": "counters",
+      "op": "recued-core.queue-desk.counter.search",
+      "args": {
+        "limit": 200
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "counter_names",
+      "transform": "map",
+      "array": "{{step.counters.records}}",
+      "expression": {
+        "ref": "counter/{{item.id}}",
+        "name": "{{item.name}}"
+      }
+    },
+    {
+      "id": "calls",
+      "transform": "enrich_by",
+      "array": "{{step.ever_called}}",
+      "with": "{{step.counter_names}}",
+      "key": "counter_ref",
+      "with_key": "ref",
+      "fields": {
+        "counter": "name"
+      }
+    },
+    {
+      "id": "place_0",
+      "op": "recued-core.queue-desk.ticket.count",
+      "args": {
+        "filters": {
+          "queue_ref": "{{step.calls.0.queue_ref}}",
+          "session_key": "{{step.calls.0.session_key}}",
+          "taken_at": {
+            "op": "lte",
+            "value": "{{step.calls.0.taken_at}}"
+          }
+        }
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.calls.0.id}} is_null"
+    },
+    {
+      "id": "number_0",
+      "transform": "template",
+      "template": "{{step.calls.0.code}}-{{step.place_0.count}}",
+      "skip_when": "{{step.calls.0.id}} is_null"
+    },
+    {
+      "id": "place_1",
+      "op": "recued-core.queue-desk.ticket.count",
+      "args": {
+        "filters": {
+          "queue_ref": "{{step.calls.1.queue_ref}}",
+          "session_key": "{{step.calls.1.session_key}}",
+          "taken_at": {
+            "op": "lte",
+            "value": "{{step.calls.1.taken_at}}"
+          }
+        }
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.calls.1.id}} is_null"
+    },
+    {
+      "id": "number_1",
+      "transform": "template",
+      "template": "{{step.calls.1.code}}-{{step.place_1.count}}",
+      "skip_when": "{{step.calls.1.id}} is_null"
+    },
+    {
+      "id": "place_2",
+      "op": "recued-core.queue-desk.ticket.count",
+      "args": {
+        "filters": {
+          "queue_ref": "{{step.calls.2.queue_ref}}",
+          "session_key": "{{step.calls.2.session_key}}",
+          "taken_at": {
+            "op": "lte",
+            "value": "{{step.calls.2.taken_at}}"
+          }
+        }
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.calls.2.id}} is_null"
+    },
+    {
+      "id": "number_2",
+      "transform": "template",
+      "template": "{{step.calls.2.code}}-{{step.place_2.count}}",
+      "skip_when": "{{step.calls.2.id}} is_null"
+    },
+    {
+      "id": "place_3",
+      "op": "recued-core.queue-desk.ticket.count",
+      "args": {
+        "filters": {
+          "queue_ref": "{{step.calls.3.queue_ref}}",
+          "session_key": "{{step.calls.3.session_key}}",
+          "taken_at": {
+            "op": "lte",
+            "value": "{{step.calls.3.taken_at}}"
+          }
+        }
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.calls.3.id}} is_null"
+    },
+    {
+      "id": "number_3",
+      "transform": "template",
+      "template": "{{step.calls.3.code}}-{{step.place_3.count}}",
+      "skip_when": "{{step.calls.3.id}} is_null"
+    },
+    {
+      "id": "place_4",
+      "op": "recued-core.queue-desk.ticket.count",
+      "args": {
+        "filters": {
+          "queue_ref": "{{step.calls.4.queue_ref}}",
+          "session_key": "{{step.calls.4.session_key}}",
+          "taken_at": {
+            "op": "lte",
+            "value": "{{step.calls.4.taken_at}}"
+          }
+        }
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.calls.4.id}} is_null"
+    },
+    {
+      "id": "number_4",
+      "transform": "template",
+      "template": "{{step.calls.4.code}}-{{step.place_4.count}}",
+      "skip_when": "{{step.calls.4.id}} is_null"
+    },
+    {
+      "id": "before",
+      "transform": "filter",
+      "array": [
+        {
+          "number": "{{step.number_1}}"
+        },
+        {
+          "number": "{{step.number_2}}"
+        },
+        {
+          "number": "{{step.number_3}}"
+        },
+        {
+          "number": "{{step.number_4}}"
+        }
+      ],
+      "field": "number",
+      "operator": "is_not_null"
+    },
+    {
+      "id": "before_it",
+      "transform": "pluck",
+      "array": "{{step.before}}",
+      "field": "number"
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "number": "{{step.number_0}}",
+          "at": "{{step.calls.0.counter}}",
+          "before": "{{step.before_it}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

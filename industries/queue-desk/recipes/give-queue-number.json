@@ -1,0 +1,269 @@
+{
+  "recipe_id": "give-queue-number",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Give a number",
+    "description": "Use “Give a number” in Recued. Only for the shop app: it puts someone in a line and says their number and how many are ahead of them. A closed line gives no numbers.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/queue-desk-staff",
+    "tags": [
+      "pack:queue-desk-staff",
+      "staff",
+      "shop",
+      "queue",
+      "reception"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-core.queue-desk",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "tap": {
+      "label": "This tap",
+      "type": "string",
+      "help": "The app gives each tap an id of its own, so one sent twice is done once."
+    },
+    "queue": {
+      "label": "Line",
+      "type": "string",
+      "help": "The line’s id, from “Lines to choose from”"
+    },
+    "visitor_name": {
+      "label": "Name",
+      "type": "string",
+      "default": ""
+    },
+    "visitor_phone": {
+      "label": "Phone",
+      "type": "string",
+      "default": ""
+    },
+    "people": {
+      "label": "How many people",
+      "type": "number",
+      "default": 1
+    },
+    "need": {
+      "label": "What they need",
+      "type": "long_text",
+      "default": "",
+      "help": "Whoever serves them reads it."
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, use “The line for one service type” and “Call the next number”."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "tap_needed",
+      "guard": "{{config.tap}} is_empty",
+      "fail_reason": "The app gives each tap an id of its own, and this one came without it."
+    },
+    {
+      "id": "found",
+      "op": "recued-core.queue-desk.ticket.search",
+      "args": {
+        "filters": {
+          "origin_ref": "tap:{{config.tap}}"
+        },
+        "limit": 1
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "already",
+      "transform": "compare",
+      "left": "{{step.found.records}}",
+      "operator": "is_not_empty"
+    },
+    {
+      "id": "line",
+      "op": "recued-core.queue-desk.queue.get",
+      "args": {
+        "id": "{{config.queue}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "line_missing",
+      "guard": "{{step.line.record}} is_null",
+      "fail_reason": "Choose the line they are joining."
+    },
+    {
+      "id": "line_closed",
+      "transform": "all",
+      "conditions": [
+        "{{step.already}} equal false",
+        "{{step.line.record.status}} not_equal open"
+      ]
+    },
+    {
+      "id": "line_open",
+      "guard": "{{step.line_closed}} equal true",
+      "fail_reason": "This line is closed, so it gives no numbers now."
+    },
+    {
+      "id": "people_ok",
+      "guard": "{{config.people}} less 1",
+      "fail_reason": "Say how many people are coming, at least one."
+    },
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "taken_at",
+      "transform": "date_parse",
+      "input": "{{step.now}}"
+    },
+    {
+      "id": "given",
+      "op": "recued-core.queue-desk.ticket.create",
+      "skip_when": "{{step.already}} equal true",
+      "args": {
+        "values": {
+          "queue_ref": "queue/{{step.line.record.id}}",
+          "session_key": "{{step.line.record.session_key}}",
+          "status": "waiting",
+          "code": "{{step.line.record.code}}",
+          "origin_ref": "tap:{{config.tap}}",
+          "origin": "desk",
+          "visitor_name": "{{config.visitor_name}}",
+          "visitor_mobile": "{{config.visitor_phone}}",
+          "note": "{{config.need}}",
+          "party_size": "{{config.people}}",
+          "taken_at": "{{step.taken_at}}"
+        }
+      }
+    },
+    {
+      "id": "ticket_now",
+      "transform": "coalesce",
+      "values": [
+        "{{step.given.record}}",
+        "{{step.found.records.0}}"
+      ]
+    },
+    {
+      "id": "place",
+      "op": "recued-core.queue-desk.ticket.count",
+      "args": {
+        "filters": {
+          "queue_ref": "{{step.ticket_now.queue_ref}}",
+          "session_key": "{{step.ticket_now.session_key}}",
+          "taken_at": {
+            "op": "lte",
+            "value": "{{step.ticket_now.taken_at}}"
+          }
+        }
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "number",
+      "transform": "template",
+      "template": "{{step.ticket_now.code}}-{{step.place.count}}"
+    },
+    {
+      "id": "ahead",
+      "op": "recued-core.queue-desk.ticket.count",
+      "args": {
+        "filters": {
+          "queue_ref": "{{step.ticket_now.queue_ref}}",
+          "session_key": "{{step.ticket_now.session_key}}",
+          "status": "waiting",
+          "taken_at": {
+            "op": "lt",
+            "value": "{{step.ticket_now.taken_at}}"
+          }
+        }
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "skip_when": "{{step.already}} equal true",
+      "args": {
+        "id": "queue-desk-{{step.ticket_now.id}}-r{{step.ticket_now._record.revision}}-{{config.tap}}",
+        "values": {
+          "who": "{{step.person.record.name}}",
+          "person_id": "{{step.person.record.id}}",
+          "industry": "queue-desk",
+          "thing": "{{step.ticket_now.id}}",
+          "title": "{{step.number}}",
+          "what": "Gave the number"
+        }
+      }
+    },
+    {
+      "id": "next_up",
+      "transform": "compare",
+      "left": "{{step.ahead.count}}",
+      "operator": "equal",
+      "right": 0
+    },
+    {
+      "id": "say",
+      "transform": "ternary",
+      "if": "{{step.next_up}}",
+      "then": "{{step.number}} is next in line.",
+      "else": "{{step.number}}, with {{step.ahead.count}} ahead."
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "already": "{{step.already}}",
+          "id": "{{step.ticket_now.id}}",
+          "revision": "{{step.ticket_now._record.revision}}",
+          "number": "{{step.number}}",
+          "ahead": "{{step.ahead.count}}",
+          "say": "{{step.say}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

@@ -1,0 +1,95 @@
+# Auto Repair
+
+For an independent garage that repairs its customers' cars, with some people at a front desk and some in the workshop.
+
+## A car, from the booking to the way home
+
+1. **It is booked in.** The driver picks what the car needs and a time that is free, on the shop's own page. Whoever calls is booked in by the
+   front desk, from the same free times. Nobody gets a place twice.
+2. **It comes in.** One tap makes the booking a visit, with everything the driver already wrote. A car nobody booked in is typed in at the desk.
+3. **It is inspected.** A mechanic goes through the points on a phone, marks each one OK, soon or now, and takes photos and videos.
+4. **It is quoted.** Work and parts get their prices from the shop's rates, and the front desk sends the driver a link.
+5. **The driver decides.** On their own phone they see the pictures, choose the lines and say yes. No repair starts before that.
+6. **It is repaired and handed over.** What the driver declined is kept, and the day of the next service, so the shop can offer both later.
+
+**The driver has one link for all of it.** It moves or cancels the booking, then says how far the car is, takes the answer to the quotation, and
+says when the car is ready. Everybody at the shop sees the same board, on a phone, at the desk and on a wall screen. Recued keeps every
+record and who changed it.
+
+## The booking page
+
+It is at the address you give your customers' page, for your website, Google Maps and a code on the wall. Until it has one, only the front desk
+books.
+
+- **Your times and your limits.** When a car can be brought in, how many at once and a day, how far ahead, and days you are closed. A service can have
+  limits of its own, such as four a day and only until noon.
+- **Booked at once, or after you say so,** for every booking or for one service.
+- **The front desk can go over a limit,** when it says so. A driver cannot.
+- **It counts cars, not hours.** Which mechanic does what, and when, is not planned here.
+- **It shows nobody's name.** Three open bookings for one number plate are the most, and one address gets six bookings an hour.
+- **You can switch it off,** and only the front desk books. A driver can still cancel on their own page.
+- **No booking gets lost while Recued asks you.** After an update Recued asks once more whether the page may book for drivers. Until you answer, the
+  driver's page shows what they asked for and how to call you. If you say no, it tells them.
+
+## Whom to contact
+
+The list **To contact** fills itself, so nobody has to remember. **Nothing on it goes out by itself:** somebody at the front desk opens a card,
+reads the message, changes it if they like, and sends it as a text message, on WhatsApp or by email, or calls. The same tap notes it for
+everybody.
+
+| On the list | When |
+|:--|:--|
+| Ready to collect | Once the car is, and again after a week |
+| Comes next | For a booking on the next day you are open |
+| No answer yet | Two days after a quotation, and again after a week |
+| Said no to work | A week after the visit |
+| Next service | A month before the day you wrote down when you handed the car over |
+| Say thank you | The day after the visit, if you gave an address for reviews |
+
+- **The words are yours.** Empty a message, and nobody is asked to send it.
+- **The last three are offers.** A car gets one at a time, and none while it is at the shop or booked in. “No more offers” holds for the car, the phone
+  number and the email address, until you take it back.
+- **Tell drivers when they give you their number** that you may write about the next service, and that they can say no. What the law asks for
+  differs by country.
+
+## Your own day
+
+Ask the AI in your Recued “what is on today at the shop?”, or run **Your shop today** there. It shows which cars come in, what waits for an answer from
+you or from a driver, what was promised for today or before, what is ready to collect, and which parts are on order. “Who needs a call today?” is
+**Whom to contact**, the same people as on your front desk's list.
+
+**Tell it what changes, too:** “brakes cost 99 from now on”, “close the shop from January 5 to 7, we are on holiday”, “on Saturdays people can bring a car at 9 and
+at 11”, “an hour of work costs 65”. That does the same as the setup page.
+
+**Tell me each morning** sends you the numbers of it as one notification. It is off until you turn it on, on the setup page. It has no names or number
+plates in it, and it stays silent on days you take no cars in and when there is nothing to say. Recued's own app shows it when you open it. To get it on
+your phone, turn on a channel such as Telegram in Recued, under Settings → Notifications.
+
+## What it leaves out
+
+Selling or renting cars, a parts store, invoices, payments and working hours. The driver's yes is kept with a typed name and the
+time. What counts as a signed order differs by country, so ask what yours needs.
+
+## Make it yours
+
+| To change | Do this |
+|:--|:--|
+| Hourly rate, VAT, currency, the shop's name and phone | “Your repair shop’s rates”, on the setup page |
+| When cars can come in, what drivers can book, the days you are closed, and whether drivers book online at all | “Your booking times”, “What drivers can book” and “Days you are closed” |
+| The address of the booking page, and its code to print | “A page for your customers” |
+| Who works here | “People and screens”. Someone at the front desk, a mechanic and a wall screen each have their own list |
+| The name at the top, the colour and the logo | “Name, colour and logo” |
+| Words, stages, screens, the points of an inspection | “Words, stages and lists”, with any AI chat, or [LAYOUT.md](../../app/LAYOUT.md) by hand |
+| What your messages to drivers say, and who wants offers after all | “Your messages to drivers” |
+| Whether you are told each morning how the day stands, and at what time | “Tell me each morning” |
+| Quotations and messages by email, or an AI that puts the work into the driver's words | Turn it on there. The first needs a mailbox in Recued, the second an AI |
+
+`npm run setup` opens that page. The first quotation needs the rates, and nothing else is needed to start: booking begins with usual times and
+five services, for you to change.
+
+## What is here
+
+- `kit.mjs` is what the setup page knows of a garage: who works there, what each may do, and what it asks for.
+- `pack.mjs` is the pack: its records, its recipes and its layout, with `booking.mjs` for the bookings, `contact.mjs` for the list “To contact”, `today.mjs` for the owner's day, `steps.mjs` for the steps they share and
+  `usual.mjs` for what holds until the owner says otherwise. `npm run packs` writes `pack.json` and `recipes/` from it.
+- `test/` tries it as a shop does. `repair-day.ts` and `hands.mjs` are the people in those tests.

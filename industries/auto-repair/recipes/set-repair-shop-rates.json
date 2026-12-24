@@ -1,0 +1,429 @@
+{
+  "recipe_id": "set-repair-shop-rates",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Your repair shop’s rates",
+    "description": "Use “Your repair shop’s rates” in Recued. It sets what every quotation is worked out with: the hourly rate, VAT and whether your prices include it, how long a quotation is valid, and the mailbox and phone number the driver sees. What you leave empty stays as it was. Lines already saved keep their price.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "shop",
+      "prices",
+      "rates",
+      "vat",
+      "quotations"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair"
+  ],
+  "variables": {
+    "hourly_rate": {
+      "label": "Hourly rate",
+      "type": "number",
+      "optional": true
+    },
+    "vat_percent": {
+      "label": "VAT, in percent",
+      "type": "number",
+      "optional": true,
+      "help": "The usual is 21."
+    },
+    "prices_include_vat": {
+      "label": "The prices you type already include VAT",
+      "type": "enum",
+      "options": [
+        "leave as it is",
+        "yes",
+        "no"
+      ],
+      "default": "leave as it is"
+    },
+    "currency": {
+      "label": "Currency",
+      "type": "string",
+      "default": "",
+      "help": "Its three letters. The usual is EUR."
+    },
+    "valid_days": {
+      "label": "A quotation is valid for how many days",
+      "type": "number",
+      "optional": true,
+      "help": "The usual is 14."
+    },
+    "shop_name": {
+      "label": "Shop name",
+      "type": "string",
+      "default": ""
+    },
+    "shop_phone": {
+      "label": "Shop phone",
+      "type": "string",
+      "default": ""
+    },
+    "mailbox": {
+      "label": "Send emails from",
+      "type": "string",
+      "default": "",
+      "help": "A mailbox set up in Recued that can send. Without one, links go out by text message only."
+    },
+    "clear": {
+      "label": "Fields to empty",
+      "type": "array",
+      "default": [],
+      "help": "The names of fields the person emptied. Any other field left empty keeps what was there."
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "before",
+      "op": "recued-workshop.auto-repair.rates.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "was",
+      "transform": "defaults",
+      "fields": {
+        "hourly_rate": {
+          "value": "{{step.before.record.hourly_rate}}",
+          "fallback": null
+        },
+        "vat_percent": {
+          "value": "{{step.before.record.vat_percent}}",
+          "fallback": 21
+        },
+        "prices_include_vat": {
+          "value": "{{step.before.record.prices_include_vat}}",
+          "fallback": true
+        },
+        "currency": {
+          "value": "{{step.before.record.currency}}",
+          "fallback": "EUR"
+        },
+        "valid_days": {
+          "value": "{{step.before.record.valid_days}}",
+          "fallback": 14
+        },
+        "shop_name": {
+          "value": "{{step.before.record.shop_name}}",
+          "fallback": ""
+        },
+        "shop_phone": {
+          "value": "{{step.before.record.shop_phone}}",
+          "fallback": ""
+        },
+        "mailbox": {
+          "value": "{{step.before.record.mailbox}}",
+          "fallback": ""
+        }
+      }
+    },
+    {
+      "id": "stays",
+      "transform": "omit",
+      "source": "{{step.was}}",
+      "fields": "{{config.clear}}"
+    },
+    {
+      "id": "next",
+      "transform": "defaults",
+      "fields": {
+        "hourly_rate": {
+          "value": "{{config.hourly_rate}}",
+          "fallback": "{{step.stays.hourly_rate}}"
+        },
+        "vat_percent": {
+          "value": "{{config.vat_percent}}",
+          "fallback": "{{step.stays.vat_percent}}"
+        },
+        "currency": {
+          "value": "{{config.currency}}",
+          "fallback": "{{step.stays.currency}}"
+        },
+        "valid_days": {
+          "value": "{{config.valid_days}}",
+          "fallback": "{{step.stays.valid_days}}"
+        },
+        "shop_name": {
+          "value": "{{config.shop_name}}",
+          "fallback": "{{step.stays.shop_name}}"
+        },
+        "shop_phone": {
+          "value": "{{config.shop_phone}}",
+          "fallback": "{{step.stays.shop_phone}}"
+        },
+        "mailbox": {
+          "value": "{{config.mailbox}}",
+          "fallback": "{{step.stays.mailbox}}"
+        }
+      }
+    },
+    {
+      "id": "prices_include_vat_now",
+      "transform": "switch",
+      "input": "{{config.prices_include_vat}}",
+      "cases": {
+        "yes": true,
+        "no": false,
+        "true": true,
+        "false": false
+      },
+      "default": "{{step.was.prices_include_vat}}"
+    },
+    {
+      "id": "hourly",
+      "transform": "decimal_math",
+      "left": "{{step.next.hourly_rate}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 4
+    },
+    {
+      "id": "vat",
+      "transform": "decimal_math",
+      "left": "{{step.next.vat_percent}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 4
+    },
+    {
+      "id": "days",
+      "transform": "decimal_math",
+      "left": "{{step.next.valid_days}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 0
+    },
+    {
+      "id": "unread",
+      "transform": "filter",
+      "array": [
+        {
+          "typed": "{{step.next.hourly_rate}}",
+          "read": "{{step.hourly}}"
+        },
+        {
+          "typed": "{{step.next.vat_percent}}",
+          "read": "{{step.vat}}"
+        },
+        {
+          "typed": "{{step.next.valid_days}}",
+          "read": "{{step.days}}"
+        }
+      ],
+      "conditions": [
+        {
+          "field": "typed",
+          "operator": "is_not_empty"
+        },
+        {
+          "field": "read",
+          "operator": "is_null"
+        }
+      ]
+    },
+    {
+      "id": "numbers_off",
+      "transform": "any",
+      "conditions": [
+        "{{step.unread}} is_not_empty",
+        "{{step.hourly}} less 0",
+        "{{step.vat}} less 0",
+        "{{step.days}} less 0"
+      ]
+    },
+    {
+      "id": "numbers_ok",
+      "guard": "{{step.numbers_off}} equal true",
+      "fail_reason": "Write the hourly rate, VAT and days as numbers, the days as a whole number."
+    },
+    {
+      "id": "hourly_needed",
+      "guard": "{{step.hourly}} is_null",
+      "fail_reason": "Write the hourly rate, such as 65."
+    },
+    {
+      "id": "vat_n",
+      "transform": "to_number",
+      "input": "{{step.vat}}"
+    },
+    {
+      "id": "days_n",
+      "transform": "to_number",
+      "input": "{{step.days}}"
+    },
+    {
+      "id": "vat_off",
+      "transform": "any",
+      "conditions": [
+        "{{step.vat}} is_null",
+        "{{step.vat_n}} greater 100"
+      ]
+    },
+    {
+      "id": "vat_check",
+      "guard": "{{step.vat_off}} equal true",
+      "fail_reason": "VAT is a percentage between 0 and 100."
+    },
+    {
+      "id": "days_needed",
+      "guard": "{{step.days}} is_null",
+      "fail_reason": "Write for how many days a quotation is valid."
+    },
+    {
+      "id": "currency_code",
+      "transform": "uppercase",
+      "input": "{{step.next.currency}}"
+    },
+    {
+      "id": "currency_length",
+      "transform": "string_length",
+      "input": "{{step.currency_code}}"
+    },
+    {
+      "id": "currency_check",
+      "guard": "{{step.currency_length}} not_equal 3",
+      "fail_reason": "Write the currency’s three letters, such as EUR."
+    },
+    {
+      "id": "values",
+      "transform": "merge",
+      "sources": [
+        {
+          "currency": "{{step.currency_code}}",
+          "shop_name": "{{step.next.shop_name}}",
+          "shop_phone": "{{step.next.shop_phone}}",
+          "mailbox": "{{step.next.mailbox}}",
+          "hourly_rate": "{{step.hourly}}",
+          "vat_percent": "{{step.vat_n}}",
+          "valid_days": "{{step.days_n}}",
+          "prices_include_vat": "{{step.prices_include_vat_now}}"
+        }
+      ]
+    },
+    {
+      "id": "made",
+      "op": "recued-workshop.auto-repair.rates.create",
+      "skip_when": "{{step.before.record}} is_not_null",
+      "args": {
+        "id": "shop",
+        "values": "{{step.values}}"
+      }
+    },
+    {
+      "id": "rate_was",
+      "transform": "to_number",
+      "input": "{{step.before.record.hourly_rate}}"
+    },
+    {
+      "id": "rate_now",
+      "transform": "to_number",
+      "input": "{{step.hourly}}"
+    },
+    {
+      "id": "same",
+      "transform": "all",
+      "conditions": [
+        "{{step.rate_was}} equal {{step.rate_now}}",
+        "{{step.values.vat_percent}} equal {{step.before.record.vat_percent}}",
+        "{{step.values.prices_include_vat}} equal {{step.before.record.prices_include_vat}}",
+        "{{step.values.currency}} equal {{step.before.record.currency}}",
+        "{{step.values.valid_days}} equal {{step.before.record.valid_days}}",
+        "{{step.values.shop_name}} equal {{step.before.record.shop_name}}",
+        "{{step.values.shop_phone}} equal {{step.before.record.shop_phone}}",
+        "{{step.values.mailbox}} equal {{step.before.record.mailbox}}"
+      ]
+    },
+    {
+      "id": "no_change",
+      "transform": "any",
+      "conditions": [
+        "{{step.before.record}} is_null",
+        "{{step.same}} equal true"
+      ]
+    },
+    {
+      "id": "changed",
+      "op": "recued-workshop.auto-repair.rates.update",
+      "skip_when": "{{step.no_change}} equal true",
+      "args": {
+        "id": "shop",
+        "expected_version": 1,
+        "expected_revision": "{{step.before.record._record.revision}}",
+        "set": "{{step.values}}",
+        "unset": []
+      }
+    },
+    {
+      "id": "rates",
+      "transform": "coalesce",
+      "values": [
+        "{{step.made.record}}",
+        "{{step.changed.record}}",
+        "{{step.before.record}}"
+      ]
+    },
+    {
+      "id": "rate_shown",
+      "transform": "to_number",
+      "input": "{{step.rates.hourly_rate}}"
+    },
+    {
+      "id": "vat_shown",
+      "transform": "to_number",
+      "input": "{{step.rates.vat_percent}}"
+    },
+    {
+      "id": "card",
+      "transform": "to_summary",
+      "fields": [
+        {
+          "label": "Hourly rate",
+          "value": "{{step.rate_shown}} {{step.rates.currency}}"
+        },
+        {
+          "label": "VAT",
+          "value": "{{step.vat_shown}} %"
+        },
+        {
+          "label": "Prices include VAT",
+          "value": "{{step.rates.prices_include_vat}}"
+        },
+        {
+          "label": "Quotations valid",
+          "value": "{{step.rates.valid_days}} days"
+        },
+        {
+          "label": "Shop",
+          "value": "{{step.rates.shop_name}}"
+        },
+        {
+          "label": "Phone",
+          "value": "{{step.rates.shop_phone}}"
+        },
+        {
+          "label": "Mailbox",
+          "value": "{{step.rates.mailbox}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "summary",
+        "source": "step.card"
+      }
+    ]
+  }
+}

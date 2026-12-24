@@ -1,0 +1,169 @@
+{
+  "recipe_id": "list-staff-changes",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "What staff changed",
+    "description": "Use “What staff changed” in Recued. It lists what people did in the shop app, newest first: all of it, or what one person did, or what happened to one thing, such as a car. Each line says who, what and when.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/shop-app",
+    "tags": [
+      "pack:shop-app",
+      "shop",
+      "staff",
+      "history"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "person_id": {
+      "label": "Person",
+      "type": "record_ref",
+      "entity": "person",
+      "default": "",
+      "help": "Leave it empty for everyone."
+    },
+    "thing": {
+      "label": "One thing",
+      "type": "string",
+      "default": "",
+      "help": "The id of a car or a ticket, for its whole story. Leave it empty for everything."
+    },
+    "cursor": ""
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "one_person",
+      "transform": "compare",
+      "left": "{{config.person_id}}",
+      "operator": "is_not_empty"
+    },
+    {
+      "id": "one_thing",
+      "transform": "compare",
+      "left": "{{config.thing}}",
+      "operator": "is_not_empty"
+    },
+    {
+      "id": "by_person",
+      "transform": "ternary",
+      "if": "{{step.one_person}}",
+      "then": {
+        "person_id": "{{config.person_id}}"
+      },
+      "else": {}
+    },
+    {
+      "id": "by_thing",
+      "transform": "ternary",
+      "if": "{{step.one_thing}}",
+      "then": {
+        "thing": "{{config.thing}}"
+      },
+      "else": {}
+    },
+    {
+      "id": "filters",
+      "transform": "merge",
+      "sources": [
+        "{{step.by_person}}",
+        "{{step.by_thing}}"
+      ]
+    },
+    {
+      "id": "page",
+      "op": "recued-workshop.shop-app.change.search",
+      "args": {
+        "filters": "{{step.filters}}",
+        "sort": "-_record.created_at",
+        "cursor": "{{config.cursor}}",
+        "limit": 50
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "rows",
+      "transform": "map",
+      "array": "{{step.page.records}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "at": "{{item._record.created_at}}",
+        "who": "{{item.who}}",
+        "what": "{{item.what}}",
+        "title": "{{item.title}}",
+        "thing": "{{item.thing}}",
+        "actions": [
+          {
+            "kind": "recipe.run",
+            "label": "Its story",
+            "recipe_id": "list-staff-changes",
+            "config": {
+              "thing": "{{item.thing}}"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "table",
+      "transform": "to_table",
+      "array": "{{step.rows}}",
+      "columns": [
+        {
+          "field": "at",
+          "label": "When",
+          "format": "relative"
+        },
+        {
+          "field": "who",
+          "label": "Who"
+        },
+        {
+          "field": "what",
+          "label": "What"
+        },
+        {
+          "field": "title",
+          "label": "To"
+        },
+        {
+          "field": "id",
+          "label": "Line"
+        },
+        {
+          "field": "actions",
+          "label": "Actions",
+          "type": "action"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "table",
+        "source": "step.table"
+      },
+      {
+        "type": "filter",
+        "source": "step.page",
+        "label": "Show only",
+        "fields": [
+          "person_id",
+          "thing"
+        ],
+        "hidden": [
+          "cursor"
+        ],
+        "submit": "Show"
+      }
+    ]
+  }
+}

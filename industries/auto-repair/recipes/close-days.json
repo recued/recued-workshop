@@ -1,0 +1,473 @@
+{
+  "recipe_id": "close-days",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Close days for bookings",
+    "description": "Use “Close days for bookings” in Recued. It closes one day or several, such as a holiday, so no driver can book them, or opens them again. Cars that are booked on them stay booked, and it says how many there are.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "shop",
+      "bookings",
+      "holidays",
+      "closed"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair"
+  ],
+  "variables": {
+    "from": {
+      "label": "First day",
+      "type": "date"
+    },
+    "to": {
+      "label": "Last day",
+      "type": "date",
+      "default": "",
+      "help": "Leave it empty for one day."
+    },
+    "why": {
+      "label": "Why",
+      "type": "string",
+      "default": "",
+      "help": "Drivers read it, such as “Holiday”."
+    },
+    "open": {
+      "label": "Open them again",
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "last_day",
+      "transform": "default",
+      "value": "{{config.to}}",
+      "fallback": "{{config.from}}"
+    },
+    {
+      "id": "many",
+      "transform": "date_diff",
+      "from": "{{config.from}}",
+      "to": "{{step.last_day}}",
+      "unit": "days"
+    },
+    {
+      "id": "days_off",
+      "transform": "any",
+      "conditions": [
+        "{{step.many}} is_null",
+        "{{step.many}} less 0",
+        "{{step.many}} greater 60"
+      ],
+      "fail_on": "{{step.days_off}} equal true",
+      "fail_reason": "Choose a first day, and a last day that is not before it and at most 60 days later."
+    },
+    {
+      "id": "from_ms",
+      "transform": "date_parse",
+      "input": "{{config.from}}T00:00:00Z"
+    },
+    {
+      "id": "numbered",
+      "transform": "filter",
+      "array": [
+        {
+          "n": 0
+        },
+        {
+          "n": 1
+        },
+        {
+          "n": 2
+        },
+        {
+          "n": 3
+        },
+        {
+          "n": 4
+        },
+        {
+          "n": 5
+        },
+        {
+          "n": 6
+        },
+        {
+          "n": 7
+        },
+        {
+          "n": 8
+        },
+        {
+          "n": 9
+        },
+        {
+          "n": 10
+        },
+        {
+          "n": 11
+        },
+        {
+          "n": 12
+        },
+        {
+          "n": 13
+        },
+        {
+          "n": 14
+        },
+        {
+          "n": 15
+        },
+        {
+          "n": 16
+        },
+        {
+          "n": 17
+        },
+        {
+          "n": 18
+        },
+        {
+          "n": 19
+        },
+        {
+          "n": 20
+        },
+        {
+          "n": 21
+        },
+        {
+          "n": 22
+        },
+        {
+          "n": 23
+        },
+        {
+          "n": 24
+        },
+        {
+          "n": 25
+        },
+        {
+          "n": 26
+        },
+        {
+          "n": 27
+        },
+        {
+          "n": 28
+        },
+        {
+          "n": 29
+        },
+        {
+          "n": 30
+        },
+        {
+          "n": 31
+        },
+        {
+          "n": 32
+        },
+        {
+          "n": 33
+        },
+        {
+          "n": 34
+        },
+        {
+          "n": 35
+        },
+        {
+          "n": 36
+        },
+        {
+          "n": 37
+        },
+        {
+          "n": 38
+        },
+        {
+          "n": 39
+        },
+        {
+          "n": 40
+        },
+        {
+          "n": 41
+        },
+        {
+          "n": 42
+        },
+        {
+          "n": 43
+        },
+        {
+          "n": 44
+        },
+        {
+          "n": 45
+        },
+        {
+          "n": 46
+        },
+        {
+          "n": 47
+        },
+        {
+          "n": 48
+        },
+        {
+          "n": 49
+        },
+        {
+          "n": 50
+        },
+        {
+          "n": 51
+        },
+        {
+          "n": 52
+        },
+        {
+          "n": 53
+        },
+        {
+          "n": 54
+        },
+        {
+          "n": 55
+        },
+        {
+          "n": 56
+        },
+        {
+          "n": 57
+        },
+        {
+          "n": 58
+        },
+        {
+          "n": 59
+        },
+        {
+          "n": 60
+        }
+      ],
+      "field": "n",
+      "operator": "less_or_equal",
+      "value": "{{step.many}}"
+    },
+    {
+      "id": "moments",
+      "transform": "map",
+      "array": "{{step.numbered}}",
+      "expression": {
+        "ms": "{{step.from_ms}} + {{item.n}} * 86400000"
+      }
+    },
+    {
+      "id": "days",
+      "transform": "map",
+      "array": "{{step.moments}}",
+      "apply": "date_format",
+      "field": "ms",
+      "format": "YYYY-MM-DD",
+      "time_zone": "UTC",
+      "output_field": "day"
+    },
+    {
+      "id": "known_days",
+      "op": "recued-workshop.auto-repair.day.search",
+      "args": {
+        "filters": {
+          "day": {
+            "op": "gte",
+            "value": "{{config.from}}"
+          }
+        },
+        "sort": "day",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all"
+    },
+    {
+      "id": "with_rows",
+      "transform": "enrich_by",
+      "array": "{{step.days}}",
+      "with": "{{step.known_days.records}}",
+      "key": "day",
+      "with_key": "id",
+      "fields": {
+        "revision": "_record.revision",
+        "was": "closed",
+        "said": "why"
+      }
+    },
+    {
+      "id": "sides",
+      "transform": "partition",
+      "array": "{{step.with_rows}}",
+      "field": "revision",
+      "operator": "is_not_null"
+    },
+    {
+      "id": "closed",
+      "transform": "not",
+      "input": "{{config.open}}"
+    },
+    {
+      "id": "others",
+      "transform": "filter",
+      "array": "{{step.sides.matched}}",
+      "mode": "any",
+      "conditions": [
+        {
+          "field": "was",
+          "operator": "not_equal",
+          "value": "{{step.closed}}"
+        },
+        {
+          "field": "said",
+          "operator": "not_equal",
+          "value": "{{config.why}}"
+        }
+      ]
+    },
+    {
+      "id": "updates",
+      "transform": "map",
+      "array": "{{step.others}}",
+      "expression": {
+        "entity": "day",
+        "action": "update",
+        "args": {
+          "id": "{{item.day}}",
+          "expected_version": 1,
+          "expected_revision": "{{item.revision}}",
+          "set": {
+            "closed": "{{step.closed}}",
+            "why": "{{config.why}}"
+          },
+          "unset": []
+        }
+      }
+    },
+    {
+      "id": "creates",
+      "transform": "map",
+      "array": "{{step.sides.unmatched}}",
+      "expression": {
+        "entity": "day",
+        "action": "create",
+        "args": {
+          "id": "{{item.day}}",
+          "values": {
+            "day": "{{item.day}}",
+            "closed": "{{step.closed}}",
+            "why": "{{config.why}}"
+          }
+        }
+      }
+    },
+    {
+      "id": "ops",
+      "transform": "flatten",
+      "array": [
+        "{{step.updates}}",
+        "{{step.creates}}"
+      ]
+    },
+    {
+      "id": "saved",
+      "op": "recued-workshop.auto-repair.day.batch",
+      "skip_when": "{{step.ops}} is_empty",
+      "args": {
+        "ops": "{{step.ops}}"
+      }
+    },
+    {
+      "id": "booked",
+      "op": "recued-workshop.auto-repair.booking.search",
+      "args": {
+        "filters": {
+          "open": true,
+          "day": {
+            "op": "gte",
+            "value": "{{config.from}}"
+          }
+        },
+        "sort": "day",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all"
+    },
+    {
+      "id": "on_them",
+      "transform": "enrich_by",
+      "array": "{{step.booked.records}}",
+      "with": "{{step.days}}",
+      "key": "day",
+      "fields": {
+        "its_day": "day"
+      }
+    },
+    {
+      "id": "still_booked",
+      "transform": "filter",
+      "array": "{{step.on_them}}",
+      "field": "its_day",
+      "operator": "is_not_null"
+    },
+    {
+      "id": "still_count",
+      "transform": "count",
+      "input": "{{step.still_booked}}"
+    },
+    {
+      "id": "word",
+      "transform": "ternary",
+      "if": "{{config.open}}",
+      "then": "Open again",
+      "else": "Closed"
+    },
+    {
+      "id": "card",
+      "transform": "to_summary",
+      "fields": [
+        {
+          "label": "{{step.word}}",
+          "value": "{{config.from}} to {{step.last_day}}"
+        },
+        {
+          "label": "Why",
+          "value": "{{config.why}}"
+        },
+        {
+          "label": "Cars still booked on them",
+          "value": "{{step.still_count}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "summary",
+        "source": "step.card"
+      }
+    ]
+  }
+}

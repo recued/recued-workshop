@@ -1,0 +1,105 @@
+{
+  "recipe_id": "list-shop-people",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "People in the shop",
+    "description": "Use “People in the shop” in Recued. It lists who works with the shop app and whether they still do. To take someone’s access away, turn their key off on the Contracts page; marking them as gone here keeps their name on what they changed.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/shop-app",
+    "tags": [
+      "pack:shop-app",
+      "shop",
+      "people",
+      "staff"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.shop-app"
+  ],
+  "variables": {},
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "people",
+      "op": "recued-workshop.shop-app.person.search",
+      "args": {
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all"
+    },
+    {
+      "id": "rows",
+      "transform": "map",
+      "array": "{{step.people.records}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "name": "{{item.name}}",
+        "status": "{{item.status}}",
+        "since": "{{item._record.created_at}}",
+        "actions": [
+          {
+            "kind": "recipe.run",
+            "label": "Change…",
+            "recipe_id": "update-shop-person",
+            "config": {
+              "person_id": "{{item.id}}",
+              "name": "{{item.name}}"
+            }
+          },
+          {
+            "kind": "recipe.run",
+            "label": "What they changed",
+            "recipe_id": "list-staff-changes",
+            "config": {
+              "person_id": "{{item.id}}"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "table",
+      "transform": "to_table",
+      "array": "{{step.rows}}",
+      "columns": [
+        {
+          "field": "id",
+          "label": "Contract"
+        },
+        {
+          "field": "name",
+          "label": "Name"
+        },
+        {
+          "field": "status",
+          "label": "Works here"
+        },
+        {
+          "field": "since",
+          "label": "Since",
+          "format": "date"
+        },
+        {
+          "field": "actions",
+          "label": "Actions",
+          "type": "action"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "table",
+        "source": "step.table"
+      }
+    ]
+  }
+}

@@ -1,0 +1,188 @@
+# Recued Workshop
+
+Ready-made setups of [Recued](https://recued.com), one for each industry. Each is a bundle: an app for the people who work there
+and for their customers, the packs that keep its records in Recued, and settings that suit the industry.
+
+| Industry | For |
+|:--|:--|
+| **[Auto Repair](industries/auto-repair)** | a garage that repairs its customers' cars |
+| **[Queue Desk](industries/queue-desk)** | a front desk where people take a number and wait |
+
+Staff use the app on a phone, at a desk and on a wall screen. A customer books a time by themselves, gets one page behind a link that
+shows how far their thing is, and says yes line by line. The people at the shop see whom to write to or call, with the message ready to send.
+Every record is in Recued, and every tap runs with the key of the person who made it, so nobody can do more than the owner turned on.
+
+## What is here
+
+| Folder | What it is |
+|:--|:--|
+| `industries/` | One folder for each industry: its pack, its layout, its tests |
+| `app/` | The app. It is the same for every industry and has no word of any in it |
+| `shared/` | The **Shop App** pack every industry needs, and what all packs are written with |
+| `test/` | The app's own tests, and the throwaway shop they run against |
+
+What makes the app a repair shop or a front desk is a *layout*: words, stages, screens, checklists and look. An industry's pack brings
+one, and the shop changes what it likes.
+
+## What it needs
+
+A computer in the shop that stays on, with [Node.js](https://nodejs.org) 22 or newer and Recued on it. Recued has to be newer than
+26.12.14, and its owner has to have opened it once.
+
+⚠ The packs are not on Recued's marketplace yet. Until they are, the install stops there and says so.
+
+## Set it up
+
+```sh
+npm install
+npm start
+```
+
+A page opens in the browser. If it does not, open the link in the terminal, on this computer: it works once, for ten minutes, and it is
+for you alone. **Choose your industry and press Install.** The page says beforehand what the press does:
+
+- It installs the industry's pack and the ones it needs. Every record stays in your Recued. The AI in your own Recued can use these packs
+  too. If you do not want that, turn it off there, under Contracts.
+- It makes a key for the screens, one for customers' pages if the industry has them, and yours. It lists what each can run, and nothing
+  else is on. Those run without asking you first.
+- It opens the app to phones on the shop's own network.
+
+If it stops halfway, press again. The keys it had made are turned off, at once or as soon as Recued answers, and the page names any that is
+still on. The packs stay, with anything the install had filled in for the first day. That does no harm: the next press goes on with them.
+
+Then scan the code with your phone. That is all: there is nothing else to fill in before the first car, or the first number.
+
+The app runs as long as its window is open. After the computer was off, start it again with `npm start`: every phone is still signed in.
+
+## Make it yours
+
+`npm run setup` opens the same page again, whenever you like. Nothing on it is needed to start.
+
+| On the page | What it does |
+|:--|:--|
+| What the industry needs from you | Auto Repair asks for your rates before the first quotation, and for your booking times. It can also tell you each morning how the day stands. Queue Desk asks for more lines and counters |
+| **People and screens** | Makes a code for each person or wall screen, by what they do. A code works for 15 minutes, and “Done” ends it at once. Turn someone off, and their phone is signed out |
+| What needs something else first | Such as sending quotations and messages by email, which needs a mailbox in Recued |
+| **Name, colour and logo** | What people see at the top of every page |
+| **Words, stages and lists** | You say what should be different, any AI chat writes it, and you look at it before anyone else does |
+| **A page for your customers** | An address on the internet, so that customers book and answer by themselves. Without one you do both for them |
+| **A safe address for the shop's phones** | https, so that nobody on the network can read along and the camera opens inside the app |
+
+**Never let two people share a code.** It is what says who did something. A tablet that several people use is one person, such as
+"Counter".
+
+**Recued on another computer?** The page asks for its address and a pairing code. Run `recued pair` on the computer that Recued runs on.
+Give its https address if it has one: without https, anyone on the network between the two can read what passes, your keys with it.
+
+**Other people have accounts on this computer?** While Recued is not running, a program in somebody else's account could wait at its
+address. So the app asks the computer whose program answers, each time before it sends anything, and tells another account's program
+nothing. A Recued that itself runs in another account or as administrator gets nothing either. If yours does, open “Recued runs on
+another computer” before you install, and give its https address.
+
+**From another device** the page opens only once the app has an https address, at `/setup` there, with a pairing code from Recued. Until
+the app is installed, nothing but its own link opens it.
+
+**While the page is open,** it is one of the devices in your Recued, "Workshop setup". It leaves when you press “Close the setup”, or 15
+minutes after the last thing you did there. Closing the window alone does not end it sooner. If Recued did not answer at that moment, the
+page says so: look in Recued under Settings → Devices, and revoke “Workshop setup” if it is still there. What stays are the keys: the app
+itself can never do more than they can.
+
+**For anything finer,** open a person's contract in Recued and turn single recipes on or off.
+
+The settings are in `~/.recued-workshop/config.json`, which only you can read. `WORKSHOP_CONFIG` names another place. Its `secret` closes
+the staff's cookies and makes the customers' links. Keep it: a new one ends every link that was sent and signs out every phone.
+
+## Who can reach it
+
+The app has two doors, and only one of them is for the internet:
+
+| Door | Port | For |
+|:--|:--|:--|
+| Staff | 8790 | the shop's own network, or a private one such as Tailscale. It refuses everyone else |
+| Customers | 8791 | this computer only, until you put it on the internet. It has the customers' pages and nothing else |
+
+If another program has one of these ports when you install, the app takes the next two that are free.
+
+**At first the staff door is not https.** Then the app takes pictures with the phone's own camera app, and it does not open without the
+network. ⚠ Anyone on that network can read what passes and pass for one of your people. So use a network that customers are not on, and get
+https when you can.
+
+**For https,** each door needs a name of yours and a certificate. With [Caddy](https://caddyserver.com), this does both. The setup page
+shows it with your ports, and tries the address when you save it:
+
+```
+offers.example.com {
+	reverse_proxy 127.0.0.1:8791
+}
+staff.example.com {
+	@outside not remote_ip private_ranges 100.64.0.0/10
+	abort @outside
+	reverse_proxy 127.0.0.1:8790
+}
+```
+
+Recued's own door stays closed to the internet. Nothing here needs it open.
+
+## Pictures
+
+Photos and videos are ordinary files in the folder `Shop pictures` in your home folder. **Recued's backup does not have them, so put that
+folder in yours,** and `~/.recued-workshop` with it. Recued keeps each file's name and fingerprint, what it shows and who took it.
+
+Where a picture was taken is removed from it. A photo is made to fit 2000 by 2000. A video is kept as the phone made it. Videos
+are deleted 90 days after the thing has left the board and photos are kept; the layout can change both (`pictures`).
+
+## Change how it looks
+
+Under **Words, stages and lists**, write a few words about your shop: *"a small place, four stages, green."* Copy the text it makes into
+any AI chat, and paste the answer back. It becomes a draft that nobody at work sees. Look at every screen of it with made-up data, and
+publish it when you like it. The one before can be brought back.
+
+[LAYOUT.md](app/LAYOUT.md) is the whole format, for writing one by hand. When a new layout shows something the app's own keys cannot run
+yet, the page says what, and turns it on when you agree.
+
+## Good to know
+
+- **On an iPhone, use the page in Safari.** Put on the Home Screen, it is a separate copy with storage of its own, and has to be
+  set up once more.
+- **A phone keeps what it could not send,** pictures and marks, until the network is back, also when the page was closed. A move
+  to another stage does not wait, because someone else may have made one since.
+- **When Recued is paused or does not answer,** the board stays and says when it was read.
+- **When you update a pack, Recued asks you once for everybody** whether its recipes may go on running without asking. Answer it, or
+  the next tap of each kind waits for you.
+- **When your router gives the computer another address,** the phones no longer find it. The app says so when it starts, and
+  `npm run setup` puts it right. A fixed address in the router saves you that.
+- The app keeps no records. What it writes beside its settings are the last layouts that worked and which picture belongs to
+  what. If you lose those two, the app reads the layouts again, and old videos stay until you delete them.
+
+## For developers
+
+```sh
+npm test              # the app by itself, and the packs' files. A few seconds
+npm run test:packs    # the packs on a real Recued, and the checks Recued makes of every pack it brings
+npm run test:shop     # all of it, in Chromium and WebKit, against a throwaway shop
+npm run packs         # writes the packs again, after a change in a pack.mjs
+```
+
+After `npm install`, `npm test` runs on any computer. The two after it need all of the source that Recued is made from, with every pack of
+its marketplace and every test, and its [public repository](https://github.com/recued/recued) has only a part of that. So only Recued's
+makers can run them, with that folder in `RECUED_SOURCE`. They change nothing there, and never use a Recued that is installed on the
+computer.
+
+**The app.** No word of any industry may appear in `app/`, and a test holds it to that. An industry that needs a new kind of screen adds
+a block that every industry can use.
+
+**The packs** are written by `shared/build.mjs` from the `pack.mjs` beside them. The rules that every recipe for staff keeps are in
+`shared/parts.mjs`. Never change the JSON by hand.
+
+- **A release** raises the pack's `VERSION`, and the `version` of each recipe that is not as it was in the last one. For Shop App
+  and Auto Repair those are all that change a record, because each names the version of the pack.
+- **The app and the packs go together.** The app sends what a recipe asks for, so a recipe that asks for something new needs the
+  app that sends it.
+- **Each pack names the oldest Recued it works on** (`OLDEST_RECUED` in `shared/parts.mjs`), and an older one refuses to install it.
+  26.12.15 stands for whichever comes after 26.12.14.
+- ⚠ **They go to the marketplace under the name `recued-workshop`,** and that has to stay: a shop's records are kept under the
+  publisher's name.
+
+**A new industry** is a new folder in `industries/` with a `pack.mjs`, a layout and a `kit.mjs`. The kit is what the setup page knows of
+it: who it is for, who works there and what each may do, and what it asks for. The tests, the page and `npm run packs` find the
+folder by themselves. Give an AI [LAYOUT.md](app/LAYOUT.md) and a few sentences about the work: Queue Desk's layout was written that way.

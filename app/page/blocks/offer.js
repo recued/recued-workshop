@@ -1,0 +1,107 @@
+/** What a customer sees behind their link: first their booking, then how far their thing is, then what the shop offers, with the pictures, the
+ *  lines to choose from, the total and their answer. The total here is only a sum of what was sent; the shop's recipe adds it up again and
+ *  refuses any other. */
+import { cents, fromCents } from '../format.js';
+import { makeTimes } from '../times.js';
+import { button, callLink, h, icon, note, sheet, showPicture, sure, working } from '../ui.js';
+
+/** `answer({yes, chosen, total, name})`, `ask(question)` and `change({do, when})` send, and say what came of it; `src(id)` is where a picture is.
+ *  `signs` asks for the name of whoever says yes. `times` reads the free times, `calendar` is where the booking is as a file, and `again` where
+ *  anybody books. */
+export const offer = ({ say, fmt, src, asks, signs, answer, ask, change, times, calendar, again, name }) => {
+  const el = h('div', { class: 'offer' });
+  let now = null, left_out = new Set(), told = null;
+  /** 'yes' or 'no' while the answer is with the shop and does not count yet: nothing is left to tap. */
+  let held = null;
+  /** The booking, or a change to it, that the shop has yet to say yes to: `{ do: 'book' | 'move' | 'cancel', when }`. */
+  let waiting = null;
+  const signed = h('input', { type: 'text', id: 'signed', autocomplete: 'name', maxlength: 80, oninput: () => signed.removeAttribute('aria-invalid') });
+  const money = (value) => fmt.money(value, now.currency), chosen = () => now.lines.filter((line) => !left_out.has(line.id)), total = () => fromCents(chosen().reduce((sum, line) => sum + cents(line.total), 0));
+  const tell = (text, tone) => { told = { text, tone }; draw(); el.querySelector('.told')?.scrollIntoView({ block: 'center' }); };
+
+  const send = async (yes) => {
+    if (yes && signs && signed.value.trim() === '') { signed.setAttribute('aria-invalid', 'true'); signed.focus(); note(say('missing', { what: say('your_name') }), 'danger'); return; }
+    const picked = yes ? chosen() : [], did = await answer({ offer: now.offer, yes, chosen: picked.map((line) => line.id), total: fromCents(picked.reduce((sum, line) => sum + cents(line.total), 0)), ...(yes && signs ? { name: signed.value.trim() } : {}) });
+    if (did?.held) held = yes ? 'yes' : 'no';
+    if (did?.say) tell(did.say, did.done ? 'success' : 'warning');
+  };
+  const question = () => sheet(say('offer_question'), (close) => {
+    const text = h('textarea', { rows: 4, 'aria-label': say('offer_question') });
+    const go = button(say('send'), () => void working(go, async () => { if (text.value.trim() === '') { text.focus(); return; } const did = await ask({ offer: now.offer ?? '', question: text.value.trim() }); if (did?.done) { close(); note(did.say ?? say('offer_asked'), 'success'); } else if (did?.say) note(did.say, 'danger'); }), { kind: 'main' });
+    return h('div', { class: 'form' }, text, h('div', { class: 'row end' }, button(say('cancel'), () => close()), go));
+  });
+
+  /** Another time for the same booking. Its own place counts as free. */
+  const move = () => sheet(say('booking_move'), (close) => {
+    const read = async () => { const given = await times(); picker.show(given); picker.put({ service: given?.rows?.find((row) => row.name === now.booking?.service) }); };
+    const picker = makeTimes({ say, fmt, id: 'move', again: () => void read() });
+    const go = button(say('book_send'), () => void working(go, async () => {
+      const when = picker.value(); if (when === '') { picker.focus(); note(say('missing', { what: say('times_when') }), 'danger'); return; }
+      const did = await change({ do: 'move', when }); if (did.done) { close(); if (!did.held) tell(say('booking_moved'), 'success'); } else { note(did.say, 'danger'); if (did.gone) await read(); }
+    }), { kind: 'main' });
+    void read(); return h('div', { class: 'form' }, picker.el, h('div', { class: 'row end' }, button(say('cancel'), () => close()), go));
+  });
+  const cancel = async () => { if (!await sure(say, say('booking_cancel_sure'), say('booking_cancel'))) return; const did = await change({ do: 'cancel' }); if (!did.done) note(did.say, 'danger'); };
+  const bookAgain = () => again && now.books !== false && h('a', { class: 'button plain', href: again }, say('book_title'));
+  const bookingPart = (booking) => (booking.open ? h('section', { class: 'booked' }, h('p', { class: `told ${booking.state === 'asked' ? 'info' : 'success'}` }, say(booking.state === 'asked' ? 'booking_asked' : 'booking_booked')),
+    h('p', { class: 'when' }, fmt.at(booking.when)), booking.service && h('p', { class: 'lead' }, booking.service), booking.wrong && h('p', { class: 'help' }, booking.wrong),
+    waiting ? waiting.do !== 'book' && h('p', { class: 'told info' }, say(waiting.do === 'cancel' ? 'booking_cancel_waits' : 'booking_move_waits', { when: fmt.at(waiting.when) })) : h('div', { class: 'actions' }, calendar && h('a', { class: 'button plain', href: calendar }, icon('calendar'), h('span', {}, say('booking_calendar'))), change && now.books !== false && button(say('booking_move'), () => void move()), change && button(say('booking_cancel'), () => void cancel(), { kind: 'quiet' })),
+    h('p', { class: 'help' }, say('booking_keep'))) : h('section', { class: 'booked' }, h('p', { class: 'told' }, say(booking.state === 'cancelled' ? 'booking_cancelled' : 'booking_over')), h('p', { class: 'when over' }, fmt.at(booking.when)), h('div', { class: 'actions' }, bookAgain())));
+  /** How far it is: a bar, and what that means in words. The shop's own names for its stages are not shown. */
+  const wayPart = ({ way, promised }) => way && h('section', { class: 'way' }, h('div', { class: 'way-bar', role: 'img', 'aria-label': say('way_step', { n: way.n, of: way.of }) }, Array.from({ length: way.of }, (_, i) => h('span', { class: i < way.n ? 'done' : '' }))),
+    way.tells && h('p', { class: 'lead' }, way.tells), promised && way.n < way.of && h('p', { class: 'help' }, say('way_promised', { day: fmt.day(promised) })));
+
+  const offerPart = () => {
+    const { shown = {}, state } = now, open = state === 'sent' && held === null && !now.over && !now.changing && !now.closed, sum = h('strong', { class: 'offer-sum' }), count = h('span', { class: 'help' });
+    const yes = open && button('', () => void working(yes, () => send(true)), { kind: 'main large' });
+    const add = () => { sum.textContent = money(state === 'accepted' ? now.chosen_total : open || held === 'yes' ? total() : now.total); if (!open) return; count.textContent = left_out.size > 0 ? say('offer_left', { count: left_out.size }) : ''; yes.lastChild.textContent = `${say('offer_yes')} · ${money(total())}`; yes.disabled = chosen().length === 0; };
+    const line = (one) => {
+      const kept = open || held === 'yes' ? !left_out.has(one.id) : held === 'no' ? false : state !== 'accepted' || (now.chosen ?? []).includes(one.id);
+      const words = [h('span', { class: 'offer-what' }, one.what, one.promised && h('span', { class: 'help' }, say('due', { day: fmt.day(one.promised) }))), h('span', { class: 'amount' }, money(one.total))];
+      if (!open) return h('li', { class: kept ? '' : 'left-out' }, h('div', { class: 'offer-line' }, state === 'accepted' || held ? icon(kept ? 'check' : 'close') : h('span', {}), words));
+      const input = h('input', { type: 'checkbox', checked: kept, onchange: () => { if (input.checked) left_out.delete(one.id); else left_out.add(one.id); row.classList.toggle('left-out', !input.checked); add(); } }), row = h('li', { class: kept ? '' : 'left-out' }, h('label', { class: 'offer-line' }, input, words));
+      return row;
+    };
+    add();
+    return [
+      open && now.extra && h('p', { class: 'told info' }, say('offer_extra')),
+      shown.note && h('p', { class: 'offer-note' }, shown.note),
+      (shown.pictures ?? []).length > 0 && h('section', {}, h('h2', {}, say('pictures')), h('div', { class: 'strip large' }, shown.pictures.map((one) => {
+        const small = h('img', { src: `${src(one.id)}/small`, alt: one.caption || '', loading: 'lazy', onerror: () => small.replaceWith(h('span', { class: 'no-still' }, icon(one.kind === 'video' ? 'video' : 'picture'))) });
+        return h('button', { type: 'button', class: 'thumb', 'aria-label': one.caption || say(one.kind === 'video' ? 'video' : 'photo'), onclick: () => void showPicture(say, { src: src(one.id), kind: one.kind, caption: one.caption }) }, small, one.kind === 'video' && h('span', { class: 'thumb-play' }, icon('play')), one.caption && h('span', { class: 'thumb-name' }, one.caption));
+      }))),
+      h('ul', { class: 'offer-lines' }, now.lines.map(line)),
+      h('div', { class: 'offer-total' }, h('span', {}, say('total'), ' ', count), sum),
+      h('p', { class: 'help end' }, [say('total_with_vat'), open && say('offer_valid', { day: fmt.day(now.valid_until) })].filter(Boolean).join(' · ')),
+      open && h('div', { class: 'offer-answer' }, signs && h('div', { class: 'field' }, h('label', { for: 'signed' }, say('your_name')), signed), yes, button(say('offer_no'), async () => { if (await sure(say, say('offer_no_sure'), say('offer_no'))) await send(false); }, { kind: 'large' })),
+    ];
+  };
+  /** What became of it, said above everything else. */
+  const statusOf = () => {
+    const { state, visit } = now;
+    return visit?.cancelled ? ['visit_cancelled', 'quiet'] : now.closed ? ['offer_closed', 'quiet'] : state === 'accepted' ? ['offer_accepted', 'success'] : state === 'declined' ? ['offer_declined', 'quiet'] : now.over ? ['offer_over', 'warning'] : now.changing || state === 'replaced' ? ['offer_changing', 'warning'] : null;
+  };
+
+  const draw = () => {
+    const { booking, visit } = now, status = statusOf(), shop = now.shop || now.shown?.shop || name, phone = now.phone || now.shown?.phone, some = now.offer !== null && now.offer !== undefined;
+    el.replaceChildren(...[
+      h('header', { class: 'offer-top' }, h('p', { class: 'help' }, now.customer ? say('hello', { name: now.customer }) : ''), h('h1', {}, now.title)),
+      told && h('p', { class: `told ${told.tone}`, role: 'status' }, told.text),
+      booking && bookingPart(booking), visit && !now.closed && wayPart(visit),
+      status && h('p', { class: `told ${status[1]}` }, say(status[0]), now.state === 'accepted' && !told && ` ${say('offer_thanks')}`),
+      ...(some ? offerPart() : []),
+      h('div', { class: 'row offer-more' }, asks && !now.closed && !booking && button(say('offer_ask'), () => void question(), { kind: 'quiet' }), phone && callLink(say, shop, phone), now.closed && bookAgain()),
+    ].flat().filter(Boolean));
+  };
+  return {
+    el,
+    /** What the shop has now. Choices stay while it is the same version; another version starts afresh. */
+    show: (next, { keep_told = false, held: given, waits = null } = {}) => {
+      const was = JSON.stringify([now, held, waiting]); if (now?.offer !== next.offer) left_out = new Set();
+      held = given ? (given.yes ? 'yes' : 'no') : null; if (held === 'yes') left_out = new Set(next.lines.map((line) => line.id).filter((id) => !given.chosen.includes(id)));
+      now = next; waiting = waits; if (!keep_told) told = held ? { text: say('offer_held'), tone: 'success' } : null;
+      if (!keep_told || JSON.stringify([now, held, waiting]) !== was) draw();
+    },
+    tell: (text, tone = 'warning') => { told = { text, tone }; draw(); },
+  };
+};

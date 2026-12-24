@@ -1,0 +1,514 @@
+{
+  "recipe_id": "email-message",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Email a message to a driver",
+    "description": "Use “Email a message to a driver” in Recued. Only for the shop app: it emails one message from the list “To contact” to its driver, from the mailbox chosen in “Your repair shop’s rates”, and notes that. The person’s contract also needs “Your mail”, under this recipe. One message goes to an address once a day at most, however often the phone repeats the tap.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "staff",
+      "shop",
+      "contact",
+      "email"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair",
+    "recued-workshop.shop-app",
+    "recued"
+  ],
+  "variables": {
+    "id": {
+      "label": "Card",
+      "type": "string",
+      "help": "Its id, as “See who to contact” gives it."
+    },
+    "to": {
+      "label": "To",
+      "type": "string",
+      "default": "",
+      "help": "Leave it empty for the driver’s own address."
+    },
+    "subject": {
+      "label": "Subject",
+      "type": "string"
+    },
+    "body": {
+      "label": "Text",
+      "type": "long_text"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, use “Cars in the shop” and “One car’s visit”."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "parts",
+      "transform": "split",
+      "input": "{{config.id}}",
+      "delimiter": "."
+    },
+    {
+      "id": "kind",
+      "transform": "find",
+      "array": [
+        {
+          "id": "ready",
+          "name": "Ready to collect",
+          "holds": 7,
+          "offer": false
+        },
+        {
+          "id": "tomorrow",
+          "name": "Comes next",
+          "holds": 30,
+          "offer": false
+        },
+        {
+          "id": "quotation",
+          "name": "No answer yet",
+          "holds": 7,
+          "offer": false
+        },
+        {
+          "id": "declined",
+          "name": "Said no to work",
+          "holds": 0,
+          "offer": true,
+          "from": 7,
+          "to": 37
+        },
+        {
+          "id": "due",
+          "name": "Next service",
+          "holds": 0,
+          "offer": true,
+          "from": -30,
+          "to": 14
+        },
+        {
+          "id": "thanks",
+          "name": "Say thank you",
+          "holds": 0,
+          "offer": true,
+          "from": 1,
+          "to": 5
+        }
+      ],
+      "field": "id",
+      "operator": "equal",
+      "value": "{{step.parts.0}}",
+      "fail_on": "{{step.kind}} is_null",
+      "fail_reason": "This is not on the list any more."
+    },
+    {
+      "id": "row",
+      "op": "recued-workshop.auto-repair.contact.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "made_up",
+      "transform": "all",
+      "conditions": [
+        "{{step.kind.offer}} equal true",
+        "{{step.row.record}} is_null"
+      ],
+      "fail_on": "{{step.made_up}} equal true",
+      "fail_reason": "This is not on the list any more."
+    },
+    {
+      "id": "of_booking",
+      "transform": "compare",
+      "left": "{{step.kind.id}}",
+      "operator": "equal",
+      "right": "tomorrow"
+    },
+    {
+      "id": "booking",
+      "op": "recued-workshop.auto-repair.booking.get",
+      "args": {
+        "id": "{{step.parts.1}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.of_booking}} equal false"
+    },
+    {
+      "id": "visit",
+      "op": "recued-workshop.auto-repair.visit.get",
+      "args": {
+        "id": "{{step.parts.1}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.of_booking}} equal true"
+    },
+    {
+      "id": "thing",
+      "transform": "coalesce",
+      "values": [
+        "{{step.booking.record}}",
+        "{{step.visit.record}}"
+      ],
+      "fail_on": "{{step.thing}} is_null",
+      "fail_reason": "This is not on the list any more."
+    },
+    {
+      "id": "title",
+      "transform": "default",
+      "value": "{{step.thing.plate}}",
+      "fallback": "{{step.thing.car}}"
+    },
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "today",
+      "transform": "date_format",
+      "date": "{{step.now}}",
+      "format": "YYYY-MM-DD",
+      "time_zone": "{{context.server.time_zone}}"
+    },
+    {
+      "id": "days_left",
+      "transform": "date_diff",
+      "from": "{{step.today}}",
+      "to": "{{step.row.record.until}}",
+      "unit": "days"
+    },
+    {
+      "id": "holds",
+      "transform": "any",
+      "conditions": [
+        "{{step.days_left}} greater_or_equal 0",
+        "{{step.row.record.never}} equal true"
+      ]
+    },
+    {
+      "id": "contacted",
+      "transform": "all",
+      "conditions": [
+        "{{step.row.record.how}} is_not_empty",
+        "{{step.holds}} equal true"
+      ]
+    },
+    {
+      "id": "undo",
+      "transform": "compare",
+      "left": "email",
+      "operator": "equal",
+      "right": "undo"
+    },
+    {
+      "id": "mine",
+      "transform": "compare",
+      "left": "{{step.row.record.changed_by_id}}",
+      "operator": "equal",
+      "right": "{{step.person.record.id}}"
+    },
+    {
+      "id": "same_way",
+      "transform": "compare",
+      "left": "{{step.row.record.how}}",
+      "operator": "equal",
+      "right": "email"
+    },
+    {
+      "id": "did_it",
+      "transform": "all",
+      "conditions": [
+        "{{step.contacted}} equal true",
+        "{{step.mine}} equal true",
+        "{{step.same_way}} equal true"
+      ]
+    },
+    {
+      "id": "not_done",
+      "transform": "all",
+      "conditions": [
+        "{{step.undo}} equal true",
+        "{{step.contacted}} equal false"
+      ]
+    },
+    {
+      "id": "already",
+      "transform": "any",
+      "conditions": [
+        "{{step.did_it}} equal true",
+        "{{step.not_done}} equal true"
+      ]
+    },
+    {
+      "id": "beaten",
+      "transform": "all",
+      "conditions": [
+        "{{step.contacted}} equal true",
+        "{{step.undo}} equal false",
+        "{{step.mine}} equal false"
+      ]
+    },
+    {
+      "id": "refused",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": false,
+          "why": "first",
+          "who": "{{step.row.record.changed_by}}",
+          "what": "{{step.row.record.last_change}}",
+          "at": "{{step.row.record._record.updated_at}}",
+          "id": "{{config.id}}",
+          "revision": "{{step.row.record._record.revision}}",
+          "say": "{{step.row.record.changed_by}} was first: {{step.row.record.last_change}}."
+        }
+      ],
+      "skip_when": "{{step.beaten}} equal false",
+      "stop_when": "{{step.beaten}} equal true"
+    },
+    {
+      "id": "never",
+      "transform": "compare",
+      "left": "email",
+      "operator": "equal",
+      "right": "never"
+    },
+    {
+      "id": "not_an_offer",
+      "transform": "all",
+      "conditions": [
+        "{{step.never}} equal true",
+        "{{step.kind.offer}} equal false"
+      ],
+      "fail_on": "{{step.not_an_offer}} equal true",
+      "fail_reason": "This one is about the car as it is now, so it is no offer."
+    },
+    {
+      "id": "rates",
+      "op": "recued-workshop.auto-repair.rates.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.rates.record.mailbox}} is_empty",
+      "fail_reason": "The owner chooses the mailbox first, in Recued: “Your repair shop’s rates”."
+    },
+    {
+      "id": "to",
+      "transform": "default",
+      "value": "{{config.to}}",
+      "fallback": "{{step.thing.customer_email}}",
+      "fail_on": "{{step.to}} is_empty",
+      "fail_reason": "There is no email address for this driver. Write one, or send a text message."
+    },
+    {
+      "id": "text_needed",
+      "guard": "{{config.body}} is_empty",
+      "fail_reason": "Write the message."
+    },
+    {
+      "id": "to_print",
+      "transform": "sha256",
+      "input": "{{step.to}}"
+    },
+    {
+      "id": "to_short",
+      "transform": "truncate",
+      "input": "{{step.to_print}}",
+      "max_length": 16,
+      "suffix": ""
+    },
+    {
+      "id": "sent",
+      "op": "core.mail.send",
+      "args": {
+        "sender_mail_instance": "{{step.rates.record.mailbox}}",
+        "to": [
+          "{{step.to}}"
+        ],
+        "subject": "{{config.subject}}",
+        "body": "{{config.body}}",
+        "body_format": "text",
+        "reconciliation_id": "auto-repair-contact-{{config.id}}-{{step.today}}-{{step.to_short}}"
+      }
+    },
+    {
+      "id": "said",
+      "transform": "ternary",
+      "if": "{{step.sent.already_sent}}",
+      "then": "This email already went to {{step.to}}.",
+      "else": "Emailed to {{step.to}}."
+    },
+    {
+      "id": "how_now",
+      "transform": "ternary",
+      "if": "{{step.undo}}",
+      "then": null,
+      "else": "email"
+    },
+    {
+      "id": "did",
+      "transform": "template",
+      "template": "Wrote an email"
+    },
+    {
+      "id": "enough_until",
+      "transform": "date_add",
+      "date": "{{step.today}}",
+      "amount": "{{step.kind.holds}}",
+      "unit": "days"
+    },
+    {
+      "id": "enough_day",
+      "transform": "date_format",
+      "date": "{{step.enough_until}}",
+      "format": "YYYY-MM-DD",
+      "time_zone": "UTC"
+    },
+    {
+      "id": "until",
+      "transform": "ternary",
+      "if": "{{step.kind.offer}}",
+      "then": "{{step.row.record.until}}",
+      "else": "{{step.enough_day}}"
+    },
+    {
+      "id": "made",
+      "op": "recued-workshop.auto-repair.contact.create",
+      "skip_when": "{{step.row.record}} is_not_null",
+      "args": {
+        "id": "{{config.id}}",
+        "values": {
+          "reason": "{{step.kind.id}}",
+          "about": "{{step.parts.1}}",
+          "how": "{{step.how_now}}",
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}",
+          "last_change": "{{step.did}}",
+          "plate": "{{step.thing.plate}}",
+          "plate_print": "{{step.thing.plate_print}}",
+          "car": "{{step.thing.car}}",
+          "customer_name": "{{step.thing.customer_name}}",
+          "customer_phone": "{{step.thing.customer_phone}}",
+          "customer_email": "{{step.thing.customer_email}}",
+          "what": "",
+          "from": "{{step.today}}",
+          "until": "{{step.until}}",
+          "day": null,
+          "offer": false,
+          "never": false
+        }
+      }
+    },
+    {
+      "id": "unchanged",
+      "transform": "any",
+      "conditions": [
+        "{{step.row.record}} is_null",
+        "{{step.already}} equal true"
+      ]
+    },
+    {
+      "id": "changed",
+      "op": "recued-workshop.auto-repair.contact.update",
+      "skip_when": "{{step.unchanged}} equal true",
+      "args": {
+        "id": "{{config.id}}",
+        "expected_version": 1,
+        "expected_revision": "{{step.row.record._record.revision}}",
+        "set": {
+          "how": "{{step.how_now}}",
+          "until": "{{step.until}}",
+          "never": "{{step.never}}",
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}",
+          "last_change": "{{step.did}}"
+        },
+        "unset": []
+      }
+    },
+    {
+      "id": "after",
+      "transform": "coalesce",
+      "values": [
+        "{{step.made.record}}",
+        "{{step.changed.record}}",
+        "{{step.row.record}}"
+      ]
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "auto-repair-contact-{{step.after.id}}-r{{step.after._record.revision}}",
+        "values": {
+          "who": "{{step.after.changed_by}}",
+          "person_id": "{{step.after.changed_by_id}}",
+          "industry": "auto-repair",
+          "thing": "{{step.parts.1}}",
+          "title": "{{step.title}}",
+          "what": "{{step.after.last_change}}: {{step.kind.name}}"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "already": "{{step.already}}",
+          "id": "{{config.id}}",
+          "revision": "{{step.after._record.revision}}",
+          "say": "{{step.said}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.refused"
+      },
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

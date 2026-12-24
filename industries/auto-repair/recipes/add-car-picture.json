@@ -1,0 +1,245 @@
+{
+  "recipe_id": "add-car-picture",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Add a picture of a car",
+    "description": "Use “Add a picture of a car” in Recued. Only for the shop app: it records a photo or a video the app has just saved in the shop’s folder. It keeps the file’s name and fingerprint, what it shows and who took it. Recued never holds the file itself.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "staff",
+      "shop",
+      "photos"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "id": {
+      "label": "Car",
+      "type": "string",
+      "help": "The visit’s id, as the board shows it."
+    },
+    "picture": {
+      "label": "Picture",
+      "type": "string",
+      "help": "The id the phone gave it."
+    },
+    "file": {
+      "label": "File",
+      "type": "string",
+      "help": "Its name in the shop’s folder."
+    },
+    "fingerprint": {
+      "label": "Fingerprint",
+      "type": "string",
+      "help": "It tells the file from any changed copy."
+    },
+    "kind": {
+      "label": "Kind",
+      "type": "enum",
+      "options": [
+        "photo",
+        "video"
+      ],
+      "default": "photo"
+    },
+    "of": {
+      "label": "What it shows",
+      "type": "string",
+      "default": "",
+      "help": "The checklist and point, such as “inspection/Front pads”, or “reception”."
+    },
+    "caption": {
+      "label": "Caption",
+      "type": "string",
+      "default": ""
+    },
+    "bytes": {
+      "label": "Size",
+      "type": "number",
+      "optional": true
+    },
+    "seconds": {
+      "label": "Length",
+      "type": "number",
+      "optional": true
+    },
+    "shown": {
+      "label": "The driver may see it",
+      "type": "boolean",
+      "default": true
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, use “Cars in the shop” and “One car’s visit”."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "visit",
+      "op": "recued-workshop.auto-repair.visit.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "missing",
+      "guard": "{{step.visit.record}} is_null",
+      "fail_reason": "This car is not in the shop’s list."
+    },
+    {
+      "id": "left",
+      "guard": "{{step.visit.record.archived}} equal true",
+      "fail_reason": "This car has left the shop, so its visit cannot change any more."
+    },
+    {
+      "id": "incomplete",
+      "transform": "any",
+      "conditions": [
+        "{{config.picture}} is_empty",
+        "{{config.file}} is_empty"
+      ]
+    },
+    {
+      "id": "file_needed",
+      "guard": "{{step.incomplete}} equal true",
+      "fail_reason": "The app saves the file and names it first. This one came without a name."
+    },
+    {
+      "id": "print_length",
+      "transform": "string_length",
+      "input": "{{config.fingerprint}}"
+    },
+    {
+      "id": "print_needed",
+      "guard": "{{step.print_length}} not_equal 64",
+      "fail_reason": "The file’s fingerprint is missing, so a changed copy could not be noticed."
+    },
+    {
+      "id": "found",
+      "op": "recued-workshop.auto-repair.picture.get",
+      "args": {
+        "id": "{{config.picture}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "already",
+      "transform": "compare",
+      "left": "{{step.found.record}}",
+      "operator": "is_not_null"
+    },
+    {
+      "id": "taken",
+      "transform": "all",
+      "conditions": [
+        "{{step.already}} equal true",
+        "{{step.found.record.fingerprint}} not_equal {{config.fingerprint}}"
+      ]
+    },
+    {
+      "id": "taken_check",
+      "guard": "{{step.taken}} equal true",
+      "fail_reason": "Another picture already has this id."
+    },
+    {
+      "id": "sizes",
+      "transform": "defaults",
+      "fields": {
+        "bytes": {
+          "value": "{{config.bytes}}",
+          "fallback": null
+        },
+        "seconds": {
+          "value": "{{config.seconds}}",
+          "fallback": null
+        }
+      }
+    },
+    {
+      "id": "made",
+      "op": "recued-workshop.auto-repair.picture.create",
+      "skip_when": "{{step.already}} equal true",
+      "args": {
+        "id": "{{config.picture}}",
+        "values": {
+          "visit_ref": "visit/{{step.visit.record.id}}",
+          "file": "{{config.file}}",
+          "fingerprint": "{{config.fingerprint}}",
+          "kind": "{{config.kind}}",
+          "of": "{{config.of}}",
+          "caption": "{{config.caption}}",
+          "taken_by": "{{step.person.record.name}}",
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}",
+          "bytes": "{{step.sizes.bytes}}",
+          "seconds": "{{step.sizes.seconds}}",
+          "shown": "{{config.shown}}",
+          "gone": false
+        }
+      }
+    },
+    {
+      "id": "after",
+      "transform": "coalesce",
+      "values": [
+        "{{step.made.record}}",
+        "{{step.found.record}}"
+      ]
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "already": "{{step.already}}",
+          "id": "{{step.after.id}}",
+          "file": "{{step.after.file}}",
+          "revision": "{{step.after._record.revision}}",
+          "say": "The picture is saved."
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

@@ -1,0 +1,40 @@
+/** What the setup page knows of this industry: who it is for, who works there and what each may do, and what the shop fills in once
+ *  the app runs. The packs know nothing of it. */
+import { MESSAGES, NEW_SERVICE, RATES, TIMES } from './usual.mjs';
+
+/** A price as people write it, and the day on this computer, which is the shop's. */
+const price = (value) => Number(value).toFixed(2), today = () => { const now = new Date(); return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-'); };
+const MECHANIC = ['set-up-shop-phone', 'see-cars', 'see-car', 'save-check', 'save-line', 'move-car', 'add-car-picture'];
+
+export default {
+  name: 'Auto Repair', pack: 'auto-repair',
+  for: 'A garage that repairs its customers’ cars, with people at a front desk and in the workshop.',
+  /** The first is for whoever sets the app up, so it can do all the work there is. */
+  jobs: [
+    { id: 'front-desk', name: 'Front desk', says: 'Books cars in, receives them, sends quotations, writes down answers, hands cars over and writes to drivers. Can do all a mechanic can.',
+      recipes: [...MECHANIC, 'see-free-times', 'see-bookings', 'see-booking', 'book-car', 'change-booking', 'notice-booking', 'end-booking', 'receive-booked-car', 'receive-car', 'send-quotation', 'record-answer', 'hand-over-car', 'correct-car', 'cancel-visit', 'change-car-picture', 'see-who-to-contact', 'see-message', 'note-contact'] },
+    { id: 'mechanic', name: 'Mechanic', says: 'Goes through the checks, takes pictures, adds work and parts, and moves cars on.', recipes: MECHANIC },
+    { id: 'wall', name: 'Wall screen', as: 'wall', says: 'Shows the board, and can change nothing.', recipes: ['see-cars'] },
+  ],
+  /** Not part of the first press: each needs something that only the owner can connect to Recued. */
+  extras: [
+    { recipe: 'put-in-customer-words', name: 'An AI puts the work into the driver’s words', jobs: ['front-desk'], needs: 'It needs an AI connected in Recued. For each line without words, that AI gets the work, the check it came from, the reading and the mechanic’s note. It gets no name, no number plate and no price.' },
+    { recipe: 'email-quotation', with: ['email-message'], name: 'Send quotations and messages by email', jobs: ['front-desk'], also: ['data.mail'], needs: 'It needs a mailbox in Recued that can send, chosen in “Your repair shop’s rates”.' },
+  ],
+  /** With these the front desk can book cars in from the first day. Drivers see nothing of them until their page has an address. */
+  first: [{ recipe: 'set-booking-times', saved: { entity: 'hours', id: 'shop' }, values: {} }],
+  starts: `Cars can be booked in from Monday to Friday at ${TIMES.weekdays}, up to ${TIMES.a_day} a day, for five services. Change all of that to what your shop does. Drivers can book by themselves once their page has an address.`,
+  /** Each is a form on the setup page: the recipe's own fields. With `daily` it is a switch instead, for a recipe that then runs by itself once a day. The
+   *  time is what the owner sees first, and can change. */
+  asks: [
+    { recipe: 'set-repair-shop-rates', saved: { entity: 'rates', id: 'shop' }, usual: RATES, before: 'the first quotation', why: 'Nobody can add work or parts before this is filled in: every price is worked out from it.' },
+    { recipe: 'set-booking-times', saved: { entity: 'hours', id: 'shop' }, usual: TIMES, why: 'When a car can be brought in, and how many at a time. Drivers and the front desk book from the same places.' },
+    { recipe: 'save-booking-service', usual: NEW_SERVICE, why: 'The work drivers choose from, with a price where you have one.',
+      list: { entity: 'service', sort: '_record.created_at', as: 'service', add: 'Add a service', none: 'There are none yet. Drivers write in their own words what is wrong.',
+        row: (one) => ({ name: one.name, says: [one.off === true ? 'Not offered any more' : one.price && `${one.price_from === true ? 'From ' : ''}${price(one.price)}`, one.a_day && `At most ${one.a_day} a day`, one.until && `Until ${one.until}`, one.asks_first === true && 'You confirm it first'].filter(Boolean).join(' · ') }) } },
+    { recipe: 'close-days', name: 'Days you are closed', fields: ['from', 'to', 'why'], why: 'Holidays, or a day somebody is ill. Nobody can book on them.', says: ({ 'Cars still booked on them': cars }) => (Number(cars) > 0 ? `Cars that stay booked on these days: ${cars}. Call their drivers.` : ''),
+      list: { entity: 'day', filters: () => ({ closed: true, day: { op: 'gte', value: today() } }), sort: 'day', add: 'Close a day', none: 'No day is closed.', row: ({ day, why }) => ({ name: day, says: why }), undo: { name: 'Open again', values: ({ day }) => ({ from: day, open: true }) } } },
+    { recipe: 'set-driver-messages', saved: { entity: 'wording', id: 'shop' }, usual: MESSAGES, why: 'What your people send from the list “To contact”: when a car is ready, before a booking, and after a visit. Each message is sent by a person, never by itself.', says: ({ 'Want no offers': them }) => (them ? `These want no offers: ${them}.` : '') },
+    { recipe: 'tell-me-each-morning', daily: '07:00', why: 'How your day stands: how many cars come in, and what waits, is late or is ready. One notification, on the days you take cars in.' },
+  ],
+};

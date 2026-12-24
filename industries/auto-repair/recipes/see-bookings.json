@@ -1,0 +1,295 @@
+{
+  "recipe_id": "see-bookings",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "See the bookings",
+    "description": "Use “See the bookings” in Recued. Only for the shop app: every car that is booked in, by day, with what it needs and who drives it. First those that wait for the shop’s word, then those that did not come. It also shows what a driver changed, until somebody at the shop has seen it.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "staff",
+      "shop",
+      "booking",
+      "board"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {},
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, use “Who comes in”."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} equal gone",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "today",
+      "transform": "date_format",
+      "date": "{{step.now}}",
+      "format": "YYYY-MM-DD",
+      "time_zone": "{{context.server.time_zone}}"
+    },
+    {
+      "id": "found",
+      "op": "recued-workshop.auto-repair.booking.search",
+      "args": {
+        "filters": {
+          "listed": true
+        },
+        "sort": "day",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all"
+    },
+    {
+      "id": "ordered",
+      "transform": "sort",
+      "array": "{{step.found.records}}",
+      "fields": [
+        {
+          "field": "day",
+          "direction": "asc"
+        },
+        {
+          "field": "at",
+          "direction": "asc"
+        }
+      ]
+    },
+    {
+      "id": "aged",
+      "transform": "map",
+      "array": "{{step.ordered}}",
+      "apply": "date_diff",
+      "field": "day",
+      "to": "{{step.today}}",
+      "unit": "days",
+      "output_field": "ago"
+    },
+    {
+      "id": "nearer",
+      "transform": "map",
+      "array": "{{step.aged}}",
+      "expression": "min(1, max(-2, {{item.ago}}))",
+      "output_field": "near"
+    },
+    {
+      "id": "by_day",
+      "transform": "enrich_by",
+      "array": "{{step.nearer}}",
+      "with": [
+        {
+          "near": -2,
+          "stage": "later"
+        },
+        {
+          "near": -1,
+          "stage": "tomorrow"
+        },
+        {
+          "near": 0,
+          "stage": "today"
+        },
+        {
+          "near": 1,
+          "stage": "missed"
+        }
+      ],
+      "key": "near",
+      "fields": {
+        "day_stage": "stage"
+      }
+    },
+    {
+      "id": "by_state",
+      "transform": "enrich_by",
+      "array": "{{step.by_day}}",
+      "with": [
+        {
+          "state": "asked",
+          "stage": "asked",
+          "todo": true
+        },
+        {
+          "state": "cancelled",
+          "stage": "cancelled"
+        }
+      ],
+      "key": "state",
+      "fields": {
+        "own_stage": "stage",
+        "own_todo": "todo"
+      }
+    },
+    {
+      "id": "rows",
+      "transform": "map",
+      "array": "{{step.by_state}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "stage": {
+          "$concat": {
+            "parts": [
+              "{{item.own_stage}}"
+            ],
+            "fallback": "{{item.day_stage}}"
+          }
+        },
+        "day": "{{item.day}}",
+        "time": "{{item.time}}",
+        "plate": "{{item.plate}}",
+        "car": "{{item.car}}",
+        "customer": "{{item.customer_name}}",
+        "phone": "{{item.customer_phone}}",
+        "title": {
+          "$concat": {
+            "parts": [
+              "{{item.time}}",
+              "{{item.plate}}"
+            ],
+            "separator": " · "
+          }
+        },
+        "work": {
+          "$concat": {
+            "parts": [
+              "{{item.service}}",
+              "{{item.wrong}}"
+            ],
+            "separator": ": "
+          }
+        },
+        "news": {
+          "$ternary": {
+            "if": "{{item.news}}",
+            "then": "{{item.changed_by}}: {{item.last_change}}",
+            "else": ""
+          }
+        },
+        "todo": {
+          "$ternary": {
+            "if": "{{item.news}}",
+            "then": true,
+            "else": {
+              "$ternary": {
+                "if": "{{item.own_todo}}",
+                "then": true,
+                "else": false
+              }
+            }
+          }
+        },
+        "last_change": "{{item.last_change}}",
+        "changed_by": "{{item.changed_by}}",
+        "revision": "{{item._record.revision}}"
+      }
+    },
+    {
+      "id": "table",
+      "transform": "to_table",
+      "array": "{{step.rows}}",
+      "columns": [
+        {
+          "field": "stage",
+          "label": "When"
+        },
+        {
+          "field": "day",
+          "label": "Day"
+        },
+        {
+          "field": "time",
+          "label": "Time"
+        },
+        {
+          "field": "plate",
+          "label": "Plate"
+        },
+        {
+          "field": "car",
+          "label": "Car"
+        },
+        {
+          "field": "work",
+          "label": "What for"
+        },
+        {
+          "field": "customer",
+          "label": "Driver"
+        },
+        {
+          "field": "phone",
+          "label": "Phone"
+        },
+        {
+          "field": "title",
+          "label": "Title"
+        },
+        {
+          "field": "news",
+          "label": "New"
+        },
+        {
+          "field": "todo",
+          "label": "To do"
+        },
+        {
+          "field": "last_change",
+          "label": "Last change"
+        },
+        {
+          "field": "changed_by",
+          "label": "By"
+        },
+        {
+          "field": "revision",
+          "label": "Version"
+        },
+        {
+          "field": "id",
+          "label": "Booking"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "table",
+        "source": "step.table"
+      }
+    ]
+  }
+}

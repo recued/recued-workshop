@@ -1,0 +1,303 @@
+{
+  "recipe_id": "see-my-visit",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "See my visit",
+    "description": "Use “See my visit” in Recued. Only for the shop app’s page for drivers: what is behind one link. First the booking, then where the car is in the shop, and the quotation as it was sent: the lines and prices, the pictures, until when it is valid, and what was answered. It finds nothing without the link.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "customer",
+      "shop",
+      "booking",
+      "quotation"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair"
+  ],
+  "variables": {
+    "link": {
+      "label": "The link’s fingerprint",
+      "type": "string",
+      "help": "It is made from the secret in the driver’s link. The app sends it."
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "page_only",
+      "transform": "template",
+      "template": "page",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This works only behind the customer page of the shop app."
+    },
+    {
+      "id": "link_length",
+      "transform": "string_length",
+      "input": "{{config.link}}",
+      "fail_on": "{{step.link_length}} not_equal 64",
+      "fail_reason": "This link does not open anything."
+    },
+    {
+      "id": "door",
+      "op": "recued-workshop.auto-repair.link.get",
+      "args": {
+        "id": "{{config.link}}"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.door.record}} is_null",
+      "fail_reason": "This link does not open anything."
+    },
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "today",
+      "transform": "date_format",
+      "date": "{{step.now}}",
+      "format": "YYYY-MM-DD",
+      "time_zone": "{{context.server.time_zone}}"
+    },
+    {
+      "id": "rates",
+      "op": "recued-workshop.auto-repair.rates.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "hours",
+      "op": "recued-workshop.auto-repair.hours.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "booking",
+      "op": "recued-workshop.auto-repair.booking.get",
+      "args": {
+        "id": "{{step.door.record.thing}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "visit",
+      "op": "recued-workshop.auto-repair.visit.get",
+      "args": {
+        "id": "{{step.door.record.thing}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "thing",
+      "transform": "coalesce",
+      "values": [
+        "{{step.visit.record}}",
+        "{{step.booking.record}}"
+      ],
+      "fail_on": "{{step.thing}} is_null",
+      "fail_reason": "This link does not open anything."
+    },
+    {
+      "id": "title",
+      "transform": "trim",
+      "input": "{{step.thing.plate}} {{step.thing.car}}"
+    },
+    {
+      "id": "starts_at",
+      "transform": "date_parse",
+      "input": "{{step.booking.record.day}}T{{step.booking.record.time}}:00",
+      "time_zone": "{{context.server.time_zone}}",
+      "skip_when": "{{step.booking.record}} is_null"
+    },
+    {
+      "id": "booked",
+      "transform": "ternary",
+      "if": "{{step.visit.record}}",
+      "then": null,
+      "else": {
+        "state": "{{step.booking.record.state}}",
+        "open": "{{step.booking.record.open}}",
+        "when": "{{step.booking.record.day}} {{step.booking.record.time}}",
+        "starts_at": "{{step.starts_at}}",
+        "service": "{{step.booking.record.service}}",
+        "wrong": "{{step.booking.record.wrong}}"
+      }
+    },
+    {
+      "id": "visited",
+      "transform": "ternary",
+      "if": "{{step.visit.record}}",
+      "then": {
+        "stage": "{{step.visit.record.stage}}",
+        "counts_as": "{{step.visit.record.counts_as}}",
+        "promised": "{{step.visit.record.promised_on}}",
+        "closed": "{{step.visit.record.archived}}",
+        "cancelled": "{{step.visit.record.cancelled}}"
+      },
+      "else": null
+    },
+    {
+      "id": "versions",
+      "op": "recued-workshop.auto-repair.quotation.search",
+      "args": {
+        "filters": {
+          "visit_ref": "visit/{{step.door.record.thing}}"
+        },
+        "sort": "-number",
+        "limit": 50
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "open_ones",
+      "transform": "filter",
+      "array": "{{step.versions.records}}",
+      "field": "state",
+      "operator": "equal",
+      "value": "sent"
+    },
+    {
+      "id": "answered_ones",
+      "transform": "filter",
+      "array": "{{step.versions.records}}",
+      "field": "state",
+      "operator": "in",
+      "value": [
+        "accepted",
+        "declined"
+      ]
+    },
+    {
+      "id": "current",
+      "transform": "coalesce",
+      "values": [
+        "{{step.open_ones.0}}",
+        "{{step.answered_ones.0}}",
+        "{{step.versions.records.0}}"
+      ]
+    },
+    {
+      "id": "lines",
+      "transform": "json_parse",
+      "input": "{{step.current.lines}}"
+    },
+    {
+      "id": "shown",
+      "transform": "json_parse",
+      "input": "{{step.current.shown}}"
+    },
+    {
+      "id": "chosen",
+      "transform": "json_parse",
+      "input": "{{step.current.chosen}}"
+    },
+    {
+      "id": "days_left",
+      "transform": "date_diff",
+      "from": "{{step.today}}",
+      "to": "{{step.current.valid_until}}",
+      "unit": "days",
+      "skip_when": "{{step.current}} is_null"
+    },
+    {
+      "id": "over",
+      "transform": "compare",
+      "left": "{{step.days_left}}",
+      "operator": "less",
+      "right": 0
+    },
+    {
+      "id": "offered",
+      "op": "recued-workshop.auto-repair.line.search",
+      "args": {
+        "filters": {
+          "visit_ref": "visit/{{step.door.record.thing}}",
+          "state": "offered"
+        },
+        "limit": 200
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "still_offered",
+      "transform": "filter",
+      "array": "{{step.offered.records}}",
+      "field": "quotation_ref",
+      "operator": "equal",
+      "value": "quotation/{{step.current.id}}"
+    },
+    {
+      "id": "still_count",
+      "transform": "count",
+      "input": "{{step.still_offered}}"
+    },
+    {
+      "id": "sent_count",
+      "transform": "count",
+      "input": "{{step.lines}}"
+    },
+    {
+      "id": "changing",
+      "transform": "all",
+      "conditions": [
+        "{{step.current.state}} equal sent",
+        "{{step.still_count}} less {{step.sent_count}}"
+      ]
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "title": "{{step.title}}",
+          "customer": "{{step.thing.customer_name}}",
+          "shop": "{{step.rates.record.shop_name}}",
+          "phone": "{{step.rates.record.shop_phone}}",
+          "booking": "{{step.booked}}",
+          "visit": "{{step.visited}}",
+          "asked": "{{step.visit.record.question}}",
+          "offer": "{{step.current.id}}",
+          "version": "{{step.current.number}}",
+          "state": "{{step.current.state}}",
+          "lines": "{{step.lines}}",
+          "total": "{{step.current.total}}",
+          "currency": "{{step.current.currency}}",
+          "vat_percent": "{{step.current.vat_percent}}",
+          "valid_until": "{{step.current.valid_until}}",
+          "over": "{{step.over}}",
+          "changing": "{{step.changing}}",
+          "extra": "{{step.current.extra}}",
+          "chosen": "{{step.chosen}}",
+          "chosen_total": "{{step.current.chosen_total}}",
+          "answered_at": "{{step.current.answered_at}}",
+          "shown": "{{step.shown}}",
+          "closed": "{{step.visit.record.archived}}",
+          "books": "{{step.hours.record.online}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

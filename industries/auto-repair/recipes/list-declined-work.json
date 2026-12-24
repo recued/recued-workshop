@@ -1,0 +1,184 @@
+{
+  "recipe_id": "list-declined-work",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Work drivers declined",
+    "description": "Use “Work drivers declined” in Recued. It lists the work and parts drivers said no to, newest first, or those of one car by its number plate, with the price it was offered at. Offer it again when the car is back.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "shop",
+      "quotations",
+      "cars",
+      "customers",
+      "follow-up"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair"
+  ],
+  "variables": {
+    "plate": {
+      "label": "Number plate",
+      "type": "string",
+      "default": "",
+      "help": "Leave it empty for every car."
+    },
+    "cursor": ""
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "plate_upper",
+      "transform": "uppercase",
+      "input": "{{config.plate}}"
+    },
+    {
+      "id": "plate_tight",
+      "transform": "replace",
+      "input": "{{step.plate_upper}}",
+      "pattern": " ",
+      "replacement": "",
+      "all": true
+    },
+    {
+      "id": "plate_letters",
+      "transform": "replace",
+      "input": "{{step.plate_tight}}",
+      "pattern": "-",
+      "replacement": "",
+      "all": true
+    },
+    {
+      "id": "plate_sha",
+      "transform": "sha256",
+      "input": "{{step.plate_letters}}"
+    },
+    {
+      "id": "plate_short",
+      "transform": "truncate",
+      "input": "{{step.plate_sha}}",
+      "max_length": 12,
+      "suffix": ""
+    },
+    {
+      "id": "plate_number",
+      "transform": "to_number",
+      "input": "0x{{step.plate_short}}"
+    },
+    {
+      "id": "plate_print",
+      "transform": "ternary",
+      "if": "{{step.plate_letters}}",
+      "then": "{{step.plate_number}}",
+      "else": null
+    },
+    {
+      "id": "one_plate",
+      "transform": "compare",
+      "left": "{{step.plate_print}}",
+      "operator": "is_not_empty"
+    },
+    {
+      "id": "by_plate",
+      "transform": "ternary",
+      "if": "{{step.one_plate}}",
+      "then": {
+        "plate_print": "{{step.plate_print}}"
+      },
+      "else": {}
+    },
+    {
+      "id": "filters",
+      "transform": "merge",
+      "sources": [
+        {
+          "state": "declined"
+        },
+        "{{step.by_plate}}"
+      ]
+    },
+    {
+      "id": "page",
+      "op": "recued-workshop.auto-repair.line.search",
+      "args": {
+        "filters": "{{step.filters}}",
+        "sort": "-decided_at",
+        "cursor": "{{config.cursor}}",
+        "limit": 50
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "rows",
+      "transform": "map",
+      "array": "{{step.page.records}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "at": "{{item.decided_at}}",
+        "plate": "{{item.plate}}",
+        "car": "{{item.car}}",
+        "what": "{{item.what}}",
+        "total": "{{item.total | number}}"
+      }
+    },
+    {
+      "id": "table",
+      "transform": "to_table",
+      "array": "{{step.rows}}",
+      "columns": [
+        {
+          "field": "at",
+          "label": "Declined",
+          "format": "date"
+        },
+        {
+          "field": "plate",
+          "label": "Plate"
+        },
+        {
+          "field": "car",
+          "label": "Car"
+        },
+        {
+          "field": "what",
+          "label": "Work or part"
+        },
+        {
+          "field": "total",
+          "label": "Price"
+        },
+        {
+          "field": "id",
+          "label": "Line"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "table",
+        "source": "step.table"
+      },
+      {
+        "type": "filter",
+        "source": "step.page",
+        "label": "Show only",
+        "fields": [
+          "plate"
+        ],
+        "hidden": [
+          "cursor"
+        ],
+        "submit": "Show"
+      }
+    ]
+  }
+}

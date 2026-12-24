@@ -1,0 +1,936 @@
+{
+  "recipe_id": "set-booking-times",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Your booking times",
+    "description": "Use “Your booking times” in Recued. It sets when a car can be brought in, for the drivers’ own page and the front desk: the times of a weekday, a Saturday and a Sunday, how many cars at the same time and a day, and how far ahead. What you leave empty stays as it was. Nothing can be booked before this is saved once.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "shop",
+      "bookings",
+      "opening-hours",
+      "schedule"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair"
+  ],
+  "variables": {
+    "weekdays": {
+      "label": "Monday to Friday",
+      "type": "string",
+      "default": "",
+      "help": "The times a car can be brought in, with commas between them. The usual is 8:00, 8:30, 9:00, 9:30, 10:00."
+    },
+    "saturday": {
+      "label": "Saturday",
+      "type": "string",
+      "default": "",
+      "help": "The same for a Saturday. Write “closed” to take no cars in."
+    },
+    "sunday": {
+      "label": "Sunday",
+      "type": "string",
+      "default": ""
+    },
+    "at_once": {
+      "label": "Cars at the same time",
+      "type": "number",
+      "optional": true,
+      "help": "The usual is 1."
+    },
+    "a_day": {
+      "label": "Cars a day",
+      "type": "number",
+      "optional": true,
+      "help": "The usual is 8."
+    },
+    "days_before": {
+      "label": "Drivers book at least so many days before",
+      "type": "number",
+      "optional": true,
+      "help": "1 is from tomorrow on. The front desk can book any day. The usual is 1."
+    },
+    "days_ahead": {
+      "label": "And at most so many days ahead",
+      "type": "number",
+      "optional": true,
+      "help": "The usual is 30."
+    },
+    "online": {
+      "label": "Drivers can book online",
+      "type": "enum",
+      "options": [
+        "leave as it is",
+        "yes",
+        "no"
+      ],
+      "default": "leave as it is",
+      "help": "If not, only the front desk books. A driver can still cancel on their own page."
+    },
+    "confirms": {
+      "label": "The shop confirms each booking first",
+      "type": "enum",
+      "options": [
+        "leave as it is",
+        "yes",
+        "no"
+      ],
+      "default": "leave as it is"
+    },
+    "note": {
+      "label": "What drivers read above the times",
+      "type": "long_text",
+      "default": ""
+    },
+    "clear": {
+      "label": "Fields to empty",
+      "type": "array",
+      "default": [],
+      "help": "The names of fields the person emptied. Any other field left empty keeps what was there."
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "before",
+      "op": "recued-workshop.auto-repair.hours.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "was",
+      "transform": "defaults",
+      "fields": {
+        "weekdays": {
+          "value": "{{step.before.record.weekdays}}",
+          "fallback": "8:00, 8:30, 9:00, 9:30, 10:00"
+        },
+        "saturday": {
+          "value": "{{step.before.record.saturday}}",
+          "fallback": ""
+        },
+        "sunday": {
+          "value": "{{step.before.record.sunday}}",
+          "fallback": ""
+        },
+        "at_once": {
+          "value": "{{step.before.record.at_once}}",
+          "fallback": 1
+        },
+        "a_day": {
+          "value": "{{step.before.record.a_day}}",
+          "fallback": 8
+        },
+        "days_before": {
+          "value": "{{step.before.record.days_before}}",
+          "fallback": 1
+        },
+        "days_ahead": {
+          "value": "{{step.before.record.days_ahead}}",
+          "fallback": 30
+        },
+        "online": {
+          "value": "{{step.before.record.online}}",
+          "fallback": true
+        },
+        "confirms": {
+          "value": "{{step.before.record.confirms}}",
+          "fallback": false
+        },
+        "note": {
+          "value": "{{step.before.record.note}}",
+          "fallback": ""
+        }
+      }
+    },
+    {
+      "id": "stays",
+      "transform": "omit",
+      "source": "{{step.was}}",
+      "fields": "{{config.clear}}"
+    },
+    {
+      "id": "next",
+      "transform": "defaults",
+      "fields": {
+        "weekdays": {
+          "value": "{{config.weekdays}}",
+          "fallback": "{{step.stays.weekdays}}"
+        },
+        "saturday": {
+          "value": "{{config.saturday}}",
+          "fallback": "{{step.stays.saturday}}"
+        },
+        "sunday": {
+          "value": "{{config.sunday}}",
+          "fallback": "{{step.stays.sunday}}"
+        },
+        "at_once": {
+          "value": "{{config.at_once}}",
+          "fallback": "{{step.stays.at_once}}"
+        },
+        "a_day": {
+          "value": "{{config.a_day}}",
+          "fallback": "{{step.stays.a_day}}"
+        },
+        "days_before": {
+          "value": "{{config.days_before}}",
+          "fallback": "{{step.stays.days_before}}"
+        },
+        "days_ahead": {
+          "value": "{{config.days_ahead}}",
+          "fallback": "{{step.stays.days_ahead}}"
+        },
+        "note": {
+          "value": "{{config.note}}",
+          "fallback": "{{step.stays.note}}"
+        }
+      }
+    },
+    {
+      "id": "online_now",
+      "transform": "switch",
+      "input": "{{config.online}}",
+      "cases": {
+        "yes": true,
+        "no": false,
+        "true": true,
+        "false": false
+      },
+      "default": "{{step.was.online}}"
+    },
+    {
+      "id": "confirms_now",
+      "transform": "switch",
+      "input": "{{config.confirms}}",
+      "cases": {
+        "yes": true,
+        "no": false,
+        "true": true,
+        "false": false
+      },
+      "default": "{{step.was.confirms}}"
+    },
+    {
+      "id": "weekdays_marked",
+      "transform": "replace",
+      "input": "{{step.next.weekdays}}",
+      "pattern": ",",
+      "replacement": ",weekdays|",
+      "all": true
+    },
+    {
+      "id": "saturday_marked",
+      "transform": "replace",
+      "input": "{{step.next.saturday}}",
+      "pattern": ",",
+      "replacement": ",saturday|",
+      "all": true
+    },
+    {
+      "id": "sunday_marked",
+      "transform": "replace",
+      "input": "{{step.next.sunday}}",
+      "pattern": ",",
+      "replacement": ",sunday|",
+      "all": true
+    },
+    {
+      "id": "typed_all_low",
+      "transform": "lowercase",
+      "input": "weekdays|{{step.weekdays_marked}},saturday|{{step.saturday_marked}},sunday|{{step.sunday_marked}}"
+    },
+    {
+      "id": "typed_all_dots",
+      "transform": "replace",
+      "input": "{{step.typed_all_low}}",
+      "pattern": ".",
+      "replacement": ":",
+      "all": true
+    },
+    {
+      "id": "typed_all",
+      "transform": "replace",
+      "input": "{{step.typed_all_dots}}",
+      "pattern": "h",
+      "replacement": ":",
+      "all": true
+    },
+    {
+      "id": "pieces",
+      "transform": "split",
+      "input": "{{step.typed_all}}",
+      "delimiter": ","
+    },
+    {
+      "id": "piece_rows",
+      "transform": "map",
+      "array": "{{step.pieces}}",
+      "expression": {
+        "text": "{{item}}"
+      }
+    },
+    {
+      "id": "halves",
+      "transform": "map",
+      "array": "{{step.piece_rows}}",
+      "apply": "split",
+      "field": "text",
+      "delimiter": "|",
+      "output_field": "parts"
+    },
+    {
+      "id": "named",
+      "transform": "map",
+      "array": "{{step.halves}}",
+      "expression": {
+        "days": "{{item.parts.0}}",
+        "typed": "{{item.parts.1}}"
+      }
+    },
+    {
+      "id": "trimmed",
+      "transform": "map",
+      "array": "{{step.named}}",
+      "apply": "trim",
+      "field": "typed",
+      "output_field": "typed"
+    },
+    {
+      "id": "written",
+      "transform": "filter",
+      "array": "{{step.trimmed}}",
+      "conditions": [
+        {
+          "field": "typed",
+          "operator": "is_not_empty"
+        },
+        {
+          "field": "typed",
+          "operator": "not_equal",
+          "value": "closed"
+        }
+      ]
+    },
+    {
+      "id": "clock_hours",
+      "transform": "map",
+      "array": [
+        {
+          "typed": "05",
+          "hour": "05",
+          "from": 300
+        },
+        {
+          "typed": "5",
+          "hour": "05",
+          "from": 300
+        },
+        {
+          "typed": "06",
+          "hour": "06",
+          "from": 360
+        },
+        {
+          "typed": "6",
+          "hour": "06",
+          "from": 360
+        },
+        {
+          "typed": "07",
+          "hour": "07",
+          "from": 420
+        },
+        {
+          "typed": "7",
+          "hour": "07",
+          "from": 420
+        },
+        {
+          "typed": "08",
+          "hour": "08",
+          "from": 480
+        },
+        {
+          "typed": "8",
+          "hour": "08",
+          "from": 480
+        },
+        {
+          "typed": "09",
+          "hour": "09",
+          "from": 540
+        },
+        {
+          "typed": "9",
+          "hour": "09",
+          "from": 540
+        },
+        {
+          "typed": "10",
+          "hour": "10",
+          "from": 600
+        },
+        {
+          "typed": "11",
+          "hour": "11",
+          "from": 660
+        },
+        {
+          "typed": "12",
+          "hour": "12",
+          "from": 720
+        },
+        {
+          "typed": "13",
+          "hour": "13",
+          "from": 780
+        },
+        {
+          "typed": "14",
+          "hour": "14",
+          "from": 840
+        },
+        {
+          "typed": "15",
+          "hour": "15",
+          "from": 900
+        },
+        {
+          "typed": "16",
+          "hour": "16",
+          "from": 960
+        },
+        {
+          "typed": "17",
+          "hour": "17",
+          "from": 1020
+        },
+        {
+          "typed": "18",
+          "hour": "18",
+          "from": 1080
+        },
+        {
+          "typed": "19",
+          "hour": "19",
+          "from": 1140
+        },
+        {
+          "typed": "20",
+          "hour": "20",
+          "from": 1200
+        },
+        {
+          "typed": "21",
+          "hour": "21",
+          "from": 1260
+        },
+        {
+          "typed": "22",
+          "hour": "22",
+          "from": 1320
+        }
+      ],
+      "expression": [
+        {
+          "typed": "{{item.typed}}",
+          "time": "{{item.hour}}:00",
+          "at": "{{item.from}}"
+        },
+        {
+          "typed": "{{item.typed}}:00",
+          "time": "{{item.hour}}:00",
+          "at": "{{item.from}} + 0"
+        },
+        {
+          "typed": "{{item.typed}}:05",
+          "time": "{{item.hour}}:05",
+          "at": "{{item.from}} + 5"
+        },
+        {
+          "typed": "{{item.typed}}:10",
+          "time": "{{item.hour}}:10",
+          "at": "{{item.from}} + 10"
+        },
+        {
+          "typed": "{{item.typed}}:15",
+          "time": "{{item.hour}}:15",
+          "at": "{{item.from}} + 15"
+        },
+        {
+          "typed": "{{item.typed}}:20",
+          "time": "{{item.hour}}:20",
+          "at": "{{item.from}} + 20"
+        },
+        {
+          "typed": "{{item.typed}}:25",
+          "time": "{{item.hour}}:25",
+          "at": "{{item.from}} + 25"
+        },
+        {
+          "typed": "{{item.typed}}:30",
+          "time": "{{item.hour}}:30",
+          "at": "{{item.from}} + 30"
+        },
+        {
+          "typed": "{{item.typed}}:35",
+          "time": "{{item.hour}}:35",
+          "at": "{{item.from}} + 35"
+        },
+        {
+          "typed": "{{item.typed}}:40",
+          "time": "{{item.hour}}:40",
+          "at": "{{item.from}} + 40"
+        },
+        {
+          "typed": "{{item.typed}}:45",
+          "time": "{{item.hour}}:45",
+          "at": "{{item.from}} + 45"
+        },
+        {
+          "typed": "{{item.typed}}:50",
+          "time": "{{item.hour}}:50",
+          "at": "{{item.from}} + 50"
+        },
+        {
+          "typed": "{{item.typed}}:55",
+          "time": "{{item.hour}}:55",
+          "at": "{{item.from}} + 55"
+        }
+      ]
+    },
+    {
+      "id": "clock",
+      "transform": "flatten",
+      "array": "{{step.clock_hours}}"
+    },
+    {
+      "id": "read",
+      "transform": "enrich_by",
+      "array": "{{step.written}}",
+      "with": "{{step.clock}}",
+      "key": "typed",
+      "fields": {
+        "time": "time",
+        "at": "at"
+      }
+    },
+    {
+      "id": "unread",
+      "transform": "filter",
+      "array": "{{step.read}}",
+      "field": "at",
+      "operator": "is_null",
+      "fail_on": "{{step.unread}} is_not_empty",
+      "fail_reason": "Write each time like 8:30, in steps of five minutes from 5:00 to 22:55, with commas between them."
+    },
+    {
+      "id": "some_time",
+      "guard": "{{step.read}} is_empty",
+      "fail_reason": "Write at least one time a car can be brought in."
+    },
+    {
+      "id": "each_day",
+      "transform": "map",
+      "array": "{{step.read}}",
+      "expression": [
+        {
+          "fits": "{{item.days}} Monday",
+          "weekday": "Monday",
+          "slot": "Monday {{item.time}}",
+          "time": "{{item.time}}",
+          "at": "{{item.at}}"
+        },
+        {
+          "fits": "{{item.days}} Tuesday",
+          "weekday": "Tuesday",
+          "slot": "Tuesday {{item.time}}",
+          "time": "{{item.time}}",
+          "at": "{{item.at}}"
+        },
+        {
+          "fits": "{{item.days}} Wednesday",
+          "weekday": "Wednesday",
+          "slot": "Wednesday {{item.time}}",
+          "time": "{{item.time}}",
+          "at": "{{item.at}}"
+        },
+        {
+          "fits": "{{item.days}} Thursday",
+          "weekday": "Thursday",
+          "slot": "Thursday {{item.time}}",
+          "time": "{{item.time}}",
+          "at": "{{item.at}}"
+        },
+        {
+          "fits": "{{item.days}} Friday",
+          "weekday": "Friday",
+          "slot": "Friday {{item.time}}",
+          "time": "{{item.time}}",
+          "at": "{{item.at}}"
+        },
+        {
+          "fits": "{{item.days}} Saturday",
+          "weekday": "Saturday",
+          "slot": "Saturday {{item.time}}",
+          "time": "{{item.time}}",
+          "at": "{{item.at}}"
+        },
+        {
+          "fits": "{{item.days}} Sunday",
+          "weekday": "Sunday",
+          "slot": "Sunday {{item.time}}",
+          "time": "{{item.time}}",
+          "at": "{{item.at}}"
+        }
+      ]
+    },
+    {
+      "id": "all_days",
+      "transform": "flatten",
+      "array": "{{step.each_day}}"
+    },
+    {
+      "id": "its_days",
+      "transform": "filter",
+      "array": "{{step.all_days}}",
+      "field": "fits",
+      "operator": "in",
+      "value": [
+        "weekdays Monday",
+        "weekdays Tuesday",
+        "weekdays Wednesday",
+        "weekdays Thursday",
+        "weekdays Friday",
+        "saturday Saturday",
+        "sunday Sunday"
+      ]
+    },
+    {
+      "id": "once",
+      "transform": "unique",
+      "array": "{{step.its_days}}",
+      "field": "slot"
+    },
+    {
+      "id": "in_order",
+      "transform": "sort",
+      "array": "{{step.once}}",
+      "field": "at",
+      "direction": "asc"
+    },
+    {
+      "id": "offered",
+      "transform": "map",
+      "array": "{{step.in_order}}",
+      "expression": {
+        "weekday": "{{item.weekday}}",
+        "slot": "{{item.slot}}",
+        "time": "{{item.time}}",
+        "at": "{{item.at}}"
+      }
+    },
+    {
+      "id": "offered_text",
+      "transform": "json_stringify",
+      "input": "{{step.offered}}"
+    },
+    {
+      "id": "at_once_n",
+      "transform": "math",
+      "expression": "floor({{step.next.at_once}})"
+    },
+    {
+      "id": "a_day_n",
+      "transform": "math",
+      "expression": "floor({{step.next.a_day}})"
+    },
+    {
+      "id": "days_before_n",
+      "transform": "math",
+      "expression": "floor({{step.next.days_before}})"
+    },
+    {
+      "id": "days_ahead_n",
+      "transform": "math",
+      "expression": "floor({{step.next.days_ahead}})"
+    },
+    {
+      "id": "too_small",
+      "transform": "any",
+      "conditions": [
+        "{{step.at_once_n}} is_null",
+        "{{step.at_once_n}} less 1",
+        "{{step.a_day_n}} is_null",
+        "{{step.a_day_n}} less 1",
+        "{{step.days_before_n}} is_null",
+        "{{step.days_before_n}} less 0",
+        "{{step.days_ahead_n}} is_null",
+        "{{step.days_ahead_n}} less 1"
+      ]
+    },
+    {
+      "id": "numbers_right",
+      "guard": "{{step.too_small}} equal true",
+      "fail_reason": "Write whole numbers from 1 on. Only the first day to book can be 0, for the same day."
+    },
+    {
+      "id": "days_wrong",
+      "transform": "any",
+      "conditions": [
+        "{{step.days_ahead_n}} less {{step.days_before_n}}",
+        "{{step.days_ahead_n}} greater 60"
+      ]
+    },
+    {
+      "id": "days_right",
+      "guard": "{{step.days_wrong}} equal true",
+      "fail_reason": "Drivers can look at most 60 days ahead, and at least as far as the first day they can book."
+    },
+    {
+      "id": "values",
+      "transform": "merge",
+      "sources": [
+        {
+          "weekdays": "{{step.next.weekdays}}",
+          "saturday": "{{step.next.saturday}}",
+          "sunday": "{{step.next.sunday}}",
+          "note": "{{step.next.note}}",
+          "offered": "{{step.offered_text}}",
+          "at_once": "{{step.at_once_n}}",
+          "a_day": "{{step.a_day_n}}",
+          "days_before": "{{step.days_before_n}}",
+          "days_ahead": "{{step.days_ahead_n}}",
+          "confirms": "{{step.confirms_now}}",
+          "online": "{{step.online_now}}"
+        }
+      ]
+    },
+    {
+      "id": "same",
+      "transform": "all",
+      "conditions": [
+        "{{step.values.weekdays}} equal {{step.before.record.weekdays}}",
+        "{{step.values.saturday}} equal {{step.before.record.saturday}}",
+        "{{step.values.sunday}} equal {{step.before.record.sunday}}",
+        "{{step.values.note}} equal {{step.before.record.note}}",
+        "{{step.values.offered}} equal {{step.before.record.offered}}",
+        "{{step.values.at_once}} equal {{step.before.record.at_once}}",
+        "{{step.values.a_day}} equal {{step.before.record.a_day}}",
+        "{{step.values.days_before}} equal {{step.before.record.days_before}}",
+        "{{step.values.days_ahead}} equal {{step.before.record.days_ahead}}",
+        "{{step.values.confirms}} equal {{step.before.record.confirms}}",
+        "{{step.values.online}} equal {{step.before.record.online}}"
+      ]
+    },
+    {
+      "id": "main_op",
+      "transform": "ternary",
+      "if": "{{step.before.record.id}}",
+      "then": {
+        "entity": "hours",
+        "action": "update",
+        "args": {
+          "id": "shop",
+          "expected_version": 1,
+          "expected_revision": "{{step.before.record._record.revision}}",
+          "set": "{{step.values}}",
+          "unset": []
+        }
+      },
+      "else": {
+        "entity": "hours",
+        "action": "create",
+        "args": {
+          "id": "shop",
+          "values": "{{step.values}}"
+        }
+      }
+    },
+    {
+      "id": "main_ops",
+      "transform": "ternary",
+      "if": "{{step.same}}",
+      "then": [],
+      "else": [
+        "{{step.main_op}}"
+      ]
+    },
+    {
+      "id": "any_service",
+      "op": "recued-workshop.auto-repair.service.search",
+      "args": {
+        "limit": 1
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "no_starters",
+      "transform": "any",
+      "conditions": [
+        "{{step.before.record}} is_not_null",
+        "{{step.any_service.records}} is_not_empty"
+      ]
+    },
+    {
+      "id": "starters",
+      "transform": "ternary",
+      "if": "{{step.no_starters}}",
+      "then": [],
+      "else": [
+        {
+          "entity": "service",
+          "action": "create",
+          "args": {
+            "id": "brakes",
+            "values": {
+              "name": "Brakes",
+              "help": "",
+              "price_from": false,
+              "asks_first": false,
+              "off": false
+            }
+          }
+        },
+        {
+          "entity": "service",
+          "action": "create",
+          "args": {
+            "id": "inspection",
+            "values": {
+              "name": "Check before the official inspection",
+              "help": "",
+              "price_from": false,
+              "asks_first": false,
+              "off": false
+            }
+          }
+        },
+        {
+          "entity": "service",
+          "action": "create",
+          "args": {
+            "id": "service",
+            "values": {
+              "name": "Service with oil change",
+              "help": "",
+              "price_from": false,
+              "asks_first": false,
+              "off": false
+            }
+          }
+        },
+        {
+          "entity": "service",
+          "action": "create",
+          "args": {
+            "id": "tyres",
+            "values": {
+              "name": "Tyres",
+              "help": "",
+              "price_from": false,
+              "asks_first": false,
+              "off": false
+            }
+          }
+        },
+        {
+          "entity": "service",
+          "action": "create",
+          "args": {
+            "id": "unknown",
+            "values": {
+              "name": "Something is wrong, please find out",
+              "help": "",
+              "price_from": false,
+              "asks_first": false,
+              "off": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "ops",
+      "transform": "flatten",
+      "array": [
+        "{{step.main_ops}}",
+        "{{step.starters}}"
+      ]
+    },
+    {
+      "id": "saved",
+      "op": "recued-workshop.auto-repair.hours.batch",
+      "skip_when": "{{step.ops}} is_empty",
+      "args": {
+        "ops": "{{step.ops}}"
+      }
+    },
+    {
+      "id": "time_count",
+      "transform": "count",
+      "input": "{{step.offered}}"
+    },
+    {
+      "id": "card",
+      "transform": "to_summary",
+      "fields": [
+        {
+          "label": "Monday to Friday",
+          "value": "{{step.next.weekdays}}"
+        },
+        {
+          "label": "Saturday",
+          "value": "{{step.next.saturday}}"
+        },
+        {
+          "label": "Sunday",
+          "value": "{{step.next.sunday}}"
+        },
+        {
+          "label": "Cars at the same time",
+          "value": "{{step.at_once_n}}"
+        },
+        {
+          "label": "Cars a day",
+          "value": "{{step.a_day_n}}"
+        },
+        {
+          "label": "Drivers book",
+          "value": "{{step.days_before_n}} to {{step.days_ahead_n}} days ahead"
+        },
+        {
+          "label": "Drivers can book online",
+          "value": "{{step.online_now}}"
+        },
+        {
+          "label": "The shop confirms first",
+          "value": "{{step.confirms_now}}"
+        },
+        {
+          "label": "Times a week",
+          "value": "{{step.time_count}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "summary",
+        "source": "step.card"
+      }
+    ]
+  }
+}

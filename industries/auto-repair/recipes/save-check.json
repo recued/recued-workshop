@@ -1,0 +1,365 @@
+{
+  "recipe_id": "save-check",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Save a check",
+    "description": "Use “Save a check” in Recued. Only for the shop app: it records one point of a car’s inspection as OK, soon or now, with a note and a reading. Two people can inspect one car at once; if both mark the same point, the second one is told.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "staff",
+      "shop",
+      "inspection"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "id": {
+      "label": "Car",
+      "type": "string",
+      "help": "The visit’s id, as the board shows it."
+    },
+    "seen": {
+      "label": "The version on the screen",
+      "type": "number",
+      "help": "The version of this point on the screen. Leave it out when the point had no mark.",
+      "optional": true
+    },
+    "checklist": {
+      "label": "Checklist",
+      "type": "string",
+      "default": "inspection"
+    },
+    "point": {
+      "label": "Point",
+      "type": "string"
+    },
+    "label": {
+      "label": "Point, as the shop calls it",
+      "type": "string",
+      "default": ""
+    },
+    "group": {
+      "label": "Group",
+      "type": "string",
+      "default": ""
+    },
+    "mark": {
+      "label": "Mark",
+      "type": "string",
+      "default": "",
+      "help": "ok, soon or now. Empty takes the mark off."
+    },
+    "note": {
+      "label": "Note",
+      "type": "long_text",
+      "default": ""
+    },
+    "reading": {
+      "label": "Reading",
+      "type": "string",
+      "default": "",
+      "help": "Such as 3 mm or 12.4 V."
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, use “Cars in the shop” and “One car’s visit”."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "visit",
+      "op": "recued-workshop.auto-repair.visit.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "missing",
+      "guard": "{{step.visit.record}} is_null",
+      "fail_reason": "This car is not in the shop’s list."
+    },
+    {
+      "id": "left",
+      "guard": "{{step.visit.record.archived}} equal true",
+      "fail_reason": "This car has left the shop, so its visit cannot change any more."
+    },
+    {
+      "id": "mark_ok",
+      "transform": "compare",
+      "left": "{{config.mark}}",
+      "operator": "in",
+      "right": [
+        "",
+        "ok",
+        "soon",
+        "now"
+      ]
+    },
+    {
+      "id": "mark_check",
+      "guard": "{{step.mark_ok}} equal false",
+      "fail_reason": "A point is OK, soon or now."
+    },
+    {
+      "id": "point_needed",
+      "guard": "{{config.point}} is_empty",
+      "fail_reason": "Say which point this is."
+    },
+    {
+      "id": "label",
+      "transform": "default",
+      "value": "{{config.label}}",
+      "fallback": "{{config.point}}"
+    },
+    {
+      "id": "found",
+      "op": "recued-workshop.auto-repair.check.search",
+      "args": {
+        "filters": {
+          "visit_ref": "visit/{{step.visit.record.id}}",
+          "checklist": "{{config.checklist}}",
+          "point": "{{config.point}}"
+        },
+        "limit": 1
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "was",
+      "transform": "coalesce",
+      "values": [
+        "{{step.found.records.0}}",
+        null
+      ]
+    },
+    {
+      "id": "marked_before",
+      "transform": "compare",
+      "left": "{{step.was}}",
+      "operator": "is_not_null"
+    },
+    {
+      "id": "new_point",
+      "transform": "not",
+      "input": "{{step.marked_before}}"
+    },
+    {
+      "id": "already",
+      "transform": "all",
+      "conditions": [
+        "{{step.marked_before}} equal true",
+        "{{step.was.mark}} equal {{config.mark}}",
+        "{{step.was.note}} equal {{config.note}}",
+        "{{step.was.reading}} equal {{config.reading}}"
+      ]
+    },
+    {
+      "id": "beaten",
+      "transform": "all",
+      "conditions": [
+        "{{step.marked_before}} equal true",
+        "{{step.already}} equal false",
+        "{{config.seen}} not_equal {{step.was._record.revision}}"
+      ]
+    },
+    {
+      "id": "was_marked",
+      "transform": "switch",
+      "input": "{{step.was.mark}}",
+      "cases": {
+        "ok": "OK",
+        "soon": "soon",
+        "now": "now"
+      },
+      "default": "without a mark"
+    },
+    {
+      "id": "refused",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": false,
+          "why": "first",
+          "who": "{{step.was.changed_by}}",
+          "what": "{{step.was.label}}: {{step.was_marked}}",
+          "at": "{{step.was._record.updated_at}}",
+          "id": "{{step.was.id}}",
+          "revision": "{{step.was._record.revision}}",
+          "mark": "{{step.was.mark}}",
+          "note": "{{step.was.note}}",
+          "reading": "{{step.was.reading}}",
+          "say": "{{step.was.changed_by}} marked “{{step.was.label}}” first: {{step.was_marked}}."
+        }
+      ],
+      "skip_when": "{{step.beaten}} equal false",
+      "stop_when": "{{step.beaten}} equal true"
+    },
+    {
+      "id": "made",
+      "op": "recued-workshop.auto-repair.check.create",
+      "skip_when": "{{step.marked_before}} equal true",
+      "args": {
+        "values": {
+          "visit_ref": "visit/{{step.visit.record.id}}",
+          "checklist": "{{config.checklist}}",
+          "point": "{{config.point}}",
+          "label": "{{step.label}}",
+          "group": "{{config.group}}",
+          "mark": "{{config.mark}}",
+          "note": "{{config.note}}",
+          "reading": "{{config.reading}}",
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}"
+        }
+      }
+    },
+    {
+      "id": "no_change",
+      "transform": "any",
+      "conditions": [
+        "{{step.new_point}} equal true",
+        "{{step.already}} equal true"
+      ]
+    },
+    {
+      "id": "changed",
+      "op": "recued-workshop.auto-repair.check.update",
+      "skip_when": "{{step.no_change}} equal true",
+      "args": {
+        "id": "{{step.was.id}}",
+        "expected_version": 1,
+        "expected_revision": "{{step.was._record.revision}}",
+        "set": {
+          "label": "{{step.label}}",
+          "group": "{{config.group}}",
+          "mark": "{{config.mark}}",
+          "note": "{{config.note}}",
+          "reading": "{{config.reading}}",
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}"
+        },
+        "unset": []
+      }
+    },
+    {
+      "id": "after",
+      "transform": "coalesce",
+      "values": [
+        "{{step.made.record}}",
+        "{{step.changed.record}}",
+        "{{step.was}}"
+      ]
+    },
+    {
+      "id": "title",
+      "transform": "default",
+      "value": "{{step.visit.record.plate}}",
+      "fallback": "{{step.visit.record.car}}"
+    },
+    {
+      "id": "after_marked",
+      "transform": "switch",
+      "input": "{{step.after.mark}}",
+      "cases": {
+        "ok": "OK",
+        "soon": "soon",
+        "now": "now"
+      },
+      "default": "mark taken off"
+    },
+    {
+      "id": "plain_ok",
+      "transform": "all",
+      "conditions": [
+        "{{step.new_point}} equal true",
+        "{{step.after.mark}} equal ok",
+        "{{step.after.note}} is_empty"
+      ]
+    },
+    {
+      "id": "no_line",
+      "transform": "any",
+      "conditions": [
+        "{{step.plain_ok}} equal true",
+        "{{step.already}} equal true"
+      ]
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "skip_when": "{{step.no_line}} equal true",
+      "args": {
+        "id": "auto-repair-check-{{step.after.id}}-r{{step.after._record.revision}}",
+        "values": {
+          "who": "{{step.after.changed_by}}",
+          "person_id": "{{step.after.changed_by_id}}",
+          "industry": "auto-repair",
+          "thing": "{{step.visit.record.id}}",
+          "title": "{{step.title}}",
+          "what": "{{step.after.label}}: {{step.after_marked}}"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "already": "{{step.already}}",
+          "id": "{{step.after.id}}",
+          "revision": "{{step.after._record.revision}}",
+          "mark": "{{step.after.mark}}",
+          "note": "{{step.after.note}}",
+          "reading": "{{step.after.reading}}",
+          "say": "{{step.after.label}}: {{step.after_marked}}."
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.refused"
+      },
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

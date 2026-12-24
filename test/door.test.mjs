@@ -1,0 +1,70 @@
+/** Reading Recued's own answers. They are recorded from a real one (test/helpers/record-answers.mjs), word for word, because a
+ *  stand-in only ever says what whoever wrote it believed. */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { describe, it } from 'node:test';
+import { makeDoor, outcomeOf } from '../app/server/door.mjs';
+import { makeWay } from '../app/server/listener.mjs';
+import { REPAIR_SHOP } from './helpers/shop.mjs';
+import { asStrangers } from './helpers/strangers.mjs';
+
+const answers = JSON.parse(readFileSync(new URL('./fixtures/recued-answers.json', import.meta.url), 'utf8'));
+describe('what a call came to', () => {
+  const { held, waiting } = answers, ref = held.body.result.structuredContent.action_ref;
+  it('done at once, and done after the owner said yes', () => { const now = outcomeOf(answers.done); assert.equal(now.ok, true); assert.equal(now.answer.done, true); const later = outcomeOf(answers.done_later); assert.equal(later.ok, true); assert.notEqual(later.answer, null); });
+  it('⛔ held for the owner, and still held when asked about later: never a refusal', () => { assert.deepEqual(outcomeOf(held), { ok: false, asked: true, ref }); assert.deepEqual(outcomeOf(waiting), { ok: false, asked: true, ref }); });
+  it('⛔ being done at this moment is not over either', () => { const running = structuredClone(waiting); for (const part of [running.body.result.structuredContent]) part.status = 'running'; running.body.result.content = []; assert.deepEqual(outcomeOf(running), { ok: false, asked: true, ref }); });
+  it('the owner said no', () => assert.deepEqual(outcomeOf(answers.denied), { ok: false, why: 'no' }));
+  it('the recipe’s own reason, at once and after a yes', () => { for (const one of [answers.refused, answers.refused_later]) assert.deepEqual(outcomeOf(one), { ok: false, why: 'said', say: 'Write who the driver is: a name or a phone number.' }); });
+  it('over, with nothing kept of it: the call may be made again', () => { const lost = structuredClone(answers.denied); Object.assign(lost.body.result.structuredContent, { status: 'in_doubt', result: { status: 'in_doubt', message: 'The provider side effect may have occurred.' } }); lost.body.result.content = []; assert.deepEqual(outcomeOf(lost), { ok: false, why: 'gone' }); });
+  it('⛔ a switch its recipe needs is off: the same for staff as a recipe that is', () => assert.deepEqual(outcomeOf(answers.switch_off), { ok: false, why: 'off' }));
+  it('⛔ a pack the owner lets only read: said in words they can act on, not as one operation’s id', () => assert.deepEqual(outcomeOf(answers.read_only), { ok: false, why: 'level' }));
+  it('⛔ an AI that is not there: said in the shop’s words, not in Recued’s own', () => assert.deepEqual(outcomeOf(answers.no_ai), { ok: false, why: 'ai' }));
+  it('and the rest', () => assert.deepEqual(['unknown_ref', 'not_turned_on', 'key_off', 'ended', 'paused'].map((name) => outcomeOf(answers[name]).why), ['gone', 'off', 'out', 'out', 'paused']));
+});
+
+describe('the connection to Recued', () => {
+  /** A Recued that gives these answers, by the method it is asked with, or by what it is asked. `asked`: the methods, in order. */
+  const saying = async (said, task) => {
+    const asked = [], recued = createServer((req, res) => { let text = ''; req.on('data', (part) => { text += part; }); req.on('end', () => { const { method, params } = JSON.parse(text), { status, body } = typeof said[method] === 'function' ? said[method](params) : said[method]; asked.push(method); res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); }); });
+    await new Promise((done) => { recued.listen(0, '127.0.0.1', done); }); try { return await task(makeDoor({ url: `http://127.0.0.1:${recued.address().port}` }), asked); } finally { recued.closeAllConnections(); recued.close(); }
+  };
+  it('⛔ it says whose program it is: an AI app is listed other names, and this app would find no recipe by those', async () => {
+    const ids = [...REPAIR_SHOP.people.Page].sort(), names = (answer) => answer.body.result.tools.map(({ name }) => name).filter((name) => name.startsWith('recued-workshop')).sort();
+    assert.deepEqual([names(answers.list), names(answers.list_for_ai)], [ids.map((id) => `recued-workshop/${id}`), ids.map((id) => `recued-workshop_${id}`)]);
+    // Who gets which is Recued's own rule, by the name the caller gives itself.
+    await saying({ 'tools/list': ({ _meta }) => (/^recued-/.test(_meta?.['io.modelcontextprotocol/clientInfo']?.name) ? answers.list : answers.list_for_ai) }, async (door) => assert.deepEqual([...(await door.tools('key')).tools.keys()].sort(), ids));
+  });
+  it('⛔ a key whose contract was ended is off, though its list is only empty; one with nothing turned on is not', async () => {
+    assert.ok(answers.ended_list.body.result.tools.every((tool) => !tool.name.includes('/')), 'no recipes, and no word of why');
+    await saying({ 'tools/list': answers.ended_list, 'tools/call': answers.ended }, async (door, asked) => { assert.deepEqual(await door.tools('key'), { ok: false, why: 'out' }); assert.deepEqual(asked, ['tools/list', 'tools/call']); });
+    await saying({ 'tools/list': answers.ended_list, 'tools/call': answers.not_turned_on }, async (door) => { const read = await door.tools('key'); assert.deepEqual([read.ok, read.tools.size], [true, 0]); });
+    const some = structuredClone(answers.ended_list); some.body.result.tools.push({ name: 'recued-workshop/see-cars', inputSchema: {} }); await saying({ 'tools/list': some }, async (door, asked) => { assert.equal((await door.tools('key')).tools.size, 1); assert.deepEqual(asked, ['tools/list'], 'asked only when it could be'); });
+  });
+  it('⛔ no program that may not be Recued gets a key, and the app’s window says so once', async () => {
+    const heard = [], recued = createServer((req, res) => { heard.push(`${req.headers.host} ${req.headers.authorization}`); res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(answers.ended_list.body)); }), lines = []; await new Promise((done) => { recued.listen(0, '127.0.0.1', done); });
+    const { port } = recued.address(), ways = { stranger: makeWay(asStrangers(port)), unknown: makeWay({ platform: 'freebsd' }), ours: makeWay() }; let now = 'stranger';
+    const door = makeDoor({ url: `http://localhost:${port}`, log: (one) => lines.push(one), way: { dispatch: (...all) => ways[now].dispatch(...all) } }), tool = { name: 'p/see-cars', fields: {} }, ask = async () => [await door.tools('key'), await door.run('key', tool, {}), await door.follow('key', 'ref')];
+    try {
+      for (const [who, says] of [['stranger', /another account on this computer answers/], ['unknown', /does not say whose program answers .*https address/]]) { now = who; for (let i = 0; i < 2; i += 1) for (const one of await ask()) assert.deepEqual(one, { ok: false, why: 'silent' }); assert.deepEqual(heard, []); assert.equal(lines.length, 1, who); assert.match(lines[0], says); assert.match(lines.pop(), new RegExp(`port ${port}, `)); }
+      // Once it is Recued itself, all goes on by itself. When another one takes its place after that, the window says so anew.
+      now = 'ours'; assert.equal((await door.tools('key')).ok, true); assert.deepEqual([...new Set(heard)], [`127.0.0.1:${port} Bearer key`], 'and never by a name for this computer'); assert.deepEqual(lines, []); now = 'unknown'; await door.tools('key'); assert.equal(lines.length, 1, 'also when it is what it said last');
+    } finally { recued.closeAllConnections(); recued.close(); }
+    now = 'ours'; lines.length = 0; await door.tools('key'); assert.deepEqual(lines, [], 'that nobody is there is no such news');
+  });
+  it('⛔ a key goes to Recued’s own address, and not to where that one sends on', async () => {
+    let reached = 0; const far = createServer((_req, res) => { reached += 1; res.end('{}'); }), near = createServer((_req, res) => { res.writeHead(307, { location: `http://127.0.0.1:${far.address().port}/mcp` }); res.end(); }); for (const one of [far, near]) await new Promise((done) => { one.listen(0, '127.0.0.1', done); });
+    try { assert.deepEqual(await makeDoor({ url: `http://127.0.0.1:${near.address().port}` }).tools('key'), { ok: false, why: 'silent' }); assert.equal(reached, 0); } finally { for (const one of [far, near]) { one.closeAllConnections(); one.close(); } }
+  });
+  it('⛔ no call goes out on one that Recued may be giving up at that moment', async () => {
+    // A Recued that stood still for a few seconds looks at its clock before it reads the call, and ends the connection the call
+    // came on (seen in a full test run, 2026-12-23). This stand-in does that to any connection that is used twice.
+    const used = new WeakSet(), recued = createServer((req, res) => {
+      if (used.has(req.socket)) { req.socket.destroy(); return; }
+      used.add(req.socket); req.resume(); req.on('end', () => { res.setHeader('content-type', 'application/json'); res.end('{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}'); });
+    });
+    await new Promise((done) => { recued.listen(0, '127.0.0.1', done); });
+    try { const door = makeDoor({ url: `http://127.0.0.1:${recued.address().port}` }); for (const call of [1, 2, 3]) assert.equal((await door.tools('key')).ok, true, `call ${call}`); } finally { recued.closeAllConnections(); recued.close(); }
+  });
+});

@@ -1,0 +1,40 @@
+/** The app's own settings: where Recued is, the two keys the app holds itself, where the pictures go, and the addresses it
+ *  answers at. One file that only its owner can read. Everything about the shop is in Recued, never here. */
+import { randomBytes } from 'node:crypto';
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+export const configFile = () => process.env.WORKSHOP_CONFIG ?? join(homedir(), '.recued-workshop', 'config.json');
+
+export const DEFAULTS = {
+  recued: 'http://127.0.0.1:7717',
+  board_key: '', page_key: '',
+  pictures: '',
+  // Without an address of their own on the internet, customers have no page: their link would open nowhere.
+  staff_url: 'http://127.0.0.1:8790', customer_url: '',
+  staff_listen: { host: '127.0.0.1', port: 8790 }, customer_listen: { host: '127.0.0.1', port: 8791 },
+};
+
+export const readConfig = (file = configFile()) => {
+  if (!existsSync(file)) return null;
+  const config = { ...DEFAULTS, ...JSON.parse(readFileSync(file, 'utf8')) };
+  if (typeof config.secret !== 'string' || config.secret.length < 40) throw new Error(`${file} has no secret. Run "npm run setup" again.`);
+  return config;
+};
+
+/** Written whole, to the disk itself, and then put in place. So neither a crash nor a power cut leaves half a file, or an empty one. */
+export const writePrivately = (file, text) => {
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  const next = `${file}.${process.pid}.new`;
+  writeFileSync(next, text, { mode: 0o600, flush: true });
+  chmodSync(next, 0o600);
+  renameSync(next, file);
+};
+
+/** A secret is made once and kept: a new one would close every link the shop has sent, and sign out every phone. */
+export const writeConfig = (config, file = configFile()) => {
+  const whole = { secret: randomBytes(32).toString('base64url'), ...config };
+  writePrivately(file, `${JSON.stringify(whole, null, 2)}\n`);
+  return whole;
+};

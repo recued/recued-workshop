@@ -1,0 +1,267 @@
+{
+  "recipe_id": "finish-queue-number",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Finish a number",
+    "description": "Use “Finish a number” in Recued. Only for the shop app: it closes a number once the person has been served, or has left. The number goes off the board.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/queue-desk-staff",
+    "tags": [
+      "pack:queue-desk-staff",
+      "staff",
+      "shop",
+      "queue",
+      "counter"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-core.queue-desk",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "id": {
+      "label": "Number",
+      "type": "string",
+      "help": "The ticket’s id, as the board shows it."
+    },
+    "seen": {
+      "label": "The version on the screen",
+      "type": "number",
+      "help": "The app sends it, so nobody overwrites what someone else has just changed."
+    },
+    "tap": {
+      "label": "This tap",
+      "type": "string",
+      "help": "The app gives each tap an id of its own, so one sent twice is done once."
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, use “The line for one service type” and “Call the next number”."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "tap_needed",
+      "guard": "{{config.tap}} is_empty",
+      "fail_reason": "The app gives each tap an id of its own, and this one came without it."
+    },
+    {
+      "id": "ticket",
+      "op": "recued-core.queue-desk.ticket.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "missing",
+      "guard": "{{step.ticket.record}} is_null",
+      "fail_reason": "This number is not in Queue Desk any more."
+    },
+    {
+      "id": "already",
+      "transform": "compare",
+      "left": "{{step.ticket.record.status}}",
+      "operator": "equal",
+      "right": "done"
+    },
+    {
+      "id": "beaten",
+      "transform": "all",
+      "conditions": [
+        "{{step.already}} equal false",
+        "{{config.seen}} not_equal {{step.ticket.record._record.revision}}"
+      ]
+    },
+    {
+      "id": "newest",
+      "op": "recued-workshop.shop-app.change.search",
+      "args": {
+        "filters": {
+          "industry": "queue-desk",
+          "thing": "{{step.ticket.record.id}}"
+        },
+        "sort": "-_record.created_at",
+        "limit": 1
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.beaten}} equal false"
+    },
+    {
+      "id": "by_staff",
+      "transform": "compare",
+      "left": "{{step.newest.records.0.id}}",
+      "operator": "contains",
+      "right": "-r{{step.ticket.record._record.revision}}-"
+    },
+    {
+      "id": "who",
+      "transform": "ternary",
+      "if": "{{step.by_staff}}",
+      "then": "{{step.newest.records.0.who}}",
+      "else": "The owner"
+    },
+    {
+      "id": "did",
+      "transform": "ternary",
+      "if": "{{step.by_staff}}",
+      "then": "{{step.newest.records.0.what}}",
+      "else": "Changed it in Recued"
+    },
+    {
+      "id": "refused",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": false,
+          "why": "first",
+          "who": "{{step.who}}",
+          "what": "{{step.did}}",
+          "at": "{{step.ticket.record._record.updated_at}}",
+          "id": "{{step.ticket.record.id}}",
+          "revision": "{{step.ticket.record._record.revision}}",
+          "say": "{{step.who}} was first: {{step.did}}."
+        }
+      ],
+      "skip_when": "{{step.beaten}} equal false",
+      "stop_when": "{{step.beaten}} equal true"
+    },
+    {
+      "id": "can",
+      "transform": "compare",
+      "left": "{{step.ticket.record.status}}",
+      "operator": "in",
+      "right": [
+        "done",
+        "waiting",
+        "called",
+        "serving",
+        "skipped"
+      ]
+    },
+    {
+      "id": "allowed",
+      "guard": "{{step.can}} equal false",
+      "fail_reason": "This number is finished, so it cannot change any more."
+    },
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "saved",
+      "op": "recued-core.queue-desk.ticket.update",
+      "skip_when": "{{step.already}} equal true",
+      "args": {
+        "id": "{{step.ticket.record.id}}",
+        "expected_version": 5,
+        "expected_revision": "{{step.ticket.record._record.revision}}",
+        "set": {
+          "status": "done",
+          "closed_at": "{{step.now}}"
+        },
+        "unset": []
+      }
+    },
+    {
+      "id": "after",
+      "transform": "coalesce",
+      "values": [
+        "{{step.saved.record}}",
+        "{{step.ticket.record}}"
+      ]
+    },
+    {
+      "id": "place",
+      "op": "recued-core.queue-desk.ticket.count",
+      "args": {
+        "filters": {
+          "queue_ref": "{{step.after.queue_ref}}",
+          "session_key": "{{step.after.session_key}}",
+          "taken_at": {
+            "op": "lte",
+            "value": "{{step.after.taken_at}}"
+          }
+        }
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "number",
+      "transform": "template",
+      "template": "{{step.after.code}}-{{step.place.count}}"
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "skip_when": "{{step.already}} equal true",
+      "args": {
+        "id": "queue-desk-{{step.after.id}}-r{{step.after._record.revision}}-{{config.tap}}",
+        "values": {
+          "who": "{{step.person.record.name}}",
+          "person_id": "{{step.person.record.id}}",
+          "industry": "queue-desk",
+          "thing": "{{step.after.id}}",
+          "title": "{{step.number}}",
+          "what": "Finished"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "already": "{{step.already}}",
+          "id": "{{step.after.id}}",
+          "revision": "{{step.after._record.revision}}",
+          "stage": "{{step.after.status}}",
+          "say": "{{step.number}} is finished."
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.refused"
+      },
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

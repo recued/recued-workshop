@@ -1,0 +1,649 @@
+{
+  "recipe_id": "see-free-times",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "See the free times",
+    "description": "Use “See the free times” in Recued. Only for the shop app and its page for drivers: the days a car can be brought in, with the times of each and which of them are full, and the services the shop offers. It names nobody.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "customer",
+      "staff",
+      "shop",
+      "booking"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair"
+  ],
+  "variables": {
+    "link": {
+      "label": "The link of a booking not to count",
+      "type": "string",
+      "help": "Of the one that is being moved, since its own place will be free.",
+      "default": ""
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, use “Who comes in”."
+    },
+    {
+      "id": "hours",
+      "op": "recued-workshop.auto-repair.hours.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "refused",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "open": false,
+          "days": [],
+          "rows": [],
+          "say": "The shop takes no bookings here yet."
+        }
+      ],
+      "skip_when": "{{step.hours.record}} is_not_null",
+      "stop_when": "{{step.hours.record}} is_null"
+    },
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "today",
+      "transform": "date_format",
+      "date": "{{step.now}}",
+      "format": "YYYY-MM-DD",
+      "time_zone": "{{context.server.time_zone}}"
+    },
+    {
+      "id": "clock",
+      "transform": "date_format",
+      "date": "{{step.now}}",
+      "format": "YYYY-MM-DDTHH:mm",
+      "time_zone": "{{context.server.time_zone}}"
+    },
+    {
+      "id": "rates",
+      "op": "recued-workshop.auto-repair.rates.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "door",
+      "op": "recued-workshop.auto-repair.link.get",
+      "args": {
+        "id": "{{config.link}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{config.link}} is_empty"
+    },
+    {
+      "id": "own",
+      "transform": "default",
+      "value": "{{step.door.record.thing}}",
+      "fallback": "-"
+    },
+    {
+      "id": "today_ms",
+      "transform": "date_parse",
+      "input": "{{step.today}}T00:00:00Z"
+    },
+    {
+      "id": "moments",
+      "transform": "map",
+      "array": [
+        {
+          "away": 0
+        },
+        {
+          "away": 1
+        },
+        {
+          "away": 2
+        },
+        {
+          "away": 3
+        },
+        {
+          "away": 4
+        },
+        {
+          "away": 5
+        },
+        {
+          "away": 6
+        },
+        {
+          "away": 7
+        },
+        {
+          "away": 8
+        },
+        {
+          "away": 9
+        },
+        {
+          "away": 10
+        },
+        {
+          "away": 11
+        },
+        {
+          "away": 12
+        },
+        {
+          "away": 13
+        },
+        {
+          "away": 14
+        },
+        {
+          "away": 15
+        },
+        {
+          "away": 16
+        },
+        {
+          "away": 17
+        },
+        {
+          "away": 18
+        },
+        {
+          "away": 19
+        },
+        {
+          "away": 20
+        },
+        {
+          "away": 21
+        },
+        {
+          "away": 22
+        },
+        {
+          "away": 23
+        },
+        {
+          "away": 24
+        },
+        {
+          "away": 25
+        },
+        {
+          "away": 26
+        },
+        {
+          "away": 27
+        },
+        {
+          "away": 28
+        },
+        {
+          "away": 29
+        },
+        {
+          "away": 30
+        },
+        {
+          "away": 31
+        },
+        {
+          "away": 32
+        },
+        {
+          "away": 33
+        },
+        {
+          "away": 34
+        },
+        {
+          "away": 35
+        },
+        {
+          "away": 36
+        },
+        {
+          "away": 37
+        },
+        {
+          "away": 38
+        },
+        {
+          "away": 39
+        },
+        {
+          "away": 40
+        },
+        {
+          "away": 41
+        },
+        {
+          "away": 42
+        },
+        {
+          "away": 43
+        },
+        {
+          "away": 44
+        },
+        {
+          "away": 45
+        },
+        {
+          "away": 46
+        },
+        {
+          "away": 47
+        },
+        {
+          "away": 48
+        },
+        {
+          "away": 49
+        },
+        {
+          "away": 50
+        },
+        {
+          "away": 51
+        },
+        {
+          "away": 52
+        },
+        {
+          "away": 53
+        },
+        {
+          "away": 54
+        },
+        {
+          "away": 55
+        },
+        {
+          "away": 56
+        },
+        {
+          "away": 57
+        },
+        {
+          "away": 58
+        },
+        {
+          "away": 59
+        },
+        {
+          "away": 60
+        }
+      ],
+      "expression": {
+        "away": "{{item.away}}",
+        "ms": "{{step.today_ms}} + {{item.away}} * 86400000"
+      }
+    },
+    {
+      "id": "dated",
+      "transform": "map",
+      "array": "{{step.moments}}",
+      "apply": "date_format",
+      "field": "ms",
+      "format": "YYYY-MM-DD",
+      "time_zone": "UTC",
+      "output_field": "day"
+    },
+    {
+      "id": "named",
+      "transform": "map",
+      "array": "{{step.dated}}",
+      "apply": "date_format",
+      "field": "ms",
+      "format": "dddd",
+      "time_zone": "UTC",
+      "output_field": "weekday"
+    },
+    {
+      "id": "offered",
+      "transform": "json_parse",
+      "input": "{{step.hours.record.offered}}"
+    },
+    {
+      "id": "by_weekday",
+      "transform": "group_by",
+      "array": "{{step.offered}}",
+      "field": "weekday",
+      "aggregate": {
+        "times": {
+          "operator": "values",
+          "field": "time"
+        }
+      }
+    },
+    {
+      "id": "with_times",
+      "transform": "enrich_by",
+      "array": "{{step.named}}",
+      "with": "{{step.by_weekday}}",
+      "key": "weekday",
+      "fields": {
+        "times": "times"
+      }
+    },
+    {
+      "id": "workdays",
+      "transform": "filter",
+      "array": "{{step.with_times}}",
+      "field": "times",
+      "operator": "is_not_null"
+    },
+    {
+      "id": "closed_days",
+      "op": "recued-workshop.auto-repair.day.search",
+      "args": {
+        "filters": {
+          "closed": true,
+          "day": {
+            "op": "gte",
+            "value": "{{step.today}}"
+          }
+        },
+        "sort": "day",
+        "limit": 200
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "booked",
+      "op": "recued-workshop.auto-repair.booking.search",
+      "args": {
+        "filters": {
+          "open": true,
+          "day": {
+            "op": "gte",
+            "value": "{{step.today}}"
+          }
+        },
+        "sort": "day",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all"
+    },
+    {
+      "id": "others",
+      "transform": "filter",
+      "array": "{{step.booked.records}}",
+      "field": "id",
+      "operator": "not_equal",
+      "value": "{{step.own}}"
+    },
+    {
+      "id": "taken",
+      "transform": "map",
+      "array": "{{step.others}}",
+      "expression": {
+        "day": "{{item.day}}",
+        "time": "{{item.time}}",
+        "slot": "{{item.day}} {{item.time}}",
+        "service": "{{item.service_ref}}",
+        "service_day": "{{item.day}} {{item.service_ref}}"
+      }
+    },
+    {
+      "id": "by_day",
+      "transform": "group_by",
+      "array": "{{step.taken}}",
+      "field": "day",
+      "aggregate": {
+        "cars": {
+          "operator": "count"
+        }
+      }
+    },
+    {
+      "id": "by_slot",
+      "transform": "group_by",
+      "array": "{{step.taken}}",
+      "field": "slot",
+      "aggregate": {
+        "cars": {
+          "operator": "count"
+        },
+        "day": {
+          "operator": "first",
+          "field": "day"
+        },
+        "time": {
+          "operator": "first",
+          "field": "time"
+        }
+      }
+    },
+    {
+      "id": "full_slots",
+      "transform": "filter",
+      "array": "{{step.by_slot}}",
+      "field": "cars",
+      "operator": "greater_or_equal",
+      "value": "{{step.hours.record.at_once}}"
+    },
+    {
+      "id": "full_by_day",
+      "transform": "group_by",
+      "array": "{{step.full_slots}}",
+      "field": "day",
+      "aggregate": {
+        "full": {
+          "operator": "values",
+          "field": "time"
+        }
+      }
+    },
+    {
+      "id": "with_closed",
+      "transform": "enrich_by",
+      "array": "{{step.workdays}}",
+      "with": "{{step.closed_days.records}}",
+      "key": "day",
+      "with_key": "id",
+      "fields": {
+        "closed": "closed",
+        "why": "why"
+      }
+    },
+    {
+      "id": "with_cars",
+      "transform": "enrich_by",
+      "array": "{{step.with_closed}}",
+      "with": "{{step.by_day}}",
+      "key": "day",
+      "fields": {
+        "cars": "cars"
+      }
+    },
+    {
+      "id": "with_full",
+      "transform": "enrich_by",
+      "array": "{{step.with_cars}}",
+      "with": "{{step.full_by_day}}",
+      "key": "day",
+      "fields": {
+        "full": "full"
+      }
+    },
+    {
+      "id": "days",
+      "transform": "map",
+      "array": "{{step.with_full}}",
+      "expression": {
+        "day": "{{item.day}}",
+        "away": "{{item.away}}",
+        "closed": "{{item.closed}}",
+        "why": "{{item.why}}",
+        "times": "{{item.times}}",
+        "full": "{{item.full}}",
+        "left": "{{step.hours.record.a_day}} - {{item.cars}}"
+      }
+    },
+    {
+      "id": "services",
+      "op": "recued-workshop.auto-repair.service.search",
+      "args": {
+        "filters": {
+          "off": false
+        },
+        "sort": "_record.created_at",
+        "limit": 100
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "offers",
+      "transform": "map",
+      "array": "{{step.services.records}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "ref": "service/{{item.id}}",
+        "name": "{{item.name}}",
+        "help": "{{item.help}}",
+        "price": "{{item.price}}",
+        "price_from": "{{item.price_from}}",
+        "until": "{{item.until}}",
+        "most": "{{item.a_day}}",
+        "asks_first": "{{item.asks_first}}"
+      }
+    },
+    {
+      "id": "by_service_day",
+      "transform": "group_by",
+      "array": "{{step.taken}}",
+      "field": "service_day",
+      "aggregate": {
+        "cars": {
+          "operator": "count"
+        },
+        "day": {
+          "operator": "first",
+          "field": "day"
+        },
+        "service": {
+          "operator": "first",
+          "field": "service"
+        }
+      }
+    },
+    {
+      "id": "with_most",
+      "transform": "enrich_by",
+      "array": "{{step.by_service_day}}",
+      "with": "{{step.offers}}",
+      "key": "service",
+      "with_key": "ref",
+      "fields": {
+        "most": "most"
+      }
+    },
+    {
+      "id": "with_room",
+      "transform": "map",
+      "array": "{{step.with_most}}",
+      "expression": "{{item.most}} - {{item.cars}}",
+      "output_field": "left"
+    },
+    {
+      "id": "service_full",
+      "transform": "filter",
+      "array": "{{step.with_room}}",
+      "conditions": [
+        {
+          "field": "most",
+          "operator": "is_not_null"
+        },
+        {
+          "field": "left",
+          "operator": "less_or_equal",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "full_by_service",
+      "transform": "group_by",
+      "array": "{{step.service_full}}",
+      "field": "service",
+      "aggregate": {
+        "full": {
+          "operator": "values",
+          "field": "day"
+        }
+      }
+    },
+    {
+      "id": "rows",
+      "transform": "enrich_by",
+      "array": "{{step.offers}}",
+      "with": "{{step.full_by_service}}",
+      "key": "ref",
+      "with_key": "service",
+      "fields": {
+        "full": "full"
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "open": true,
+          "today": "{{step.today}}",
+          "clock": "{{step.clock}}",
+          "days_before": "{{step.hours.record.days_before}}",
+          "days_ahead": "{{step.hours.record.days_ahead}}",
+          "days": "{{step.days}}",
+          "rows": "{{step.rows}}",
+          "note": "{{step.hours.record.note}}",
+          "confirms": "{{step.hours.record.confirms}}",
+          "books": "{{step.hours.record.online}}",
+          "currency": "{{step.rates.record.currency}}",
+          "shop": "{{step.rates.record.shop_name}}",
+          "phone": "{{step.rates.record.shop_phone}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.refused"
+      },
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

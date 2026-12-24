@@ -1,0 +1,791 @@
+{
+  "recipe_id": "save-booking-service",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "What drivers can book",
+    "description": "Use “What drivers can book” in Recued. It adds or changes one service on the drivers’ booking page: its name, what it includes, its price, and limits of its own, such as four a day and only until noon. What you leave empty stays as it was. A fixed price becomes the first line of work when the car comes in.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "shop",
+      "bookings",
+      "services",
+      "prices"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair"
+  ],
+  "variables": {
+    "service": {
+      "label": "Service",
+      "type": "string",
+      "default": "",
+      "help": "Its id, from “Services drivers can book”. Leave it empty to add one, or to change the one with this name."
+    },
+    "name": {
+      "label": "Name",
+      "type": "string",
+      "default": ""
+    },
+    "help": {
+      "label": "What it includes",
+      "type": "long_text",
+      "default": ""
+    },
+    "price": {
+      "label": "Price",
+      "type": "number",
+      "optional": true,
+      "help": "Without one, drivers read that it depends on the car."
+    },
+    "price_from": {
+      "label": "This is the lowest price",
+      "type": "enum",
+      "options": [
+        "leave as it is",
+        "yes",
+        "no"
+      ],
+      "default": "leave as it is"
+    },
+    "a_day": {
+      "label": "At most so many a day",
+      "type": "number",
+      "optional": true
+    },
+    "until": {
+      "label": "Only until",
+      "type": "string",
+      "default": "",
+      "help": "The last time of the day for this work, such as 12:00."
+    },
+    "asks_first": {
+      "label": "The shop confirms it first",
+      "type": "enum",
+      "options": [
+        "leave as it is",
+        "yes",
+        "no"
+      ],
+      "default": "leave as it is"
+    },
+    "off": {
+      "label": "Stop offering it",
+      "type": "enum",
+      "options": [
+        "leave as it is",
+        "yes",
+        "no"
+      ],
+      "default": "leave as it is"
+    },
+    "clear": {
+      "label": "Fields to empty",
+      "type": "array",
+      "default": [],
+      "help": "The names of fields the person emptied. Any other field left empty keeps what was there."
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "known",
+      "op": "recued-workshop.auto-repair.service.search",
+      "args": {
+        "sort": "_record.created_at",
+        "limit": 100
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "names",
+      "transform": "map",
+      "array": "{{step.known.records}}",
+      "apply": "lowercase",
+      "field": "name",
+      "output_field": "low"
+    },
+    {
+      "id": "name_given",
+      "transform": "trim",
+      "input": "{{config.name}}"
+    },
+    {
+      "id": "name_low",
+      "transform": "lowercase",
+      "input": "{{step.name_given}}"
+    },
+    {
+      "id": "namesake",
+      "transform": "find",
+      "array": "{{step.names}}",
+      "field": "low",
+      "operator": "equal",
+      "value": "{{step.name_low}}"
+    },
+    {
+      "id": "taken",
+      "transform": "all",
+      "conditions": [
+        "{{config.service}} is_not_empty",
+        "{{step.namesake}} is_not_null",
+        "{{step.namesake.id}} not_equal {{config.service}}"
+      ],
+      "fail_on": "{{step.taken}} equal true",
+      "fail_reason": "Another service has that name."
+    },
+    {
+      "id": "so_many",
+      "transform": "count",
+      "input": "{{step.known.records}}"
+    },
+    {
+      "id": "name_sha",
+      "transform": "sha256",
+      "input": "{{step.so_many}} {{step.name_low}}"
+    },
+    {
+      "id": "name_short",
+      "transform": "truncate",
+      "input": "{{step.name_sha}}",
+      "max_length": 12,
+      "suffix": ""
+    },
+    {
+      "id": "named",
+      "transform": "default",
+      "value": "{{config.service}}",
+      "fallback": "{{step.namesake.id}}"
+    },
+    {
+      "id": "service_id",
+      "transform": "default",
+      "value": "{{step.named}}",
+      "fallback": "s-{{step.name_short}}"
+    },
+    {
+      "id": "before",
+      "op": "recued-workshop.auto-repair.service.get",
+      "args": {
+        "id": "{{step.service_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "lost",
+      "transform": "all",
+      "conditions": [
+        "{{config.service}} is_not_empty",
+        "{{step.before.record}} is_null"
+      ],
+      "fail_on": "{{step.lost}} equal true",
+      "fail_reason": "There is no such service. Look again at “Services drivers can book”."
+    },
+    {
+      "id": "price_was_read",
+      "transform": "to_number",
+      "input": "{{step.before.record.price}}"
+    },
+    {
+      "id": "price_was",
+      "transform": "ternary",
+      "if": "{{step.before.record.price}}",
+      "then": "{{step.price_was_read}}",
+      "else": null
+    },
+    {
+      "id": "stored",
+      "transform": "merge",
+      "sources": [
+        "{{step.before.record}}",
+        {
+          "price": "{{step.price_was}}"
+        }
+      ]
+    },
+    {
+      "id": "was",
+      "transform": "defaults",
+      "fields": {
+        "name": {
+          "value": "{{step.stored.name}}",
+          "fallback": ""
+        },
+        "help": {
+          "value": "{{step.stored.help}}",
+          "fallback": ""
+        },
+        "price": {
+          "value": "{{step.stored.price}}",
+          "fallback": null
+        },
+        "a_day": {
+          "value": "{{step.stored.a_day}}",
+          "fallback": null
+        },
+        "until": {
+          "value": "{{step.stored.until}}",
+          "fallback": ""
+        },
+        "price_from": {
+          "value": "{{step.stored.price_from}}",
+          "fallback": false
+        },
+        "asks_first": {
+          "value": "{{step.stored.asks_first}}",
+          "fallback": false
+        },
+        "off": {
+          "value": "{{step.stored.off}}",
+          "fallback": false
+        }
+      }
+    },
+    {
+      "id": "stays",
+      "transform": "omit",
+      "source": "{{step.was}}",
+      "fields": "{{config.clear}}"
+    },
+    {
+      "id": "next",
+      "transform": "defaults",
+      "fields": {
+        "name": {
+          "value": "{{config.name}}",
+          "fallback": "{{step.stays.name}}"
+        },
+        "help": {
+          "value": "{{config.help}}",
+          "fallback": "{{step.stays.help}}"
+        },
+        "price": {
+          "value": "{{config.price}}",
+          "fallback": "{{step.stays.price}}"
+        },
+        "a_day": {
+          "value": "{{config.a_day}}",
+          "fallback": "{{step.stays.a_day}}"
+        },
+        "until": {
+          "value": "{{config.until}}",
+          "fallback": "{{step.stays.until}}"
+        }
+      }
+    },
+    {
+      "id": "price_from_now",
+      "transform": "switch",
+      "input": "{{config.price_from}}",
+      "cases": {
+        "yes": true,
+        "no": false,
+        "true": true,
+        "false": false
+      },
+      "default": "{{step.was.price_from}}"
+    },
+    {
+      "id": "asks_first_now",
+      "transform": "switch",
+      "input": "{{config.asks_first}}",
+      "cases": {
+        "yes": true,
+        "no": false,
+        "true": true,
+        "false": false
+      },
+      "default": "{{step.was.asks_first}}"
+    },
+    {
+      "id": "off_now",
+      "transform": "switch",
+      "input": "{{config.off}}",
+      "cases": {
+        "yes": true,
+        "no": false,
+        "true": true,
+        "false": false
+      },
+      "default": "{{step.was.off}}"
+    },
+    {
+      "id": "by_name",
+      "transform": "all",
+      "conditions": [
+        "{{config.service}} is_empty",
+        "{{step.namesake}} is_not_null"
+      ]
+    },
+    {
+      "id": "name_meant",
+      "transform": "ternary",
+      "if": "{{step.by_name}}",
+      "then": "{{step.namesake.name}}",
+      "else": "{{step.next.name}}"
+    },
+    {
+      "id": "name_typed",
+      "transform": "trim",
+      "input": "{{step.name_meant}}",
+      "fail_on": "{{step.name_typed}} is_empty",
+      "fail_reason": "Give the service a name."
+    },
+    {
+      "id": "price_read",
+      "transform": "decimal_math",
+      "left": "{{step.next.price}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 2
+    },
+    {
+      "id": "many",
+      "transform": "decimal_math",
+      "left": "{{step.next.a_day}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 0
+    },
+    {
+      "id": "unread",
+      "transform": "filter",
+      "array": [
+        {
+          "typed": "{{step.next.price}}",
+          "read": "{{step.price_read}}"
+        },
+        {
+          "typed": "{{step.next.a_day}}",
+          "read": "{{step.many}}"
+        }
+      ],
+      "conditions": [
+        {
+          "field": "typed",
+          "operator": "is_not_empty"
+        },
+        {
+          "field": "read",
+          "operator": "is_null"
+        }
+      ]
+    },
+    {
+      "id": "numbers_off",
+      "transform": "any",
+      "conditions": [
+        "{{step.unread}} is_not_empty",
+        "{{step.price_read}} less 0",
+        "{{step.many}} less 0"
+      ]
+    },
+    {
+      "id": "numbers_ok",
+      "guard": "{{step.numbers_off}} equal true",
+      "fail_reason": "Write the price as a number such as 89 or 89.90, and how many a day as a whole number."
+    },
+    {
+      "id": "many_now_read",
+      "transform": "to_number",
+      "input": "{{step.many}}"
+    },
+    {
+      "id": "many_now",
+      "transform": "ternary",
+      "if": "{{step.many}}",
+      "then": "{{step.many_now_read}}",
+      "else": null
+    },
+    {
+      "id": "some_a_day",
+      "guard": "{{step.many_now}} less 1",
+      "fail_reason": "At most none a day means not at all: use “Stop offering it” instead."
+    },
+    {
+      "id": "clock_hours",
+      "transform": "map",
+      "array": [
+        {
+          "typed": "05",
+          "hour": "05",
+          "from": 300
+        },
+        {
+          "typed": "5",
+          "hour": "05",
+          "from": 300
+        },
+        {
+          "typed": "06",
+          "hour": "06",
+          "from": 360
+        },
+        {
+          "typed": "6",
+          "hour": "06",
+          "from": 360
+        },
+        {
+          "typed": "07",
+          "hour": "07",
+          "from": 420
+        },
+        {
+          "typed": "7",
+          "hour": "07",
+          "from": 420
+        },
+        {
+          "typed": "08",
+          "hour": "08",
+          "from": 480
+        },
+        {
+          "typed": "8",
+          "hour": "08",
+          "from": 480
+        },
+        {
+          "typed": "09",
+          "hour": "09",
+          "from": 540
+        },
+        {
+          "typed": "9",
+          "hour": "09",
+          "from": 540
+        },
+        {
+          "typed": "10",
+          "hour": "10",
+          "from": 600
+        },
+        {
+          "typed": "11",
+          "hour": "11",
+          "from": 660
+        },
+        {
+          "typed": "12",
+          "hour": "12",
+          "from": 720
+        },
+        {
+          "typed": "13",
+          "hour": "13",
+          "from": 780
+        },
+        {
+          "typed": "14",
+          "hour": "14",
+          "from": 840
+        },
+        {
+          "typed": "15",
+          "hour": "15",
+          "from": 900
+        },
+        {
+          "typed": "16",
+          "hour": "16",
+          "from": 960
+        },
+        {
+          "typed": "17",
+          "hour": "17",
+          "from": 1020
+        },
+        {
+          "typed": "18",
+          "hour": "18",
+          "from": 1080
+        },
+        {
+          "typed": "19",
+          "hour": "19",
+          "from": 1140
+        },
+        {
+          "typed": "20",
+          "hour": "20",
+          "from": 1200
+        },
+        {
+          "typed": "21",
+          "hour": "21",
+          "from": 1260
+        },
+        {
+          "typed": "22",
+          "hour": "22",
+          "from": 1320
+        }
+      ],
+      "expression": [
+        {
+          "typed": "{{item.typed}}",
+          "time": "{{item.hour}}:00",
+          "at": "{{item.from}}"
+        },
+        {
+          "typed": "{{item.typed}}:00",
+          "time": "{{item.hour}}:00",
+          "at": "{{item.from}} + 0"
+        },
+        {
+          "typed": "{{item.typed}}:05",
+          "time": "{{item.hour}}:05",
+          "at": "{{item.from}} + 5"
+        },
+        {
+          "typed": "{{item.typed}}:10",
+          "time": "{{item.hour}}:10",
+          "at": "{{item.from}} + 10"
+        },
+        {
+          "typed": "{{item.typed}}:15",
+          "time": "{{item.hour}}:15",
+          "at": "{{item.from}} + 15"
+        },
+        {
+          "typed": "{{item.typed}}:20",
+          "time": "{{item.hour}}:20",
+          "at": "{{item.from}} + 20"
+        },
+        {
+          "typed": "{{item.typed}}:25",
+          "time": "{{item.hour}}:25",
+          "at": "{{item.from}} + 25"
+        },
+        {
+          "typed": "{{item.typed}}:30",
+          "time": "{{item.hour}}:30",
+          "at": "{{item.from}} + 30"
+        },
+        {
+          "typed": "{{item.typed}}:35",
+          "time": "{{item.hour}}:35",
+          "at": "{{item.from}} + 35"
+        },
+        {
+          "typed": "{{item.typed}}:40",
+          "time": "{{item.hour}}:40",
+          "at": "{{item.from}} + 40"
+        },
+        {
+          "typed": "{{item.typed}}:45",
+          "time": "{{item.hour}}:45",
+          "at": "{{item.from}} + 45"
+        },
+        {
+          "typed": "{{item.typed}}:50",
+          "time": "{{item.hour}}:50",
+          "at": "{{item.from}} + 50"
+        },
+        {
+          "typed": "{{item.typed}}:55",
+          "time": "{{item.hour}}:55",
+          "at": "{{item.from}} + 55"
+        }
+      ]
+    },
+    {
+      "id": "clock",
+      "transform": "flatten",
+      "array": "{{step.clock_hours}}"
+    },
+    {
+      "id": "until_typed_low",
+      "transform": "lowercase",
+      "input": "{{step.next.until}}"
+    },
+    {
+      "id": "until_typed_dots",
+      "transform": "replace",
+      "input": "{{step.until_typed_low}}",
+      "pattern": ".",
+      "replacement": ":",
+      "all": true
+    },
+    {
+      "id": "until_typed",
+      "transform": "replace",
+      "input": "{{step.until_typed_dots}}",
+      "pattern": "h",
+      "replacement": ":",
+      "all": true
+    },
+    {
+      "id": "until_trimmed",
+      "transform": "trim",
+      "input": "{{step.until_typed}}"
+    },
+    {
+      "id": "until_row",
+      "transform": "find",
+      "array": "{{step.clock}}",
+      "field": "typed",
+      "operator": "equal",
+      "value": "{{step.until_trimmed}}"
+    },
+    {
+      "id": "until_unread",
+      "transform": "all",
+      "conditions": [
+        "{{step.until_trimmed}} is_not_empty",
+        "{{step.until_row}} is_null"
+      ],
+      "fail_on": "{{step.until_unread}} equal true",
+      "fail_reason": "Write the last time like 12:00, in steps of five minutes."
+    },
+    {
+      "id": "last",
+      "transform": "defaults",
+      "fields": {
+        "last_time": {
+          "value": "{{step.until_row.time}}",
+          "fallback": null
+        },
+        "last_at": {
+          "value": "{{step.until_row.at}}",
+          "fallback": null
+        }
+      }
+    },
+    {
+      "id": "values",
+      "transform": "merge",
+      "sources": [
+        {
+          "name": "{{step.name_typed}}",
+          "help": "{{step.next.help}}",
+          "price": "{{step.price_read}}",
+          "price_from": "{{step.price_from_now}}",
+          "a_day": "{{step.many_now}}",
+          "until": "{{step.last.last_time}}",
+          "until_at": "{{step.last.last_at}}",
+          "asks_first": "{{step.asks_first_now}}",
+          "off": "{{step.off_now}}"
+        }
+      ]
+    },
+    {
+      "id": "made",
+      "op": "recued-workshop.auto-repair.service.create",
+      "skip_when": "{{step.before.record}} is_not_null",
+      "args": {
+        "id": "{{step.service_id}}",
+        "values": "{{step.values}}"
+      }
+    },
+    {
+      "id": "price_now_read",
+      "transform": "to_number",
+      "input": "{{step.price_read}}"
+    },
+    {
+      "id": "price_now",
+      "transform": "ternary",
+      "if": "{{step.price_read}}",
+      "then": "{{step.price_now_read}}",
+      "else": null
+    },
+    {
+      "id": "same",
+      "transform": "all",
+      "conditions": [
+        "{{step.values.name}} equal {{step.before.record.name}}",
+        "{{step.values.help}} equal {{step.before.record.help}}",
+        "{{step.values.price_from}} equal {{step.before.record.price_from}}",
+        "{{step.values.a_day}} equal {{step.before.record.a_day}}",
+        "{{step.values.until}} equal {{step.before.record.until}}",
+        "{{step.values.asks_first}} equal {{step.before.record.asks_first}}",
+        "{{step.values.off}} equal {{step.before.record.off}}",
+        "{{step.price_now}} equal {{step.price_was}}"
+      ]
+    },
+    {
+      "id": "no_change",
+      "transform": "any",
+      "conditions": [
+        "{{step.before.record}} is_null",
+        "{{step.same}} equal true"
+      ]
+    },
+    {
+      "id": "changed",
+      "op": "recued-workshop.auto-repair.service.update",
+      "skip_when": "{{step.no_change}} equal true",
+      "args": {
+        "id": "{{step.service_id}}",
+        "expected_version": 1,
+        "expected_revision": "{{step.before.record._record.revision}}",
+        "set": "{{step.values}}",
+        "unset": []
+      }
+    },
+    {
+      "id": "after",
+      "transform": "coalesce",
+      "values": [
+        "{{step.made.record}}",
+        "{{step.changed.record}}",
+        "{{step.before.record}}"
+      ]
+    },
+    {
+      "id": "price_shown_read",
+      "transform": "to_number",
+      "input": "{{step.after.price}}"
+    },
+    {
+      "id": "price_shown",
+      "transform": "ternary",
+      "if": "{{step.after.price}}",
+      "then": "{{step.price_shown_read}}",
+      "else": null
+    },
+    {
+      "id": "card",
+      "transform": "to_summary",
+      "fields": [
+        {
+          "label": "Service",
+          "value": "{{step.after.name}}"
+        },
+        {
+          "label": "Price",
+          "value": "{{step.price_shown}}"
+        },
+        {
+          "label": "At most a day",
+          "value": "{{step.after.a_day}}"
+        },
+        {
+          "label": "Only until",
+          "value": "{{step.after.until}}"
+        },
+        {
+          "label": "Not offered any more",
+          "value": "{{step.after.off}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "summary",
+        "source": "step.card"
+      }
+    ]
+  }
+}

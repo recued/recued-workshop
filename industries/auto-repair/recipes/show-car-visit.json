@@ -1,0 +1,518 @@
+{
+  "recipe_id": "show-car-visit",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "One car’s visit",
+    "description": "Use “One car’s visit” in Recued. It shows one car’s whole visit: what is wrong, what the inspection found, the work and parts with prices, the quotations sent and answered, and who did what, newest first.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "shop",
+      "cars",
+      "vehicles",
+      "repairs",
+      "customers",
+      "history"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "id": {
+      "label": "Car",
+      "type": "string",
+      "help": "The visit’s id, from “Cars in the shop”."
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "visit",
+      "op": "recued-workshop.auto-repair.visit.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "missing",
+      "guard": "{{step.visit.record}} is_null",
+      "fail_reason": "This car is not in the shop’s list."
+    },
+    {
+      "id": "title",
+      "transform": "trim",
+      "input": "{{step.visit.record.plate}} {{step.visit.record.car}}"
+    },
+    {
+      "id": "checks",
+      "op": "recued-workshop.auto-repair.check.search",
+      "args": {
+        "filters": {
+          "visit_ref": "visit/{{step.visit.record.id}}"
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "lines_found",
+      "op": "recued-workshop.auto-repair.line.search",
+      "args": {
+        "filters": {
+          "visit_ref": "visit/{{step.visit.record.id}}"
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "lines_kept",
+      "transform": "filter",
+      "array": "{{step.lines_found.records}}",
+      "field": "state",
+      "operator": "not_equal",
+      "value": "removed"
+    },
+    {
+      "id": "pictures_found",
+      "op": "recued-workshop.auto-repair.picture.search",
+      "args": {
+        "filters": {
+          "visit_ref": "visit/{{step.visit.record.id}}"
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "pictures_kept",
+      "transform": "filter",
+      "array": "{{step.pictures_found.records}}",
+      "field": "gone",
+      "operator": "equal",
+      "value": false
+    },
+    {
+      "id": "quotations_found",
+      "op": "recued-workshop.auto-repair.quotation.search",
+      "args": {
+        "filters": {
+          "visit_ref": "visit/{{step.visit.record.id}}"
+        },
+        "sort": "-_record.created_at",
+        "limit": 50
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "rates",
+      "op": "recued-workshop.auto-repair.rates.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "marks",
+      "transform": "map",
+      "array": "{{step.checks.records}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "checklist": "{{item.checklist}}",
+        "point": "{{item.point}}",
+        "label": "{{item.label}}",
+        "mark": "{{item.mark}}",
+        "note": "{{item.note}}",
+        "reading": "{{item.reading}}",
+        "by": "{{item.changed_by}}",
+        "at": "{{item._record.updated_at}}",
+        "revision": "{{item._record.revision}}"
+      }
+    },
+    {
+      "id": "lines",
+      "transform": "map",
+      "array": "{{step.lines_kept}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "kind": "{{item.kind}}",
+        "what": "{{item.what}}",
+        "words": "{{item.words}}",
+        "part": "{{item.part}}",
+        "hours": "{{item.hours}}",
+        "quantity": "{{item.quantity}}",
+        "price": "{{item.price}}",
+        "total": "{{item.total}}",
+        "state": "{{item.state}}",
+        "of": "{{item.check_ref}}",
+        "promised": "{{item.promised_on}}",
+        "by": "{{item.changed_by}}",
+        "at": "{{item._record.updated_at}}",
+        "revision": "{{item._record.revision}}"
+      }
+    },
+    {
+      "id": "pictures",
+      "transform": "map",
+      "array": "{{step.pictures_kept}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "file": "{{item.file}}",
+        "kind": "{{item.kind}}",
+        "of": "{{item.of}}",
+        "caption": "{{item.caption}}",
+        "seconds": "{{item.seconds}}",
+        "shown": "{{item.shown}}",
+        "by": "{{item.taken_by}}",
+        "at": "{{item._record.created_at}}",
+        "revision": "{{item._record.revision}}"
+      }
+    },
+    {
+      "id": "quotations",
+      "transform": "map",
+      "array": "{{step.quotations_found.records}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "version": "{{item.number}}",
+        "state": "{{item.state}}",
+        "extra": "{{item.extra}}",
+        "total": "{{item.total}}",
+        "currency": "{{item.currency}}",
+        "valid_until": "{{item.valid_until}}",
+        "chosen": "{{item.chosen}}",
+        "chosen_total": "{{item.chosen_total}}",
+        "sent_by": "{{item.sent_by}}",
+        "answered_by": "{{item.answered_by}}",
+        "how": "{{item.how}}",
+        "lines": "{{item.lines}}",
+        "shown": "{{item.shown}}",
+        "sent_at": "{{item._record.created_at}}"
+      }
+    },
+    {
+      "id": "facts",
+      "transform": "map",
+      "array": [
+        {
+          "name": "plate",
+          "label": "Number plate",
+          "value": "{{step.visit.record.plate}}"
+        },
+        {
+          "name": "car",
+          "label": "Car",
+          "value": "{{step.visit.record.car}}"
+        },
+        {
+          "name": "mileage",
+          "label": "Mileage",
+          "value": "{{step.visit.record.mileage}}"
+        },
+        {
+          "name": "customer_name",
+          "label": "Driver",
+          "value": "{{step.visit.record.customer_name}}"
+        },
+        {
+          "name": "customer_phone",
+          "label": "Phone",
+          "value": "{{step.visit.record.customer_phone}}"
+        },
+        {
+          "name": "customer_email",
+          "label": "Email",
+          "value": "{{step.visit.record.customer_email}}"
+        },
+        {
+          "name": "promised_on",
+          "label": "Promised",
+          "value": "{{step.visit.record.promised_on}}"
+        },
+        {
+          "name": "deposit",
+          "label": "Deposit",
+          "value": "{{step.visit.record.deposit}}"
+        },
+        {
+          "name": "agreed_total",
+          "label": "Agreed",
+          "value": "{{step.visit.record.agreed_total}}"
+        },
+        {
+          "name": "next_due",
+          "label": "Next service or inspection",
+          "value": "{{step.visit.record.next_due}}"
+        }
+      ],
+      "expression": "{{item}}"
+    },
+    {
+      "id": "story_found",
+      "op": "recued-workshop.shop-app.change.search",
+      "args": {
+        "filters": {
+          "industry": "auto-repair",
+          "thing": "{{step.visit.record.id}}"
+        },
+        "sort": "-_record.created_at",
+        "limit": 100
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "story",
+      "transform": "map",
+      "array": "{{step.story_found.records}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "who": "{{item.who}}",
+        "what": "{{item.what}}",
+        "at": "{{item._record.created_at}}"
+      }
+    },
+    {
+      "id": "lines_read",
+      "transform": "map",
+      "array": "{{step.lines}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "what": "{{item.what}}",
+        "kind": "{{item.kind}}",
+        "hours": "{{item.hours | number}}",
+        "quantity": "{{item.quantity | number}}",
+        "total": "{{item.total | number}}",
+        "state": "{{item.state}}"
+      }
+    },
+    {
+      "id": "offers_read",
+      "transform": "map",
+      "array": "{{step.quotations}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "version": "{{item.version}}",
+        "state": "{{item.state}}",
+        "total": "{{item.total | number}}",
+        "chosen_total": "{{item.chosen_total | number}}",
+        "answered_by": "{{item.answered_by}}",
+        "valid_until": "{{item.valid_until}}"
+      }
+    },
+    {
+      "id": "sums",
+      "transform": "project",
+      "object": "{{step.visit.record}}",
+      "expression": {
+        "agreed": "{{item.agreed_total | number}}"
+      }
+    },
+    {
+      "id": "card",
+      "transform": "to_summary",
+      "fields": [
+        {
+          "label": "Car",
+          "value": "{{step.title}}"
+        },
+        {
+          "label": "Stage",
+          "value": "{{step.visit.record.stage}}"
+        },
+        {
+          "label": "What is wrong",
+          "value": "{{step.visit.record.wrong}}"
+        },
+        {
+          "label": "Driver",
+          "value": "{{step.visit.record.customer_name}}"
+        },
+        {
+          "label": "Phone",
+          "value": "{{step.visit.record.customer_phone}}"
+        },
+        {
+          "label": "Promised",
+          "value": "{{step.visit.record.promised_on}}"
+        },
+        {
+          "label": "Agreed",
+          "value": "{{step.sums.agreed}}"
+        },
+        {
+          "label": "Next service",
+          "value": "{{step.visit.record.next_due}}"
+        },
+        {
+          "label": "Question",
+          "value": "{{step.visit.record.question}}"
+        }
+      ]
+    },
+    {
+      "id": "marks_table",
+      "transform": "to_table",
+      "array": "{{step.marks}}",
+      "columns": [
+        {
+          "field": "label",
+          "label": "Point"
+        },
+        {
+          "field": "mark",
+          "label": "Mark"
+        },
+        {
+          "field": "reading",
+          "label": "Reading"
+        },
+        {
+          "field": "note",
+          "label": "Note"
+        },
+        {
+          "field": "by",
+          "label": "By"
+        },
+        {
+          "field": "id",
+          "label": "Id"
+        }
+      ]
+    },
+    {
+      "id": "lines_table",
+      "transform": "to_table",
+      "array": "{{step.lines_read}}",
+      "columns": [
+        {
+          "field": "what",
+          "label": "Work or part"
+        },
+        {
+          "field": "kind",
+          "label": "Kind"
+        },
+        {
+          "field": "hours",
+          "label": "Hours"
+        },
+        {
+          "field": "quantity",
+          "label": "Quantity"
+        },
+        {
+          "field": "total",
+          "label": "Price"
+        },
+        {
+          "field": "state",
+          "label": "State"
+        },
+        {
+          "field": "id",
+          "label": "Id"
+        }
+      ]
+    },
+    {
+      "id": "offers_table",
+      "transform": "to_table",
+      "array": "{{step.offers_read}}",
+      "columns": [
+        {
+          "field": "version",
+          "label": "Version"
+        },
+        {
+          "field": "state",
+          "label": "State"
+        },
+        {
+          "field": "total",
+          "label": "Total"
+        },
+        {
+          "field": "chosen_total",
+          "label": "Said yes to"
+        },
+        {
+          "field": "answered_by",
+          "label": "Answered by"
+        },
+        {
+          "field": "valid_until",
+          "label": "Valid until"
+        },
+        {
+          "field": "id",
+          "label": "Id"
+        }
+      ]
+    },
+    {
+      "id": "story_table",
+      "transform": "to_table",
+      "array": "{{step.story}}",
+      "columns": [
+        {
+          "field": "at",
+          "label": "When",
+          "format": "relative"
+        },
+        {
+          "field": "who",
+          "label": "Who"
+        },
+        {
+          "field": "what",
+          "label": "What"
+        },
+        {
+          "field": "id",
+          "label": "Line"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "summary",
+        "source": "step.card"
+      },
+      {
+        "type": "table",
+        "source": "step.marks_table",
+        "label": "Inspection"
+      },
+      {
+        "type": "table",
+        "source": "step.lines_table",
+        "label": "Work and parts"
+      },
+      {
+        "type": "table",
+        "source": "step.offers_table",
+        "label": "Quotations"
+      },
+      {
+        "type": "table",
+        "source": "step.story_table",
+        "label": "What happened"
+      }
+    ]
+  }
+}

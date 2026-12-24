@@ -1,0 +1,2875 @@
+{
+  "manifest_version": 2,
+  "min_recued_version": "26.12.15",
+  "slug": "auto-repair",
+  "publisher": "recued-workshop",
+  "name": "Auto Repair",
+  "description": "Use Auto Repair in Recued for the day of a repair shop: let drivers book a time, receive the car, inspect it with photos and video, quote it, let the driver choose the lines and say yes from a link, repair it, hand it over, and know whom to write to and why. Each person in the shop uses it from a phone with a key of their own, in the shop app. No repair starts before a yes, no time is given twice, and no message goes out by itself.",
+  "version": 1,
+  "recipes": [],
+  "requires": [
+    "install_bulk_pack",
+    "mail_send",
+    "notification_send"
+  ],
+  "tags": [
+    "pack:auto-repair",
+    "car",
+    "shop",
+    "repair",
+    "garage",
+    "booking",
+    "quotation",
+    "inspection",
+    "records",
+    "local-first",
+    "workflow"
+  ],
+  "pack_kind": "app_pack",
+  "service_kind": "workflow",
+  "dependencies": [
+    {
+      "type": "pack",
+      "slug": "shop-app",
+      "min_version": 1
+    }
+  ],
+  "contents": [
+    {
+      "type": "composition",
+      "composition": {
+        "schema_version": 1,
+        "slug": "auto-repair",
+        "ingredients": [
+          {
+            "slug": "auto-repair-records",
+            "kind": "storage",
+            "entities": {
+              "visit": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "visit.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "plate",
+                    "field_path": "s1",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "visit.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "car",
+                    "field_path": "s2",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "visit.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "customer_name",
+                    "field_path": "s3",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "visit.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "customer_phone",
+                    "field_path": "s4",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "visit.get",
+                    "pii": "phone"
+                  },
+                  {
+                    "maps_to": "customer_email",
+                    "field_path": "s5",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "visit.get",
+                    "pii": "email"
+                  },
+                  {
+                    "maps_to": "stage",
+                    "field_path": "s6",
+                    "type": "string",
+                    "source_operation": "visit.get"
+                  },
+                  {
+                    "maps_to": "counts_as",
+                    "field_path": "s7",
+                    "type": "string",
+                    "source_operation": "visit.get"
+                  },
+                  {
+                    "maps_to": "changed_by",
+                    "field_path": "s8",
+                    "type": "string",
+                    "source_operation": "visit.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "changed_by_id",
+                    "field_path": "s9",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "visit.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "question",
+                    "field_path": "s10",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "visit.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "wrong",
+                    "field_path": "t1",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "visit.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "last_change",
+                    "field_path": "t2",
+                    "type": "string",
+                    "source_operation": "visit.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "mileage",
+                    "field_path": "n1",
+                    "type": "number",
+                    "optional": true,
+                    "source_operation": "visit.get"
+                  },
+                  {
+                    "maps_to": "plate_print",
+                    "field_path": "n2",
+                    "type": "number",
+                    "optional": true,
+                    "source_operation": "visit.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "deposit",
+                    "field_path": "dec1",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "visit.get"
+                  },
+                  {
+                    "maps_to": "agreed_total",
+                    "field_path": "dec2",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "visit.get"
+                  },
+                  {
+                    "maps_to": "promised_on",
+                    "field_path": "d1",
+                    "type": "datetime",
+                    "optional": true,
+                    "date_granularity": "date",
+                    "source_operation": "visit.get"
+                  },
+                  {
+                    "maps_to": "next_due",
+                    "field_path": "d2",
+                    "type": "datetime",
+                    "optional": true,
+                    "date_granularity": "date",
+                    "source_operation": "visit.get"
+                  },
+                  {
+                    "maps_to": "closed_at",
+                    "field_path": "dt1",
+                    "type": "datetime",
+                    "optional": true,
+                    "date_granularity": "datetime",
+                    "source_operation": "visit.get"
+                  },
+                  {
+                    "maps_to": "answered_at",
+                    "field_path": "dt2",
+                    "type": "datetime",
+                    "optional": true,
+                    "date_granularity": "datetime",
+                    "source_operation": "visit.get"
+                  },
+                  {
+                    "maps_to": "archived",
+                    "field_path": "b1",
+                    "type": "boolean",
+                    "source_operation": "visit.get"
+                  },
+                  {
+                    "maps_to": "waiting",
+                    "field_path": "b2",
+                    "type": "boolean",
+                    "source_operation": "visit.get"
+                  },
+                  {
+                    "maps_to": "agreed",
+                    "field_path": "b3",
+                    "type": "boolean",
+                    "optional": true,
+                    "source_operation": "visit.get"
+                  },
+                  {
+                    "maps_to": "cancelled",
+                    "field_path": "b4",
+                    "type": "boolean",
+                    "source_operation": "visit.get"
+                  },
+                  {
+                    "maps_to": "deposit_returned",
+                    "field_path": "b5",
+                    "type": "boolean",
+                    "optional": true,
+                    "source_operation": "visit.get"
+                  }
+                ]
+              },
+              "check": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "check.search",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "visit_ref",
+                    "field_path": "r1",
+                    "type": "string",
+                    "source_operation": "check.search",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "checklist",
+                    "field_path": "s1",
+                    "type": "string",
+                    "source_operation": "check.search"
+                  },
+                  {
+                    "maps_to": "point",
+                    "field_path": "s2",
+                    "type": "string",
+                    "source_operation": "check.search",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "label",
+                    "field_path": "s3",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "check.search",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "group",
+                    "field_path": "s4",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "check.search",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "mark",
+                    "field_path": "s5",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "check.search"
+                  },
+                  {
+                    "maps_to": "reading",
+                    "field_path": "s6",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "check.search",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "changed_by",
+                    "field_path": "s7",
+                    "type": "string",
+                    "source_operation": "check.search",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "changed_by_id",
+                    "field_path": "s8",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "check.search",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "note",
+                    "field_path": "t1",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "check.search",
+                    "pii": "content"
+                  }
+                ]
+              },
+              "line": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "line.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "visit_ref",
+                    "field_path": "r1",
+                    "type": "string",
+                    "source_operation": "line.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "check_ref",
+                    "field_path": "r2",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "line.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "quotation_ref",
+                    "field_path": "r3",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "line.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "kind",
+                    "field_path": "s1",
+                    "type": "string",
+                    "source_operation": "line.get"
+                  },
+                  {
+                    "maps_to": "what",
+                    "field_path": "s2",
+                    "type": "string",
+                    "source_operation": "line.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "words",
+                    "field_path": "s3",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "line.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "state",
+                    "field_path": "s4",
+                    "type": "string",
+                    "source_operation": "line.get"
+                  },
+                  {
+                    "maps_to": "part",
+                    "field_path": "s5",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "line.get"
+                  },
+                  {
+                    "maps_to": "plate",
+                    "field_path": "s6",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "line.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "changed_by",
+                    "field_path": "s7",
+                    "type": "string",
+                    "source_operation": "line.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "changed_by_id",
+                    "field_path": "s8",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "line.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "car",
+                    "field_path": "s9",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "line.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "plate_print",
+                    "field_path": "n1",
+                    "type": "number",
+                    "optional": true,
+                    "source_operation": "line.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "hours",
+                    "field_path": "dec1",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "line.get"
+                  },
+                  {
+                    "maps_to": "quantity",
+                    "field_path": "dec2",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "line.get"
+                  },
+                  {
+                    "maps_to": "price",
+                    "field_path": "dec3",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "line.get"
+                  },
+                  {
+                    "maps_to": "total",
+                    "field_path": "dec4",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "line.get"
+                  },
+                  {
+                    "maps_to": "promised_on",
+                    "field_path": "d1",
+                    "type": "datetime",
+                    "optional": true,
+                    "date_granularity": "date",
+                    "source_operation": "line.get"
+                  },
+                  {
+                    "maps_to": "decided_at",
+                    "field_path": "dt1",
+                    "type": "datetime",
+                    "optional": true,
+                    "date_granularity": "datetime",
+                    "source_operation": "line.get"
+                  }
+                ]
+              },
+              "quotation": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "quotation.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "visit_ref",
+                    "field_path": "r1",
+                    "type": "string",
+                    "source_operation": "quotation.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "state",
+                    "field_path": "s1",
+                    "type": "string",
+                    "source_operation": "quotation.get"
+                  },
+                  {
+                    "maps_to": "title",
+                    "field_path": "s2",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "quotation.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "customer_name",
+                    "field_path": "s3",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "quotation.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "currency",
+                    "field_path": "s4",
+                    "type": "string",
+                    "source_operation": "quotation.get"
+                  },
+                  {
+                    "maps_to": "sent_by",
+                    "field_path": "s5",
+                    "type": "string",
+                    "source_operation": "quotation.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "answered_by",
+                    "field_path": "s6",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "quotation.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "how",
+                    "field_path": "s7",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "quotation.get"
+                  },
+                  {
+                    "maps_to": "lines",
+                    "field_path": "t1",
+                    "type": "string",
+                    "source_operation": "quotation.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "shown",
+                    "field_path": "t2",
+                    "type": "string",
+                    "source_operation": "quotation.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "chosen",
+                    "field_path": "s8",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "quotation.get"
+                  },
+                  {
+                    "maps_to": "number",
+                    "field_path": "n1",
+                    "type": "number",
+                    "source_operation": "quotation.get"
+                  },
+                  {
+                    "maps_to": "vat_percent",
+                    "field_path": "n2",
+                    "type": "number",
+                    "source_operation": "quotation.get"
+                  },
+                  {
+                    "maps_to": "total",
+                    "field_path": "dec1",
+                    "type": "string",
+                    "source_operation": "quotation.get"
+                  },
+                  {
+                    "maps_to": "chosen_total",
+                    "field_path": "dec2",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "quotation.get"
+                  },
+                  {
+                    "maps_to": "valid_until",
+                    "field_path": "d1",
+                    "type": "datetime",
+                    "date_granularity": "date",
+                    "source_operation": "quotation.get"
+                  },
+                  {
+                    "maps_to": "answered_at",
+                    "field_path": "dt1",
+                    "type": "datetime",
+                    "optional": true,
+                    "date_granularity": "datetime",
+                    "source_operation": "quotation.get"
+                  },
+                  {
+                    "maps_to": "extra",
+                    "field_path": "b1",
+                    "type": "boolean",
+                    "source_operation": "quotation.get"
+                  }
+                ]
+              },
+              "picture": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "picture.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "visit_ref",
+                    "field_path": "r1",
+                    "type": "string",
+                    "source_operation": "picture.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "file",
+                    "field_path": "s1",
+                    "type": "string",
+                    "source_operation": "picture.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "fingerprint",
+                    "field_path": "s2",
+                    "type": "string",
+                    "source_operation": "picture.get"
+                  },
+                  {
+                    "maps_to": "kind",
+                    "field_path": "s3",
+                    "type": "string",
+                    "source_operation": "picture.get"
+                  },
+                  {
+                    "maps_to": "of",
+                    "field_path": "s4",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "picture.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "caption",
+                    "field_path": "s5",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "picture.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "taken_by",
+                    "field_path": "s6",
+                    "type": "string",
+                    "source_operation": "picture.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "changed_by",
+                    "field_path": "s7",
+                    "type": "string",
+                    "source_operation": "picture.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "changed_by_id",
+                    "field_path": "s8",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "picture.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "bytes",
+                    "field_path": "n1",
+                    "type": "number",
+                    "optional": true,
+                    "source_operation": "picture.get"
+                  },
+                  {
+                    "maps_to": "seconds",
+                    "field_path": "n2",
+                    "type": "number",
+                    "optional": true,
+                    "source_operation": "picture.get"
+                  },
+                  {
+                    "maps_to": "shown",
+                    "field_path": "b1",
+                    "type": "boolean",
+                    "source_operation": "picture.get"
+                  },
+                  {
+                    "maps_to": "gone",
+                    "field_path": "b2",
+                    "type": "boolean",
+                    "source_operation": "picture.get"
+                  }
+                ]
+              },
+              "rates": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "rates.get"
+                  },
+                  {
+                    "maps_to": "currency",
+                    "field_path": "s1",
+                    "type": "string",
+                    "source_operation": "rates.get"
+                  },
+                  {
+                    "maps_to": "shop_name",
+                    "field_path": "s2",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "rates.get"
+                  },
+                  {
+                    "maps_to": "shop_phone",
+                    "field_path": "s3",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "rates.get",
+                    "pii": "phone"
+                  },
+                  {
+                    "maps_to": "mailbox",
+                    "field_path": "s4",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "rates.get"
+                  },
+                  {
+                    "maps_to": "hourly_rate",
+                    "field_path": "dec1",
+                    "type": "string",
+                    "source_operation": "rates.get"
+                  },
+                  {
+                    "maps_to": "vat_percent",
+                    "field_path": "n1",
+                    "type": "number",
+                    "source_operation": "rates.get"
+                  },
+                  {
+                    "maps_to": "valid_days",
+                    "field_path": "n2",
+                    "type": "number",
+                    "source_operation": "rates.get"
+                  },
+                  {
+                    "maps_to": "prices_include_vat",
+                    "field_path": "b1",
+                    "type": "boolean",
+                    "source_operation": "rates.get"
+                  }
+                ]
+              },
+              "booking": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "booking.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "day",
+                    "field_path": "d1",
+                    "type": "datetime",
+                    "date_granularity": "date",
+                    "source_operation": "booking.get"
+                  },
+                  {
+                    "maps_to": "time",
+                    "field_path": "s1",
+                    "type": "string",
+                    "source_operation": "booking.get"
+                  },
+                  {
+                    "maps_to": "at",
+                    "field_path": "n1",
+                    "type": "number",
+                    "source_operation": "booking.get"
+                  },
+                  {
+                    "maps_to": "state",
+                    "field_path": "s2",
+                    "type": "string",
+                    "source_operation": "booking.get"
+                  },
+                  {
+                    "maps_to": "service_ref",
+                    "field_path": "r1",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "booking.get"
+                  },
+                  {
+                    "maps_to": "service",
+                    "field_path": "s3",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "booking.get"
+                  },
+                  {
+                    "maps_to": "plate",
+                    "field_path": "s4",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "booking.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "car",
+                    "field_path": "s5",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "booking.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "customer_name",
+                    "field_path": "s6",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "booking.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "customer_phone",
+                    "field_path": "s7",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "booking.get",
+                    "pii": "phone"
+                  },
+                  {
+                    "maps_to": "customer_email",
+                    "field_path": "s8",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "booking.get",
+                    "pii": "email"
+                  },
+                  {
+                    "maps_to": "changed_by",
+                    "field_path": "s9",
+                    "type": "string",
+                    "source_operation": "booking.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "changed_by_id",
+                    "field_path": "s10",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "booking.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "wrong",
+                    "field_path": "t1",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "booking.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "last_change",
+                    "field_path": "t2",
+                    "type": "string",
+                    "source_operation": "booking.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "plate_print",
+                    "field_path": "n2",
+                    "type": "number",
+                    "optional": true,
+                    "source_operation": "booking.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "open",
+                    "field_path": "b1",
+                    "type": "boolean",
+                    "source_operation": "booking.get"
+                  },
+                  {
+                    "maps_to": "listed",
+                    "field_path": "b2",
+                    "type": "boolean",
+                    "source_operation": "booking.get"
+                  },
+                  {
+                    "maps_to": "online",
+                    "field_path": "b3",
+                    "type": "boolean",
+                    "source_operation": "booking.get"
+                  },
+                  {
+                    "maps_to": "news",
+                    "field_path": "b4",
+                    "type": "boolean",
+                    "source_operation": "booking.get"
+                  }
+                ]
+              },
+              "day": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "day.get"
+                  },
+                  {
+                    "maps_to": "day",
+                    "field_path": "d1",
+                    "type": "datetime",
+                    "date_granularity": "date",
+                    "source_operation": "day.get"
+                  },
+                  {
+                    "maps_to": "closed",
+                    "field_path": "b1",
+                    "type": "boolean",
+                    "source_operation": "day.get"
+                  },
+                  {
+                    "maps_to": "why",
+                    "field_path": "s1",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "day.get"
+                  },
+                  {
+                    "maps_to": "last",
+                    "field_path": "s2",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "day.get",
+                    "pii": "external_id"
+                  }
+                ]
+              },
+              "service": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "service.get"
+                  },
+                  {
+                    "maps_to": "name",
+                    "field_path": "s1",
+                    "type": "string",
+                    "source_operation": "service.get"
+                  },
+                  {
+                    "maps_to": "help",
+                    "field_path": "t1",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "service.get"
+                  },
+                  {
+                    "maps_to": "price",
+                    "field_path": "dec1",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "service.get"
+                  },
+                  {
+                    "maps_to": "price_from",
+                    "field_path": "b1",
+                    "type": "boolean",
+                    "source_operation": "service.get"
+                  },
+                  {
+                    "maps_to": "a_day",
+                    "field_path": "n1",
+                    "type": "number",
+                    "optional": true,
+                    "source_operation": "service.get"
+                  },
+                  {
+                    "maps_to": "until",
+                    "field_path": "s2",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "service.get"
+                  },
+                  {
+                    "maps_to": "until_at",
+                    "field_path": "n2",
+                    "type": "number",
+                    "optional": true,
+                    "source_operation": "service.get"
+                  },
+                  {
+                    "maps_to": "asks_first",
+                    "field_path": "b2",
+                    "type": "boolean",
+                    "source_operation": "service.get"
+                  },
+                  {
+                    "maps_to": "off",
+                    "field_path": "b3",
+                    "type": "boolean",
+                    "source_operation": "service.get"
+                  }
+                ]
+              },
+              "hours": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "hours.get"
+                  },
+                  {
+                    "maps_to": "weekdays",
+                    "field_path": "s1",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "hours.get"
+                  },
+                  {
+                    "maps_to": "saturday",
+                    "field_path": "s2",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "hours.get"
+                  },
+                  {
+                    "maps_to": "sunday",
+                    "field_path": "s3",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "hours.get"
+                  },
+                  {
+                    "maps_to": "offered",
+                    "field_path": "t1",
+                    "type": "string",
+                    "source_operation": "hours.get"
+                  },
+                  {
+                    "maps_to": "note",
+                    "field_path": "t2",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "hours.get"
+                  },
+                  {
+                    "maps_to": "at_once",
+                    "field_path": "n1",
+                    "type": "number",
+                    "source_operation": "hours.get"
+                  },
+                  {
+                    "maps_to": "a_day",
+                    "field_path": "n2",
+                    "type": "number",
+                    "source_operation": "hours.get"
+                  },
+                  {
+                    "maps_to": "days_before",
+                    "field_path": "n3",
+                    "type": "number",
+                    "source_operation": "hours.get"
+                  },
+                  {
+                    "maps_to": "days_ahead",
+                    "field_path": "n4",
+                    "type": "number",
+                    "source_operation": "hours.get"
+                  },
+                  {
+                    "maps_to": "confirms",
+                    "field_path": "b1",
+                    "type": "boolean",
+                    "source_operation": "hours.get"
+                  },
+                  {
+                    "maps_to": "online",
+                    "field_path": "b2",
+                    "type": "boolean",
+                    "source_operation": "hours.get"
+                  }
+                ]
+              },
+              "link": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "link.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "thing",
+                    "field_path": "s1",
+                    "type": "string",
+                    "source_operation": "link.get",
+                    "pii": "external_id"
+                  }
+                ]
+              },
+              "contact": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "contact.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "reason",
+                    "field_path": "s1",
+                    "type": "string",
+                    "source_operation": "contact.get"
+                  },
+                  {
+                    "maps_to": "about",
+                    "field_path": "s2",
+                    "type": "string",
+                    "source_operation": "contact.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "how",
+                    "field_path": "s3",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "contact.get"
+                  },
+                  {
+                    "maps_to": "changed_by",
+                    "field_path": "s4",
+                    "type": "string",
+                    "source_operation": "contact.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "changed_by_id",
+                    "field_path": "s5",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "contact.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "last_change",
+                    "field_path": "s6",
+                    "type": "string",
+                    "source_operation": "contact.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "plate",
+                    "field_path": "s7",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "contact.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "customer_name",
+                    "field_path": "s8",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "contact.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "customer_phone",
+                    "field_path": "s9",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "contact.get",
+                    "pii": "phone"
+                  },
+                  {
+                    "maps_to": "customer_email",
+                    "field_path": "s10",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "contact.get",
+                    "pii": "email"
+                  },
+                  {
+                    "maps_to": "car",
+                    "field_path": "t1",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "contact.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "what",
+                    "field_path": "t2",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "contact.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "plate_print",
+                    "field_path": "n1",
+                    "type": "number",
+                    "optional": true,
+                    "source_operation": "contact.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "from",
+                    "field_path": "d1",
+                    "type": "datetime",
+                    "date_granularity": "date",
+                    "source_operation": "contact.get"
+                  },
+                  {
+                    "maps_to": "until",
+                    "field_path": "d2",
+                    "type": "datetime",
+                    "date_granularity": "date",
+                    "source_operation": "contact.get"
+                  },
+                  {
+                    "maps_to": "day",
+                    "field_path": "d3",
+                    "type": "datetime",
+                    "optional": true,
+                    "date_granularity": "date",
+                    "source_operation": "contact.get"
+                  },
+                  {
+                    "maps_to": "offer",
+                    "field_path": "b1",
+                    "type": "boolean",
+                    "source_operation": "contact.get"
+                  },
+                  {
+                    "maps_to": "never",
+                    "field_path": "b2",
+                    "type": "boolean",
+                    "source_operation": "contact.get"
+                  }
+                ]
+              },
+              "wording": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "wording.get"
+                  },
+                  {
+                    "maps_to": "ready",
+                    "field_path": "s1",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "wording.get"
+                  },
+                  {
+                    "maps_to": "tomorrow",
+                    "field_path": "s2",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "wording.get"
+                  },
+                  {
+                    "maps_to": "quotation",
+                    "field_path": "s3",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "wording.get"
+                  },
+                  {
+                    "maps_to": "declined",
+                    "field_path": "s4",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "wording.get"
+                  },
+                  {
+                    "maps_to": "due",
+                    "field_path": "s5",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "wording.get"
+                  },
+                  {
+                    "maps_to": "thanks",
+                    "field_path": "s6",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "wording.get"
+                  },
+                  {
+                    "maps_to": "review",
+                    "field_path": "s7",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "wording.get"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "operations": [
+          {
+            "op": "visit.get",
+            "ingredient": "auto-repair-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read one car’s visit.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "visit"
+            }
+          },
+          {
+            "op": "visit.search",
+            "ingredient": "auto-repair-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Page visits: the cars in the shop, or one car’s earlier visits by its number plate.",
+            "args": [
+              {
+                "key": "filters",
+                "type": "object"
+              },
+              {
+                "key": "sort",
+                "type": "string"
+              },
+              {
+                "key": "cursor",
+                "type": "string"
+              },
+              {
+                "key": "limit",
+                "type": "number"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "search",
+              "entity": "visit",
+              "filter_fields": [
+                "archived",
+                "stage",
+                "plate_print"
+              ],
+              "sort_fields": [
+                "_record.created_at",
+                "closed_at"
+              ]
+            }
+          },
+          {
+            "op": "visit.update",
+            "ingredient": "auto-repair-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Change a car’s visit. Nothing is written when somebody changed it since it was read.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              },
+              {
+                "key": "expected_version",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "expected_revision",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "set",
+                "type": "object"
+              },
+              {
+                "key": "unset",
+                "type": "array"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "update",
+              "entity": "visit"
+            }
+          },
+          {
+            "op": "visit.batch",
+            "ingredient": "auto-repair-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Open a visit with the driver’s link, or change it with its lines, its quotation and what comes after it. One transaction, all or none, so an answer and the car’s new stage are stored together.",
+            "args": [
+              {
+                "key": "ops",
+                "type": "array",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "batch",
+              "entity": "visit",
+              "allow": [
+                {
+                  "entity": "visit",
+                  "action": "create"
+                },
+                {
+                  "entity": "link",
+                  "action": "create"
+                },
+                {
+                  "entity": "visit",
+                  "action": "update"
+                },
+                {
+                  "entity": "line",
+                  "action": "update"
+                },
+                {
+                  "entity": "quotation",
+                  "action": "create"
+                },
+                {
+                  "entity": "quotation",
+                  "action": "update"
+                },
+                {
+                  "entity": "contact",
+                  "action": "create"
+                },
+                {
+                  "entity": "contact",
+                  "action": "update"
+                }
+              ]
+            }
+          },
+          {
+            "op": "check.search",
+            "ingredient": "auto-repair-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "List what an inspection found on one car, by point.",
+            "args": [
+              {
+                "key": "filters",
+                "type": "object"
+              },
+              {
+                "key": "sort",
+                "type": "string"
+              },
+              {
+                "key": "cursor",
+                "type": "string"
+              },
+              {
+                "key": "limit",
+                "type": "number"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "search",
+              "entity": "check",
+              "filter_fields": [
+                "visit_ref",
+                "point",
+                "checklist"
+              ],
+              "sort_fields": [
+                "_record.created_at"
+              ]
+            }
+          },
+          {
+            "op": "check.create",
+            "ingredient": "auto-repair-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Record an inspected point of a car. A point has one row, so two people marking it at once cannot both write it.",
+            "args": [
+              {
+                "key": "values",
+                "type": "object",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "create",
+              "entity": "check",
+              "natural_key": [
+                "visit_ref",
+                "checklist",
+                "point"
+              ]
+            }
+          },
+          {
+            "op": "check.update",
+            "ingredient": "auto-repair-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Change an inspected point of a car. Its mark, note or reading. Nothing is written when somebody changed it since it was read.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              },
+              {
+                "key": "expected_version",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "expected_revision",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "set",
+                "type": "object"
+              },
+              {
+                "key": "unset",
+                "type": "array"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "update",
+              "entity": "check"
+            }
+          },
+          {
+            "op": "line.get",
+            "ingredient": "auto-repair-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read one line of work or parts.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "line"
+            }
+          },
+          {
+            "op": "line.search",
+            "ingredient": "auto-repair-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "List work and parts: of one visit, or what a car’s driver declined before.",
+            "args": [
+              {
+                "key": "filters",
+                "type": "object"
+              },
+              {
+                "key": "sort",
+                "type": "string"
+              },
+              {
+                "key": "cursor",
+                "type": "string"
+              },
+              {
+                "key": "limit",
+                "type": "number"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "search",
+              "entity": "line",
+              "filter_fields": [
+                "visit_ref",
+                "state",
+                "plate_print"
+              ],
+              "sort_fields": [
+                "_record.created_at",
+                "decided_at"
+              ]
+            }
+          },
+          {
+            "op": "line.create",
+            "ingredient": "auto-repair-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Add work or a part to a car.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string"
+              },
+              {
+                "key": "values",
+                "type": "object",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "create",
+              "entity": "line"
+            }
+          },
+          {
+            "op": "line.update",
+            "ingredient": "auto-repair-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Change work or a part of a car. Nothing is written when somebody changed it since it was read.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              },
+              {
+                "key": "expected_version",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "expected_revision",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "set",
+                "type": "object"
+              },
+              {
+                "key": "unset",
+                "type": "array"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "update",
+              "entity": "line"
+            }
+          },
+          {
+            "op": "quotation.get",
+            "ingredient": "auto-repair-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read one version of a quotation as the customer saw it.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "quotation"
+            }
+          },
+          {
+            "op": "quotation.search",
+            "ingredient": "auto-repair-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "List the versions of one visit’s quotation.",
+            "args": [
+              {
+                "key": "filters",
+                "type": "object"
+              },
+              {
+                "key": "sort",
+                "type": "string"
+              },
+              {
+                "key": "cursor",
+                "type": "string"
+              },
+              {
+                "key": "limit",
+                "type": "number"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "search",
+              "entity": "quotation",
+              "filter_fields": [
+                "state",
+                "visit_ref"
+              ],
+              "sort_fields": [
+                "number",
+                "_record.created_at"
+              ]
+            }
+          },
+          {
+            "op": "picture.search",
+            "ingredient": "auto-repair-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "List the pictures and videos of one visit.",
+            "args": [
+              {
+                "key": "filters",
+                "type": "object"
+              },
+              {
+                "key": "sort",
+                "type": "string"
+              },
+              {
+                "key": "cursor",
+                "type": "string"
+              },
+              {
+                "key": "limit",
+                "type": "number"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "search",
+              "entity": "picture",
+              "filter_fields": [
+                "visit_ref"
+              ],
+              "sort_fields": [
+                "_record.created_at"
+              ]
+            }
+          },
+          {
+            "op": "picture.create",
+            "ingredient": "auto-repair-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Record a picture or video of a car. Its file name, fingerprint and what it shows; the file itself stays in the shop’s folder.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string"
+              },
+              {
+                "key": "values",
+                "type": "object",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "create",
+              "entity": "picture"
+            }
+          },
+          {
+            "op": "picture.get",
+            "ingredient": "auto-repair-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read what is recorded about one picture or video.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "picture"
+            }
+          },
+          {
+            "op": "picture.update",
+            "ingredient": "auto-repair-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Change a picture’s caption, who may see it, or take it off a car. The file itself stays in the shop’s folder until the app deletes it.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              },
+              {
+                "key": "expected_version",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "expected_revision",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "set",
+                "type": "object"
+              },
+              {
+                "key": "unset",
+                "type": "array"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "update",
+              "entity": "picture"
+            }
+          },
+          {
+            "op": "rates.get",
+            "ingredient": "auto-repair-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read the shop’s hourly rate, VAT and the words on its quotations.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "rates"
+            }
+          },
+          {
+            "op": "rates.create",
+            "ingredient": "auto-repair-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Set the shop’s hourly rate, VAT and quotation settings for the first time.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string"
+              },
+              {
+                "key": "values",
+                "type": "object",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "create",
+              "entity": "rates"
+            }
+          },
+          {
+            "op": "rates.update",
+            "ingredient": "auto-repair-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Change the shop’s hourly rate, VAT and quotation settings.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              },
+              {
+                "key": "expected_version",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "expected_revision",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "set",
+                "type": "object"
+              },
+              {
+                "key": "unset",
+                "type": "array"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "update",
+              "entity": "rates"
+            }
+          },
+          {
+            "op": "booking.get",
+            "ingredient": "auto-repair-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read one booking.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "booking"
+            }
+          },
+          {
+            "op": "booking.search",
+            "ingredient": "auto-repair-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Page bookings: those that take a place on a day, those on the front desk’s screen, or one car’s.",
+            "args": [
+              {
+                "key": "filters",
+                "type": "object"
+              },
+              {
+                "key": "sort",
+                "type": "string"
+              },
+              {
+                "key": "cursor",
+                "type": "string"
+              },
+              {
+                "key": "limit",
+                "type": "number"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "search",
+              "entity": "booking",
+              "filter_fields": [
+                "open",
+                "listed",
+                "day",
+                "plate_print"
+              ],
+              "sort_fields": [
+                "day",
+                "_record.created_at"
+              ]
+            }
+          },
+          {
+            "op": "booking.update",
+            "ingredient": "auto-repair-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Change a booking that keeps its place, or give its place back. Nothing is written when somebody changed it since it was read.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              },
+              {
+                "key": "expected_version",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "expected_revision",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "set",
+                "type": "object"
+              },
+              {
+                "key": "unset",
+                "type": "array"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "update",
+              "entity": "booking"
+            }
+          },
+          {
+            "op": "booking.batch",
+            "ingredient": "auto-repair-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Take a place: the booking, the row of its day and the driver’s link. Or make a booking a visit. One transaction, all or none, so no place is given twice.",
+            "args": [
+              {
+                "key": "ops",
+                "type": "array",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "batch",
+              "entity": "booking",
+              "allow": [
+                {
+                  "entity": "booking",
+                  "action": "create"
+                },
+                {
+                  "entity": "booking",
+                  "action": "update"
+                },
+                {
+                  "entity": "day",
+                  "action": "create"
+                },
+                {
+                  "entity": "day",
+                  "action": "update"
+                },
+                {
+                  "entity": "link",
+                  "action": "create"
+                },
+                {
+                  "entity": "visit",
+                  "action": "create"
+                },
+                {
+                  "entity": "line",
+                  "action": "create"
+                }
+              ]
+            }
+          },
+          {
+            "op": "day.get",
+            "ingredient": "auto-repair-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read whether the shop is closed on a day, and the version a booking on it is held to.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "day"
+            }
+          },
+          {
+            "op": "day.search",
+            "ingredient": "auto-repair-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "List the days the shop is closed.",
+            "args": [
+              {
+                "key": "filters",
+                "type": "object"
+              },
+              {
+                "key": "sort",
+                "type": "string"
+              },
+              {
+                "key": "cursor",
+                "type": "string"
+              },
+              {
+                "key": "limit",
+                "type": "number"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "search",
+              "entity": "day",
+              "filter_fields": [
+                "closed",
+                "day"
+              ],
+              "sort_fields": [
+                "day"
+              ]
+            }
+          },
+          {
+            "op": "day.batch",
+            "ingredient": "auto-repair-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Close days for bookings, or open them again. One transaction, all or none.",
+            "args": [
+              {
+                "key": "ops",
+                "type": "array",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "batch",
+              "entity": "day",
+              "allow": [
+                {
+                  "entity": "day",
+                  "action": "create"
+                },
+                {
+                  "entity": "day",
+                  "action": "update"
+                }
+              ]
+            }
+          },
+          {
+            "op": "service.get",
+            "ingredient": "auto-repair-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read one service that can be booked.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "service"
+            }
+          },
+          {
+            "op": "service.search",
+            "ingredient": "auto-repair-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "List the services that can be booked.",
+            "args": [
+              {
+                "key": "filters",
+                "type": "object"
+              },
+              {
+                "key": "sort",
+                "type": "string"
+              },
+              {
+                "key": "cursor",
+                "type": "string"
+              },
+              {
+                "key": "limit",
+                "type": "number"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "search",
+              "entity": "service",
+              "filter_fields": [
+                "off"
+              ],
+              "sort_fields": [
+                "_record.created_at"
+              ]
+            }
+          },
+          {
+            "op": "service.create",
+            "ingredient": "auto-repair-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Add a service that can be booked.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string"
+              },
+              {
+                "key": "values",
+                "type": "object",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "create",
+              "entity": "service"
+            }
+          },
+          {
+            "op": "service.update",
+            "ingredient": "auto-repair-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Change a service that can be booked, or stop offering it.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              },
+              {
+                "key": "expected_version",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "expected_revision",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "set",
+                "type": "object"
+              },
+              {
+                "key": "unset",
+                "type": "array"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "update",
+              "entity": "service"
+            }
+          },
+          {
+            "op": "hours.get",
+            "ingredient": "auto-repair-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read the times a car can be brought in, and how many.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "hours"
+            }
+          },
+          {
+            "op": "hours.batch",
+            "ingredient": "auto-repair-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Set the times a car can be brought in, and with the first ones a few services to start with.",
+            "args": [
+              {
+                "key": "ops",
+                "type": "array",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "batch",
+              "entity": "hours",
+              "allow": [
+                {
+                  "entity": "hours",
+                  "action": "create"
+                },
+                {
+                  "entity": "hours",
+                  "action": "update"
+                },
+                {
+                  "entity": "service",
+                  "action": "create"
+                }
+              ]
+            }
+          },
+          {
+            "op": "link.get",
+            "ingredient": "auto-repair-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Find the visit behind a driver’s link, by its fingerprint.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "link"
+            }
+          },
+          {
+            "op": "contact.get",
+            "ingredient": "auto-repair-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read whether a driver was contacted about one thing.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "contact"
+            }
+          },
+          {
+            "op": "contact.search",
+            "ingredient": "auto-repair-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "List who to contact on a day, who was contacted, and who wants no offers.",
+            "args": [
+              {
+                "key": "filters",
+                "type": "object"
+              },
+              {
+                "key": "sort",
+                "type": "string"
+              },
+              {
+                "key": "cursor",
+                "type": "string"
+              },
+              {
+                "key": "limit",
+                "type": "number"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "search",
+              "entity": "contact",
+              "filter_fields": [
+                "from",
+                "until",
+                "never",
+                "plate_print"
+              ],
+              "sort_fields": [
+                "from"
+              ]
+            }
+          },
+          {
+            "op": "contact.create",
+            "ingredient": "auto-repair-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Note that a driver was contacted.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string"
+              },
+              {
+                "key": "values",
+                "type": "object",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "create",
+              "entity": "contact"
+            }
+          },
+          {
+            "op": "contact.update",
+            "ingredient": "auto-repair-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Note that a driver was contacted, or take that back. Nothing is written when somebody changed it since it was read.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              },
+              {
+                "key": "expected_version",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "expected_revision",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "set",
+                "type": "object"
+              },
+              {
+                "key": "unset",
+                "type": "array"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "update",
+              "entity": "contact"
+            }
+          },
+          {
+            "op": "wording.get",
+            "ingredient": "auto-repair-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read the shop’s messages to drivers.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "wording"
+            }
+          },
+          {
+            "op": "wording.create",
+            "ingredient": "auto-repair-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Set the shop’s messages to drivers for the first time.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string"
+              },
+              {
+                "key": "values",
+                "type": "object",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "create",
+              "entity": "wording"
+            }
+          },
+          {
+            "op": "wording.update",
+            "ingredient": "auto-repair-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Change the shop’s messages to drivers.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              },
+              {
+                "key": "expected_version",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "expected_revision",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "set",
+                "type": "object"
+              },
+              {
+                "key": "unset",
+                "type": "array"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "update",
+              "entity": "wording"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "recipe",
+      "slug": "see-cars",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "see-car",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "receive-car",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "save-check",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "add-car-picture",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "change-car-picture",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "save-line",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "put-in-customer-words",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "send-quotation",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "email-quotation",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "record-answer",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "move-car",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "correct-car",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "hand-over-car",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "cancel-visit",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "see-my-visit",
+      "version": 1,
+      "visible": false
+    },
+    {
+      "type": "recipe",
+      "slug": "answer-quotation",
+      "version": 1,
+      "visible": false
+    },
+    {
+      "type": "recipe",
+      "slug": "ask-the-shop",
+      "version": 1,
+      "visible": false
+    },
+    {
+      "type": "recipe",
+      "slug": "set-repair-shop-rates",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "list-cars-in-shop",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "show-car-visit",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "list-declined-work",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "see-free-times",
+      "version": 1,
+      "visible": false
+    },
+    {
+      "type": "recipe",
+      "slug": "book-online",
+      "version": 1,
+      "visible": false
+    },
+    {
+      "type": "recipe",
+      "slug": "change-my-booking",
+      "version": 1,
+      "visible": false
+    },
+    {
+      "type": "recipe",
+      "slug": "see-bookings",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "see-booking",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "book-car",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "change-booking",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "notice-booking",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "end-booking",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "receive-booked-car",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "set-booking-times",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "save-booking-service",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "list-booking-services",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "close-days",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "list-bookings",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "see-who-to-contact",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "list-who-to-contact",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "see-message",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "note-contact",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "email-message",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "set-driver-messages",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "your-shop-today",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "tell-me-each-morning",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "auto-repair-layout",
+      "version": 1,
+      "visible": false
+    },
+    {
+      "type": "recipe",
+      "slug": "auto-repair-require-records-runtime",
+      "version": 1,
+      "visible": false
+    }
+  ]
+}

@@ -1,0 +1,390 @@
+{
+  "recipe_id": "receive-booked-car",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "A booked car is here",
+    "description": "Use “A booked car is here” in Recued. Only for the shop app: the car of a booking has come in. It opens the car’s visit with everything the booking says, so nothing is typed twice, and a service with a fixed price becomes its first line of work. The driver’s link stays the same.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "staff",
+      "shop",
+      "booking",
+      "reception"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "id": {
+      "label": "Booking",
+      "type": "string",
+      "help": "The booking’s id, as “See the bookings” gives it."
+    },
+    "seen": {
+      "label": "The version on the screen",
+      "type": "number",
+      "help": "The app sends it, so nobody overwrites what someone else has just changed."
+    },
+    "mileage": {
+      "label": "Mileage",
+      "type": "number",
+      "optional": true
+    },
+    "promised_on": {
+      "label": "Promised for",
+      "type": "date",
+      "optional": true
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, use “Cars in the shop” and “One car’s visit”."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "booking",
+      "op": "recued-workshop.auto-repair.booking.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.booking.record}} is_null",
+      "fail_reason": "This booking is not on the shop’s list."
+    },
+    {
+      "id": "already",
+      "transform": "compare",
+      "left": "{{step.booking.record.state}}",
+      "operator": "equal",
+      "right": "here"
+    },
+    {
+      "id": "can",
+      "transform": "any",
+      "conditions": [
+        "{{step.already}} equal true",
+        "{{step.booking.record.open}} equal true"
+      ]
+    },
+    {
+      "id": "not_over",
+      "guard": "{{step.can}} equal false",
+      "fail_reason": "This booking was cancelled. Book the car in again, or receive it without a booking."
+    },
+    {
+      "id": "beaten",
+      "transform": "all",
+      "conditions": [
+        "{{step.already}} equal false",
+        "{{config.seen}} not_equal {{step.booking.record._record.revision}}"
+      ]
+    },
+    {
+      "id": "refused",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": false,
+          "why": "first",
+          "who": "{{step.booking.record.changed_by}}",
+          "what": "{{step.booking.record.last_change}}",
+          "at": "{{step.booking.record._record.updated_at}}",
+          "id": "{{step.booking.record.id}}",
+          "revision": "{{step.booking.record._record.revision}}",
+          "say": "{{step.booking.record.changed_by}} was first: {{step.booking.record.last_change}}."
+        }
+      ],
+      "skip_when": "{{step.beaten}} equal false",
+      "stop_when": "{{step.beaten}} equal true"
+    },
+    {
+      "id": "typed_mileage",
+      "transform": "decimal_math",
+      "left": "{{config.mileage}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 0
+    },
+    {
+      "id": "unread",
+      "transform": "filter",
+      "array": [
+        {
+          "typed": "{{config.mileage}}",
+          "read": "{{step.typed_mileage}}"
+        }
+      ],
+      "conditions": [
+        {
+          "field": "typed",
+          "operator": "is_not_empty"
+        },
+        {
+          "field": "read",
+          "operator": "is_null"
+        }
+      ]
+    },
+    {
+      "id": "numbers_off",
+      "transform": "any",
+      "conditions": [
+        "{{step.unread}} is_not_empty",
+        "{{step.typed_mileage}} less 0"
+      ]
+    },
+    {
+      "id": "numbers_ok",
+      "guard": "{{step.numbers_off}} equal true",
+      "fail_reason": "Write the mileage as a whole number."
+    },
+    {
+      "id": "miles_read",
+      "transform": "to_number",
+      "input": "{{step.typed_mileage}}"
+    },
+    {
+      "id": "miles",
+      "transform": "ternary",
+      "if": "{{step.typed_mileage}}",
+      "then": "{{step.miles_read}}",
+      "else": null
+    },
+    {
+      "id": "promised",
+      "transform": "ternary",
+      "if": "{{config.promised_on}}",
+      "then": "{{config.promised_on}}",
+      "else": null
+    },
+    {
+      "id": "service_parts",
+      "transform": "split",
+      "input": "{{step.booking.record.service_ref}}",
+      "delimiter": "/"
+    },
+    {
+      "id": "service",
+      "op": "recued-workshop.auto-repair.service.get",
+      "args": {
+        "id": "{{step.service_parts.1}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.service_parts.1}} is_empty"
+    },
+    {
+      "id": "rates",
+      "op": "recued-workshop.auto-repair.rates.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "needs",
+      "transform": "map",
+      "array": [
+        "{{step.booking.record}}"
+      ],
+      "expression": {
+        "$concat": {
+          "parts": [
+            "{{item.service}}",
+            "{{item.wrong}}"
+          ],
+          "separator": ": "
+        }
+      }
+    },
+    {
+      "id": "fixed_price",
+      "transform": "all",
+      "conditions": [
+        "{{step.service.record.price}} is_not_null",
+        "{{step.service.record.price_from}} equal false",
+        "{{step.rates.record}} is_not_null"
+      ]
+    },
+    {
+      "id": "line_ops",
+      "transform": "ternary",
+      "if": "{{step.fixed_price}}",
+      "then": [
+        {
+          "entity": "line",
+          "action": "create",
+          "args": {
+            "id": "{{step.booking.record.id}}-service",
+            "values": {
+              "visit_ref": "visit/{{step.booking.record.id}}",
+              "kind": "work",
+              "what": "{{step.service.record.name}}",
+              "state": "open",
+              "plate": "{{step.booking.record.plate}}",
+              "plate_print": "{{step.booking.record.plate_print}}",
+              "car": "{{step.booking.record.car}}",
+              "quantity": "1",
+              "price": "{{step.service.record.price}}",
+              "total": "{{step.service.record.price}}",
+              "changed_by": "{{step.person.record.name}}",
+              "changed_by_id": "{{step.person.record.id}}"
+            }
+          }
+        }
+      ],
+      "else": []
+    },
+    {
+      "id": "ops",
+      "transform": "flatten",
+      "array": [
+        [
+          {
+            "entity": "booking",
+            "action": "update",
+            "args": {
+              "id": "{{step.booking.record.id}}",
+              "expected_version": 1,
+              "expected_revision": "{{step.booking.record._record.revision}}",
+              "set": {
+                "state": "here",
+                "open": false,
+                "listed": false,
+                "news": false,
+                "changed_by": "{{step.person.record.name}}",
+                "changed_by_id": "{{step.person.record.id}}",
+                "last_change": "The car is here"
+              },
+              "unset": []
+            }
+          }
+        ],
+        [
+          {
+            "entity": "visit",
+            "action": "create",
+            "args": {
+              "id": "{{step.booking.record.id}}",
+              "values": {
+                "plate": "{{step.booking.record.plate}}",
+                "plate_print": "{{step.booking.record.plate_print}}",
+                "car": "{{step.booking.record.car}}",
+                "customer_name": "{{step.booking.record.customer_name}}",
+                "customer_phone": "{{step.booking.record.customer_phone}}",
+                "customer_email": "{{step.booking.record.customer_email}}",
+                "wrong": "{{step.needs.0}}",
+                "mileage": "{{step.miles}}",
+                "promised_on": "{{step.promised}}",
+                "stage": "received",
+                "counts_as": "received",
+                "changed_by": "{{step.person.record.name}}",
+                "changed_by_id": "{{step.person.record.id}}",
+                "last_change": "Received the car",
+                "question": "",
+                "archived": false,
+                "waiting": false,
+                "cancelled": false
+              }
+            }
+          }
+        ],
+        "{{step.line_ops}}"
+      ]
+    },
+    {
+      "id": "saved",
+      "op": "recued-workshop.auto-repair.booking.batch",
+      "skip_when": "{{step.already}} equal true",
+      "args": {
+        "ops": "{{step.ops}}"
+      }
+    },
+    {
+      "id": "after",
+      "transform": "coalesce",
+      "values": [
+        "{{step.saved.results.0.record}}",
+        "{{step.booking.record}}"
+      ]
+    },
+    {
+      "id": "title",
+      "transform": "default",
+      "value": "{{step.after.plate}}",
+      "fallback": "{{step.after.car}}"
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "auto-repair-booking-{{step.after.id}}-r{{step.after._record.revision}}",
+        "values": {
+          "who": "{{step.after.changed_by}}",
+          "person_id": "{{step.after.changed_by_id}}",
+          "industry": "auto-repair",
+          "thing": "{{step.after.id}}",
+          "title": "{{step.title}}",
+          "what": "{{step.after.last_change}}"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "already": "{{step.already}}",
+          "id": "{{step.after.id}}",
+          "revision": "{{step.after._record.revision}}",
+          "state": "{{step.after.state}}",
+          "when": "{{step.after.day}} {{step.after.time}}",
+          "say": "{{step.title}} is in."
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.refused"
+      },
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

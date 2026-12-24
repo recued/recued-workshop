@@ -1,0 +1,161 @@
+{
+  "recipe_id": "list-cars-in-shop",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Cars in the shop",
+    "description": "Use “Cars in the shop” in Recued. It lists every car in the shop now: its stage, what is wrong, who drives it, when it is promised and who changed it last. Open one to read its whole visit.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "shop",
+      "workshop",
+      "cars",
+      "vehicles",
+      "repairs",
+      "customers"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair"
+  ],
+  "variables": {},
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "visits",
+      "op": "recued-workshop.auto-repair.visit.search",
+      "args": {
+        "filters": {
+          "archived": false
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all"
+    },
+    {
+      "id": "rows",
+      "transform": "map",
+      "array": "{{step.visits.records}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "stage": "{{item.stage}}",
+        "plate": "{{item.plate}}",
+        "car": "{{item.car}}",
+        "customer": "{{item.customer_name}}",
+        "wrong": "{{item.wrong}}",
+        "promised": "{{item.promised_on}}",
+        "question": "{{item.question}}",
+        "waiting": "{{item.waiting}}",
+        "agreed": "{{item.agreed}}",
+        "since": "{{item._record.created_at}}",
+        "changed": "{{item._record.updated_at}}",
+        "last_change": "{{item.last_change}}",
+        "changed_by": "{{item.changed_by}}",
+        "revision": "{{item._record.revision}}"
+      }
+    },
+    {
+      "id": "openable",
+      "transform": "map",
+      "array": "{{step.rows}}",
+      "expression": [
+        {
+          "kind": "recipe.run",
+          "label": "Open",
+          "recipe_id": "show-car-visit",
+          "config": {
+            "id": "{{item.id}}"
+          }
+        }
+      ],
+      "output_field": "actions"
+    },
+    {
+      "id": "table",
+      "transform": "to_table",
+      "array": "{{step.openable}}",
+      "columns": [
+        {
+          "field": "stage",
+          "label": "Stage"
+        },
+        {
+          "field": "plate",
+          "label": "Plate"
+        },
+        {
+          "field": "car",
+          "label": "Car"
+        },
+        {
+          "field": "customer",
+          "label": "Driver"
+        },
+        {
+          "field": "wrong",
+          "label": "What is wrong"
+        },
+        {
+          "field": "promised",
+          "label": "Promised"
+        },
+        {
+          "field": "question",
+          "label": "Question"
+        },
+        {
+          "field": "waiting",
+          "label": "With the driver"
+        },
+        {
+          "field": "agreed",
+          "label": "Said yes"
+        },
+        {
+          "field": "since",
+          "label": "Came in",
+          "format": "date"
+        },
+        {
+          "field": "changed",
+          "label": "Changed",
+          "format": "date"
+        },
+        {
+          "field": "last_change",
+          "label": "Last change"
+        },
+        {
+          "field": "changed_by",
+          "label": "By"
+        },
+        {
+          "field": "id",
+          "label": "Visit"
+        },
+        {
+          "field": "actions",
+          "label": "Actions",
+          "type": "action"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "table",
+        "source": "step.table",
+        "group_by": "stage"
+      }
+    ]
+  }
+}

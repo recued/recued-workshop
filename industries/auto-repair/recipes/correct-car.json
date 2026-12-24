@@ -1,0 +1,626 @@
+{
+  "recipe_id": "correct-car",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Correct a car’s details",
+    "description": "Use “Correct a car’s details” in Recued. Only for the shop app: it corrects the car, its driver, what is wrong, the promised day or the deposit, and clears a question the driver asked. This visit’s work and parts follow a corrected plate, so what was declined is found next time. A field not sent keeps what was there; one named in “Fields to empty” is emptied.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "staff",
+      "shop",
+      "cars"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "id": {
+      "label": "Car",
+      "type": "string",
+      "help": "The visit’s id, as the board shows it."
+    },
+    "seen": {
+      "label": "The version on the screen",
+      "type": "number",
+      "help": "The app sends it, so nobody overwrites what someone else has just changed."
+    },
+    "plate": {
+      "label": "Number plate",
+      "type": "string",
+      "default": ""
+    },
+    "car": {
+      "label": "Car",
+      "type": "string",
+      "default": "",
+      "help": "Make, model and colour, as the shop would say it."
+    },
+    "customer_name": {
+      "label": "Driver",
+      "type": "string",
+      "default": ""
+    },
+    "customer_phone": {
+      "label": "Phone",
+      "type": "string",
+      "default": ""
+    },
+    "customer_email": {
+      "label": "Email",
+      "type": "string",
+      "default": ""
+    },
+    "wrong": {
+      "label": "What is wrong",
+      "type": "long_text",
+      "default": "",
+      "help": "In the driver’s words."
+    },
+    "mileage": {
+      "label": "Mileage",
+      "type": "number",
+      "optional": true
+    },
+    "promised_on": {
+      "label": "Promised for",
+      "type": "date",
+      "optional": true
+    },
+    "deposit": {
+      "label": "Deposit",
+      "type": "number",
+      "optional": true
+    },
+    "clear": {
+      "label": "Fields to empty",
+      "type": "array",
+      "default": [],
+      "help": "The names of fields the person emptied. Any other field left empty keeps what was there."
+    },
+    "answered": {
+      "label": "The question is answered",
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, use “Cars in the shop” and “One car’s visit”."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "visit",
+      "op": "recued-workshop.auto-repair.visit.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "missing",
+      "guard": "{{step.visit.record}} is_null",
+      "fail_reason": "This car is not in the shop’s list."
+    },
+    {
+      "id": "left",
+      "guard": "{{step.visit.record.archived}} equal true",
+      "fail_reason": "This car has left the shop, so its visit cannot change any more."
+    },
+    {
+      "id": "plate_upper",
+      "transform": "uppercase",
+      "input": "{{config.plate}}"
+    },
+    {
+      "id": "plate_typed",
+      "transform": "trim",
+      "input": "{{step.plate_upper}}"
+    },
+    {
+      "id": "email_off",
+      "transform": "all",
+      "conditions": [
+        "{{config.customer_email}} is_not_empty",
+        "{{config.customer_email}} not_contains @"
+      ]
+    },
+    {
+      "id": "email_check",
+      "guard": "{{step.email_off}} equal true",
+      "fail_reason": "That email address has no @ in it."
+    },
+    {
+      "id": "typed_mileage",
+      "transform": "decimal_math",
+      "left": "{{config.mileage}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 0
+    },
+    {
+      "id": "typed_deposit",
+      "transform": "decimal_math",
+      "left": "{{config.deposit}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 4
+    },
+    {
+      "id": "unread",
+      "transform": "filter",
+      "array": [
+        {
+          "typed": "{{config.mileage}}",
+          "read": "{{step.typed_mileage}}"
+        },
+        {
+          "typed": "{{config.deposit}}",
+          "read": "{{step.typed_deposit}}"
+        }
+      ],
+      "conditions": [
+        {
+          "field": "typed",
+          "operator": "is_not_empty"
+        },
+        {
+          "field": "read",
+          "operator": "is_null"
+        }
+      ]
+    },
+    {
+      "id": "numbers_off",
+      "transform": "any",
+      "conditions": [
+        "{{step.unread}} is_not_empty",
+        "{{step.typed_mileage}} less 0",
+        "{{step.typed_deposit}} less 0"
+      ]
+    },
+    {
+      "id": "numbers_ok",
+      "guard": "{{step.numbers_off}} equal true",
+      "fail_reason": "Write the mileage as a whole number, and the deposit as a number such as 49.90."
+    },
+    {
+      "id": "was",
+      "transform": "defaults",
+      "fields": {
+        "plate": {
+          "value": "{{step.visit.record.plate}}",
+          "fallback": ""
+        },
+        "car": {
+          "value": "{{step.visit.record.car}}",
+          "fallback": ""
+        },
+        "customer_name": {
+          "value": "{{step.visit.record.customer_name}}",
+          "fallback": ""
+        },
+        "customer_phone": {
+          "value": "{{step.visit.record.customer_phone}}",
+          "fallback": ""
+        },
+        "customer_email": {
+          "value": "{{step.visit.record.customer_email}}",
+          "fallback": ""
+        },
+        "wrong": {
+          "value": "{{step.visit.record.wrong}}",
+          "fallback": ""
+        },
+        "question": {
+          "value": "{{step.visit.record.question}}",
+          "fallback": ""
+        }
+      }
+    },
+    {
+      "id": "stays",
+      "transform": "omit",
+      "source": "{{step.visit.record}}",
+      "fields": "{{config.clear}}"
+    },
+    {
+      "id": "kept",
+      "transform": "defaults",
+      "fields": {
+        "plate": {
+          "value": "{{step.stays.plate}}",
+          "fallback": ""
+        },
+        "car": {
+          "value": "{{step.stays.car}}",
+          "fallback": ""
+        },
+        "customer_name": {
+          "value": "{{step.stays.customer_name}}",
+          "fallback": ""
+        },
+        "customer_phone": {
+          "value": "{{step.stays.customer_phone}}",
+          "fallback": ""
+        },
+        "customer_email": {
+          "value": "{{step.stays.customer_email}}",
+          "fallback": ""
+        },
+        "wrong": {
+          "value": "{{step.stays.wrong}}",
+          "fallback": ""
+        }
+      }
+    },
+    {
+      "id": "deposit_was",
+      "transform": "to_number",
+      "input": "{{step.visit.record.deposit}}"
+    },
+    {
+      "id": "deposit_kept",
+      "transform": "to_number",
+      "input": "{{step.stays.deposit}}"
+    },
+    {
+      "id": "deposit_read",
+      "transform": "to_number",
+      "input": "{{step.typed_deposit}}"
+    },
+    {
+      "id": "miles_read",
+      "transform": "to_number",
+      "input": "{{step.typed_mileage}}"
+    },
+    {
+      "id": "miles",
+      "transform": "ternary",
+      "if": "{{step.typed_mileage}}",
+      "then": "{{step.miles_read}}",
+      "else": "{{step.stays.mileage}}"
+    },
+    {
+      "id": "deposit_now",
+      "transform": "ternary",
+      "if": "{{step.typed_deposit}}",
+      "then": "{{step.deposit_read}}",
+      "else": "{{step.deposit_kept}}"
+    },
+    {
+      "id": "question_now",
+      "transform": "ternary",
+      "if": "{{config.answered}}",
+      "then": "",
+      "else": "{{step.was.question}}"
+    },
+    {
+      "id": "next",
+      "transform": "defaults",
+      "fields": {
+        "plate": {
+          "value": "{{step.plate_typed}}",
+          "fallback": "{{step.kept.plate}}"
+        },
+        "car": {
+          "value": "{{config.car}}",
+          "fallback": "{{step.kept.car}}"
+        },
+        "customer_name": {
+          "value": "{{config.customer_name}}",
+          "fallback": "{{step.kept.customer_name}}"
+        },
+        "customer_phone": {
+          "value": "{{config.customer_phone}}",
+          "fallback": "{{step.kept.customer_phone}}"
+        },
+        "customer_email": {
+          "value": "{{config.customer_email}}",
+          "fallback": "{{step.kept.customer_email}}"
+        },
+        "wrong": {
+          "value": "{{config.wrong}}",
+          "fallback": "{{step.kept.wrong}}"
+        },
+        "promised_on": {
+          "value": "{{config.promised_on}}",
+          "fallback": "{{step.stays.promised_on}}"
+        },
+        "deposit": {
+          "value": "{{step.typed_deposit}}",
+          "fallback": "{{step.stays.deposit}}"
+        }
+      }
+    },
+    {
+      "id": "no_car",
+      "transform": "all",
+      "conditions": [
+        "{{step.next.plate}} is_empty",
+        "{{step.next.car}} is_empty"
+      ]
+    },
+    {
+      "id": "car_needed",
+      "guard": "{{step.no_car}} equal true",
+      "fail_reason": "Write the number plate, or what car it is."
+    },
+    {
+      "id": "no_driver",
+      "transform": "all",
+      "conditions": [
+        "{{step.next.customer_name}} is_empty",
+        "{{step.next.customer_phone}} is_empty"
+      ]
+    },
+    {
+      "id": "driver_needed",
+      "guard": "{{step.no_driver}} equal true",
+      "fail_reason": "Write who the driver is: a name or a phone number."
+    },
+    {
+      "id": "wrong_needed",
+      "guard": "{{step.next.wrong}} is_empty",
+      "fail_reason": "Write what the car came in for."
+    },
+    {
+      "id": "already",
+      "transform": "all",
+      "conditions": [
+        "{{step.next.plate}} equal {{step.was.plate}}",
+        "{{step.next.car}} equal {{step.was.car}}",
+        "{{step.next.customer_name}} equal {{step.was.customer_name}}",
+        "{{step.next.customer_phone}} equal {{step.was.customer_phone}}",
+        "{{step.next.customer_email}} equal {{step.was.customer_email}}",
+        "{{step.next.wrong}} equal {{step.was.wrong}}",
+        "{{step.next.promised_on}} equal {{step.visit.record.promised_on}}",
+        "{{step.question_now}} equal {{step.was.question}}",
+        "{{step.miles}} equal {{step.visit.record.mileage}}",
+        "{{step.deposit_now}} equal {{step.deposit_was}}"
+      ]
+    },
+    {
+      "id": "beaten",
+      "transform": "all",
+      "conditions": [
+        "{{step.already}} equal false",
+        "{{config.seen}} not_equal {{step.visit.record._record.revision}}"
+      ]
+    },
+    {
+      "id": "refused",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": false,
+          "why": "first",
+          "who": "{{step.visit.record.changed_by}}",
+          "what": "{{step.visit.record.last_change}}",
+          "at": "{{step.visit.record._record.updated_at}}",
+          "id": "{{step.visit.record.id}}",
+          "revision": "{{step.visit.record._record.revision}}",
+          "say": "{{step.visit.record.changed_by}} was first: {{step.visit.record.last_change}}."
+        }
+      ],
+      "skip_when": "{{step.beaten}} equal false",
+      "stop_when": "{{step.beaten}} equal true"
+    },
+    {
+      "id": "title",
+      "transform": "default",
+      "value": "{{step.visit.record.plate}}",
+      "fallback": "{{step.visit.record.car}}"
+    },
+    {
+      "id": "plate_tight",
+      "transform": "replace",
+      "input": "{{step.next.plate}}",
+      "pattern": " ",
+      "replacement": "",
+      "all": true
+    },
+    {
+      "id": "plate_letters",
+      "transform": "replace",
+      "input": "{{step.plate_tight}}",
+      "pattern": "-",
+      "replacement": "",
+      "all": true
+    },
+    {
+      "id": "plate_sha",
+      "transform": "sha256",
+      "input": "{{step.plate_letters}}"
+    },
+    {
+      "id": "plate_short",
+      "transform": "truncate",
+      "input": "{{step.plate_sha}}",
+      "max_length": 12,
+      "suffix": ""
+    },
+    {
+      "id": "plate_number",
+      "transform": "to_number",
+      "input": "0x{{step.plate_short}}"
+    },
+    {
+      "id": "plate_print",
+      "transform": "ternary",
+      "if": "{{step.plate_letters}}",
+      "then": "{{step.plate_number}}",
+      "else": null
+    },
+    {
+      "id": "same_car",
+      "transform": "all",
+      "conditions": [
+        "{{step.next.plate}} equal {{step.was.plate}}",
+        "{{step.next.car}} equal {{step.was.car}}"
+      ]
+    },
+    {
+      "id": "its_lines",
+      "op": "recued-workshop.auto-repair.line.search",
+      "args": {
+        "filters": {
+          "visit_ref": "visit/{{step.visit.record.id}}"
+        },
+        "limit": 99
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.same_car}} equal true"
+    },
+    {
+      "id": "line_ops",
+      "transform": "map",
+      "array": "{{step.its_lines.records}}",
+      "expression": {
+        "entity": "line",
+        "action": "update",
+        "args": {
+          "id": "{{item.id}}",
+          "expected_version": 1,
+          "expected_revision": "{{item._record.revision}}",
+          "set": {
+            "plate": "{{step.next.plate}}",
+            "plate_print": "{{step.plate_print}}",
+            "car": "{{step.next.car}}",
+            "changed_by": "{{step.person.record.name}}",
+            "changed_by_id": "{{step.person.record.id}}"
+          }
+        }
+      }
+    },
+    {
+      "id": "main_ops",
+      "transform": "flatten",
+      "array": [
+        [
+          {
+            "entity": "visit",
+            "action": "update",
+            "args": {
+              "id": "{{step.visit.record.id}}",
+              "expected_version": 1,
+              "expected_revision": "{{step.visit.record._record.revision}}",
+              "set": {
+                "plate": "{{step.next.plate}}",
+                "car": "{{step.next.car}}",
+                "customer_name": "{{step.next.customer_name}}",
+                "customer_phone": "{{step.next.customer_phone}}",
+                "customer_email": "{{step.next.customer_email}}",
+                "wrong": "{{step.next.wrong}}",
+                "promised_on": "{{step.next.promised_on}}",
+                "deposit": "{{step.next.deposit}}",
+                "plate_print": "{{step.plate_print}}",
+                "mileage": "{{step.miles}}",
+                "question": "{{step.question_now}}",
+                "changed_by": "{{step.person.record.name}}",
+                "changed_by_id": "{{step.person.record.id}}",
+                "last_change": "Corrected the details"
+              },
+              "unset": []
+            }
+          }
+        ]
+      ]
+    },
+    {
+      "id": "ops",
+      "transform": "flatten",
+      "array": [
+        "{{step.main_ops}}",
+        "{{step.line_ops}}"
+      ]
+    },
+    {
+      "id": "saved",
+      "op": "recued-workshop.auto-repair.visit.batch",
+      "skip_when": "{{step.already}} equal true",
+      "args": {
+        "ops": "{{step.ops}}"
+      }
+    },
+    {
+      "id": "after",
+      "transform": "coalesce",
+      "values": [
+        "{{step.saved.results.0.record}}",
+        "{{step.visit.record}}"
+      ]
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "auto-repair-{{step.after.id}}-r{{step.after._record.revision}}",
+        "values": {
+          "who": "{{step.after.changed_by}}",
+          "person_id": "{{step.after.changed_by_id}}",
+          "industry": "auto-repair",
+          "thing": "{{step.after.id}}",
+          "title": "{{step.title}}",
+          "what": "{{step.after.last_change}}"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "already": "{{step.already}}",
+          "id": "{{step.after.id}}",
+          "revision": "{{step.after._record.revision}}",
+          "stage": "{{step.after.stage}}",
+          "say": "Saved."
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.refused"
+      },
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

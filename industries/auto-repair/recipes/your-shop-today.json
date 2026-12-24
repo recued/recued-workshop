@@ -1,0 +1,601 @@
+{
+  "recipe_id": "your-shop-today",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Your shop today",
+    "description": "Use “Your shop today” in Recued. It shows how the day stands: which cars come in, what waits for an answer from the shop or from a driver, what was promised for today or before and is not ready, what is ready to collect, and which parts are on order. It answers “what is on today?”, “what is late?” and “which cars wait for parts?”. It changes nothing.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "shop",
+      "workshop",
+      "cars",
+      "bookings",
+      "jobs",
+      "agenda",
+      "priorities"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair"
+  ],
+  "variables": {},
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "today",
+      "transform": "date_format",
+      "date": "{{step.now}}",
+      "format": "YYYY-MM-DD",
+      "time_zone": "{{context.server.time_zone}}"
+    },
+    {
+      "id": "today_ms",
+      "transform": "date_parse",
+      "input": "{{step.today}}T00:00:00Z"
+    },
+    {
+      "id": "visit",
+      "op": "recued-workshop.auto-repair.visit.search",
+      "args": {
+        "filters": {
+          "archived": false
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all"
+    },
+    {
+      "id": "booking",
+      "op": "recued-workshop.auto-repair.booking.search",
+      "args": {
+        "filters": {
+          "open": true
+        },
+        "sort": "day",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all"
+    },
+    {
+      "id": "line",
+      "op": "recued-workshop.auto-repair.line.search",
+      "args": {
+        "filters": {
+          "state": "ordered"
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all"
+    },
+    {
+      "id": "cars",
+      "transform": "map",
+      "array": "{{step.visit.records}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "plate": "{{item.plate}}",
+        "car": "{{item.car}}",
+        "customer": "{{item.customer_name}}",
+        "phone": "{{item.customer_phone}}",
+        "stage": "{{item.counts_as}}",
+        "promised": "{{item.promised_on}}",
+        "promised_ms": "{{item.promised_on | date_ms}}",
+        "question": "{{item.question}}",
+        "waiting": "{{item.waiting}}",
+        "wrong": "{{item.wrong}}",
+        "changed": "{{item._record.updated_at}}",
+        "actions": [
+          {
+            "kind": "recipe.run",
+            "label": "Open",
+            "recipe_id": "show-car-visit",
+            "config": {
+              "id": "{{item.id}}"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "booked",
+      "transform": "map",
+      "array": "{{step.booking.records}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "day": "{{item.day}}",
+        "day_ms": "{{item.day | date_ms}}",
+        "time": "{{item.time}}",
+        "at": "{{item.at}}",
+        "plate": "{{item.plate}}",
+        "car": "{{item.car}}",
+        "customer": "{{item.customer_name}}",
+        "phone": "{{item.customer_phone}}",
+        "needs": {
+          "$concat": {
+            "parts": [
+              "{{item.service}}",
+              "{{item.wrong}}"
+            ],
+            "separator": ": "
+          }
+        },
+        "state": "{{item.state}}",
+        "news": "{{item.news}}",
+        "what": "Booked for {{item.day}} at {{item.time}}. {{item.last_change}}"
+      }
+    },
+    {
+      "id": "booked_today",
+      "transform": "filter",
+      "array": "{{step.booked}}",
+      "field": "day",
+      "operator": "equal",
+      "value": "{{step.today}}"
+    },
+    {
+      "id": "coming",
+      "transform": "sort",
+      "array": "{{step.booked_today}}",
+      "field": "at",
+      "direction": "asc"
+    },
+    {
+      "id": "missed",
+      "transform": "filter",
+      "array": "{{step.booked}}",
+      "field": "day_ms",
+      "operator": "less",
+      "value": "{{step.today_ms}}"
+    },
+    {
+      "id": "questions",
+      "transform": "filter",
+      "array": "{{step.cars}}",
+      "field": "question",
+      "operator": "is_not_empty"
+    },
+    {
+      "id": "question_rows",
+      "transform": "map",
+      "array": "{{step.questions}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "plate": "{{item.plate}}",
+        "car": "{{item.car}}",
+        "customer": "{{item.customer}}",
+        "phone": "{{item.phone}}",
+        "what": "{{item.question}}"
+      }
+    },
+    {
+      "id": "from_drivers",
+      "transform": "filter",
+      "array": "{{step.booked}}",
+      "mode": "any",
+      "conditions": [
+        {
+          "field": "state",
+          "operator": "equal",
+          "value": "asked"
+        },
+        {
+          "field": "news",
+          "operator": "equal",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "for_shop",
+      "transform": "flatten",
+      "array": [
+        "{{step.question_rows}}",
+        "{{step.from_drivers}}"
+      ]
+    },
+    {
+      "id": "for_driver",
+      "transform": "filter",
+      "array": "{{step.cars}}",
+      "field": "waiting",
+      "operator": "equal",
+      "value": true
+    },
+    {
+      "id": "ready",
+      "transform": "filter",
+      "array": "{{step.cars}}",
+      "field": "stage",
+      "operator": "equal",
+      "value": "ready"
+    },
+    {
+      "id": "late",
+      "transform": "filter",
+      "array": "{{step.cars}}",
+      "conditions": [
+        {
+          "field": "promised_ms",
+          "operator": "less_or_equal",
+          "value": "{{step.today_ms}}"
+        },
+        {
+          "field": "stage",
+          "operator": "not_equal",
+          "value": "ready"
+        }
+      ]
+    },
+    {
+      "id": "parts",
+      "transform": "map",
+      "array": "{{step.line.records}}",
+      "expression": {
+        "what": "{{item.what}}",
+        "part": "{{item.part}}",
+        "plate": "{{item.plate}}",
+        "car": "{{item.car}}",
+        "promised": "{{item.promised_on}}",
+        "changed": "{{item._record.updated_at}}"
+      }
+    },
+    {
+      "id": "coming_count",
+      "transform": "count",
+      "input": "{{step.coming}}"
+    },
+    {
+      "id": "missed_count",
+      "transform": "count",
+      "input": "{{step.missed}}"
+    },
+    {
+      "id": "for_shop_count",
+      "transform": "count",
+      "input": "{{step.for_shop}}"
+    },
+    {
+      "id": "for_driver_count",
+      "transform": "count",
+      "input": "{{step.for_driver}}"
+    },
+    {
+      "id": "late_count",
+      "transform": "count",
+      "input": "{{step.late}}"
+    },
+    {
+      "id": "ready_count",
+      "transform": "count",
+      "input": "{{step.ready}}"
+    },
+    {
+      "id": "parts_count",
+      "transform": "count",
+      "input": "{{step.parts}}"
+    },
+    {
+      "id": "card",
+      "transform": "to_summary",
+      "fields": [
+        {
+          "label": "Today is",
+          "value": "{{step.today}}"
+        },
+        {
+          "label": "Comes in today",
+          "value": "{{step.coming_count}}"
+        },
+        {
+          "label": "Was booked and did not come",
+          "value": "{{step.missed_count}}"
+        },
+        {
+          "label": "Waits for the shop’s answer",
+          "value": "{{step.for_shop_count}}"
+        },
+        {
+          "label": "Waits for the driver’s answer",
+          "value": "{{step.for_driver_count}}"
+        },
+        {
+          "label": "Promised for today or before",
+          "value": "{{step.late_count}}"
+        },
+        {
+          "label": "Ready to collect",
+          "value": "{{step.ready_count}}"
+        },
+        {
+          "label": "Parts on order",
+          "value": "{{step.parts_count}}"
+        }
+      ]
+    },
+    {
+      "id": "coming_table",
+      "transform": "to_table",
+      "array": "{{step.coming}}",
+      "columns": [
+        {
+          "field": "time",
+          "label": "Time"
+        },
+        {
+          "field": "plate",
+          "label": "Plate"
+        },
+        {
+          "field": "car",
+          "label": "Car"
+        },
+        {
+          "field": "customer",
+          "label": "Driver"
+        },
+        {
+          "field": "phone",
+          "label": "Phone"
+        },
+        {
+          "field": "needs",
+          "label": "What it needs"
+        }
+      ]
+    },
+    {
+      "id": "missed_table",
+      "transform": "to_table",
+      "array": "{{step.missed}}",
+      "columns": [
+        {
+          "field": "day",
+          "label": "Day"
+        },
+        {
+          "field": "time",
+          "label": "Time"
+        },
+        {
+          "field": "plate",
+          "label": "Plate"
+        },
+        {
+          "field": "car",
+          "label": "Car"
+        },
+        {
+          "field": "customer",
+          "label": "Driver"
+        },
+        {
+          "field": "phone",
+          "label": "Phone"
+        }
+      ]
+    },
+    {
+      "id": "for_shop_table",
+      "transform": "to_table",
+      "array": "{{step.for_shop}}",
+      "columns": [
+        {
+          "field": "plate",
+          "label": "Plate"
+        },
+        {
+          "field": "car",
+          "label": "Car"
+        },
+        {
+          "field": "customer",
+          "label": "Driver"
+        },
+        {
+          "field": "phone",
+          "label": "Phone"
+        },
+        {
+          "field": "what",
+          "label": "What"
+        }
+      ]
+    },
+    {
+      "id": "for_driver_table",
+      "transform": "to_table",
+      "array": "{{step.for_driver}}",
+      "columns": [
+        {
+          "field": "plate",
+          "label": "Plate"
+        },
+        {
+          "field": "car",
+          "label": "Car"
+        },
+        {
+          "field": "customer",
+          "label": "Driver"
+        },
+        {
+          "field": "phone",
+          "label": "Phone"
+        },
+        {
+          "field": "changed",
+          "label": "Last change",
+          "format": "date"
+        },
+        {
+          "field": "actions",
+          "label": "Actions",
+          "type": "action"
+        }
+      ]
+    },
+    {
+      "id": "late_table",
+      "transform": "to_table",
+      "array": "{{step.late}}",
+      "columns": [
+        {
+          "field": "promised",
+          "label": "Promised"
+        },
+        {
+          "field": "plate",
+          "label": "Plate"
+        },
+        {
+          "field": "car",
+          "label": "Car"
+        },
+        {
+          "field": "customer",
+          "label": "Driver"
+        },
+        {
+          "field": "phone",
+          "label": "Phone"
+        },
+        {
+          "field": "wrong",
+          "label": "What is wrong"
+        },
+        {
+          "field": "actions",
+          "label": "Actions",
+          "type": "action"
+        }
+      ]
+    },
+    {
+      "id": "ready_table",
+      "transform": "to_table",
+      "array": "{{step.ready}}",
+      "columns": [
+        {
+          "field": "plate",
+          "label": "Plate"
+        },
+        {
+          "field": "car",
+          "label": "Car"
+        },
+        {
+          "field": "customer",
+          "label": "Driver"
+        },
+        {
+          "field": "phone",
+          "label": "Phone"
+        },
+        {
+          "field": "changed",
+          "label": "Last change",
+          "format": "date"
+        },
+        {
+          "field": "actions",
+          "label": "Actions",
+          "type": "action"
+        }
+      ]
+    },
+    {
+      "id": "parts_table",
+      "transform": "to_table",
+      "array": "{{step.parts}}",
+      "columns": [
+        {
+          "field": "what",
+          "label": "Part"
+        },
+        {
+          "field": "part",
+          "label": "Part number"
+        },
+        {
+          "field": "plate",
+          "label": "Plate"
+        },
+        {
+          "field": "car",
+          "label": "Car"
+        },
+        {
+          "field": "promised",
+          "label": "Ready on"
+        },
+        {
+          "field": "changed",
+          "label": "Ordered",
+          "format": "date"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "summary",
+        "source": "step.card"
+      },
+      {
+        "type": "table",
+        "source": "step.coming_table",
+        "label": "Comes in today"
+      },
+      {
+        "type": "table",
+        "source": "step.missed_table",
+        "label": "Was booked and did not come"
+      },
+      {
+        "type": "table",
+        "source": "step.for_shop_table",
+        "label": "Waits for the shop’s answer"
+      },
+      {
+        "type": "table",
+        "source": "step.for_driver_table",
+        "label": "Waits for the driver’s answer"
+      },
+      {
+        "type": "table",
+        "source": "step.late_table",
+        "label": "Promised for today or before"
+      },
+      {
+        "type": "table",
+        "source": "step.ready_table",
+        "label": "Ready to collect"
+      },
+      {
+        "type": "table",
+        "source": "step.parts_table",
+        "label": "Parts on order"
+      }
+    ]
+  }
+}

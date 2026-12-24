@@ -1,0 +1,2391 @@
+{
+ "held": {
+  "status": 200,
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "{\n  \"status\": \"awaiting_approval\",\n  \"awaiting_approval\": true,\n  \"recipe_id\": \"set-up-shop-phone\",\n  \"message\": \"This action is paused and is now queued for the user's approval before it can run. This is the expected, successful outcome for an action that needs the user's approval — it is NOT a failure. The action is already queued; do NOT call this tool again or resend it. Let the user know the action needs their approval before it can proceed. Approvals are answered in the Recued app, from the bell at the top of the page (Attention), which also opens the Approvals page. You do not have the ability to approve or bypass approvals yourself; if the user wants fewer approval interruptions, the approval card itself may offer bounded options (such as allowing repeats for this session). Do not call recued_actionStatus while you wait: until the user answers, it only reports awaiting_approval. When the user says they have answered, call recued_actionStatus once with this action_ref to learn the outcome.\",\n  \"action_ref\": \"mcpact_0970c7c8633847cca430c1f574630ac0\",\n  \"action_status\": \"awaiting_approval\",\n  \"action_query_tool\": \"recued_actionStatus\",\n  \"action_notification_method\": \"notifications/recued/action-status\"\n}"
+     }
+    ],
+    "structuredContent": {
+     "status": "awaiting_approval",
+     "awaiting_approval": true,
+     "recipe_id": "set-up-shop-phone",
+     "message": "This action is paused and is now queued for the user's approval before it can run. This is the expected, successful outcome for an action that needs the user's approval — it is NOT a failure. The action is already queued; do NOT call this tool again or resend it. Let the user know the action needs their approval before it can proceed. Approvals are answered in the Recued app, from the bell at the top of the page (Attention), which also opens the Approvals page. You do not have the ability to approve or bypass approvals yourself; if the user wants fewer approval interruptions, the approval card itself may offer bounded options (such as allowing repeats for this session). Do not call recued_actionStatus while you wait: until the user answers, it only reports awaiting_approval. When the user says they have answered, call recued_actionStatus once with this action_ref to learn the outcome.",
+     "action_ref": "mcpact_0970c7c8633847cca430c1f574630ac0",
+     "action_status": "awaiting_approval",
+     "action_query_tool": "recued_actionStatus",
+     "action_notification_method": "notifications/recued/action-status"
+    }
+   }
+  }
+ },
+ "waiting": {
+  "status": 200,
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 2,
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "{\n  \"action_ref\": \"mcpact_0970c7c8633847cca430c1f574630ac0\",\n  \"run_id\": \"20261224T061636490-6hfaa6\",\n  \"tool_name\": \"recued-workshop/set-up-shop-phone\",\n  \"status\": \"awaiting_approval\",\n  \"terminal\": false,\n  \"status_message\": \"Waiting for owner approval outside the MCP client. Do not check again until the user says they have answered.\",\n  \"approval_round\": 1,\n  \"created_at\": 1798092996507,\n  \"updated_at\": 1798092996507,\n  \"revision\": 1\n}"
+     }
+    ],
+    "structuredContent": {
+     "action_ref": "mcpact_0970c7c8633847cca430c1f574630ac0",
+     "run_id": "20261224T061636490-6hfaa6",
+     "tool_name": "recued-workshop/set-up-shop-phone",
+     "status": "awaiting_approval",
+     "terminal": false,
+     "status_message": "Waiting for owner approval outside the MCP client. Do not check again until the user says they have answered.",
+     "approval_round": 1,
+     "created_at": 1798092996507,
+     "updated_at": 1798092996507,
+     "revision": 1
+    }
+   }
+  }
+ },
+ "done_later": {
+  "status": 200,
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 3,
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "{\n  \"action_ref\": \"mcpact_0970c7c8633847cca430c1f574630ac0\",\n  \"run_id\": \"20261224T061636490-6hfaa6\",\n  \"tool_name\": \"recued-workshop/set-up-shop-phone\",\n  \"status\": \"completed\",\n  \"terminal\": true,\n  \"status_message\": \"The approved action completed.\",\n  \"approval_round\": 1,\n  \"created_at\": 1798092996507,\n  \"updated_at\": 1798092996560,\n  \"revision\": 3,\n  \"result\": {\n    \"ran_without_asking\": \"What it changed ran without asking the user, since the user approved this run before it started.\",\n    \"recipe_id\": \"set-up-shop-phone\",\n    \"recipe_hash\": \"b5235dd8\",\n    \"success\": true,\n    \"audit_exempt\": false,\n    \"output\": {\n      \"render\": [\n        {\n          \"type\": \"json\",\n          \"data\": {\n            \"done\": true,\n            \"id\": \"ct_79ca62dd-13ef-405e-9d56-ea97ec50d30f\",\n            \"name\": \"Anna\"\n          }\n        }\n      ],\n      \"sidebar\": [\n        {\n          \"type\": \"json\",\n          \"data\": {\n            \"done\": true,\n            \"id\": \"ct_79ca62dd-13ef-405e-9d56-ea97ec50d30f\",\n            \"name\": \"Anna\"\n          }\n        }\n      ]\n    },\n    \"steps\": [\n      {\n        \"id\": \"staff_only\",\n        \"type\": \"transform\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"found\",\n        \"type\": \"ingredient\",\n        \"skipped\": false,\n        \"duration_ms\": 1,\n        \"error\": null\n      },\n      {\n        \"id\": \"gone\",\n        \"type\": \"guard\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"nameless\",\n        \"type\": \"transform\",\n        \"skipped\": false,\n        \"duration_ms\": 1,\n        \"error\": null\n      },\n      {\n        \"id\": \"name_needed\",\n        \"type\": \"guard\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"added\",\n        \"type\": \"ingredient\",\n        \"skipped\": false,\n        \"duration_ms\": 4,\n        \"error\": null\n      },\n      {\n        \"id\": \"person\",\n        \"type\": \"transform\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"log\",\n        \"type\": \"ingredient\",\n        \"skipped\": false,\n        \"duration_ms\": 3,\n        \"error\": null\n      },\n      {\n        \"id\": \"answer\",\n        \"type\": \"transform\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      }\n    ],\n    \"errors\": [],\n    \"duration_ms\": 11\n  }\n}"
+     }
+    ],
+    "structuredContent": {
+     "action_ref": "mcpact_0970c7c8633847cca430c1f574630ac0",
+     "run_id": "20261224T061636490-6hfaa6",
+     "tool_name": "recued-workshop/set-up-shop-phone",
+     "status": "completed",
+     "terminal": true,
+     "status_message": "The approved action completed.",
+     "approval_round": 1,
+     "created_at": 1798092996507,
+     "updated_at": 1798092996560,
+     "revision": 3,
+     "result": {
+      "ran_without_asking": "What it changed ran without asking the user, since the user approved this run before it started.",
+      "recipe_id": "set-up-shop-phone",
+      "recipe_hash": "b5235dd8",
+      "success": true,
+      "audit_exempt": false,
+      "output": {
+       "render": [
+        {
+         "type": "json",
+         "data": {
+          "done": true,
+          "id": "ct_79ca62dd-13ef-405e-9d56-ea97ec50d30f",
+          "name": "Anna"
+         }
+        }
+       ],
+       "sidebar": [
+        {
+         "type": "json",
+         "data": {
+          "done": true,
+          "id": "ct_79ca62dd-13ef-405e-9d56-ea97ec50d30f",
+          "name": "Anna"
+         }
+        }
+       ]
+      },
+      "steps": [
+       {
+        "id": "staff_only",
+        "type": "transform",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "found",
+        "type": "ingredient",
+        "skipped": false,
+        "duration_ms": 1,
+        "error": null
+       },
+       {
+        "id": "gone",
+        "type": "guard",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "nameless",
+        "type": "transform",
+        "skipped": false,
+        "duration_ms": 1,
+        "error": null
+       },
+       {
+        "id": "name_needed",
+        "type": "guard",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "added",
+        "type": "ingredient",
+        "skipped": false,
+        "duration_ms": 4,
+        "error": null
+       },
+       {
+        "id": "person",
+        "type": "transform",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "log",
+        "type": "ingredient",
+        "skipped": false,
+        "duration_ms": 3,
+        "error": null
+       },
+       {
+        "id": "answer",
+        "type": "transform",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       }
+      ],
+      "errors": [],
+      "duration_ms": 11
+     }
+    }
+   }
+  }
+ },
+ "denied": {
+  "status": 200,
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 5,
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "{\n  \"action_ref\": \"mcpact_78d5c8cbf7984b3088021dc88370593e\",\n  \"run_id\": \"20261224T061639406-imjnki\",\n  \"tool_name\": \"recued-workshop/receive-car\",\n  \"status\": \"denied\",\n  \"terminal\": true,\n  \"status_message\": \"The owner denied the pending action.\",\n  \"message\": \"The owner said no to this. Until the owner says otherwise, don't do the same thing another way. Go on with the rest, and say what is not done.\",\n  \"approval_round\": 1,\n  \"created_at\": 1798092999441,\n  \"updated_at\": 1798092999453,\n  \"revision\": 2,\n  \"result\": {\n    \"status\": \"denied\",\n    \"denied\": true,\n    \"message\": \"User denied preflight approval for a boundary-crossing call at step 'staff_only'.\"\n  }\n}"
+     }
+    ],
+    "structuredContent": {
+     "action_ref": "mcpact_78d5c8cbf7984b3088021dc88370593e",
+     "run_id": "20261224T061639406-imjnki",
+     "tool_name": "recued-workshop/receive-car",
+     "status": "denied",
+     "terminal": true,
+     "status_message": "The owner denied the pending action.",
+     "message": "The owner said no to this. Until the owner says otherwise, don't do the same thing another way. Go on with the rest, and say what is not done.",
+     "approval_round": 1,
+     "created_at": 1798092999441,
+     "updated_at": 1798092999453,
+     "revision": 2,
+     "result": {
+      "status": "denied",
+      "denied": true,
+      "message": "User denied preflight approval for a boundary-crossing call at step 'staff_only'."
+     }
+    }
+   }
+  }
+ },
+ "refused_later": {
+  "status": 200,
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 7,
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "{\n  \"action_ref\": \"mcpact_3739571bab9e44f4940375f3b118b68c\",\n  \"run_id\": \"20261224T061642292-swivme\",\n  \"tool_name\": \"recued-workshop/receive-car\",\n  \"status\": \"failed\",\n  \"terminal\": true,\n  \"status_message\": \"The approved action resumed but did not complete successfully.\",\n  \"approval_round\": 1,\n  \"created_at\": 1798093002305,\n  \"updated_at\": 1798093002347,\n  \"revision\": 3,\n  \"result\": {\n    \"recipe_id\": \"receive-car\",\n    \"recipe_hash\": \"6dbcdfc1\",\n    \"success\": false,\n    \"audit_exempt\": false,\n    \"output\": {\n      \"render\": [\n        {\n          \"type\": \"json\"\n        }\n      ],\n      \"sidebar\": [\n        {\n          \"type\": \"json\"\n        }\n      ]\n    },\n    \"steps\": [\n      {\n        \"id\": \"staff_only\",\n        \"type\": \"transform\",\n        \"skipped\": false,\n        \"duration_ms\": 1,\n        \"error\": null\n      },\n      {\n        \"id\": \"person\",\n        \"type\": \"ingredient\",\n        \"skipped\": false,\n        \"duration_ms\": 2,\n        \"error\": null\n      },\n      {\n        \"id\": \"listed\",\n        \"type\": \"guard\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"here\",\n        \"type\": \"guard\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"tap_needed\",\n        \"type\": \"guard\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"link_length\",\n        \"type\": \"transform\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"plate_upper\",\n        \"type\": \"transform\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"plate_typed\",\n        \"type\": \"transform\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"email_off\",\n        \"type\": \"transform\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"email_check\",\n        \"type\": \"guard\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"typed_mileage\",\n        \"type\": \"transform\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"typed_deposit\",\n        \"type\": \"transform\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"unread\",\n        \"type\": \"transform\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"numbers_off\",\n        \"type\": \"transform\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"numbers_ok\",\n        \"type\": \"guard\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"no_car\",\n        \"type\": \"transform\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"car_needed\",\n        \"type\": \"guard\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"no_driver\",\n        \"type\": \"transform\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"driver_needed\",\n        \"type\": \"guard\",\n        \"skipped\": false,\n        \"duration_ms\": 1,\n        \"error\": {\n          \"error_id\": \"receive-car:driver_needed:1798093002344\",\n          \"code\": \"RECIPE_GUARD_TRIGGERED\",\n          \"message\": \"Write who the driver is: a name or a phone number.\",\n          \"severity\": \"warn\",\n          \"source\": {\n            \"recipe_id\": \"receive-car\",\n            \"step_id\": \"driver_needed\",\n            \"ingredient_slug\": null\n          },\n          \"details\": {},\n          \"timestamp\": \"2026-12-24T06:16:42.344Z\",\n          \"retryable\": false\n        }\n      }\n    ],\n    \"errors\": [\n      {\n        \"error_id\": \"receive-car:driver_needed:1798093002344\",\n        \"code\": \"RECIPE_GUARD_TRIGGERED\",\n        \"message\": \"Write who the driver is: a name or a phone number.\",\n        \"severity\": \"warn\",\n        \"source\": {\n          \"recipe_id\": \"receive-car\",\n          \"step_id\": \"driver_needed\",\n          \"ingredient_slug\": null\n        },\n        \"details\": {},\n        \"timestamp\": \"2026-12-24T06:16:42.344Z\",\n        \"retryable\": false\n      }\n    ],\n    \"duration_ms\": 7\n  }\n}"
+     }
+    ],
+    "structuredContent": {
+     "action_ref": "mcpact_3739571bab9e44f4940375f3b118b68c",
+     "run_id": "20261224T061642292-swivme",
+     "tool_name": "recued-workshop/receive-car",
+     "status": "failed",
+     "terminal": true,
+     "status_message": "The approved action resumed but did not complete successfully.",
+     "approval_round": 1,
+     "created_at": 1798093002305,
+     "updated_at": 1798093002347,
+     "revision": 3,
+     "result": {
+      "recipe_id": "receive-car",
+      "recipe_hash": "6dbcdfc1",
+      "success": false,
+      "audit_exempt": false,
+      "output": {
+       "render": [
+        {
+         "type": "json"
+        }
+       ],
+       "sidebar": [
+        {
+         "type": "json"
+        }
+       ]
+      },
+      "steps": [
+       {
+        "id": "staff_only",
+        "type": "transform",
+        "skipped": false,
+        "duration_ms": 1,
+        "error": null
+       },
+       {
+        "id": "person",
+        "type": "ingredient",
+        "skipped": false,
+        "duration_ms": 2,
+        "error": null
+       },
+       {
+        "id": "listed",
+        "type": "guard",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "here",
+        "type": "guard",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "tap_needed",
+        "type": "guard",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "link_length",
+        "type": "transform",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "plate_upper",
+        "type": "transform",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "plate_typed",
+        "type": "transform",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "email_off",
+        "type": "transform",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "email_check",
+        "type": "guard",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "typed_mileage",
+        "type": "transform",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "typed_deposit",
+        "type": "transform",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "unread",
+        "type": "transform",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "numbers_off",
+        "type": "transform",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "numbers_ok",
+        "type": "guard",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "no_car",
+        "type": "transform",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "car_needed",
+        "type": "guard",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "no_driver",
+        "type": "transform",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "driver_needed",
+        "type": "guard",
+        "skipped": false,
+        "duration_ms": 1,
+        "error": {
+         "error_id": "receive-car:driver_needed:1798093002344",
+         "code": "RECIPE_GUARD_TRIGGERED",
+         "message": "Write who the driver is: a name or a phone number.",
+         "severity": "warn",
+         "source": {
+          "recipe_id": "receive-car",
+          "step_id": "driver_needed",
+          "ingredient_slug": null
+         },
+         "details": {},
+         "timestamp": "2026-12-24T06:16:42.344Z",
+         "retryable": false
+        }
+       }
+      ],
+      "errors": [
+       {
+        "error_id": "receive-car:driver_needed:1798093002344",
+        "code": "RECIPE_GUARD_TRIGGERED",
+        "message": "Write who the driver is: a name or a phone number.",
+        "severity": "warn",
+        "source": {
+         "recipe_id": "receive-car",
+         "step_id": "driver_needed",
+         "ingredient_slug": null
+        },
+        "details": {},
+        "timestamp": "2026-12-24T06:16:42.344Z",
+        "retryable": false
+       }
+      ],
+      "duration_ms": 7
+     }
+    }
+   }
+  }
+ },
+ "done": {
+  "status": 200,
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 8,
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "{\n  \"ran_without_asking\": \"What it changed ran without asking the user, since the user chose “Always” for this app and this recipe. If the user asks you to check with them first again, recued_stopAllowing gives that up.\",\n  \"recipe_id\": \"receive-car\",\n  \"recipe_hash\": \"6dbcdfc1\",\n  \"success\": true,\n  \"audit_exempt\": false,\n  \"output\": {\n    \"render\": [\n      {\n        \"type\": \"json\",\n        \"data\": {\n          \"done\": true,\n          \"already\": false,\n          \"id\": \"80d711129e33482f01048d85\",\n          \"revision\": 0,\n          \"stage\": \"received\",\n          \"say\": \"3333 YES is in.\"\n        }\n      }\n    ],\n    \"sidebar\": [\n      {\n        \"type\": \"json\",\n        \"data\": {\n          \"done\": true,\n          \"already\": false,\n          \"id\": \"80d711129e33482f01048d85\",\n          \"revision\": 0,\n          \"stage\": \"received\",\n          \"say\": \"3333 YES is in.\"\n        }\n      }\n    ]\n  },\n  \"steps\": [\n    {\n      \"id\": \"staff_only\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"person\",\n      \"type\": \"ingredient\",\n      \"skipped\": false,\n      \"duration_ms\": 1,\n      \"error\": null\n    },\n    {\n      \"id\": \"listed\",\n      \"type\": \"guard\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"here\",\n      \"type\": \"guard\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"tap_needed\",\n      \"type\": \"guard\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"link_length\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"plate_upper\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"plate_typed\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"email_off\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"email_check\",\n      \"type\": \"guard\",\n      \"skipped\": false,\n      \"duration_ms\": 1,\n      \"error\": null\n    },\n    {\n      \"id\": \"typed_mileage\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"typed_deposit\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"unread\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"numbers_off\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"numbers_ok\",\n      \"type\": \"guard\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"no_car\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"car_needed\",\n      \"type\": \"guard\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"no_driver\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"driver_needed\",\n      \"type\": \"guard\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"wrong_needed\",\n      \"type\": \"guard\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"visit\",\n      \"type\": \"ingredient\",\n      \"skipped\": false,\n      \"duration_ms\": 1,\n      \"error\": null\n    },\n    {\n      \"id\": \"already\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"plate_tight\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"plate_letters\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"plate_sha\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"plate_short\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"plate_number\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"plate_print\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"miles_read\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"miles\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"promised\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"opened\",\n      \"type\": \"ingredient\",\n      \"skipped\": false,\n      \"duration_ms\": 22,\n      \"error\": null\n    },\n    {\n      \"id\": \"after\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"title\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"log\",\n      \"type\": \"ingredient\",\n      \"skipped\": false,\n      \"duration_ms\": 2,\n      \"error\": null\n    },\n    {\n      \"id\": \"answer\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    }\n  ],\n  \"errors\": [],\n  \"duration_ms\": 30\n}"
+     }
+    ],
+    "structuredContent": {
+     "ran_without_asking": "What it changed ran without asking the user, since the user chose “Always” for this app and this recipe. If the user asks you to check with them first again, recued_stopAllowing gives that up.",
+     "recipe_id": "receive-car",
+     "recipe_hash": "6dbcdfc1",
+     "success": true,
+     "audit_exempt": false,
+     "output": {
+      "render": [
+       {
+        "type": "json",
+        "data": {
+         "done": true,
+         "already": false,
+         "id": "80d711129e33482f01048d85",
+         "revision": 0,
+         "stage": "received",
+         "say": "3333 YES is in."
+        }
+       }
+      ],
+      "sidebar": [
+       {
+        "type": "json",
+        "data": {
+         "done": true,
+         "already": false,
+         "id": "80d711129e33482f01048d85",
+         "revision": 0,
+         "stage": "received",
+         "say": "3333 YES is in."
+        }
+       }
+      ]
+     },
+     "steps": [
+      {
+       "id": "staff_only",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "person",
+       "type": "ingredient",
+       "skipped": false,
+       "duration_ms": 1,
+       "error": null
+      },
+      {
+       "id": "listed",
+       "type": "guard",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "here",
+       "type": "guard",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "tap_needed",
+       "type": "guard",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "link_length",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "plate_upper",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "plate_typed",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "email_off",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "email_check",
+       "type": "guard",
+       "skipped": false,
+       "duration_ms": 1,
+       "error": null
+      },
+      {
+       "id": "typed_mileage",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "typed_deposit",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "unread",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "numbers_off",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "numbers_ok",
+       "type": "guard",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "no_car",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "car_needed",
+       "type": "guard",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "no_driver",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "driver_needed",
+       "type": "guard",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "wrong_needed",
+       "type": "guard",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "visit",
+       "type": "ingredient",
+       "skipped": false,
+       "duration_ms": 1,
+       "error": null
+      },
+      {
+       "id": "already",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "plate_tight",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "plate_letters",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "plate_sha",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "plate_short",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "plate_number",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "plate_print",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "miles_read",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "miles",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "promised",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "opened",
+       "type": "ingredient",
+       "skipped": false,
+       "duration_ms": 22,
+       "error": null
+      },
+      {
+       "id": "after",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "title",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "log",
+       "type": "ingredient",
+       "skipped": false,
+       "duration_ms": 2,
+       "error": null
+      },
+      {
+       "id": "answer",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      }
+     ],
+     "errors": [],
+     "duration_ms": 30
+    }
+   }
+  }
+ },
+ "refused": {
+  "status": 200,
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 9,
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "{\n  \"recipe_id\": \"receive-car\",\n  \"recipe_hash\": \"6dbcdfc1\",\n  \"success\": false,\n  \"audit_exempt\": false,\n  \"output\": {\n    \"render\": [\n      {\n        \"type\": \"json\"\n      }\n    ],\n    \"sidebar\": [\n      {\n        \"type\": \"json\"\n      }\n    ]\n  },\n  \"steps\": [\n    {\n      \"id\": \"staff_only\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"person\",\n      \"type\": \"ingredient\",\n      \"skipped\": false,\n      \"duration_ms\": 2,\n      \"error\": null\n    },\n    {\n      \"id\": \"listed\",\n      \"type\": \"guard\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"here\",\n      \"type\": \"guard\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"tap_needed\",\n      \"type\": \"guard\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"link_length\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"plate_upper\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"plate_typed\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"email_off\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"email_check\",\n      \"type\": \"guard\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"typed_mileage\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"typed_deposit\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"unread\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 1,\n      \"error\": null\n    },\n    {\n      \"id\": \"numbers_off\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"numbers_ok\",\n      \"type\": \"guard\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"no_car\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"car_needed\",\n      \"type\": \"guard\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"no_driver\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"driver_needed\",\n      \"type\": \"guard\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": {\n        \"error_id\": \"receive-car:driver_needed:1798093005440\",\n        \"code\": \"RECIPE_GUARD_TRIGGERED\",\n        \"message\": \"Write who the driver is: a name or a phone number.\",\n        \"severity\": \"warn\",\n        \"source\": {\n          \"recipe_id\": \"receive-car\",\n          \"step_id\": \"driver_needed\",\n          \"ingredient_slug\": null\n        },\n        \"details\": {},\n        \"timestamp\": \"2026-12-24T06:16:45.440Z\",\n        \"retryable\": false\n      }\n    }\n  ],\n  \"errors\": [\n    {\n      \"error_id\": \"receive-car:driver_needed:1798093005440\",\n      \"code\": \"RECIPE_GUARD_TRIGGERED\",\n      \"message\": \"Write who the driver is: a name or a phone number.\",\n      \"severity\": \"warn\",\n      \"source\": {\n        \"recipe_id\": \"receive-car\",\n        \"step_id\": \"driver_needed\",\n        \"ingredient_slug\": null\n      },\n      \"details\": {},\n      \"timestamp\": \"2026-12-24T06:16:45.440Z\",\n      \"retryable\": false\n    }\n  ],\n  \"duration_ms\": 7\n}"
+     }
+    ],
+    "structuredContent": {
+     "recipe_id": "receive-car",
+     "recipe_hash": "6dbcdfc1",
+     "success": false,
+     "audit_exempt": false,
+     "output": {
+      "render": [
+       {
+        "type": "json"
+       }
+      ],
+      "sidebar": [
+       {
+        "type": "json"
+       }
+      ]
+     },
+     "steps": [
+      {
+       "id": "staff_only",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "person",
+       "type": "ingredient",
+       "skipped": false,
+       "duration_ms": 2,
+       "error": null
+      },
+      {
+       "id": "listed",
+       "type": "guard",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "here",
+       "type": "guard",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "tap_needed",
+       "type": "guard",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "link_length",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "plate_upper",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "plate_typed",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "email_off",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "email_check",
+       "type": "guard",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "typed_mileage",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "typed_deposit",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "unread",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 1,
+       "error": null
+      },
+      {
+       "id": "numbers_off",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "numbers_ok",
+       "type": "guard",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "no_car",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "car_needed",
+       "type": "guard",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "no_driver",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "driver_needed",
+       "type": "guard",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": {
+        "error_id": "receive-car:driver_needed:1798093005440",
+        "code": "RECIPE_GUARD_TRIGGERED",
+        "message": "Write who the driver is: a name or a phone number.",
+        "severity": "warn",
+        "source": {
+         "recipe_id": "receive-car",
+         "step_id": "driver_needed",
+         "ingredient_slug": null
+        },
+        "details": {},
+        "timestamp": "2026-12-24T06:16:45.440Z",
+        "retryable": false
+       }
+      }
+     ],
+     "errors": [
+      {
+       "error_id": "receive-car:driver_needed:1798093005440",
+       "code": "RECIPE_GUARD_TRIGGERED",
+       "message": "Write who the driver is: a name or a phone number.",
+       "severity": "warn",
+       "source": {
+        "recipe_id": "receive-car",
+        "step_id": "driver_needed",
+        "ingredient_slug": null
+       },
+       "details": {},
+       "timestamp": "2026-12-24T06:16:45.440Z",
+       "retryable": false
+      }
+     ],
+     "duration_ms": 7
+    }
+   }
+  }
+ },
+ "no_ai": {
+  "status": 200,
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 13,
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "{\n  \"recipe_id\": \"put-in-customer-words\",\n  \"recipe_hash\": \"91cfc879\",\n  \"success\": false,\n  \"audit_exempt\": false,\n  \"output\": {\n    \"render\": [\n      {\n        \"type\": \"json\",\n        \"data\": null\n      },\n      {\n        \"type\": \"json\"\n      }\n    ],\n    \"sidebar\": [\n      {\n        \"type\": \"json\",\n        \"data\": null\n      },\n      {\n        \"type\": \"json\"\n      }\n    ]\n  },\n  \"steps\": [\n    {\n      \"id\": \"staff_only\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"person\",\n      \"type\": \"ingredient\",\n      \"skipped\": false,\n      \"duration_ms\": 1,\n      \"error\": null\n    },\n    {\n      \"id\": \"listed\",\n      \"type\": \"guard\",\n      \"skipped\": false,\n      \"duration_ms\": 1,\n      \"error\": null\n    },\n    {\n      \"id\": \"here\",\n      \"type\": \"guard\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"visit\",\n      \"type\": \"ingredient\",\n      \"skipped\": false,\n      \"duration_ms\": 1,\n      \"error\": null\n    },\n    {\n      \"id\": \"missing\",\n      \"type\": \"guard\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"left\",\n      \"type\": \"guard\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"lines_found\",\n      \"type\": \"ingredient\",\n      \"skipped\": false,\n      \"duration_ms\": 1,\n      \"error\": null\n    },\n    {\n      \"id\": \"wordless\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"refused\",\n      \"type\": \"transform\",\n      \"skipped\": true,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"checks_found\",\n      \"type\": \"ingredient\",\n      \"skipped\": false,\n      \"duration_ms\": 2,\n      \"error\": null\n    },\n    {\n      \"id\": \"notes\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"noted\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"to_write\",\n      \"type\": \"transform\",\n      \"skipped\": false,\n      \"duration_ms\": 0,\n      \"error\": null\n    },\n    {\n      \"id\": \"written\",\n      \"type\": \"ingredient\",\n      \"skipped\": false,\n      \"duration_ms\": 4,\n      \"error\": {\n        \"error_id\": \"put-in-customer-words:written:1798093014440\",\n        \"code\": \"AI_LLM_UNAVAILABLE\",\n        \"message\": \"No LLM source matches requirements (speed: fast, json)\",\n        \"severity\": \"error\",\n        \"source\": {\n          \"recipe_id\": \"put-in-customer-words\",\n          \"step_id\": \"written\",\n          \"ingredient_slug\": null\n        },\n        \"details\": {},\n        \"timestamp\": \"2026-12-24T06:16:54.441Z\",\n        \"retryable\": false\n      }\n    }\n  ],\n  \"errors\": [\n    {\n      \"error_id\": \"put-in-customer-words:written:1798093014440\",\n      \"code\": \"AI_LLM_UNAVAILABLE\",\n      \"message\": \"No LLM source matches requirements (speed: fast, json)\",\n      \"severity\": \"error\",\n      \"source\": {\n        \"recipe_id\": \"put-in-customer-words\",\n        \"step_id\": \"written\",\n        \"ingredient_slug\": null\n      },\n      \"details\": {},\n      \"timestamp\": \"2026-12-24T06:16:54.441Z\",\n      \"retryable\": false\n    }\n  ],\n  \"duration_ms\": 12\n}"
+     }
+    ],
+    "structuredContent": {
+     "recipe_id": "put-in-customer-words",
+     "recipe_hash": "91cfc879",
+     "success": false,
+     "audit_exempt": false,
+     "output": {
+      "render": [
+       {
+        "type": "json",
+        "data": null
+       },
+       {
+        "type": "json"
+       }
+      ],
+      "sidebar": [
+       {
+        "type": "json",
+        "data": null
+       },
+       {
+        "type": "json"
+       }
+      ]
+     },
+     "steps": [
+      {
+       "id": "staff_only",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "person",
+       "type": "ingredient",
+       "skipped": false,
+       "duration_ms": 1,
+       "error": null
+      },
+      {
+       "id": "listed",
+       "type": "guard",
+       "skipped": false,
+       "duration_ms": 1,
+       "error": null
+      },
+      {
+       "id": "here",
+       "type": "guard",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "visit",
+       "type": "ingredient",
+       "skipped": false,
+       "duration_ms": 1,
+       "error": null
+      },
+      {
+       "id": "missing",
+       "type": "guard",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "left",
+       "type": "guard",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "lines_found",
+       "type": "ingredient",
+       "skipped": false,
+       "duration_ms": 1,
+       "error": null
+      },
+      {
+       "id": "wordless",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "refused",
+       "type": "transform",
+       "skipped": true,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "checks_found",
+       "type": "ingredient",
+       "skipped": false,
+       "duration_ms": 2,
+       "error": null
+      },
+      {
+       "id": "notes",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "noted",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "to_write",
+       "type": "transform",
+       "skipped": false,
+       "duration_ms": 0,
+       "error": null
+      },
+      {
+       "id": "written",
+       "type": "ingredient",
+       "skipped": false,
+       "duration_ms": 4,
+       "error": {
+        "error_id": "put-in-customer-words:written:1798093014440",
+        "code": "AI_LLM_UNAVAILABLE",
+        "message": "No LLM source matches requirements (speed: fast, json)",
+        "severity": "error",
+        "source": {
+         "recipe_id": "put-in-customer-words",
+         "step_id": "written",
+         "ingredient_slug": null
+        },
+        "details": {},
+        "timestamp": "2026-12-24T06:16:54.441Z",
+        "retryable": false
+       }
+      }
+     ],
+     "errors": [
+      {
+       "error_id": "put-in-customer-words:written:1798093014440",
+       "code": "AI_LLM_UNAVAILABLE",
+       "message": "No LLM source matches requirements (speed: fast, json)",
+       "severity": "error",
+       "source": {
+        "recipe_id": "put-in-customer-words",
+        "step_id": "written",
+        "ingredient_slug": null
+       },
+       "details": {},
+       "timestamp": "2026-12-24T06:16:54.441Z",
+       "retryable": false
+      }
+     ],
+     "duration_ms": 12
+    }
+   }
+  }
+ },
+ "switch_off": {
+  "status": 200,
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 21,
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "{\n  \"action_ref\": \"mcpact_f9775f5128104cf6909917f186ec99e7\",\n  \"run_id\": \"20261224T061656870-9ryrl4\",\n  \"tool_name\": \"recued-workshop/email-quotation\",\n  \"status\": \"failed\",\n  \"terminal\": true,\n  \"status_message\": \"The approved action resumed but did not complete successfully.\",\n  \"approval_round\": 1,\n  \"created_at\": 1798093016885,\n  \"updated_at\": 1798093016938,\n  \"revision\": 3,\n  \"result\": {\n    \"recipe_id\": \"email-quotation\",\n    \"recipe_hash\": \"55be33de\",\n    \"success\": false,\n    \"audit_exempt\": false,\n    \"output\": {\n      \"render\": [\n        {\n          \"type\": \"json\"\n        }\n      ],\n      \"sidebar\": [\n        {\n          \"type\": \"json\"\n        }\n      ]\n    },\n    \"steps\": [\n      {\n        \"id\": \"staff_only\",\n        \"type\": \"transform\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"person\",\n        \"type\": \"ingredient\",\n        \"skipped\": false,\n        \"duration_ms\": 2,\n        \"error\": null\n      },\n      {\n        \"id\": \"listed\",\n        \"type\": \"guard\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"here\",\n        \"type\": \"guard\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"tap_needed\",\n        \"type\": \"guard\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"visit\",\n        \"type\": \"ingredient\",\n        \"skipped\": false,\n        \"duration_ms\": 2,\n        \"error\": null\n      },\n      {\n        \"id\": \"missing\",\n        \"type\": \"guard\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"left\",\n        \"type\": \"guard\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"rates\",\n        \"type\": \"ingredient\",\n        \"skipped\": false,\n        \"duration_ms\": 3,\n        \"error\": null\n      },\n      {\n        \"id\": \"rates_needed\",\n        \"type\": \"guard\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"quotation\",\n        \"type\": \"ingredient\",\n        \"skipped\": false,\n        \"duration_ms\": 2,\n        \"error\": null\n      },\n      {\n        \"id\": \"quotation_here\",\n        \"type\": \"guard\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"print\",\n        \"type\": \"transform\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"door\",\n        \"type\": \"ingredient\",\n        \"skipped\": false,\n        \"duration_ms\": 1,\n        \"error\": null\n      },\n      {\n        \"id\": \"not_this_link\",\n        \"type\": \"transform\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"link_right\",\n        \"type\": \"guard\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"mailbox_set\",\n        \"type\": \"guard\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"to\",\n        \"type\": \"transform\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"to_needed\",\n        \"type\": \"guard\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"to_print\",\n        \"type\": \"transform\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"to_short\",\n        \"type\": \"transform\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"sent\",\n        \"type\": \"ingredient\",\n        \"skipped\": false,\n        \"duration_ms\": 1,\n        \"error\": {\n          \"error_id\": \"email-quotation:sent:1798093016932\",\n          \"code\": \"RECIPE_POLICY_DENIED\",\n          \"message\": \"'mail-send' is not available for this contract.\",\n          \"severity\": \"fatal\",\n          \"source\": {\n            \"recipe_id\": \"email-quotation\",\n            \"step_id\": \"sent\",\n            \"ingredient_slug\": null\n          },\n          \"details\": {},\n          \"timestamp\": \"2026-12-24T06:16:56.932Z\",\n          \"retryable\": false\n        }\n      }\n    ],\n    \"errors\": [\n      {\n        \"error_id\": \"email-quotation:sent:1798093016932\",\n        \"code\": \"RECIPE_POLICY_DENIED\",\n        \"message\": \"'mail-send' is not available for this contract.\",\n        \"severity\": \"fatal\",\n        \"source\": {\n          \"recipe_id\": \"email-quotation\",\n          \"step_id\": \"sent\",\n          \"ingredient_slug\": null\n        },\n        \"details\": {},\n        \"timestamp\": \"2026-12-24T06:16:56.932Z\",\n        \"retryable\": false\n      }\n    ],\n    \"duration_ms\": 14\n  }\n}"
+     }
+    ],
+    "structuredContent": {
+     "action_ref": "mcpact_f9775f5128104cf6909917f186ec99e7",
+     "run_id": "20261224T061656870-9ryrl4",
+     "tool_name": "recued-workshop/email-quotation",
+     "status": "failed",
+     "terminal": true,
+     "status_message": "The approved action resumed but did not complete successfully.",
+     "approval_round": 1,
+     "created_at": 1798093016885,
+     "updated_at": 1798093016938,
+     "revision": 3,
+     "result": {
+      "recipe_id": "email-quotation",
+      "recipe_hash": "55be33de",
+      "success": false,
+      "audit_exempt": false,
+      "output": {
+       "render": [
+        {
+         "type": "json"
+        }
+       ],
+       "sidebar": [
+        {
+         "type": "json"
+        }
+       ]
+      },
+      "steps": [
+       {
+        "id": "staff_only",
+        "type": "transform",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "person",
+        "type": "ingredient",
+        "skipped": false,
+        "duration_ms": 2,
+        "error": null
+       },
+       {
+        "id": "listed",
+        "type": "guard",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "here",
+        "type": "guard",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "tap_needed",
+        "type": "guard",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "visit",
+        "type": "ingredient",
+        "skipped": false,
+        "duration_ms": 2,
+        "error": null
+       },
+       {
+        "id": "missing",
+        "type": "guard",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "left",
+        "type": "guard",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "rates",
+        "type": "ingredient",
+        "skipped": false,
+        "duration_ms": 3,
+        "error": null
+       },
+       {
+        "id": "rates_needed",
+        "type": "guard",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "quotation",
+        "type": "ingredient",
+        "skipped": false,
+        "duration_ms": 2,
+        "error": null
+       },
+       {
+        "id": "quotation_here",
+        "type": "guard",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "print",
+        "type": "transform",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "door",
+        "type": "ingredient",
+        "skipped": false,
+        "duration_ms": 1,
+        "error": null
+       },
+       {
+        "id": "not_this_link",
+        "type": "transform",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "link_right",
+        "type": "guard",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "mailbox_set",
+        "type": "guard",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "to",
+        "type": "transform",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "to_needed",
+        "type": "guard",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "to_print",
+        "type": "transform",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "to_short",
+        "type": "transform",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "sent",
+        "type": "ingredient",
+        "skipped": false,
+        "duration_ms": 1,
+        "error": {
+         "error_id": "email-quotation:sent:1798093016932",
+         "code": "RECIPE_POLICY_DENIED",
+         "message": "'mail-send' is not available for this contract.",
+         "severity": "fatal",
+         "source": {
+          "recipe_id": "email-quotation",
+          "step_id": "sent",
+          "ingredient_slug": null
+         },
+         "details": {},
+         "timestamp": "2026-12-24T06:16:56.932Z",
+         "retryable": false
+        }
+       }
+      ],
+      "errors": [
+       {
+        "error_id": "email-quotation:sent:1798093016932",
+        "code": "RECIPE_POLICY_DENIED",
+        "message": "'mail-send' is not available for this contract.",
+        "severity": "fatal",
+        "source": {
+         "recipe_id": "email-quotation",
+         "step_id": "sent",
+         "ingredient_slug": null
+        },
+        "details": {},
+        "timestamp": "2026-12-24T06:16:56.932Z",
+        "retryable": false
+       }
+      ],
+      "duration_ms": 14
+     }
+    }
+   }
+  }
+ },
+ "unknown_ref": {
+  "status": 200,
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 22,
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Async action not found for this MCP token."
+     }
+    ],
+    "isError": true
+   }
+  }
+ },
+ "not_turned_on": {
+  "status": 200,
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 23,
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Tool 'recued-workshop/see-car' is not available for this contract."
+     }
+    ],
+    "isError": true
+   }
+  }
+ },
+ "key_off": {
+  "status": 401,
+  "body": {
+   "error": {
+    "code": "unauthorized",
+    "message": "invalid token"
+   }
+  }
+ },
+ "list": {
+  "status": 200,
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 25,
+   "result": {
+    "tools": [
+     {
+      "name": "recued_stopAllowing",
+      "description": "Give up what this app may do with a recipe without asking the user: every \"Always\" and other standing permission the user gave this app for the recipe, ended at once. Use it when the user asks you to check with them again before running it. It ends only this app's own permissions, never asks, and takes effect at once: a run already going asks at its next action.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "recipe_id": {
+         "type": "string",
+         "maxLength": 256,
+         "description": "The recipe, as `<publisher>/<slug>`."
+        }
+       },
+       "required": [
+        "recipe_id"
+       ],
+       "additionalProperties": false
+      },
+      "annotations": {
+       "title": "Stop allowing a recipe",
+       "readOnlyHint": false,
+       "destructiveHint": true
+      }
+     },
+     {
+      "name": "recued_stopRecipe",
+      "description": "Stop one attended recipe run started by this same MCP token. Pass exactly one of run_id or recipe_id. A recipe_id is refused as ambiguous when more than one matching run is active; no run is stopped in that case.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "run_id": {
+         "type": "string",
+         "maxLength": 256,
+         "description": "Exact run id returned by Recued."
+        },
+        "recipe_id": {
+         "type": "string",
+         "maxLength": 256,
+         "description": "Recipe id, accepted only when exactly one owned run matches."
+        }
+       },
+       "oneOf": [
+        {
+         "required": [
+          "run_id"
+         ]
+        },
+        {
+         "required": [
+          "recipe_id"
+         ]
+        }
+       ],
+       "additionalProperties": false
+      },
+      "annotations": {
+       "title": "Stop a recipe",
+       "readOnlyHint": false,
+       "destructiveHint": true
+      }
+     },
+     {
+      "name": "recued_actionStatus",
+      "description": "Query a token-bound async action returned by a Recued tool that paused for out-of-band owner approval. The same action_ref follows the entire original invocation across additional approval gates. Terminal responses include the deferred final result. Do not resend the original tool call while this reports awaiting_approval or running.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "action_ref": {
+         "type": "string",
+         "maxLength": 128,
+         "description": "Opaque action_ref returned by the original held tool call."
+        }
+       },
+       "required": [
+        "action_ref"
+       ],
+       "additionalProperties": false
+      },
+      "_meta": {
+       "com.recued/async-action-query": true
+      },
+      "annotations": {
+       "title": "Check an action’s status",
+       "readOnlyHint": true,
+       "destructiveHint": false
+      }
+     },
+     {
+      "name": "recued-workshop/answer-quotation",
+      "description": "Use “Answer a quotation” in Recued. For the shop app’s customer page: it takes the driver’s answer to the quotation they opened: the lines they chose, yes or no, and the name they typed under it. It checks the total against the stored lines, so an old price is refused, and moves the car on with the yes.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "chosen": {
+         "type": "array",
+         "description": "The ids of the lines that were left in, as the quotation shows them.",
+         "default": []
+        },
+        "link": {
+         "type": "string",
+         "description": "It is made from the secret in the driver’s link. The app sends it."
+        },
+        "name": {
+         "type": "string",
+         "description": "As they typed it. A yes needs one.",
+         "default": ""
+        },
+        "offer": {
+         "type": "string",
+         "description": "Quotation"
+        },
+        "total": {
+         "type": "string",
+         "description": "The total on the page",
+         "default": "0"
+        },
+        "yes": {
+         "type": "boolean",
+         "description": "Yes"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "link",
+        "offer",
+        "yes"
+       ]
+      },
+      "annotations": {
+       "title": "Answer a quotation",
+       "readOnlyHint": false,
+       "destructiveHint": true
+      },
+      "_meta": {
+       "tier": 2,
+       "classification": "unknown",
+       "topic_tags": [
+        "pack:auto-repair",
+        "customer",
+        "shop",
+        "quotation"
+       ],
+       "requires_kinds": [
+        "storage"
+       ]
+      }
+     },
+     {
+      "name": "recued-workshop/ask-the-shop",
+      "description": "Use “Ask the shop” in Recued. For the shop app’s page for drivers: it leaves the driver’s question on their car, where the front desk sees it on the board. A quotation stays open to answer.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "link": {
+         "type": "string",
+         "description": "It is made from the secret in the driver’s link. The app sends it."
+        },
+        "question": {
+         "type": "string",
+         "description": "Question"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "link",
+        "question"
+       ]
+      },
+      "annotations": {
+       "title": "Ask the shop",
+       "readOnlyHint": false,
+       "destructiveHint": true
+      },
+      "_meta": {
+       "tier": 2,
+       "classification": "unknown",
+       "topic_tags": [
+        "pack:auto-repair",
+        "customer",
+        "shop",
+        "quotation"
+       ],
+       "requires_kinds": [
+        "storage"
+       ]
+      }
+     },
+     {
+      "name": "recued-workshop/book-online",
+      "description": "Use “Book online” in Recued. For the shop app’s page for drivers: it books a free time for a driver’s car. It holds to every limit in “Your booking times” and never gives a place twice, and one car can have three bookings open. Where the shop confirms bookings first, it only asks for the time.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "car": {
+         "type": "string",
+         "description": "Make, model and colour, as the shop would say it.",
+         "default": ""
+        },
+        "customer_email": {
+         "type": "string",
+         "description": "Email",
+         "default": ""
+        },
+        "customer_name": {
+         "type": "string",
+         "description": "Your name"
+        },
+        "customer_phone": {
+         "type": "string",
+         "description": "Phone"
+        },
+        "link": {
+         "type": "string",
+         "description": "It is made from the secret in the driver’s link. The app sends it."
+        },
+        "plate": {
+         "type": "string",
+         "description": "Number plate",
+         "default": ""
+        },
+        "service": {
+         "type": "string",
+         "description": "The id of a service, as “See the free times” gives it. Leave it empty for anything else.",
+         "default": ""
+        },
+        "tap": {
+         "type": "string",
+         "description": "The app gives each tap an id of its own, so one sent twice is done once."
+        },
+        "when": {
+         "type": "string",
+         "description": "One of the free times, such as “2026-12-28 08:30”."
+        },
+        "wrong": {
+         "type": "string",
+         "description": "In the driver’s words.",
+         "default": ""
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "customer_name",
+        "customer_phone",
+        "link",
+        "tap",
+        "when"
+       ]
+      },
+      "annotations": {
+       "title": "Book online",
+       "readOnlyHint": false,
+       "destructiveHint": true
+      },
+      "_meta": {
+       "tier": 2,
+       "classification": "unknown",
+       "topic_tags": [
+        "pack:auto-repair",
+        "customer",
+        "shop",
+        "booking"
+       ],
+       "requires_kinds": [
+        "storage"
+       ]
+      }
+     },
+     {
+      "name": "recued-workshop/change-my-booking",
+      "description": "Use “Move or cancel my booking” in Recued. For the shop app’s page for drivers: it moves the booking behind one link to another free time, or cancels it. The front desk sees it marked as new. It finds nothing without the link.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "do": {
+         "type": "string",
+         "enum": [
+          "move",
+          "cancel"
+         ],
+         "description": "What to do",
+         "default": "move"
+        },
+        "link": {
+         "type": "string",
+         "description": "It is made from the secret in the driver’s link. The app sends it."
+        },
+        "when": {
+         "type": "string",
+         "description": "One of the free times, such as “2026-12-28 08:30”.",
+         "default": ""
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "link"
+       ]
+      },
+      "annotations": {
+       "title": "Move or cancel my booking",
+       "readOnlyHint": false,
+       "destructiveHint": true
+      },
+      "_meta": {
+       "tier": 2,
+       "classification": "unknown",
+       "topic_tags": [
+        "pack:auto-repair",
+        "customer",
+        "shop",
+        "booking"
+       ],
+       "requires_kinds": [
+        "storage"
+       ]
+      }
+     },
+     {
+      "name": "recued-workshop/see-free-times",
+      "description": "Use “See the free times” in Recued. For the shop app and its page for drivers: the days a car can be brought in, with the times of each and which of them are full, and the services the shop offers. It names nobody.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "link": {
+         "type": "string",
+         "description": "Of the one that is being moved, since its own place will be free.",
+         "default": ""
+        }
+       },
+       "additionalProperties": false
+      },
+      "annotations": {
+       "title": "See the free times",
+       "readOnlyHint": false,
+       "destructiveHint": true
+      },
+      "_meta": {
+       "tier": 2,
+       "classification": "unknown",
+       "topic_tags": [
+        "pack:auto-repair",
+        "customer",
+        "staff",
+        "shop",
+        "booking"
+       ],
+       "requires_kinds": [
+        "storage"
+       ]
+      }
+     },
+     {
+      "name": "recued-workshop/see-my-visit",
+      "description": "Use “See my visit” in Recued. For the shop app’s page for drivers: what is behind one link. First the booking, then where the car is in the shop, and the quotation as it was sent: the lines and prices, the pictures, until when it is valid, and what was answered. It finds nothing without the link.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "link": {
+         "type": "string",
+         "description": "It is made from the secret in the driver’s link. The app sends it."
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "link"
+       ]
+      },
+      "annotations": {
+       "title": "See my visit",
+       "readOnlyHint": false,
+       "destructiveHint": true
+      },
+      "_meta": {
+       "tier": 2,
+       "classification": "unknown",
+       "topic_tags": [
+        "pack:auto-repair",
+        "customer",
+        "shop",
+        "booking",
+        "quotation"
+       ],
+       "requires_kinds": [
+        "storage"
+       ]
+      }
+     }
+    ]
+   }
+  }
+ },
+ "list_for_ai": {
+  "status": 200,
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 26,
+   "result": {
+    "tools": [
+     {
+      "name": "recued_stopAllowing",
+      "description": "Give up what this app may do with a recipe without asking the user: every \"Always\" and other standing permission the user gave this app for the recipe, ended at once. Use it when the user asks you to check with them again before running it. It ends only this app's own permissions, never asks, and takes effect at once: a run already going asks at its next action.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "recipe_id": {
+         "type": "string",
+         "maxLength": 256,
+         "description": "The recipe, as `<publisher>/<slug>`."
+        }
+       },
+       "required": [
+        "recipe_id"
+       ],
+       "additionalProperties": false
+      },
+      "annotations": {
+       "title": "Stop allowing a recipe",
+       "readOnlyHint": false,
+       "destructiveHint": true
+      }
+     },
+     {
+      "name": "recued_stopRecipe",
+      "description": "Stop one attended recipe run started by this same MCP token. Pass exactly one of run_id or recipe_id. A recipe_id is refused as ambiguous when more than one matching run is active; no run is stopped in that case.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "run_id": {
+         "type": "string",
+         "maxLength": 256,
+         "description": "Exact run id returned by Recued."
+        },
+        "recipe_id": {
+         "type": "string",
+         "maxLength": 256,
+         "description": "Recipe id, accepted only when exactly one owned run matches."
+        }
+       },
+       "oneOf": [
+        {
+         "required": [
+          "run_id"
+         ]
+        },
+        {
+         "required": [
+          "recipe_id"
+         ]
+        }
+       ],
+       "additionalProperties": false
+      },
+      "annotations": {
+       "title": "Stop a recipe",
+       "readOnlyHint": false,
+       "destructiveHint": true
+      }
+     },
+     {
+      "name": "recued_actionStatus",
+      "description": "Query a token-bound async action returned by a Recued tool that paused for out-of-band owner approval. The same action_ref follows the entire original invocation across additional approval gates. Terminal responses include the deferred final result. Do not resend the original tool call while this reports awaiting_approval or running.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "action_ref": {
+         "type": "string",
+         "maxLength": 128,
+         "description": "Opaque action_ref returned by the original held tool call."
+        }
+       },
+       "required": [
+        "action_ref"
+       ],
+       "additionalProperties": false
+      },
+      "_meta": {
+       "com.recued/async-action-query": true
+      },
+      "annotations": {
+       "title": "Check an action’s status",
+       "readOnlyHint": true,
+       "destructiveHint": false
+      }
+     },
+     {
+      "name": "recued-workshop_answer-quotation",
+      "description": "Use “Answer a quotation” in Recued. For the shop app’s customer page: it takes the driver’s answer to the quotation they opened: the lines they chose, yes or no, and the name they typed under it. It checks the total against the stored lines, so an old price is refused, and moves the car on with the yes.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "chosen": {
+         "type": "array",
+         "description": "The ids of the lines that were left in, as the quotation shows them.",
+         "default": []
+        },
+        "link": {
+         "type": "string",
+         "description": "It is made from the secret in the driver’s link. The app sends it."
+        },
+        "name": {
+         "type": "string",
+         "description": "As they typed it. A yes needs one.",
+         "default": ""
+        },
+        "offer": {
+         "type": "string",
+         "description": "Quotation"
+        },
+        "total": {
+         "type": "string",
+         "description": "The total on the page",
+         "default": "0"
+        },
+        "yes": {
+         "type": "boolean",
+         "description": "Yes"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "link",
+        "offer",
+        "yes"
+       ]
+      },
+      "annotations": {
+       "title": "Answer a quotation",
+       "readOnlyHint": false,
+       "destructiveHint": true
+      },
+      "_meta": {
+       "tier": 2,
+       "classification": "unknown",
+       "topic_tags": [
+        "pack:auto-repair",
+        "customer",
+        "shop",
+        "quotation"
+       ],
+       "requires_kinds": [
+        "storage"
+       ]
+      }
+     },
+     {
+      "name": "recued-workshop_ask-the-shop",
+      "description": "Use “Ask the shop” in Recued. For the shop app’s page for drivers: it leaves the driver’s question on their car, where the front desk sees it on the board. A quotation stays open to answer.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "link": {
+         "type": "string",
+         "description": "It is made from the secret in the driver’s link. The app sends it."
+        },
+        "question": {
+         "type": "string",
+         "description": "Question"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "link",
+        "question"
+       ]
+      },
+      "annotations": {
+       "title": "Ask the shop",
+       "readOnlyHint": false,
+       "destructiveHint": true
+      },
+      "_meta": {
+       "tier": 2,
+       "classification": "unknown",
+       "topic_tags": [
+        "pack:auto-repair",
+        "customer",
+        "shop",
+        "quotation"
+       ],
+       "requires_kinds": [
+        "storage"
+       ]
+      }
+     },
+     {
+      "name": "recued-workshop_book-online",
+      "description": "Use “Book online” in Recued. For the shop app’s page for drivers: it books a free time for a driver’s car. It holds to every limit in “Your booking times” and never gives a place twice, and one car can have three bookings open. Where the shop confirms bookings first, it only asks for the time.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "car": {
+         "type": "string",
+         "description": "Make, model and colour, as the shop would say it.",
+         "default": ""
+        },
+        "customer_email": {
+         "type": "string",
+         "description": "Email",
+         "default": ""
+        },
+        "customer_name": {
+         "type": "string",
+         "description": "Your name"
+        },
+        "customer_phone": {
+         "type": "string",
+         "description": "Phone"
+        },
+        "link": {
+         "type": "string",
+         "description": "It is made from the secret in the driver’s link. The app sends it."
+        },
+        "plate": {
+         "type": "string",
+         "description": "Number plate",
+         "default": ""
+        },
+        "service": {
+         "type": "string",
+         "description": "The id of a service, as “See the free times” gives it. Leave it empty for anything else.",
+         "default": ""
+        },
+        "tap": {
+         "type": "string",
+         "description": "The app gives each tap an id of its own, so one sent twice is done once."
+        },
+        "when": {
+         "type": "string",
+         "description": "One of the free times, such as “2026-12-28 08:30”."
+        },
+        "wrong": {
+         "type": "string",
+         "description": "In the driver’s words.",
+         "default": ""
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "customer_name",
+        "customer_phone",
+        "link",
+        "tap",
+        "when"
+       ]
+      },
+      "annotations": {
+       "title": "Book online",
+       "readOnlyHint": false,
+       "destructiveHint": true
+      },
+      "_meta": {
+       "tier": 2,
+       "classification": "unknown",
+       "topic_tags": [
+        "pack:auto-repair",
+        "customer",
+        "shop",
+        "booking"
+       ],
+       "requires_kinds": [
+        "storage"
+       ]
+      }
+     },
+     {
+      "name": "recued-workshop_change-my-booking",
+      "description": "Use “Move or cancel my booking” in Recued. For the shop app’s page for drivers: it moves the booking behind one link to another free time, or cancels it. The front desk sees it marked as new. It finds nothing without the link.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "do": {
+         "type": "string",
+         "enum": [
+          "move",
+          "cancel"
+         ],
+         "description": "What to do",
+         "default": "move"
+        },
+        "link": {
+         "type": "string",
+         "description": "It is made from the secret in the driver’s link. The app sends it."
+        },
+        "when": {
+         "type": "string",
+         "description": "One of the free times, such as “2026-12-28 08:30”.",
+         "default": ""
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "link"
+       ]
+      },
+      "annotations": {
+       "title": "Move or cancel my booking",
+       "readOnlyHint": false,
+       "destructiveHint": true
+      },
+      "_meta": {
+       "tier": 2,
+       "classification": "unknown",
+       "topic_tags": [
+        "pack:auto-repair",
+        "customer",
+        "shop",
+        "booking"
+       ],
+       "requires_kinds": [
+        "storage"
+       ]
+      }
+     },
+     {
+      "name": "recued-workshop_see-free-times",
+      "description": "Use “See the free times” in Recued. For the shop app and its page for drivers: the days a car can be brought in, with the times of each and which of them are full, and the services the shop offers. It names nobody.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "link": {
+         "type": "string",
+         "description": "Of the one that is being moved, since its own place will be free.",
+         "default": ""
+        }
+       },
+       "additionalProperties": false
+      },
+      "annotations": {
+       "title": "See the free times",
+       "readOnlyHint": false,
+       "destructiveHint": true
+      },
+      "_meta": {
+       "tier": 2,
+       "classification": "unknown",
+       "topic_tags": [
+        "pack:auto-repair",
+        "customer",
+        "staff",
+        "shop",
+        "booking"
+       ],
+       "requires_kinds": [
+        "storage"
+       ]
+      }
+     },
+     {
+      "name": "recued-workshop_see-my-visit",
+      "description": "Use “See my visit” in Recued. For the shop app’s page for drivers: what is behind one link. First the booking, then where the car is in the shop, and the quotation as it was sent: the lines and prices, the pictures, until when it is valid, and what was answered. It finds nothing without the link.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "link": {
+         "type": "string",
+         "description": "It is made from the secret in the driver’s link. The app sends it."
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "link"
+       ]
+      },
+      "annotations": {
+       "title": "See my visit",
+       "readOnlyHint": false,
+       "destructiveHint": true
+      },
+      "_meta": {
+       "tier": 2,
+       "classification": "unknown",
+       "topic_tags": [
+        "pack:auto-repair",
+        "customer",
+        "shop",
+        "booking",
+        "quotation"
+       ],
+       "requires_kinds": [
+        "storage"
+       ]
+      }
+     }
+    ]
+   }
+  }
+ },
+ "ended": {
+  "status": 200,
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 27,
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "The contract bound to this token is no longer live (revoked / expired / exhausted)."
+     }
+    ],
+    "isError": true
+   }
+  }
+ },
+ "ended_list": {
+  "status": 200,
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 28,
+   "result": {
+    "tools": [
+     {
+      "name": "recued_stopRecipe",
+      "description": "Stop one attended recipe run started by this same MCP token. Pass exactly one of run_id or recipe_id. A recipe_id is refused as ambiguous when more than one matching run is active; no run is stopped in that case.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "run_id": {
+         "type": "string",
+         "maxLength": 256,
+         "description": "Exact run id returned by Recued."
+        },
+        "recipe_id": {
+         "type": "string",
+         "maxLength": 256,
+         "description": "Recipe id, accepted only when exactly one owned run matches."
+        }
+       },
+       "oneOf": [
+        {
+         "required": [
+          "run_id"
+         ]
+        },
+        {
+         "required": [
+          "recipe_id"
+         ]
+        }
+       ],
+       "additionalProperties": false
+      },
+      "annotations": {
+       "title": "Stop a recipe",
+       "readOnlyHint": false,
+       "destructiveHint": true
+      }
+     },
+     {
+      "name": "recued_actionStatus",
+      "description": "Query a token-bound async action returned by a Recued tool that paused for out-of-band owner approval. The same action_ref follows the entire original invocation across additional approval gates. Terminal responses include the deferred final result. Do not resend the original tool call while this reports awaiting_approval or running.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "action_ref": {
+         "type": "string",
+         "maxLength": 128,
+         "description": "Opaque action_ref returned by the original held tool call."
+        }
+       },
+       "required": [
+        "action_ref"
+       ],
+       "additionalProperties": false
+      },
+      "_meta": {
+       "com.recued/async-action-query": true
+      },
+      "annotations": {
+       "title": "Check an action’s status",
+       "readOnlyHint": true,
+       "destructiveHint": false
+      }
+     }
+    ]
+   }
+  }
+ },
+ "paused": {
+  "status": 200,
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 29,
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Tool classification gate blocked the call. ('recued-workshop/see-cars' did not run (server_paused): server is paused — every operation is halted until the owner resumes. It is not a grant problem; do not retry until the owner resumes.)"
+     }
+    ],
+    "isError": true
+   }
+  }
+ },
+ "read_only": {
+  "status": 200,
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 31,
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "{\n  \"action_ref\": \"mcpact_51ebc880a6464aaeaf5cab99a9799aaa\",\n  \"run_id\": \"20261224T061658427-9gq8w4\",\n  \"tool_name\": \"recued-workshop/set-up-shop-phone\",\n  \"status\": \"failed\",\n  \"terminal\": true,\n  \"status_message\": \"The approved action resumed but did not complete successfully.\",\n  \"approval_round\": 1,\n  \"created_at\": 1798093018438,\n  \"updated_at\": 1798093018468,\n  \"revision\": 3,\n  \"result\": {\n    \"recipe_id\": \"set-up-shop-phone\",\n    \"recipe_hash\": \"b5235dd8\",\n    \"success\": false,\n    \"audit_exempt\": false,\n    \"output\": {\n      \"render\": [\n        {\n          \"type\": \"json\"\n        }\n      ],\n      \"sidebar\": [\n        {\n          \"type\": \"json\"\n        }\n      ]\n    },\n    \"steps\": [\n      {\n        \"id\": \"staff_only\",\n        \"type\": \"transform\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"found\",\n        \"type\": \"ingredient\",\n        \"skipped\": false,\n        \"duration_ms\": 2,\n        \"error\": null\n      },\n      {\n        \"id\": \"gone\",\n        \"type\": \"guard\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"nameless\",\n        \"type\": \"transform\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"name_needed\",\n        \"type\": \"guard\",\n        \"skipped\": false,\n        \"duration_ms\": 0,\n        \"error\": null\n      },\n      {\n        \"id\": \"added\",\n        \"type\": \"ingredient\",\n        \"skipped\": false,\n        \"duration_ms\": 1,\n        \"error\": {\n          \"error_id\": \"set-up-shop-phone:added:1798093018465\",\n          \"code\": \"NOT_AUTHORIZED\",\n          \"message\": \"'recued-workshop.shop-app.person.create' is not available for this contract. (operation_not_granted)\",\n          \"severity\": \"error\",\n          \"source\": {\n            \"recipe_id\": \"set-up-shop-phone\",\n            \"step_id\": \"added\",\n            \"ingredient_slug\": null\n          },\n          \"details\": {},\n          \"timestamp\": \"2026-12-24T06:16:58.465Z\",\n          \"retryable\": false\n        }\n      }\n    ],\n    \"errors\": [\n      {\n        \"error_id\": \"set-up-shop-phone:added:1798093018465\",\n        \"code\": \"NOT_AUTHORIZED\",\n        \"message\": \"'recued-workshop.shop-app.person.create' is not available for this contract. (operation_not_granted)\",\n        \"severity\": \"error\",\n        \"source\": {\n          \"recipe_id\": \"set-up-shop-phone\",\n          \"step_id\": \"added\",\n          \"ingredient_slug\": null\n        },\n        \"details\": {},\n        \"timestamp\": \"2026-12-24T06:16:58.465Z\",\n        \"retryable\": false\n      }\n    ],\n    \"duration_ms\": 5\n  }\n}"
+     }
+    ],
+    "structuredContent": {
+     "action_ref": "mcpact_51ebc880a6464aaeaf5cab99a9799aaa",
+     "run_id": "20261224T061658427-9gq8w4",
+     "tool_name": "recued-workshop/set-up-shop-phone",
+     "status": "failed",
+     "terminal": true,
+     "status_message": "The approved action resumed but did not complete successfully.",
+     "approval_round": 1,
+     "created_at": 1798093018438,
+     "updated_at": 1798093018468,
+     "revision": 3,
+     "result": {
+      "recipe_id": "set-up-shop-phone",
+      "recipe_hash": "b5235dd8",
+      "success": false,
+      "audit_exempt": false,
+      "output": {
+       "render": [
+        {
+         "type": "json"
+        }
+       ],
+       "sidebar": [
+        {
+         "type": "json"
+        }
+       ]
+      },
+      "steps": [
+       {
+        "id": "staff_only",
+        "type": "transform",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "found",
+        "type": "ingredient",
+        "skipped": false,
+        "duration_ms": 2,
+        "error": null
+       },
+       {
+        "id": "gone",
+        "type": "guard",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "nameless",
+        "type": "transform",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "name_needed",
+        "type": "guard",
+        "skipped": false,
+        "duration_ms": 0,
+        "error": null
+       },
+       {
+        "id": "added",
+        "type": "ingredient",
+        "skipped": false,
+        "duration_ms": 1,
+        "error": {
+         "error_id": "set-up-shop-phone:added:1798093018465",
+         "code": "NOT_AUTHORIZED",
+         "message": "'recued-workshop.shop-app.person.create' is not available for this contract. (operation_not_granted)",
+         "severity": "error",
+         "source": {
+          "recipe_id": "set-up-shop-phone",
+          "step_id": "added",
+          "ingredient_slug": null
+         },
+         "details": {},
+         "timestamp": "2026-12-24T06:16:58.465Z",
+         "retryable": false
+        }
+       }
+      ],
+      "errors": [
+       {
+        "error_id": "set-up-shop-phone:added:1798093018465",
+        "code": "NOT_AUTHORIZED",
+        "message": "'recued-workshop.shop-app.person.create' is not available for this contract. (operation_not_granted)",
+        "severity": "error",
+        "source": {
+         "recipe_id": "set-up-shop-phone",
+         "step_id": "added",
+         "ingredient_slug": null
+        },
+        "details": {},
+        "timestamp": "2026-12-24T06:16:58.465Z",
+        "retryable": false
+       }
+      ],
+      "duration_ms": 5
+     }
+    }
+   }
+  }
+ }
+}

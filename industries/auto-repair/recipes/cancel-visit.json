@@ -1,0 +1,516 @@
+{
+  "recipe_id": "cancel-visit",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Cancel a visit",
+    "description": "Use “Cancel a visit” in Recued. Only for the shop app: it cancels a visit and takes the car off the board. It asks what happened to the deposit, and every part already ordered needs an answer first: sent back, or kept. What its driver said no to is on the list “To contact” a week later.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "staff",
+      "shop",
+      "cars"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "id": {
+      "label": "Car",
+      "type": "string",
+      "help": "The visit’s id, as the board shows it."
+    },
+    "seen": {
+      "label": "The version on the screen",
+      "type": "number",
+      "help": "The app sends it, so nobody overwrites what someone else has just changed."
+    },
+    "deposit": {
+      "label": "The deposit",
+      "type": "enum",
+      "options": [
+        "there was none",
+        "given back",
+        "kept"
+      ],
+      "default": "there was none"
+    },
+    "reason": {
+      "label": "Why",
+      "type": "string",
+      "default": ""
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, use “Cars in the shop” and “One car’s visit”."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "visit",
+      "op": "recued-workshop.auto-repair.visit.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "missing",
+      "guard": "{{step.visit.record}} is_null",
+      "fail_reason": "This car is not in the shop’s list."
+    },
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "today",
+      "transform": "date_format",
+      "date": "{{step.now}}",
+      "format": "YYYY-MM-DD",
+      "time_zone": "{{context.server.time_zone}}"
+    },
+    {
+      "id": "already",
+      "transform": "all",
+      "conditions": [
+        "{{step.visit.record.archived}} equal true",
+        "{{step.visit.record.cancelled}} equal true"
+      ]
+    },
+    {
+      "id": "handed_over",
+      "transform": "all",
+      "conditions": [
+        "{{step.visit.record.archived}} equal true",
+        "{{step.already}} equal false"
+      ]
+    },
+    {
+      "id": "not_gone",
+      "guard": "{{step.handed_over}} equal true",
+      "fail_reason": "This car was already handed over."
+    },
+    {
+      "id": "beaten",
+      "transform": "all",
+      "conditions": [
+        "{{step.already}} equal false",
+        "{{config.seen}} not_equal {{step.visit.record._record.revision}}"
+      ]
+    },
+    {
+      "id": "refused",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": false,
+          "why": "first",
+          "who": "{{step.visit.record.changed_by}}",
+          "what": "{{step.visit.record.last_change}}",
+          "at": "{{step.visit.record._record.updated_at}}",
+          "id": "{{step.visit.record.id}}",
+          "revision": "{{step.visit.record._record.revision}}",
+          "say": "{{step.visit.record.changed_by}} was first: {{step.visit.record.last_change}}."
+        }
+      ],
+      "skip_when": "{{step.beaten}} equal false",
+      "stop_when": "{{step.beaten}} equal true"
+    },
+    {
+      "id": "has_deposit",
+      "transform": "compare",
+      "left": "{{step.visit.record.deposit}}",
+      "operator": "greater",
+      "right": 0
+    },
+    {
+      "id": "deposit_open",
+      "transform": "all",
+      "conditions": [
+        "{{step.already}} equal false",
+        "{{step.has_deposit}} equal true",
+        "{{config.deposit}} equal there was none"
+      ]
+    },
+    {
+      "id": "deposit_said",
+      "guard": "{{step.deposit_open}} equal true",
+      "fail_reason": "The driver paid a deposit. Say whether it was given back or kept."
+    },
+    {
+      "id": "lines_found",
+      "op": "recued-workshop.auto-repair.line.search",
+      "args": {
+        "filters": {
+          "visit_ref": "visit/{{step.visit.record.id}}"
+        },
+        "limit": 200
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "on_order",
+      "transform": "filter",
+      "array": "{{step.lines_found.records}}",
+      "field": "state",
+      "operator": "equal",
+      "value": "ordered"
+    },
+    {
+      "id": "parts_open",
+      "transform": "all",
+      "conditions": [
+        "{{step.already}} equal false",
+        "{{step.on_order}} is_not_empty"
+      ]
+    },
+    {
+      "id": "parts_said",
+      "guard": "{{step.parts_open}} equal true",
+      "fail_reason": "A part was ordered for this car. Mark on its line whether it was sent back or kept, then cancel."
+    },
+    {
+      "id": "open_versions",
+      "op": "recued-workshop.auto-repair.quotation.search",
+      "args": {
+        "filters": {
+          "visit_ref": "visit/{{step.visit.record.id}}",
+          "state": "sent"
+        },
+        "limit": 50
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "version_ops",
+      "transform": "map",
+      "array": "{{step.open_versions.records}}",
+      "expression": {
+        "entity": "quotation",
+        "action": "update",
+        "args": {
+          "id": "{{item.id}}",
+          "expected_version": 1,
+          "expected_revision": "{{item._record.revision}}",
+          "set": {
+            "state": "replaced"
+          }
+        }
+      }
+    },
+    {
+      "id": "why_given",
+      "transform": "compare",
+      "left": "{{config.reason}}",
+      "operator": "is_not_empty"
+    },
+    {
+      "id": "last_change",
+      "transform": "ternary",
+      "if": "{{step.why_given}}",
+      "then": "Cancelled the visit: {{config.reason}}",
+      "else": "Cancelled the visit"
+    },
+    {
+      "id": "returned",
+      "transform": "compare",
+      "left": "{{config.deposit}}",
+      "operator": "equal",
+      "right": "given back"
+    },
+    {
+      "id": "deposit_returned",
+      "transform": "ternary",
+      "if": "{{step.has_deposit}}",
+      "then": "{{step.returned}}",
+      "else": null
+    },
+    {
+      "id": "title",
+      "transform": "default",
+      "value": "{{step.visit.record.plate}}",
+      "fallback": "{{step.visit.record.car}}"
+    },
+    {
+      "id": "main_ops",
+      "transform": "flatten",
+      "array": [
+        [
+          {
+            "entity": "visit",
+            "action": "update",
+            "args": {
+              "id": "{{step.visit.record.id}}",
+              "expected_version": 1,
+              "expected_revision": "{{step.visit.record._record.revision}}",
+              "set": {
+                "archived": true,
+                "cancelled": true,
+                "waiting": false,
+                "deposit_returned": "{{step.deposit_returned}}",
+                "closed_at": "{{step.now}}",
+                "changed_by": "{{step.person.record.name}}",
+                "changed_by_id": "{{step.person.record.id}}",
+                "last_change": "{{step.last_change}}"
+              },
+              "unset": []
+            }
+          }
+        ]
+      ]
+    },
+    {
+      "id": "declined_lines",
+      "transform": "filter",
+      "array": "{{step.lines_found.records}}",
+      "field": "state",
+      "operator": "equal",
+      "value": "declined"
+    },
+    {
+      "id": "declined_names",
+      "transform": "pluck",
+      "array": "{{step.declined_lines}}",
+      "field": "what"
+    },
+    {
+      "id": "declined_work",
+      "transform": "join",
+      "array": "{{step.declined_names}}",
+      "separator": ", "
+    },
+    {
+      "id": "contact_ms",
+      "transform": "map",
+      "array": [
+        {
+          "day": "{{step.today}}T00:00:00Z",
+          "plus": 7
+        },
+        {
+          "day": "{{step.today}}T00:00:00Z",
+          "plus": 37
+        },
+        {
+          "day": "{{step.today}}T00:00:00Z",
+          "plus": -1
+        }
+      ],
+      "expression": "{{item.day | date_ms}}",
+      "output_field": "ms"
+    },
+    {
+      "id": "contact_moved",
+      "transform": "map",
+      "array": "{{step.contact_ms}}",
+      "expression": "{{item.ms}} + {{item.plus}} * 86400000",
+      "output_field": "ms"
+    },
+    {
+      "id": "contact_days",
+      "transform": "map",
+      "array": "{{step.contact_moved}}",
+      "apply": "date_format",
+      "field": "ms",
+      "format": "YYYY-MM-DD",
+      "time_zone": "UTC",
+      "output_field": "day"
+    },
+    {
+      "id": "contact_rows",
+      "transform": "filter",
+      "field": "on",
+      "operator": "is_not_empty",
+      "array": [
+        {
+          "on": "{{step.declined_work}}",
+          "op": {
+            "entity": "contact",
+            "action": "create",
+            "args": {
+              "id": "declined.{{step.visit.record.id}}",
+              "values": {
+                "reason": "declined",
+                "about": "{{step.visit.record.id}}",
+                "how": null,
+                "changed_by": "{{step.person.record.name}}",
+                "changed_by_id": "{{step.person.record.id}}",
+                "last_change": "Put it on the list",
+                "plate": "{{step.visit.record.plate}}",
+                "plate_print": "{{step.visit.record.plate_print}}",
+                "car": "{{step.visit.record.car}}",
+                "customer_name": "{{step.visit.record.customer_name}}",
+                "customer_phone": "{{step.visit.record.customer_phone}}",
+                "customer_email": "{{step.visit.record.customer_email}}",
+                "what": "{{step.declined_work}}",
+                "from": "{{step.contact_days.0.day}}",
+                "until": "{{step.contact_days.1.day}}",
+                "day": null,
+                "offer": true,
+                "never": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "contact_ops",
+      "transform": "pluck",
+      "array": "{{step.contact_rows}}",
+      "field": "op"
+    },
+    {
+      "id": "no_older",
+      "transform": "any",
+      "conditions": [
+        "{{step.visit.record.plate_print}} is_null",
+        "{{step.declined_work}} is_empty"
+      ]
+    },
+    {
+      "id": "older_found",
+      "op": "recued-workshop.auto-repair.contact.search",
+      "args": {
+        "filters": {
+          "plate_print": "{{step.visit.record.plate_print}}",
+          "until": {
+            "op": "gte",
+            "value": "{{step.today}}"
+          }
+        },
+        "limit": 90
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.no_older}} equal true"
+    },
+    {
+      "id": "older",
+      "transform": "filter",
+      "array": "{{step.older_found.records}}",
+      "field": "reason",
+      "operator": "not_in",
+      "value": [
+        "due"
+      ]
+    },
+    {
+      "id": "older_ops",
+      "transform": "map",
+      "array": "{{step.older}}",
+      "expression": {
+        "entity": "contact",
+        "action": "update",
+        "args": {
+          "id": "{{item.id}}",
+          "expected_version": 1,
+          "expected_revision": "{{item._record.revision}}",
+          "set": {
+            "until": "{{step.contact_days.2.day}}"
+          }
+        }
+      }
+    },
+    {
+      "id": "ops",
+      "transform": "flatten",
+      "array": [
+        "{{step.main_ops}}",
+        "{{step.version_ops}}",
+        "{{step.older_ops}}",
+        "{{step.contact_ops}}"
+      ]
+    },
+    {
+      "id": "saved",
+      "op": "recued-workshop.auto-repair.visit.batch",
+      "skip_when": "{{step.already}} equal true",
+      "args": {
+        "ops": "{{step.ops}}"
+      }
+    },
+    {
+      "id": "after",
+      "transform": "coalesce",
+      "values": [
+        "{{step.saved.results.0.record}}",
+        "{{step.visit.record}}"
+      ]
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "auto-repair-{{step.after.id}}-r{{step.after._record.revision}}",
+        "values": {
+          "who": "{{step.after.changed_by}}",
+          "person_id": "{{step.after.changed_by_id}}",
+          "industry": "auto-repair",
+          "thing": "{{step.after.id}}",
+          "title": "{{step.title}}",
+          "what": "{{step.after.last_change}}"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "already": "{{step.already}}",
+          "id": "{{step.after.id}}",
+          "revision": "{{step.after._record.revision}}",
+          "stage": "{{step.after.stage}}",
+          "say": "{{step.title}} is cancelled."
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.refused"
+      },
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

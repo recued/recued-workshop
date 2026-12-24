@@ -1,0 +1,7 @@
+We run the front office of a town hall. People come in and take a number, for papers or for the cash desk. One of us stands
+at the door with a phone, types who they are and what they need, and tells them their number. At the counters each of us calls
+the next person from a line, sees who it is and what they need, and marks them as finished when we are done. If nobody comes
+we set them aside, and if they turn up later they go back in the line. On the wall there is a screen that shows the number
+being called and which counter to go to. Everyone should see who is in line, on a phone and on the computer.
+
+We call the people visitors, and what they get is a number. Calm dark green, rounded, easy to read.

@@ -1,0 +1,270 @@
+{
+  "recipe_id": "email-quotation",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Email the quotation",
+    "description": "Use “Email the quotation” in Recued. Only for the shop app: it emails the driver the link to their quotation, from the mailbox chosen in “Your repair shop’s rates”. The person’s contract also needs “Your mail”, under this recipe. One tap is one email, however often the phone repeats it. The link is then in that email, and in what Recued keeps of this run.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "staff",
+      "shop",
+      "quotation",
+      "email"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair",
+    "recued-workshop.shop-app",
+    "recued"
+  ],
+  "variables": {
+    "id": {
+      "label": "Car",
+      "type": "string",
+      "help": "The visit’s id, as the board shows it."
+    },
+    "tap": {
+      "label": "This tap",
+      "type": "string",
+      "help": "The app gives each tap an id of its own, so one sent twice is done once."
+    },
+    "offer": {
+      "label": "Quotation",
+      "type": "string"
+    },
+    "secret": {
+      "label": "The secret in the link",
+      "type": "string",
+      "help": "It is checked against the quotation before anything goes out."
+    },
+    "url": {
+      "label": "The link",
+      "type": "url"
+    },
+    "to": {
+      "label": "To",
+      "type": "string",
+      "default": "",
+      "help": "Leave it empty for the driver’s own address."
+    },
+    "subject": {
+      "label": "Subject",
+      "type": "string"
+    },
+    "body": {
+      "label": "Text",
+      "type": "long_text",
+      "help": "The app writes it in the shop’s words. It must hold the link."
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, use “Cars in the shop” and “One car’s visit”."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "tap_needed",
+      "guard": "{{config.tap}} is_empty",
+      "fail_reason": "The app gives each tap an id of its own, and this one came without it."
+    },
+    {
+      "id": "visit",
+      "op": "recued-workshop.auto-repair.visit.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "missing",
+      "guard": "{{step.visit.record}} is_null",
+      "fail_reason": "This car is not in the shop’s list."
+    },
+    {
+      "id": "left",
+      "guard": "{{step.visit.record.archived}} equal true",
+      "fail_reason": "This car has left the shop, so its visit cannot change any more."
+    },
+    {
+      "id": "rates",
+      "op": "recued-workshop.auto-repair.rates.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "rates_needed",
+      "guard": "{{step.rates.record}} is_null",
+      "fail_reason": "The owner sets the hourly rate and VAT first, in Recued: “Your repair shop’s rates”."
+    },
+    {
+      "id": "quotation",
+      "op": "recued-workshop.auto-repair.quotation.get",
+      "args": {
+        "id": "{{config.offer}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "quotation_here",
+      "guard": "{{step.quotation.record.visit_ref}} not_equal visit/{{step.visit.record.id}}",
+      "fail_reason": "This quotation is not one of this car’s."
+    },
+    {
+      "id": "print",
+      "transform": "sha256",
+      "input": "{{config.secret}}"
+    },
+    {
+      "id": "door",
+      "op": "recued-workshop.auto-repair.link.get",
+      "args": {
+        "id": "{{step.print}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "not_this_link",
+      "transform": "any",
+      "conditions": [
+        "{{step.door.record.thing}} not_equal {{step.visit.record.id}}",
+        "{{config.body}} not_contains {{config.url}}",
+        "{{config.url}} not_contains {{config.secret}}"
+      ]
+    },
+    {
+      "id": "link_right",
+      "guard": "{{step.not_this_link}} equal true",
+      "fail_reason": "This link does not open this quotation, so it was not sent."
+    },
+    {
+      "id": "mailbox_set",
+      "guard": "{{step.rates.record.mailbox}} is_empty",
+      "fail_reason": "The owner chooses the mailbox first, in Recued: “Your repair shop’s rates”."
+    },
+    {
+      "id": "to",
+      "transform": "default",
+      "value": "{{config.to}}",
+      "fallback": "{{step.visit.record.customer_email}}"
+    },
+    {
+      "id": "to_needed",
+      "guard": "{{step.to}} is_empty",
+      "fail_reason": "There is no email address for this driver. Write one, or share the link by text message."
+    },
+    {
+      "id": "to_print",
+      "transform": "sha256",
+      "input": "{{step.to}}"
+    },
+    {
+      "id": "to_short",
+      "transform": "truncate",
+      "input": "{{step.to_print}}",
+      "max_length": 16,
+      "suffix": ""
+    },
+    {
+      "id": "sent",
+      "op": "core.mail.send",
+      "args": {
+        "sender_mail_instance": "{{step.rates.record.mailbox}}",
+        "to": [
+          "{{step.to}}"
+        ],
+        "subject": "{{config.subject}}",
+        "body": "{{config.body}}",
+        "body_format": "text",
+        "reconciliation_id": "auto-repair-{{config.tap}}-{{step.to_short}}"
+      }
+    },
+    {
+      "id": "title",
+      "transform": "default",
+      "value": "{{step.visit.record.plate}}",
+      "fallback": "{{step.visit.record.car}}"
+    },
+    {
+      "id": "by_person",
+      "transform": "merge",
+      "sources": [
+        {
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}"
+        }
+      ]
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "auto-repair-mail-{{config.tap}}-{{step.to_short}}",
+        "values": {
+          "who": "{{step.by_person.changed_by}}",
+          "person_id": "{{step.by_person.changed_by_id}}",
+          "industry": "auto-repair",
+          "thing": "{{step.visit.record.id}}",
+          "title": "{{step.title}}",
+          "what": "Emailed the quotation to {{step.to}}"
+        }
+      }
+    },
+    {
+      "id": "said",
+      "transform": "ternary",
+      "if": "{{step.sent.already_sent}}",
+      "then": "This email already went to {{step.to}}.",
+      "else": "Emailed to {{step.to}}."
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "already": "{{step.sent.already_sent}}",
+          "say": "{{step.said}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}
