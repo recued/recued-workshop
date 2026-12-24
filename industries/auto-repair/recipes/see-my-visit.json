@@ -134,6 +134,10 @@
         "when": "{{step.booking.record.day}} {{step.booking.record.time}}",
         "starts_at": "{{step.starts_at}}",
         "service": "{{step.booking.record.service}}",
+        "ref": "{{step.booking.record.service_ref}}",
+        "price": "{{step.booking.record.price}}",
+        "price_from": "{{step.booking.record.price_from}}",
+        "currency": "{{step.rates.record.currency}}",
         "wrong": "{{step.booking.record.wrong}}"
       }
     },

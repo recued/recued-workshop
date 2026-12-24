@@ -14,9 +14,10 @@ import { NEW_SERVICE, TIMES } from './usual.mjs';
 /* ── The tables ───────────────────────────────────────────────────────────────────────────────────────────────────── */
 
 export const entities = {
-  /** `open` takes a place. `listed` is on the front desk's screen: also one its driver has just cancelled, until somebody there has seen it. */
+  /** `open` takes a place. `listed` is on the front desk's screen: also one its driver has just cancelled, until somebody there has seen it. `price` and
+   *  `price_from` are what its service cost when it was booked. That is what its driver was told, so it stays when the shop asks more. */
   booking: entity('booking', [
-    ['id', 'pk', 'pii:external_id'], ['day', 'd1'], ['time', 's1'], ['at', 'n1'], ['state', 's2'], ['service_ref', 'r1', 'optional'], ['service', 's3', 'optional'],
+    ['id', 'pk', 'pii:external_id'], ['day', 'd1'], ['time', 's1'], ['at', 'n1'], ['state', 's2'], ['service_ref', 'r1', 'optional'], ['service', 's3', 'optional'], ['price', 'dec1', 'optional'], ['price_from', 'b5', 'optional'],
     ['plate', 's4', 'optional', 'pii:external_id'], ['car', 's5', 'optional', 'pii:content'], ['customer_name', 's6', 'optional', 'pii:name'], ['customer_phone', 's7', 'optional', 'pii:phone'],
     ['customer_email', 's8', 'optional', 'pii:email'], ['changed_by', 's9', 'pii:name'], ['changed_by_id', 's10', 'optional', 'pii:external_id'], ['wrong', 't1', 'optional', 'pii:content'], ['last_change', 't2', 'pii:content'],
     ['plate_print', 'n2', 'optional', 'pii:external_id'], ['open', 'b1'], ['listed', 'b2'], ['online', 'b3'], ['news', 'b4'],
@@ -61,6 +62,8 @@ const ANYWAY = { label: 'Also when it is full or closed', type: 'boolean', defau
 const hoursSet = sure(fresh('hours', C('hours.get'), { id: 'shop' }), '{{step.hours.record}} is_null', 'The owner fills in “Your booking times” first.');
 /** The service, and how a booking keeps it. Anything else the car needs has none: the store takes no field that is missing, so that is a null. */
 const theService = (id) => [fresh('service', C('service.get'), { id }, { skip_when: `${id} is_empty` }), either('service_ref', '{{step.service.record.id}}', 'service/{{step.service.record.id}}', null), first('service_name', '{{step.service.record.name}}')];
+/** What it costs, as the booking keeps it: from the service itself, or from the booking as it was. */
+const priceOf = (row) => filled('agreed', { price: [`{{step.${row}.price}}`], price_from: [`{{step.${row}.price_from}}`, false] }), PRICE = { price: '{{step.agreed.price}}', price_from: '{{step.agreed.price_from}}' };
 const printed = (id, format) => ({ id, transform: 'date_format', date: '{{step.when_ms}}', format, time_zone: 'UTC' });
 /** One “day and time” in its parts. Reading a date is forgiving, so it counts only when it is written again as it was sent. A time is
  *  compared as its minutes after midnight: as text it has no order, here or in the store. */
@@ -74,18 +77,19 @@ const clockNow = { id: 'clock', transform: 'date_format', date: '{{step.now}}', 
 /** A service without a limit of its own has this one. */
 const NO_LIMIT = 100_000;
 
+const NO_MORE = 'The shop does not offer this any more. Choose something else.';
 /** Whether there is a place on that day at that time, apart from the booking `own`. `step.over` lists why not, in words for whoever asks,
- *  with the one to say first. Each limit is a row, and one that comes to nothing left is a reason. */
-const place = ({ own, online }) => [
+ *  with the one to say first. Each limit is a row, and one that comes to nothing left is a reason. `before` are rows of whoever asks. */
+const place = ({ own, online, before = [] }) => [
   ...(online ? [clockNow, { id: 'minutes_ahead', transform: 'date_diff', from: '{{step.clock}}:00Z', to: '{{step.when_ms}}', unit: 'minutes' }] : []),
   { id: 'offered', transform: 'compare', left: '{{step.hours.record.offered}}', operator: 'contains', right: '"{{step.slot}}"' }, { id: 'days_away', transform: 'date_diff', from: '{{step.today}}', to: '{{step.day}}', unit: 'days' },
-  fresh('day_row', C('day.get'), { id: '{{step.day}}' }), fresh('on_day', C('booking.search'), { filters: { open: true, day: '{{step.day}}' }, limit: 200 }),
+  fresh('day_row', C('day.get'), { id: '{{step.day}}' }), { ...fresh('on_day', C('booking.search'), { filters: { open: true, day: '{{step.day}}' }, sort: '_record.created_at', limit: 200 }), pages: 'all' },
   { id: 'others', transform: 'filter', array: '{{step.on_day.records}}', field: 'id', operator: 'not_equal', value: own }, count('day_count', '{{step.others}}'),
   { id: 'at_time', transform: 'filter', array: '{{step.others}}', field: 'at', operator: 'equal', value: '{{step.at}}' }, count('time_count', '{{step.at_time}}'),
   { id: 'for_service', transform: 'filter', array: '{{step.others}}', field: 'service_ref', operator: 'equal', value: 'service/{{step.service.record.id}}' }, count('service_count', '{{step.for_service}}'),
   filled('limits', { most: ['{{step.service.record.a_day}}', NO_LIMIT], last: ['{{step.service.record.until_at}}', NO_LIMIT] }),
   { id: 'room', transform: 'map', output_field: 'left', expression: '{{item.of}} + {{item.plus}} - {{item.taken}}', array: [
-    { of: '{{step.days_away}}', plus: 1, why: 'past', say: 'That day is over. Choose another one.' },
+    ...before, { of: '{{step.days_away}}', plus: 1, why: 'past', say: 'That day is over. Choose another one.' },
     { plus: 1, taken: '{{step.day_row.record.closed}}', why: 'closed', say: 'The shop is closed that day. Choose another one.' },
     { of: '{{step.offered}}', why: 'time', say: 'The shop takes no cars in at that time. Choose one of the free times.' },
     ...(online ? [{ of: '{{step.hours.record.online}}', why: 'offline', say: 'The shop takes no bookings here now. Please call.' }, { of: '{{step.days_away}}', plus: 1, taken: '{{step.hours.record.days_before}}', why: 'soon', say: 'That is too soon to book here. Call the shop, or choose a later day.' }, { of: '{{step.minutes_ahead}}', why: 'past', say: 'That time is over. Choose a later one.' },
@@ -172,12 +176,13 @@ const missing = (value, say) => ({ value, why: 'missing', say });
 const booked = ({ who, online, who_needed, more = [], reasons, say }) => [
   tapped, linkGiven, now, today, fresh('booking', C('booking.get'), { id: '{{config.tap}}' }), { id: 'already', transform: 'compare', left: '{{step.booking.record}}', operator: 'is_not_null' },
   sure({ id: 'typed_length', transform: 'string_length', input: WHO.map((f) => `{{config.${f}}}`).join(' ') }, '{{step.typed_length}} greater 3000', 'That is too long. Write what the car needs in a few sentences.'),
-  { id: 'plate_upper', transform: 'uppercase', input: '{{config.plate}}' }, { id: 'plate_typed', transform: 'trim', input: '{{step.plate_upper}}' }, ...printOf('{{step.plate_typed}}'), hoursSet, ...theService('{{config.service}}'),
-  ...whenOf('{{config.when}}'), ...place({ own: '{{config.tap}}', online }), ...more,
+  { id: 'plate_upper', transform: 'uppercase', input: '{{config.plate}}' }, { id: 'plate_typed', transform: 'trim', input: '{{step.plate_upper}}' }, ...printOf('{{step.plate_typed}}'), hoursSet, ...theService('{{config.service}}'), priceOf('service.record'),
+  // The page may be older than the owner's list. What is booked already goes on with a service that is no longer offered.
+  ...whenOf('{{config.when}}'), ...place({ own: '{{config.tap}}', online, before: [{ plus: 1, taken: '{{step.service.record.off}}', why: 'service', say: NO_MORE }] }), ...more,
   { id: 'missing', transform: 'filter', array: [...who_needed, missing('{{config.plate}}{{config.car}}', 'Write the number plate, or what car it is.'), missing('{{step.service.record.name}}{{config.wrong}}', 'Say what the car needs.')], field: 'value', operator: 'is_empty' },
   { id: 'reasons', transform: 'flatten', array: ['{{step.missing}}', ...reasons] }, all('stops', '{{step.already}} equal false', '{{step.reasons}} is_not_empty'), noPlace('reasons'),
   any('asks_first', '{{step.hours.record.confirms}} equal true', '{{step.service.record.asks_first}} equal true'), ...(online ? [either('state', '{{step.asks_first}}', 'asked', 'booked')] : []), dayTaken('{{config.tap}}-new'),
-  ...together([{ entity: 'booking', action: 'create', args: { id: '{{config.tap}}', values: { day: '{{step.day}}', time: '{{step.time}}', at: '{{step.at}}', state: online ? '{{step.state}}' : 'booked', service_ref: '{{step.service_ref}}', service: '{{step.service_name}}',
+  ...together([{ entity: 'booking', action: 'create', args: { id: '{{config.tap}}', values: { day: '{{step.day}}', time: '{{step.time}}', at: '{{step.at}}', state: online ? '{{step.state}}' : 'booked', service_ref: '{{step.service_ref}}', service: '{{step.service_name}}', ...PRICE,
     plate: '{{step.plate_typed}}', plate_print: '{{step.plate_print}}', ...Object.fromEntries(WHO.slice(1).map((f) => [f, `{{config.${f}}}`])), open: true, listed: true, online, news: false, ...who, last_change: `Booked ${WHEN_WORDS}` } } }],
   ['{{step.day_op}}'], [linkOp('{{config.tap}}')]),
   ...settled('{{step.saved.results.0.record}}', say),
@@ -235,10 +240,10 @@ const seeBooking = recipe({
   description: 'Only for the shop app: one booking with its day and time, what the car needs, who drives it, and who changed what.',
   variables: { id: ID },
   steps: [...staff, theBooking, now, today, ...staged(['{{step.booking.record}}']), { id: 'title', transform: 'trim', input: '{{step.booking.record.plate}} {{step.booking.record.car}}' }, all('closed', '{{step.booking.record.open}} equal false', '{{step.booking.record.news}} equal false'),
-    { id: 'service_parts', transform: 'split', input: '{{step.booking.record.service_ref}}', delimiter: '/' }, text('when', WAS), { id: 'facts', transform: 'flatten', array: [[fact('when', 'Day and time', '{{step.when}}'), fact('service', 'What for'), fact('plate', 'Number plate'), fact('car', 'Car'), fact('customer_name', 'Driver'), fact('customer_phone', 'Phone'), fact('customer_email', 'Email')]] },
+    { id: 'service_parts', transform: 'split', input: '{{step.booking.record.service_ref}}', delimiter: '/' }, text('when', WAS), fresh('rates', C('rates.get'), { id: 'shop' }), either('price', '{{step.booking.record.price_from}}', fact('price_from', 'Price from', '{{step.booking.record.price}}'), fact('price', 'Price')), { id: 'facts', transform: 'flatten', array: [[fact('when', 'Day and time', '{{step.when}}'), fact('service', 'What for'), '{{step.price}}', fact('plate', 'Number plate'), fact('car', 'Car'), fact('customer_name', 'Driver'), fact('customer_phone', 'Phone'), fact('customer_email', 'Email')]] },
     fresh('story_found', `${SHOP}.change.search`, { filters: { industry: SLUG, thing: '{{step.booking.record.id}}' }, sort: '-_record.created_at', limit: 100 }), map('story', 'story_found.records', { id: '{{item.id}}', who: '{{item.who}}', what: '{{item.what}}', at: '{{item._record.created_at}}' }),
     // `values` are what a form about this booking starts with, where the page shows it in other words.
-    object('thing', { id: '{{step.booking.record.id}}', title: TITLE, stage: '{{step.rows.0.stage}}', counts_as: '{{step.booking.record.state}}', revision: REV, closed: '{{step.closed}}', question: '{{step.rows.0.news}}', text: '{{step.booking.record.wrong}}', facts: '{{step.facts}}', story: '{{step.story}}',
+    object('thing', { id: '{{step.booking.record.id}}', title: TITLE, stage: '{{step.rows.0.stage}}', counts_as: '{{step.booking.record.state}}', revision: REV, closed: '{{step.closed}}', question: '{{step.rows.0.news}}', text: '{{step.booking.record.wrong}}', facts: '{{step.facts}}', story: '{{step.story}}', money: { currency: '{{step.rates.record.currency}}' },
       values: { service: '{{step.service_parts.1}}', wrong: '{{step.booking.record.wrong}}' } })],
   output: [{ type: 'json', source: 'step.thing' }],
 });
@@ -250,12 +255,13 @@ const changeBooking = recipe({
   steps: [...staff, sure(theBooking, '{{step.booking.record.open}} not_equal true', 'This booking is over: the car is here, or it was cancelled. Or it is not on the shop’s list.'), now, today,
     { id: 'service_parts', transform: 'split', input: '{{step.booking.record.service_ref}}', delimiter: '/' }, { id: 'before', transform: 'merge', sources: ['{{step.booking.record}}', { service: '{{step.service_parts.1}}' }] }, stays('{{step.before}}'), { id: 'plate_upper', transform: 'uppercase', input: '{{config.plate}}' },
     filled('next', { plate: ['{{step.plate_upper}}', '{{step.stays.plate}}'], ...Object.fromEntries(WHO.slice(1).map((f) => [f, [`{{config.${f}}}`, `{{step.stays.${f}}}`]])), service_id: ['{{config.service}}', '{{step.stays.service}}'], next_when: ['{{config.when}}', WAS] }), hoursSet, ...theService('{{step.next.service_id}}'),
-    is('same_time', '{{step.next.next_when}}', WAS), is('same_service', '{{step.next.service_id}}', '{{step.before.service}}'), all('same_place', '{{step.same_time}} equal true', '{{step.same_service}} equal true'), either('state', '{{config.confirm}}', 'booked', '{{step.booking.record.state}}'),
+    is('same_time', '{{step.next.next_when}}', WAS), is('same_service', '{{step.next.service_id}}', '{{step.before.service}}'), either('priced_by', '{{step.same_service}}', '{{step.booking.record}}', '{{step.service.record}}'), priceOf('priced_by'), all('same_place', '{{step.same_time}} equal true', '{{step.same_service}} equal true'), either('state', '{{config.confirm}}', 'booked', '{{step.booking.record.state}}'),
     all('already', '{{step.same_place}} equal true', '{{step.booking.record.news}} equal false', '{{step.state}} equal {{step.booking.record.state}}', ...WHO.map((f) => `{{step.next.${f}}} equal {{step.booking.record.${f}}}`)), ...someoneFirst,
-    ...whenOf('{{step.next.next_when}}'), ...place({ own: '{{step.booking.record.id}}', online: false }), all('stops', '{{step.same_place}} equal false', '{{config.anyway}} equal false', '{{step.over}} is_not_empty'), { ...noPlace('over'), id: 'refused_place' }, ...printOf('{{step.next.plate}}'),
+    // It keeps a service that is no longer offered, and gets no other one that is not.
+    ...whenOf('{{step.next.next_when}}'), ...place({ own: '{{step.booking.record.id}}', online: false, before: [{ of: '{{step.same_service}}', plus: 1, taken: '{{step.service.record.off}}', why: 'service', say: NO_MORE }] }), all('stops', '{{step.same_place}} equal false', '{{config.anyway}} equal false', '{{step.over}} is_not_empty'), { ...noPlace('over'), id: 'refused_place' }, ...printOf('{{step.next.plate}}'),
     { id: 'did', transform: 'filter', array: [{ no: '{{step.same_time}}', what: `Moved it to ${WHEN_WORDS}` }, { yes: '{{config.confirm}}', what: `Confirmed it: ${WHEN_WORDS}` }, { yes: true, what: 'Corrected the booking' }], mode: 'any', conditions: [{ field: 'yes', operator: 'equal', value: true }, { field: 'no', operator: 'equal', value: false }] },
     dayTaken(`{{step.booking.record.id}}-r${REV}`), either('day_ops', '{{step.same_place}}', [], ['{{step.day_op}}']),
-    ...together([{ entity: 'booking', action: 'update', args: change({ day: '{{step.day}}', time: '{{step.time}}', at: '{{step.at}}', state: '{{step.state}}', service_ref: '{{step.service_ref}}', service: '{{step.service_name}}', plate_print: '{{step.plate_print}}', ...Object.fromEntries(WHO.map((f) => [f, `{{step.next.${f}}}`])),
+    ...together([{ entity: 'booking', action: 'update', args: change({ day: '{{step.day}}', time: '{{step.time}}', at: '{{step.at}}', state: '{{step.state}}', service_ref: '{{step.service_ref}}', service: '{{step.service_name}}', ...PRICE, plate_print: '{{step.plate_print}}', ...Object.fromEntries(WHO.map((f) => [f, `{{step.next.${f}}}`])),
       news: false, ...BY, last_change: '{{step.did.0.what}}' }) }], '{{step.day_ops}}'), ...settled('{{step.saved.results.0.record}}', '{{step.after.last_change}}.')],
   output: [ANSWER[0], { type: 'json', source: 'step.refused_place' }, ANSWER[1]],
 });
@@ -279,16 +285,16 @@ const endBooking = recipe({
 
 const receiveBooked = recipe({
   id: 'receive-booked-car', pack: SLUG, name: 'A booked car is here', tags: ['staff', 'shop', 'booking', 'reception'], depends_on: DEPENDS,
-  description: 'Only for the shop app: the car of a booking has come in. It opens the car’s visit with everything the booking says, so nothing is typed twice, and a service with a fixed price becomes its first line of work. The driver’s link stays the same.',
+  description: 'Only for the shop app: the car of a booking has come in. It opens the car’s visit with everything the booking says, so nothing is typed twice, and a service with a fixed price becomes its first line of work, at the price it was booked at. The driver’s link stays the same.',
   variables: { id: ID, seen: SEEN, mileage: DETAILS.mileage, promised_on: DETAILS.promised_on },
   steps: [...staff, theBooking, is('already', '{{step.booking.record.state}}', 'here'), any('can', '{{step.already}} equal true', '{{step.booking.record.open}} equal true'), guard('not_over', '{{step.can}} equal false', 'This booking was cancelled. Book the car in again, or receive it without a booking.'), ...someoneFirst,
     ...numbers({ typed_mileage: ['{{config.mileage}}', 0] }, 'Write the mileage as a whole number.'), ...asNumber('miles', '{{step.typed_mileage}}'), either('promised', '{{config.promised_on}}', '{{config.promised_on}}', null),
-    { id: 'service_parts', transform: 'split', input: '{{step.booking.record.service_ref}}', delimiter: '/' }, fresh('service', C('service.get'), { id: '{{step.service_parts.1}}' }, { skip_when: '{{step.service_parts.1}} is_empty' }), fresh('rates', C('rates.get'), { id: 'shop' }),
+    fresh('rates', C('rates.get'), { id: 'shop' }),
     { id: 'needs', transform: 'map', array: ['{{step.booking.record}}'], expression: { $concat: { parts: ['{{item.service}}', '{{item.wrong}}'], separator: ': ' } } },
     // A line needs the shop's rates, and a price that is only the lowest one is no price yet.
-    all('fixed_price', '{{step.service.record.price}} is_not_null', '{{step.service.record.price_from}} equal false', '{{step.rates.record}} is_not_null'),
-    either('line_ops', '{{step.fixed_price}}', [{ entity: 'line', action: 'create', args: { id: '{{step.booking.record.id}}-service', values: { visit_ref: 'visit/{{step.booking.record.id}}', kind: 'work', what: '{{step.service.record.name}}', state: 'open', plate: '{{step.booking.record.plate}}', plate_print: '{{step.booking.record.plate_print}}', car: '{{step.booking.record.car}}',
-      quantity: '1', price: '{{step.service.record.price}}', total: '{{step.service.record.price}}', ...BY } } }], []),
+    all('fixed_price', '{{step.booking.record.price}} is_not_null', '{{step.booking.record.price_from}} equal false', '{{step.rates.record}} is_not_null'),
+    either('line_ops', '{{step.fixed_price}}', [{ entity: 'line', action: 'create', args: { id: '{{step.booking.record.id}}-service', values: { visit_ref: 'visit/{{step.booking.record.id}}', kind: 'work', what: '{{step.booking.record.service}}', state: 'open', plate: '{{step.booking.record.plate}}', plate_print: '{{step.booking.record.plate_print}}', car: '{{step.booking.record.car}}',
+      quantity: '1', price: '{{step.booking.record.price}}', total: '{{step.booking.record.price}}', ...BY } } }], []),
     ...together([{ entity: 'booking', action: 'update', args: change({ state: 'here', open: false, listed: false, news: false, ...BY, last_change: 'The car is here' }) }],
       [{ entity: 'visit', action: 'create', args: { id: '{{step.booking.record.id}}', values: { ...Object.fromEntries(['plate', 'plate_print', 'car', 'customer_name', 'customer_phone', 'customer_email'].map((f) => [f, `{{step.booking.record.${f}}}`])), wrong: '{{step.needs.0}}', mileage: '{{step.miles}}', promised_on: '{{step.promised}}',
         stage: 'received', counts_as: 'received', ...BY, last_change: 'Received the car', question: '', archived: false, waiting: false, cancelled: false } } }], '{{step.line_ops}}'), ...settled('{{step.saved.results.0.record}}', `${TITLE} is in.`)],
@@ -299,13 +305,13 @@ const receiveBooked = recipe({
 
 const changeMine = recipe({
   id: 'change-my-booking', pack: SLUG, name: 'Move or cancel my booking', tags: ['customer', 'shop', 'booking'], depends_on: DEPENDS,
-  description: 'Only for the shop app’s page for drivers: it moves the booking behind one link to another free time, or cancels it. The front desk sees it marked as new. It finds nothing without the link.',
-  variables: { link: LINK, do: { label: 'What to do', type: 'enum', options: ['move', 'cancel'], default: 'move' }, when: { ...WHEN, default: '' } },
+  description: 'Only for the shop app’s page for drivers: it moves the booking behind one link to another free time, or cancels it. The front desk sees it marked as new. Nothing changes when the shop has moved the booking since the page was opened. It finds nothing without the link.',
+  variables: { link: LINK, do: { label: 'What to do', type: 'enum', options: ['move', 'cancel'], default: 'move' }, when: { ...WHEN, default: '' }, was: { label: 'The time on the page', type: 'string', default: '', help: 'The app sends it, so nobody changes a booking that the shop has moved meanwhile.' } },
   steps: [pageOnly, ...theDoor, sure(fresh('booking', C('booking.get'), { id: THING }), '{{step.booking.record}} is_null', 'There is no booking behind this link.'),
     is('cancels', '{{config.do}}', 'cancel'), orElse('next_when', '{{config.when}}', WAS), all('gone', '{{step.cancels}} equal true', '{{step.booking.record.state}} equal cancelled'), all('stayed', '{{step.cancels}} equal false', `{{step.next_when}} equal ${WAS}`), any('already', '{{step.gone}} equal true', '{{step.stayed}} equal true'),
     sure(all('too_late', '{{step.booking.record.open}} equal false', '{{step.already}} equal false'), '{{step.too_late}} equal true', 'This booking is over. Call the shop, or book again.'),
-    now, today, hoursSet, { id: 'service_parts', transform: 'split', input: '{{step.booking.record.service_ref}}', delimiter: '/' }, ...theService('{{step.service_parts.1}}'), ...whenOf('{{step.next_when}}'), ...place({ own: '{{step.booking.record.id}}', online: true }),
-    all('stops', '{{step.already}} equal false', '{{step.cancels}} equal false', '{{step.over}} is_not_empty'), noPlace('over'),
+    all('beaten', '{{step.already}} equal false', '{{config.was}} is_not_empty', `{{config.was}} not_equal ${WAS}`), now, today, hoursSet, { id: 'service_parts', transform: 'split', input: '{{step.booking.record.service_ref}}', delimiter: '/' }, ...theService('{{step.service_parts.1}}'), ...whenOf('{{step.next_when}}'), ...place({ own: '{{step.booking.record.id}}', online: true, before: [{ plus: 1, taken: '{{step.beaten}}', why: 'first', say: `The shop has moved this booking meanwhile: ${WAS}. Nothing was changed.` }] }),
+    all('no_place', '{{step.already}} equal false', '{{step.cancels}} equal false', '{{step.over}} is_not_empty'), any('stops', '{{step.beaten}} equal true', '{{step.no_place}} equal true'), noPlace('over'),
     any('asks_first', '{{step.hours.record.confirms}} equal true', '{{step.service.record.asks_first}} equal true'), either('moved_state', '{{step.asks_first}}', 'asked', 'booked'), either('state', '{{step.cancels}}', 'cancelled', '{{step.moved_state}}'), { id: 'open', transform: 'not', input: '{{step.cancels}}' },
     orElse('driver', '{{step.booking.record.customer_name}}', 'The driver'), either('last_change', '{{step.cancels}}', 'Cancelled it', `Moved it to ${WHEN_WORDS}`), dayTaken(`{{step.booking.record.id}}-r${REV}`), either('day_ops', '{{step.cancels}}', [], ['{{step.day_op}}']),
     ...together([{ entity: 'booking', action: 'update', args: change({ day: '{{step.day}}', time: '{{step.time}}', at: '{{step.at}}', state: '{{step.state}}', open: '{{step.open}}', listed: true, news: true, changed_by: '{{step.driver}}', changed_by_id: '', last_change: '{{step.last_change}}' }) }], '{{step.day_ops}}'),
@@ -384,6 +390,7 @@ const saveService = recipe({
     ...asNumber('price_was', '{{step.before.record.price}}'), { id: 'stored', transform: 'merge', sources: ['{{step.before.record}}', { price: '{{step.price_was}}' }] },
     ...settings('step.stored', NEW_SERVICE), all('by_name', '{{config.service}} is_empty', '{{step.namesake}} is_not_null'), either('name_meant', '{{step.by_name}}', '{{step.namesake.name}}', '{{step.next.name}}'), sure({ id: 'name_typed', transform: 'trim', input: '{{step.name_meant}}' }, '{{step.name_typed}} is_empty', 'Give the service a name.'),
     ...numbers({ price_read: ['{{step.next.price}}', 2], many: ['{{step.next.a_day}}', 0] }, 'Write the price as a number such as 89 or 89.90, and how many a day as a whole number.'), ...asNumber('many_now', '{{step.many}}'),
+    fresh('rates', C('rates.get'), { id: 'shop' }), sure(all('no_rates', '{{step.price_read}} is_not_empty', '{{step.rates.record}} is_null'), '{{step.no_rates}} equal true', 'Fill in “Your repair shop’s rates” first. A price needs its currency and its VAT.'),
     guard('some_a_day', '{{step.many_now}} less 1', 'At most none a day means not at all: use “Stop offering it” instead.'), ...clock, ...asClock('until_typed', '{{step.next.until}}'), { id: 'until_trimmed', transform: 'trim', input: '{{step.until_typed}}' }, { id: 'until_row', transform: 'find', array: '{{step.clock}}', field: 'typed', operator: 'equal', value: '{{step.until_trimmed}}' },
     sure(all('until_unread', '{{step.until_trimmed}} is_not_empty', '{{step.until_row}} is_null'), '{{step.until_unread}} equal true', 'Write the last time like 12:00, in steps of five minutes.'), filled('last', { last_time: ['{{step.until_row.time}}'], last_at: ['{{step.until_row.at}}'] }),
     object('values', { name: '{{step.name_typed}}', help: '{{step.next.help}}', price: '{{step.price_read}}', price_from: '{{step.price_from_now}}', a_day: '{{step.many_now}}', until: '{{step.last.last_time}}', until_at: '{{step.last.last_at}}', asks_first: '{{step.asks_first_now}}', off: '{{step.off_now}}' }),

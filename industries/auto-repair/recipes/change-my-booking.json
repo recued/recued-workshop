@@ -5,7 +5,7 @@
   "ttl": 0,
   "metadata": {
     "name": "Move or cancel my booking",
-    "description": "Use “Move or cancel my booking” in Recued. Only for the shop app’s page for drivers: it moves the booking behind one link to another free time, or cancels it. The front desk sees it marked as new. It finds nothing without the link.",
+    "description": "Use “Move or cancel my booking” in Recued. Only for the shop app’s page for drivers: it moves the booking behind one link to another free time, or cancels it. The front desk sees it marked as new. Nothing changes when the shop has moved the booking since the page was opened. It finds nothing without the link.",
     "author": "recued-workshop",
     "supported_platforms": [],
     "recipe_bundle": "recued-workshop/auto-repair",
@@ -41,6 +41,12 @@
       "type": "string",
       "help": "One of the free times, such as “2026-12-28 08:30”.",
       "default": ""
+    },
+    "was": {
+      "label": "The time on the page",
+      "type": "string",
+      "default": "",
+      "help": "The app sends it, so nobody changes a booking that the shop has moved meanwhile."
     }
   },
   "requires": [],
@@ -126,6 +132,15 @@
       ],
       "fail_on": "{{step.too_late}} equal true",
       "fail_reason": "This booking is over. Call the shop, or book again."
+    },
+    {
+      "id": "beaten",
+      "transform": "all",
+      "conditions": [
+        "{{step.already}} equal false",
+        "{{config.was}} is_not_empty",
+        "{{config.was}} not_equal {{step.booking.record.day}} {{step.booking.record.time}}"
+      ]
     },
     {
       "id": "now",
@@ -279,9 +294,11 @@
           "open": true,
           "day": "{{step.day}}"
         },
+        "sort": "_record.created_at",
         "limit": 200
       },
-      "cache": "fresh"
+      "cache": "fresh",
+      "pages": "all"
     },
     {
       "id": "others",
@@ -342,6 +359,12 @@
       "output_field": "left",
       "expression": "{{item.of}} + {{item.plus}} - {{item.taken}}",
       "array": [
+        {
+          "plus": 1,
+          "taken": "{{step.beaten}}",
+          "why": "first",
+          "say": "The shop has moved this booking meanwhile: {{step.booking.record.day}} {{step.booking.record.time}}. Nothing was changed."
+        },
         {
           "of": "{{step.days_away}}",
           "plus": 1,
@@ -419,12 +442,20 @@
       "value": 0
     },
     {
-      "id": "stops",
+      "id": "no_place",
       "transform": "all",
       "conditions": [
         "{{step.already}} equal false",
         "{{step.cancels}} equal false",
         "{{step.over}} is_not_empty"
+      ]
+    },
+    {
+      "id": "stops",
+      "transform": "any",
+      "conditions": [
+        "{{step.beaten}} equal true",
+        "{{step.no_place}} equal true"
       ]
     },
     {

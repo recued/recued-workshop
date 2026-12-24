@@ -25,7 +25,7 @@ export const factList = ({ layout, fmt }, thing) => h('dl', { class: 'facts' }, 
 export const page = (ctx) => {
   const { app, say, fmt, layout, layoutId, screen, id } = ctx, el = h('div', { class: 'thing' }), stages = stagesOf(layout, screen), nextStage = (stage) => nextOf(stages, stage);
   const section = (title, ...children) => (children.flat().filter(Boolean).length > 0 ? h('section', {}, h('h2', {}, title), children) : null);
-  const firstValues = (thing) => ({ ...Object.fromEntries((thing.facts ?? []).map((fact) => [fact.name, fact.value])), stage: thing.stage, ...thing.values });
+  const factsOf = (thing) => Object.fromEntries((thing.facts ?? []).map((fact) => [fact.name, fact.value])), firstValues = (thing) => ({ ...factsOf(thing), stage: thing.stage, ...thing.values });
 
   const run = async (action, thing, typed = {}) => {
     const tool = ctx.tool(action.runs), stage = action.stage === 'next' ? nextStage(thing.stage)?.id : action.stage;
@@ -37,7 +37,7 @@ export const page = (ctx) => {
       if (did.done && action.opens && did.answer?.id) ctx.go(action.opens, did.answer.id); else if (did.done || did.first) await ctx.reload(); return did;
     };
     if (names.length === 0) { if (!action.confirm || await sure(say, action.confirm, action.name)) await go({}); return; }
-    const fields = makeFields({ ...ctx, tool, names, values: firstValues(thing) }); fields.put(typed);
+    const fields = makeFields({ ...ctx, tool, names, values: firstValues(thing), called: factsOf(thing) }); fields.put(typed);
     const did = await sheet(title, (close) => {
       const save = button(action.confirm ? action.name : say('save'), () => void working(save, async () => { const { args, problem } = fields.read(); if (problem) { note(problem, 'danger'); return; } const did = await go(args); if (did.done || did.first) close(did); }), { kind: 'main' });
       return h('form', { class: 'form', novalidate: true, onsubmit: (event) => { event.preventDefault(); save.click(); } }, fields.el(), h('div', { class: 'row end' }, button(say('cancel'), () => close()), save));

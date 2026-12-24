@@ -10,12 +10,12 @@ export const placesOf = (day, service) => {
 const FIRST = 10;
 
 /** `show` takes what the recipe answered, or null when it could not be read; `put` says what the time is for, and whether a full one may be chosen
- *  too. `value` is the choice as "2026-12-28 08:30", or nothing. */
+ *  too. `value` is the choice as "2026-12-28 08:30", or nothing, also while there is no list to see it in. */
 export const makeTimes = ({ say, fmt, id, onchange = () => {}, again }) => {
   let given, service, over = false, day = '', time = '', all = false, gone = false;
   const days = h('div', { role: 'radiogroup', 'aria-label': say('times_day') }), times = h('div', { class: 'slots', role: 'radiogroup', 'aria-label': say('times_time') }), word = h('p', { class: 'help', role: 'status' }), more = button(say('times_more'), () => { all = true; drawDays(); }, { kind: 'quiet' });
   const el = h('div', { class: 'times', id, tabindex: -1 }, h('div', { class: 'slots days' }, days, more), times, word);
-  const usable = (place) => place.free || over, daysNow = () => given?.days ?? [], dayNow = () => daysNow().find((one) => one.day === day), value = () => (day !== '' && time !== '' ? `${day} ${time}` : '');
+  const usable = (place) => place.free || over, daysNow = () => given?.days ?? [], dayNow = () => daysNow().find((one) => one.day === day), value = () => (given && day !== '' && time !== '' ? `${day} ${time}` : '');
   const slot = (group, one, { chosen, off, label, onpick }, ...inside) => h('label', { class: 'slot' }, h('input', { type: 'radio', name: `${id}-${group}`, value: one, checked: chosen, disabled: off, 'aria-label': label, onchange: onpick }), h('span', { class: 'slot-face' }, inside));
 
   const drawTimes = () => {
@@ -44,7 +44,8 @@ export const makeTimes = ({ say, fmt, id, onchange = () => {}, again }) => {
   return {
     el, value,
     show: (next) => { given = next; draw(); },
-    put: ({ service: next, over: also = false }) => { if (next === service && also === over) return; service = next; over = also; gone = false; draw(); },
+    // The same service comes anew with each list. What was just said about the time stays, then.
+    put: ({ service: next, over: also = false }) => { if (next === service && also === over) return; if (next?.id !== service?.id || also !== over) gone = false; service = next; over = also; draw(); },
     set: (wanted) => { [day = '', time = ''] = String(wanted ?? '').split(' '); gone = false; draw(); },
     /** The first one that can be chosen takes the focus, so a person who left it out is led there. */
     focus: () => { const first = (day === '' ? days : times).querySelector('input:not(:disabled)'); (first ?? el).focus(); },

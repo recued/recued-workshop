@@ -104,6 +104,8 @@ export const customer = (page) => ({
     await page.waitForSelector('.offers .choice'); if (service) await page.locator('.choice', { has: page.getByText(service, { exact: true }) }).click(); if (when) await pickTime(page, when);
     for (const [name, value] of Object.entries(values)) await page.fill(`#field-${name}`, value); await page.click('.offer-answer .main');
   },
+  /** They looked something up, and see the page again after more than a minute. */
+  comesBack: () => page.evaluate(() => { const now = Date.now; Date.now = () => now() + 61_000; document.dispatchEvent(new Event('visibilitychange')); }),
   /** On their own page, once it is there. */
   booked: async () => { await page.waitForURL(/\/q\//); await page.waitForSelector('.booked .when'); return { link: page.url(), when: await page.textContent('.booked .when'), told: await page.textContent('.booked .told') }; },
   move: async (when) => { await page.click('text=Choose another time'); await pickTime(page, when, 'dialog.sheet'); await page.click('dialog.sheet .main'); await settled(page); },

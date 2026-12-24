@@ -5,7 +5,7 @@
   "ttl": 0,
   "metadata": {
     "name": "Correct a car’s details",
-    "description": "Use “Correct a car’s details” in Recued. Only for the shop app: it corrects the car, its driver, what is wrong, the promised day or the deposit, and clears a question the driver asked. This visit’s work and parts follow a corrected plate, so what was declined is found next time. A field not sent keeps what was there; one named in “Fields to empty” is emptied.",
+    "description": "Use “Correct a car’s details” in Recued. Only for the shop app: it corrects the car, its driver, what is wrong, the promised day or the deposit, and clears a question the driver asked. This visit’s work and parts follow a corrected plate, so what was declined is found later. A field not sent keeps what was there; one named in “Fields to empty” is emptied.",
     "author": "recued-workshop",
     "supported_platforms": [],
     "recipe_bundle": "recued-workshop/auto-repair",

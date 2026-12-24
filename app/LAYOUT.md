@@ -64,16 +64,18 @@ done. The pages before anybody is signed in, and a customer's link that opens no
 `text` and an `accent`. The app makes the other colours from these and refuses two that cannot be read on each other. With
 `"logo": true` it shows the file `logo.svg`, `logo.png` or `logo.jpg` that lies beside its settings.
 
-**`fields`** say what a recipe's fields are called and how they are typed, by the field's name in the recipe. Either the words
-alone, or an object: `label`; `help`, a sentence under it (the recipe's own if you give none, `null` for no sentence at all);
-`long`, a box of several lines; `capitals`; `keyboard`, `tel` or `email`; `options`, other words for the values of a list;
-`choices`, a recipe whose rows, each with an `id` and a `name`, are what can be chosen; `times`, a recipe that gives free times, to pick a
-day and a time from. With `times` go `of`, the field that says what the time is for, and `over`, a checkbox that lets a full one be chosen.
+**`fields`** say what a recipe's fields are called and how they are typed, by the field's name in the recipe. Either the
+words alone, or an object: `label`; `help`, a sentence under it (the recipe's own if you give none, `null` for no sentence at
+all); `long`, a box of several lines; `capitals`; `keyboard`, `tel` or `email`; `options`, other words for the values of a
+list; `choices`, a recipe whose rows, each with an `id` and a `name`, are what can be chosen, and what a thing has already
+stays among them, named by its fact of the same name; `times`, a recipe that gives free times, to pick a day and a time from.
+With `times` go `of`, the field that says what the time is for, and `over`, a checkbox that lets a full one be chosen.
 
 **`stages`**, in order, each with an `id` (small letters, digits, hyphens) and a `name`. `"by_hand": false` marks one that is
 reached in another way, such as by a customer's answer or by a recipe of its own, so nobody is offered to move there. A stage
-needs no button. `tells` is what the customer reads on their page while the thing is there. A stage of your own without it says what the pack's
-stage before it says. The names of the stages are never shown to a customer.
+needs no button. `tells` is what the customer reads on their page while the thing is there. A stage of your own without it
+says what the pack's stage before it says. The last `tells` of all, that it is ready, is left out while the customer still
+has an offer to answer. The names of the stages are never shown to a customer.
 
 **`pictures`**, if the industry takes any: `runs`, the recipe that records a picture, and `changes`, the one that changes or
 removes it.
@@ -148,12 +150,13 @@ fingerprint of the customer's link, for the thing with this `id` or the one this
 - **A number** answers `{ "number": "12", "at": "Counter 2", "before": ["11", "10"] }`.
 - **Free times** answer `open` (false while nothing can be booked), `today`, `clock` (the time in the shop, `2026-12-23T14:05`), `days_before` and
   `days_ahead` (the first and the last day a customer can book), `days` and `rows`. A day has `day`, `away` (how many days from today), `times` (`["08:30"]`),
-  `full` (those that are taken), `left` (places on that day), `closed` and `why`. The rows are what can be booked: `id`, `name`, `help`, `price`,
+  `full` (those that are taken), `left` (places on that day), `closed` and `why`. The rows are what can be booked: `id`, `ref` (how a booking names it), `name`, `help`, `price`,
   `price_from` (the price is the lowest one), `until` (its last time of a day), `full` (days without a place for it) and `asks_first`. Beside them `note`,
   `confirms` (the shop confirms each booking), `books` (false where only the shop books: customers are shown none of this), `currency`, `shop` and `phone`. Everybody can read it, so it names nobody. When it takes `link`, that booking's
   own place counts as free.
 - **A booking** is made with a day and a time as one text, `2026-12-28 08:30`, and with `tap` and `link`. When the place is gone, the recipe answers
-  `{ "done": false, "why": "full", "say": "…" }`; `why` can also be `closed`, `time`, `until`, `past`, `soon`, `late`, `offline` where customers do not book by themselves or, for too many of one customer, `enough`.
+  `{ "done": false, "why": "full", "say": "…" }`; `why` can also be `closed`, `time`, `until`, `past`, `soon`, `late`, `service` for what is not offered any more, `offline` where customers do not book by themselves or, for too many of one customer, `enough`.
+  The same `tap` again answers the booking it made, with `"already": true`. A customer can type 200 characters in a field, and 2000 in one that is `long`.
 - **A page, a checklist and lines** read the same recipe, by `id`. It answers `id`, `title`, `stage`, `revision` and, as far as the
   industry has them: `counts_as` (the pack's stage that the shop's own one follows), `closed`, `text`, `question`, `waiting` (the customer
   has an offer they have not answered), `agreed` (what they said last), `lines_revision` (a number that any change to the lines raises);
@@ -178,10 +181,11 @@ fingerprint of the customer's link, for the thing with this `id` or the one this
   `note`, `valid_until` and `link`, a fingerprint of the customer's link.
   The customer's page is read by `link` alone and answers `offer`, `version`, `state`, `title`, `customer`, `lines`, `total`, `currency`,
   `valid_until`, `over`, `changing`, `extra`, `closed`, `chosen`, `chosen_total` and `shown` (`pictures`, `note`, `shop`, `phone`). The answer
-  comes back as `link`, `offer`, `yes`, `chosen`, `total` and, if the recipe has it, `name`, which the customer types; a question as `link`, `offer` and `question`.
-  The same recipe can also answer `shop`, `phone`, `booking` (`state`, which can be `asked` or `cancelled`, `open`, `when`, `starts_at` in milliseconds, `service`, `wrong`) and `visit`
+  comes back as `link`, `offer`, `yes`, `chosen`, `total` and, if the recipe has it, `name`, which the customer types; a question of up to 500 characters as `link`, `offer` and `question`.
+  The same recipe can also answer `shop`, `phone`, `booking` (`state`, which can be `asked` or `cancelled`, `open`, `when`, `starts_at` in milliseconds, `service`, `ref` (its row of the free times), `price`, `price_from`, `currency`, `wrong`) and `visit`
   (`stage`, `counts_as`, `promised`, `closed`, `cancelled`), with `offer` null while nothing was sent, and `"books": false` where a customer can cancel and not move. The page then shows the booking, how far the thing is, and the
-  offer, whichever there is. `changes` takes `link`, `do` (`move` or `cancel`) and `when`, and `times` gives the free times for it.
+  offer, whichever there is. `changes` takes `link`, `do` (`move` or `cancel`), `when` and `was`, the time that was on the page: when the shop has moved the booking since,
+  it changes nothing and answers `"why": "first"`. `times` gives the free times for it.
 
 An industry's own layout can be handed over by a recipe whose id ends in `-layout` and that answers with it.
 
@@ -382,6 +386,7 @@ Values in braces are put in by the app, so keep them. `{thing}`, `{things}`, `{c
   "offer_held": "Your answer is with the shop. They confirm it in a moment.",
   "offer_not_taken": "The shop did not take this answer. Please call them.",
   "offer_asked": "The shop has your question.",
+  "offer_not_asked": "Your question may not have reached the shop. Please call them.",
   "offer_accepted": "You said yes.",
   "offer_declined": "You said no.",
   "offer_thanks": "Thank you.",
@@ -398,9 +403,11 @@ Values in braces are put in by the app, so keep them. `{thing}`, `{things}`, `{c
   "book_confirms_this": "The shop confirms this one first.",
   "book_closed": "The shop takes no bookings here now. Please call.",
   "book_enough": "There are several bookings from here already. Please call the shop.",
+  "book_no_more": "The shop does not offer this any more. Choose something else.",
   "book_private": "What you write here goes to the shop’s own computer, and to nobody else.",
   "price_from": "from {price}",
   "price_open": "The price depends on the {thing}.",
+  "field_full": "No more than {most} characters fit here.",
   "booking_booked": "You are booked.",
   "booking_asked": "The shop has your request and confirms it soon. This page will say so.",
   "booking_cancelled": "This booking is cancelled.",
@@ -410,6 +417,8 @@ Values in braces are put in by the app, so keep them. `{thing}`, `{things}`, `{c
   "booking_moved": "Your booking has a new time.",
   "booking_move_waits": "You asked for {when} instead. The shop confirms it soon.",
   "booking_cancel_waits": "You asked to cancel this booking. The shop confirms it soon.",
+  "booking_first": "The shop has moved this booking meanwhile. Nothing was changed.",
+  "booking_enough": "This booking was changed many times already. Please call the shop.",
   "booking_not_taken": "The shop did not confirm this. Please call them.",
   "booking_cancel": "Cancel the booking",
   "booking_cancel_sure": "Cancel this booking?",

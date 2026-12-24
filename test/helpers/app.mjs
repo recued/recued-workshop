@@ -15,7 +15,7 @@ export const TOOLS = {
   'set-up-shop-phone': { name: field() }, 'see-cars': {}, 'shop-layouts': {}, 'auto-repair-layout': {}, 'see-car': { id: field() }, 'save-line': { id: field(), what: field() }, 'move-car': { id: field(), stage: field(), seen: field('number') },
   'send-quotation': { id: field(), seen: field('number'), tap: field(), link: field(), pictures: field('array'), note: field() }, 'add-car-picture': { id: field(), picture: field(), file: field(), fingerprint: field(), kind: field(), of: field(), caption: field(), bytes: field('number'), seconds: field('number'), shown: field('boolean') },
   'see-my-visit': { link: field() }, 'answer-quotation': { link: field(), offer: field(), yes: field('boolean'), chosen: field('array'), total: field() }, 'ask-the-shop': { link: field(), question: field() },
-  'see-free-times': { link: field() }, 'change-my-booking': { link: field(), do: field(), when: field() }, 'see-bookings': {}, 'see-booking': { id: field() },
+  'see-free-times': { link: field() }, 'change-my-booking': { link: field(), do: field(), when: field(), was: field() }, 'see-bookings': {}, 'see-booking': { id: field() },
   'book-online': { tap: field(), link: field(), when: field(), service: field(), plate: field(), car: field(), customer_name: field(), customer_phone: field(), customer_email: field(), wrong: field() },
   'see-who-to-contact': {}, 'see-message': { id: field() }, 'note-contact': { id: field(), how: field() }, 'email-message': { id: field(), to: field(), subject: field(), body: field() },
   'book-car': { tap: field(), link: field(), when: field(), plate: field() }, 'receive-car': { tap: field(), link: field(), plate: field() },
@@ -48,8 +48,8 @@ export const makeRecued = () => {
   return recued;
 };
 
-export const startWith = async (recued, { seconds = { board: 0.05, layouts: 0.1, keys: 0.1 }, folder = mkdtempSync(join(tmpdir(), 'shop-app-test-')), staff_url, standIns } = {}) => {
-  const lines = [], config = { ...DEFAULTS, recued: 'http://127.0.0.1:1', board_key: BOARD, page_key: PAGE, pictures: join(folder, 'pictures'), secret: randomBytes(32).toString('base64url'), staff_url: staff_url ?? 'http://localhost:1', customer_url: 'http://localhost:2', staff_listen: { host: '127.0.0.1', port: 0 }, customer_listen: { host: '127.0.0.1', port: 0 } };
+export const startWith = async (recued, { seconds = { board: 0.05, layouts: 0.1, keys: 0.1 }, folder = mkdtempSync(join(tmpdir(), 'shop-app-test-')), secret = randomBytes(32).toString('base64url'), staff_url, standIns } = {}) => {
+  const lines = [], config = { ...DEFAULTS, recued: 'http://127.0.0.1:1', board_key: BOARD, page_key: PAGE, pictures: join(folder, 'pictures'), secret, staff_url: staff_url ?? 'http://localhost:1', customer_url: 'http://localhost:2', staff_listen: { host: '127.0.0.1', port: 0 }, customer_listen: { host: '127.0.0.1', port: 0 } };
   const app = await startApp(config, { log: (line) => lines.push(line), folder, seconds, door: recued.door, ...(standIns ? { standIns } : {}) });
   const staff = `http://127.0.0.1:${app.ports.staff}`, customer = `http://127.0.0.1:${app.ports.customer}`;
   /** As the page itself would ask: from its own address. */

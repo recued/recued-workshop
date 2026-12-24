@@ -14,7 +14,7 @@ const DAY = 86_400_000, text = (ms: number) => new Date(ms).toLocaleDateString('
 /** A day so many days from now, as the shop writes it. */
 const inDays = (n: number) => text(midday + n * DAY);
 /** The working days of the next weeks, from three days ahead on, so each test has days of its own. */
-const workdays = Array.from({ length: 27 }, (_, i) => i + 3).filter((n) => ![0, 6].includes(new Date(midday + n * DAY).getDay())).map(inDays);
+const workdays = Array.from({ length: 37 }, (_, i) => i + 3).filter((n) => ![0, 6].includes(new Date(midday + n * DAY).getDay())).map(inDays);
 const sunday = inDays(Array.from({ length: 7 }, (_, i) => i + 3).find((n) => new Date(midday + n * DAY).getDay() === 0)!);
 const bookingOf = (id: string) => rowOf('booking', id)!;
 const lola = { plate: '1234 KLM', car: 'Seat Ibiza', customer_name: 'Lola', customer_phone: '+34 611 111 111', wrong: 'Brakes squeal' };
@@ -141,6 +141,21 @@ describe('a driver books online', () => {
     expect((await online('many-3', `${workdays[8]} 08:00`, { plate: '9999-zzz' })).answer).toMatchObject({ done: false, why: 'enough' });
   });
 
+  it('⛔ what the shop has stopped offering is not booked from a page that still shows it; what is booked already stays, and the front desk can when it says so', async () => {
+    const day = workdays[18]!; expect((await shop.owner('save-booking-service', { name: 'Air conditioning', price: 40 })).errors).toEqual([]); const service = (await free()).rows.find((one: { name: string }) => one.name === 'Air conditioning').id as string;
+    expect((await online('off-1', `${day} 08:00`, { service })).answer).toMatchObject({ done: true }); expect((await shop.owner('save-booking-service', { service, off: 'yes' })).errors).toEqual([]);
+    const no = (await online('off-2', `${day} 08:30`, { service })).answer; expect(no).toMatchObject({ done: false, why: 'service' }); expect(no.say).toContain('does not offer this any more'); expect(rowOf('booking', 'off-2')).toBeNull();
+    // The same tap again, whose answer was lost on the way, is still the booking it made.
+    expect((await online('off-1', `${day} 08:00`, { service })).answer).toMatchObject({ done: true, already: true });
+    expect((await page.tap('change-my-booking', { link: linkOf('off-1'), do: 'move', when: `${day} 09:30` })).answer).toMatchObject({ done: true }); expect((await anna.tap('change-booking', { id: 'off-1', seen: bookingOf('off-1')._record.revision, when: `${day} 10:00` })).answer).toMatchObject({ done: true });
+    expect((await byPhone('off-3', `${day} 08:30`, { service })).answer).toMatchObject({ done: false, why: 'service' }); expect((await byPhone('off-3', `${day} 08:30`, { service, anyway: true })).answer).toMatchObject({ done: true });
+    // The desk corrects a phone number, and the work and its price stay. Another booking gets that work only when the desk says so.
+    const corrects = async (id: string, more: Record<string, unknown>) => (await anna.tap('change-booking', { id, seen: bookingOf(id)._record.revision, ...more })).answer;
+    expect(await corrects('off-1', { service, customer_phone: '+34 622 222 222' })).toMatchObject({ done: true }); expect(bookingOf('off-1')).toMatchObject({ customer_phone: '+34 622 222 222', service: 'Air conditioning', price: '40.0000' });
+    const other = workdays[17]!; expect((await byPhone('off-4', `${other} 08:30`, { service: 'brakes' })).answer).toMatchObject({ done: true }); expect(await corrects('off-4', { service })).toMatchObject({ done: false, why: 'service' }); expect(bookingOf('off-4').service).not.toBe('Air conditioning');
+    expect(await corrects('off-4', { service, anyway: true })).toMatchObject({ done: true }); expect(bookingOf('off-4')).toMatchObject({ service: 'Air conditioning', price: '40.0000' });
+  });
+
   it('only asks for the time where the shop confirms first', async () => {
     await shop.owner('save-booking-service', { service: 'unknown', asks_first: 'yes' });
     expect((await online('ask-1', `${workdays[8]} 08:30`, { service: 'unknown' })).answer).toMatchObject({ done: true, state: 'asked' });
@@ -169,7 +184,9 @@ describe('two take the last place at the same moment', () => {
     for (const [round, time] of ['08:00', '09:30'].entries()) {
       const taps = [`meet-page-${round}`, `meet-desk-${round}`], when = `${workdays[9]} ${time}`; meeting();
       const all = await Promise.all([asTheApp(() => online(taps[0]!, when)), asTheApp(() => byPhone(taps[1]!, when))]); vi.restoreAllMocks();
-      expect(all.filter(({ first }) => first.errors.length > 0).length, 'the store had to choose').toBe(1);
+      const lost = all.filter(({ first }) => first.errors.length > 0); expect(lost.length, 'the store had to choose').toBe(1);
+      // By this the app knows that it may simply try again (`outcomeOf` in its `door.mjs`).
+      expect(JSON.stringify(JSON.parse(lost[0]!.first.raw).errors[0]), `round ${round}`).toMatch(/"(code|reason)":"[^"]*(revision|conflict)/i);
       expect(all.map(({ then }) => then.answer.done).sort()).toEqual([false, true]); expect(all.find(({ then }) => !then.answer.done)!.then.answer).toMatchObject({ why: 'full' });
       expect(taps.filter((tap) => rowOf('booking', tap) !== null).length).toBe(1);
     }
@@ -236,9 +253,23 @@ describe('the car is here', () => {
     expect((await anna.call('receive-booked-car', { id: 'call-3', seen: 9 })).errors.join()).toContain('This booking was cancelled');
   });
 
+  it('⛔ costs what it did when it was booked, whatever the shop asks since: on its driver’s page, at the desk, and as its first line of work', async () => {
+    const day = workdays[19]!, price = async (value: number) => expect((await shop.owner('save-booking-service', { service: 'brakes', price: value })).errors).toEqual([]), mine = async () => (await page.call('see-my-visit', { link: linkOf('price-1') })).answer.booking;
+    expect((await online('price-1', `${day} 08:30`, { service: 'brakes' })).answer).toMatchObject({ done: true }); expect(await mine()).toMatchObject({ service: 'Brakes', ref: 'service/brakes', price: '95.0000', price_from: false, currency: 'EUR' });
+    await price(120); expect(await mine()).toMatchObject({ price: '95.0000' }); const desk = (await anna.call('see-booking', { id: 'price-1' })).answer; expect(desk.facts.find((fact: { name: string }) => fact.name === 'price')).toMatchObject({ label: 'Price', value: '95.0000' }); expect(desk.money).toMatchObject({ currency: 'EUR' });
+    const change = async (more: Record<string, unknown>) => expect((await anna.tap('change-booking', { id: 'price-1', seen: bookingOf('price-1')._record.revision, ...more })).answer).toMatchObject({ done: true });
+    // Another day or another car is still the same work. Other work has its own price, or none.
+    await change({ when: `${day} 09:30`, car: 'Seat León' }); expect(bookingOf('price-1')).toMatchObject({ price: '95.0000', price_from: false }); await change({ service: 'unknown' }); expect(bookingOf('price-1').price ?? null).toBeNull();
+    await change({ service: 'brakes' }); expect(bookingOf('price-1')).toMatchObject({ price: '120.0000' }); await price(95);
+    expect((await anna.tap('receive-booked-car', { id: 'price-1', seen: bookingOf('price-1')._record.revision })).errors).toEqual([]); expect((await anna.call('see-car', { id: 'price-1' })).answer.lines).toMatchObject([{ what: 'Brakes', price: '120.0000', total: '120.0000' }]);
+  });
+
   it('a price that is only the lowest one, or none, is no line of work', async () => {
-    const day = workdays[13]!; expect((await online('here-2', `${day} 08:30`, { service: 'service', wrong: '' })).answer.done).toBe(true);
-    expect((await anna.tap('receive-booked-car', { id: 'here-2', seen: bookingOf('here-2')._record.revision })).answer.done).toBe(true); expect((await anna.call('see-car', { id: 'here-2' })).answer.lines).toEqual([]); expect(visitOf('here-2')!.wrong).toBe('Service with oil change');
+    const day = workdays[13]!, priced = async (id: string) => (await anna.call('see-booking', { id })).answer.facts.filter((fact: { name: string }) => fact.name.startsWith('price'));
+    expect((await online('here-3', `${day} 09:30`, { service: 'service', wrong: '' })).answer.done).toBe(true); expect(await priced('here-3')).toMatchObject([{ value: null }]); expect((await shop.owner('save-booking-service', { service: 'service', price: 89, price_from: 'yes' })).errors).toEqual([]);
+    // The front desk reads that it is the lowest price. A label of the layout's own goes by the name of the fact, so this one has a name of its own.
+    expect((await online('here-2', `${day} 08:30`, { service: 'service', wrong: '' })).answer.done).toBe(true); expect(await priced('here-2')).toMatchObject([{ name: 'price_from', label: 'Price from', value: '89.0000' }]);
+    for (const id of ['here-2', 'here-3']) { expect((await anna.tap('receive-booked-car', { id, seen: bookingOf(id)._record.revision })).answer.done).toBe(true); expect((await anna.call('see-car', { id })).answer.lines, id).toEqual([]); expect(visitOf(id)!.wrong).toBe('Service with oil change'); }
   });
 });
 
@@ -262,6 +293,16 @@ describe('the driver, behind their own link', () => {
     // Each on a day where nobody else took a place between the two.
     const next = workdays[6]!; await online('same-3', `${next} 08:30`); const alone = await page.tap('change-my-booking', { link: linkOf('same-3'), do: 'move', when: `${next} 09:30` }); expect(alone.errors).toEqual([]);
     const last = workdays[5]!; await byPhone('same-4', `${last} 08:30`); const desk = await anna.tap('change-booking', { id: 'same-4', seen: bookingOf('same-4')._record.revision, when: `${last} 09:30` }); expect(desk.errors).toEqual([]); expect((await dayOf(day)).left).toBe(was - 2);
+  });
+
+  it('⛔ changes nothing from a page that still shows the time before the front desk moved it, and goes on from the new one', async () => {
+    const day = workdays[20]!, mine = async (more: Record<string, unknown>) => (await page.tap('change-my-booking', { link: linkOf('page-1'), ...more })).answer; await online('page-1', `${day} 08:30`);
+    expect((await anna.tap('change-booking', { id: 'page-1', seen: bookingOf('page-1')._record.revision, when: `${day} 09:30` })).answer).toMatchObject({ done: true });
+    for (const what of [{ do: 'move', when: `${day} 10:00` }, { do: 'cancel' }]) expect(await mine({ ...what, was: `${day} 08:30` }), what.do).toMatchObject({ done: false, why: 'first', say: expect.stringContaining('moved this booking meanwhile') }); expect(bookingOf('page-1')).toMatchObject({ time: '09:30', open: true });
+    // Its car or its phone number may change: that is not what the driver decides by.
+    await anna.tap('change-booking', { id: 'page-1', seen: bookingOf('page-1')._record.revision, car: 'Seat León' }); expect(await mine({ do: 'move', when: `${day} 10:00`, was: `${day} 09:30` })).toMatchObject({ done: true, when: `${day} 10:00` });
+    // Sent again after its answer was lost on the way, it is done already, though the page shows the time before.
+    expect(await mine({ do: 'move', when: `${day} 10:00`, was: `${day} 09:30` })).toMatchObject({ done: true, already: true }); expect(await mine({ do: 'cancel', was: `${day} 10:00` })).toMatchObject({ done: true, state: 'cancelled' }); expect(await mine({ do: 'cancel', was: `${day} 09:30` })).toMatchObject({ done: true, already: true });
   });
 
   it('⛔ finds nothing with an id, with another link, or once the car is in the shop', async () => {
@@ -302,4 +343,11 @@ describe('the owner asks', () => {
     const who = await shop.owner('list-bookings'); expect(who.errors).toEqual([]); expect(who.raw).toContain('MINE-2 1'); expect(who.raw).toContain(day); expect(who.raw).not.toContain('CALL-3 1');
     expect((await shop.owner('list-booking-services')).raw).toContain('Service with oil change'); expect((await shop.owner('close-days', { from: workdays[17], to: day })).errors.length).toBeGreaterThan(0);
   });
+});
+
+it('⛔ a service gets no price before the shop has its rates: without them there is no currency for the driver, and no line of work when the car comes in', async () => {
+  const { shop: bare, rowOf: rowIn } = await repairShop({ rates: false }); expect((await bare.owner('set-booking-times', { weekdays: '8:30' })).errors).toEqual([]);
+  expect((await bare.owner('save-booking-service', { service: 'brakes', price: 90 })).errors.join()).toContain('Fill in “Your repair shop’s rates” first'); expect(rowIn('service', 'brakes')!.price ?? null).toBeNull();
+  expect((await bare.owner('save-booking-service', { service: 'brakes', help: 'Pads and discs' })).errors).toEqual([]); expect((await bare.owner('set-repair-shop-rates', { hourly_rate: 60 })).errors).toEqual([]);
+  expect((await bare.owner('save-booking-service', { service: 'brakes', price: 90 })).errors).toEqual([]); expect(rowIn('service', 'brakes')).toMatchObject({ help: 'Pads and discs', price: '90.0000' });
 });

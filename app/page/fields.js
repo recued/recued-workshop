@@ -3,7 +3,7 @@
 import { typedNumber } from './format.js';
 import { stagesOf } from './screens.js';
 import { makeTimes } from './times.js';
-import { h } from './ui.js';
+import { fullAt, h } from './ui.js';
 
 export const BY_APP = new Set(['id', 'seen', 'lines_seen', 'tap', 'line', 'check', 'link', 'offer', 'secret', 'url', 'picture', 'pictures', 'chosen', 'clear']);
 export const newTap = () => { const bytes = crypto.getRandomValues(new Uint8Array(12)); return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join(''); };
@@ -26,43 +26,45 @@ const makeCards = ({ say, fmt, id, first, onchange }) => {
     h('span', { class: 'choice-what' }, h('strong', {}, row.name), row.help && h('span', { class: 'help' }, row.help), says_open && !priced(row) && h('span', { class: 'help' }, say('price_open')), row.asks_first === true && h('span', { class: 'help' }, say('book_confirms_this'))),
     priced(row) && h('span', { class: 'choice-price' }, row.price_from ? say('price_from', { price: fmt.money(row.price, currency) }) : fmt.money(row.price, currency)));
   return { el, value: () => wanted ?? '', set: (value) => { wanted = value || undefined; for (const input of el.querySelectorAll('input')) input.checked = input.value === wanted; }, focus: () => (el.querySelector('input') ?? el).focus(),
-    show: (given) => { const rows = given?.rows ?? []; el.replaceChildren(...rows.map((row) => card(row, given.currency, rows.some(priced))), ...(rows.length > 0 ? [card({ id: '', name: say('book_other') })] : [])); el.closest('.field')?.toggleAttribute('hidden', rows.length === 0); } };
+    // What is not offered any more is not chosen either.
+    show: (given) => { const rows = given?.rows ?? []; if (given && !rows.some((row) => row.id === wanted)) wanted = wanted === '' ? '' : undefined; el.replaceChildren(...rows.map((row) => card(row, given.currency, rows.some(priced))), ...(rows.length > 0 ? [card({ id: '', name: say('book_other') })] : [])); el.closest('.field')?.toggleAttribute('hidden', rows.length === 0); } };
 };
 
 /** `el` to put on the page, and `read` for what was typed: its values, or a word about what is missing. `look` reads a recipe that a field's choices
- *  or its free times come from. */
-export const makeFields = ({ say, fmt, layout, screen, tool, look, cards = false, names = namesOf(tool), values = {}, onchange = () => {} }) => {
+ *  or its free times come from, and `onread` is called when they are on the page. `values` is what the form starts with, and `called` the names of
+ *  what was chosen before, where `values` has its id. */
+export const makeFields = ({ say, fmt, layout, screen, tool, look, cards = false, names = namesOf(tool), values = {}, called = {}, onchange = () => {}, onread = () => {} }) => {
   /** Choices and times of one form come out of one reading, so they belong to the same moment. */
   const readings = new Map(), lookAt = (recipe) => { if (!readings.has(recipe)) readings.set(recipe, look(recipe)); return readings.get(recipe); };
   const ownOf = (name) => (layout.fields?.[name] !== null && typeof layout.fields?.[name] === 'object' ? layout.fields[name] : {});
   const parts = names.filter((name) => canShow(tool.fields[name])).map((name) => {
     const field = tool.fields[name], own = ownOf(name), label = labelOf(layout, name, field), id = `field-${name}`, first = values[name] ?? field.default ?? '';
-    const changed = () => { input.removeAttribute('aria-invalid'); follow(); onchange(name); };
+    const changed = () => { input.removeAttribute('aria-invalid'); follow(); onchange(name); }, full = fullAt(say, own.most), typing = (event) => { changed(); full(event); };
     const options = name === 'stage' ? stagesOf(layout, screen).filter((stage) => stage.by_hand !== false).map((stage) => [stage.id, stage.name]) : field.enum?.map((value) => [value, own.options?.[value] ?? String(value)]);
     let input, read, typed = () => input.value, set = (value) => { input.value = value; }, focus = () => input.focus(), show, group = false;
     if (own.times && look) {
-      const times = makeTimes({ say, fmt, id, onchange: changed, again: () => { readings.delete(own.times); fill(); } }); let wanted = String(first), there = false;
-      input = times.el; group = true; focus = times.focus; read = times.value; typed = () => (there ? times.value() : wanted); set = (value) => { wanted = String(value ?? ''); times.set(wanted); };
+      const times = makeTimes({ say, fmt, id, onchange: changed, again: () => { readings.delete(own.times); void fill(); } }); let wanted = String(first), there = false;
+      input = times.el; group = true; focus = times.focus; read = typed = () => (there ? times.value() : wanted); set = (value) => { wanted = String(value ?? ''); times.set(wanted); };
       show = (given) => { times.show(given); if (!there && wanted !== '') times.set(wanted); there = given !== null; }; set.put = times.put;
     } else if (own.choices && look && cards) {
       const all = makeCards({ say, fmt, id, first: String(first), onchange: changed }); input = all.el; group = true; focus = all.focus; read = typed = all.value; set = all.set; show = all.show;
     } else if (own.choices && look) {
-      // The list comes from a recipe: rows with an id and a name. What was chosen before stays chosen once it is there, and
-      // the only one there is needs no choosing.
-      let wanted = String(first), rows = [];
-      const choose = () => { input.value = rows.length === 1 ? rows[0].id : wanted; if (input.selectedIndex < 0) input.value = ''; };
+      // The list comes from a recipe: rows with an id and a name. What it was before stays chosen, and in the list, also when it is not offered any more or the
+      // list is not there: only the person changes it. Where one is needed, the only one there is needs no choosing.
+      const was = String(first); let wanted = was, rows = [];
+      const choose = () => { input.value = wanted === '' && rows.length === 1 && tool.required.includes(name) ? rows[0].id : wanted; if (input.selectedIndex < 0) input.value = ''; };
       input = h('select', { id, onchange: () => { wanted = input.value; changed(); } }, h('option', { value: '' }, say('choose'))); read = () => input.value; typed = () => wanted; set = (value) => { wanted = value; choose(); };
-      show = (given) => { rows = given?.rows ?? []; input.replaceChildren(input.firstChild, ...rows.map((row) => h('option', { value: row.id }, row.name ?? row.id))); choose(); };
+      show = (given) => { rows = given?.rows ?? []; input.replaceChildren(input.firstChild, ...[...(was === '' || rows.some((row) => row.id === was) ? [] : [{ id: was, name: called[name] }]), ...rows].map((row) => h('option', { value: row.id }, row.name ?? row.id))); choose(); }; show(null);
     } else if (options) {
       input = h('select', { id, onchange: changed }, options.map(([value, text]) => h('option', { value, selected: String(first) === String(value) }, text)));
       read = () => input.value;
     } else if (field.type === 'boolean') {
       input = h('input', { type: 'checkbox', id, checked: first === true, onchange: changed }); read = typed = () => input.checked; set = (value) => { input.checked = value === true; };
     } else if (field.type === 'string' && own.long) {
-      input = h('textarea', { id, rows: 3, oninput: changed }); input.value = String(first); read = () => input.value.trim();
+      input = h('textarea', { id, rows: 3, maxlength: own.most, oninput: typing }); input.value = String(first); read = () => input.value.trim();
     } else {
       const number = field.type !== 'string', date = field.format === 'date';
-      input = h('input', { id, type: date ? 'date' : 'text', inputmode: number ? 'decimal' : own.keyboard === 'tel' ? 'tel' : own.keyboard === 'email' ? 'email' : undefined, autocapitalize: own.capitals ? 'characters' : own.keyboard === 'email' ? 'none' : undefined, autocomplete: 'off', spellcheck: own.capitals || own.keyboard ? 'false' : undefined, oninput: changed });
+      input = h('input', { id, type: date ? 'date' : 'text', maxlength: own.most, inputmode: number ? 'decimal' : own.keyboard === 'tel' ? 'tel' : own.keyboard === 'email' ? 'email' : undefined, autocapitalize: own.capitals ? 'characters' : own.keyboard === 'email' ? 'none' : undefined, autocomplete: 'off', spellcheck: own.capitals || own.keyboard ? 'false' : undefined, oninput: typing });
       input.value = number && first !== '' && first !== null ? fmt.plain(first) : String(first ?? '');
       read = number ? () => typedNumber(input.value, fmt.decimal) : () => input.value.trim();
     }
@@ -75,16 +77,27 @@ export const makeFields = ({ say, fmt, layout, screen, tool, look, cards = false
   const partOf = (name) => parts.find((part) => part.name === name), recipeOf = (part) => part.own.times ?? part.own.choices;
   /** Free times go by what the time is for, and by whether a full one is meant. */
   const follow = () => { for (const part of parts) if (part.set.put) { const of = part.own.of && (partOf(part.own.of)?.typed() ?? values[part.own.of]), given = part.given; part.set.put({ service: given?.rows?.find((row) => row.id === of), over: Boolean(part.own.over && partOf(part.own.over)?.typed()) }); } };
-  const fill = () => { for (const part of parts.filter((one) => one.show)) void lookAt(recipeOf(part)).then((given) => { part.given = given; part.show(given); follow(); }); };
-  fill();
+  /** When nothing newer can be read, a list to choose from stays on the page, and with `keep` the free times too. Otherwise they go: somebody has just been told
+   *  that one of them is gone. What is the same as before is not drawn again, because a person may be on it. */
+  const fill = async (keep = false) => {
+    await Promise.all(parts.filter((one) => one.show).map(async (part) => {
+      const recipe = recipeOf(part), reading = lookAt(recipe), given = await reading;
+      // It was read once more meanwhile, so this is older than what is on the page, or than what comes next.
+      if (readings.get(recipe) !== reading) return;
+      if (given === null ? part.given && (keep || !part.own.times) : JSON.stringify(given) === JSON.stringify(part.given)) return;
+      part.given = given; part.show(given); follow();
+    }));
+    onread();
+  };
+  void fill();
   return {
     el: (only) => parts.filter((part) => only === undefined || only.includes(part.name)).map((part) => part.el),
     names: parts.map((part) => part.name),
     typed: () => Object.fromEntries(parts.map((part) => [part.name, part.typed()])),
     /** What a recipe gave this form last, such as the free times. */
     given: (name) => partOf(name)?.given,
-    /** Reads choices and times once more, after somebody else took one. */
-    again: () => { readings.clear(); fill(); },
+    /** Reads choices and times once more, after somebody else took one, or because the page was left open for a while. */
+    again: ({ keep = false } = {}) => { readings.clear(); return fill(keep); },
     /** Only what the person changed, to put on top of what someone else did meanwhile. */
     changed: () => Object.fromEntries(parts.filter((part) => part.typed() !== part.start).map((part) => [part.name, part.typed()])),
     put: (typed) => { for (const part of parts) if (Object.hasOwn(typed, part.name)) part.set(typed[part.name]); follow(); },

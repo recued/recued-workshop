@@ -24,11 +24,12 @@ export const linkOf = (thing: string) => secretOf(`link of ${thing}`);
 /** Every part of a run's output, where a list shows more than one. */
 export const partsOf = (reply: { raw: string }): any[] => (JSON.parse(reply.raw).output.render as Array<{ data: unknown }>).map((part) => part.data);
 
-export const repairShop = async () => {
+/** `rates` is false for a shop whose owner has not filled them in. */
+export const repairShop = async ({ rates = true } = {}) => {
   const shop = await shopFloor(PACKS);
   const anna = await shop.member('Anna', DESK), ben = await shop.member('Ben', WORKSHOP);
   const board = await shop.member('Board', ['see-cars', 'see-bookings', 'see-who-to-contact', 'shop-layouts', 'auto-repair-layout']), page = await shop.member('Customer page', PAGE);
-  await shop.owner('set-repair-shop-rates', { hourly_rate: 60, vat_percent: 21, prices_include_vat: 'no', shop_name: 'Taller Rueda', shop_phone: '+34 600 000 000' });
+  if (rates) await shop.owner('set-repair-shop-rates', { hourly_rate: 60, vat_percent: 21, prices_include_vat: 'no', shop_name: 'Taller Rueda', shop_phone: '+34 600 000 000' });
   await anna.tap('set-up-shop-phone', { name: 'Anna' }); await ben.tap('set-up-shop-phone', { name: 'Ben' });
 
   const rowOf = (entity: string, id: string) => shop.storage.recordsStore!.ownerGet(CAR, entity, id) as Record<string, any> | null;

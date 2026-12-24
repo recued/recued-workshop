@@ -25,11 +25,13 @@ books.
   limits of its own, such as four a day and only until noon.
 - **Booked at once, or after you say so,** for every booking or for one service.
 - **The front desk can go over a limit,** when it says so. A driver cannot.
+- **A price stays as it was booked.** When you change what a service costs, or stop offering it, that is for the next one who books.
 - **It counts cars, not hours.** Which mechanic does what, and when, is not planned here.
 - **It shows nobody's name.** Three open bookings for one number plate are the most, and one address gets six bookings an hour.
 - **You can switch it off,** and only the front desk books. A driver can still cancel on their own page.
 - **No booking gets lost while Recued asks you.** After an update Recued asks once more whether the page may book for drivers. Until you answer, the
-  driver's page shows what they asked for and how to call you. If you say no, it tells them.
+  driver's page shows what they asked for and how to call you. If you say no, it tells them. It can take you until the next morning, also when the
+  computer is off at night.
 
 ## Whom to contact
 
@@ -84,8 +86,8 @@ time. What counts as a signed order differs by country, so ask what yours needs.
 | Whether you are told each morning how the day stands, and at what time | “Tell me each morning” |
 | Quotations and messages by email, or an AI that puts the work into the driver's words | Turn it on there. The first needs a mailbox in Recued, the second an AI |
 
-`npm run setup` opens that page. The first quotation needs the rates, and nothing else is needed to start: booking begins with usual times and
-five services, for you to change.
+`npm run setup` opens that page. The first quotation needs the rates, and so does the first price of a service. The same form has the shop's name and
+phone number that drivers see where they book. Nothing else is needed to start: booking begins with usual times and five services, for you to change.
 
 ## What is here
 

@@ -258,6 +258,27 @@
       "right": "{{step.before.service}}"
     },
     {
+      "id": "priced_by",
+      "transform": "ternary",
+      "if": "{{step.same_service}}",
+      "then": "{{step.booking.record}}",
+      "else": "{{step.service.record}}"
+    },
+    {
+      "id": "agreed",
+      "transform": "defaults",
+      "fields": {
+        "price": {
+          "value": "{{step.priced_by.price}}",
+          "fallback": null
+        },
+        "price_from": {
+          "value": "{{step.priced_by.price_from}}",
+          "fallback": false
+        }
+      }
+    },
+    {
       "id": "same_place",
       "transform": "all",
       "conditions": [
@@ -398,9 +419,11 @@
           "open": true,
           "day": "{{step.day}}"
         },
+        "sort": "_record.created_at",
         "limit": 200
       },
-      "cache": "fresh"
+      "cache": "fresh",
+      "pages": "all"
     },
     {
       "id": "others",
@@ -461,6 +484,13 @@
       "output_field": "left",
       "expression": "{{item.of}} + {{item.plus}} - {{item.taken}}",
       "array": [
+        {
+          "of": "{{step.same_service}}",
+          "plus": 1,
+          "taken": "{{step.service.record.off}}",
+          "why": "service",
+          "say": "The shop does not offer this any more. Choose something else."
+        },
         {
           "of": "{{step.days_away}}",
           "plus": 1,
@@ -664,6 +694,8 @@
                 "state": "{{step.state}}",
                 "service_ref": "{{step.service_ref}}",
                 "service": "{{step.service_name}}",
+                "price": "{{step.agreed.price}}",
+                "price_from": "{{step.agreed.price_from}}",
                 "plate_print": "{{step.plate_print}}",
                 "plate": "{{step.next.plate}}",
                 "car": "{{step.next.car}}",

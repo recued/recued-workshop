@@ -60,7 +60,7 @@ The app runs as long as its window is open. After the computer was off, start it
 
 | On the page | What it does |
 |:--|:--|
-| What the industry needs from you | Auto Repair asks for your rates before the first quotation, and for your booking times. It can also tell you each morning how the day stands. Queue Desk asks for more lines and counters |
+| What the industry needs from you | Auto Repair asks for your rates before the first booking or quotation, and for your booking times. It can also tell you each morning how the day stands. Queue Desk asks for more lines and counters |
 | **People and screens** | Makes a code for each person or wall screen, by what they do. A code works for 15 minutes, and “Done” ends it at once. Turn someone off, and their phone is signed out |
 | What needs something else first | Such as sending quotations and messages by email, which needs a mailbox in Recued |
 | **Name, colour and logo** | What people see at the top of every page |
@@ -151,8 +151,9 @@ yet, the page says what, and turns it on when you agree.
   the next tap of each kind waits for you.
 - **When your router gives the computer another address,** the phones no longer find it. The app says so when it starts, and
   `npm run setup` puts it right. A fixed address in the router saves you that.
-- The app keeps no records. What it writes beside its settings are the last layouts that worked and which picture belongs to
-  what. If you lose those two, the app reads the layouts again, and old videos stay until you delete them.
+- The app keeps no records. What it writes beside its settings are the last layouts that worked, which picture belongs to what,
+  and what customers sent that waits for your yes, without their names. If you lose those three, the app reads the layouts again,
+  old videos stay until you delete them, and a customer who waits is not told what you decided.
 
 ## For developers
 

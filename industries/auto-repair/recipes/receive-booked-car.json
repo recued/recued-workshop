@@ -5,7 +5,7 @@
   "ttl": 0,
   "metadata": {
     "name": "A booked car is here",
-    "description": "Use “A booked car is here” in Recued. Only for the shop app: the car of a booking has come in. It opens the car’s visit with everything the booking says, so nothing is typed twice, and a service with a fixed price becomes its first line of work. The driver’s link stays the same.",
+    "description": "Use “A booked car is here” in Recued. Only for the shop app: the car of a booking has come in. It opens the car’s visit with everything the booking says, so nothing is typed twice, and a service with a fixed price becomes its first line of work, at the price it was booked at. The driver’s link stays the same.",
     "author": "recued-workshop",
     "supported_platforms": [],
     "recipe_bundle": "recued-workshop/auto-repair",
@@ -189,21 +189,6 @@
       "else": null
     },
     {
-      "id": "service_parts",
-      "transform": "split",
-      "input": "{{step.booking.record.service_ref}}",
-      "delimiter": "/"
-    },
-    {
-      "id": "service",
-      "op": "recued-workshop.auto-repair.service.get",
-      "args": {
-        "id": "{{step.service_parts.1}}"
-      },
-      "cache": "fresh",
-      "skip_when": "{{step.service_parts.1}} is_empty"
-    },
-    {
       "id": "rates",
       "op": "recued-workshop.auto-repair.rates.get",
       "args": {
@@ -231,8 +216,8 @@
       "id": "fixed_price",
       "transform": "all",
       "conditions": [
-        "{{step.service.record.price}} is_not_null",
-        "{{step.service.record.price_from}} equal false",
+        "{{step.booking.record.price}} is_not_null",
+        "{{step.booking.record.price_from}} equal false",
         "{{step.rates.record}} is_not_null"
       ]
     },
@@ -249,14 +234,14 @@
             "values": {
               "visit_ref": "visit/{{step.booking.record.id}}",
               "kind": "work",
-              "what": "{{step.service.record.name}}",
+              "what": "{{step.booking.record.service}}",
               "state": "open",
               "plate": "{{step.booking.record.plate}}",
               "plate_print": "{{step.booking.record.plate_print}}",
               "car": "{{step.booking.record.car}}",
               "quantity": "1",
-              "price": "{{step.service.record.price}}",
-              "total": "{{step.service.record.price}}",
+              "price": "{{step.booking.record.price}}",
+              "total": "{{step.booking.record.price}}",
               "changed_by": "{{step.person.record.name}}",
               "changed_by_id": "{{step.person.record.id}}"
             }

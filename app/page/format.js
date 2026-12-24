@@ -23,7 +23,7 @@ export const makeFormat = (say) => {
     weekday: (value) => written(`${value}T00:00:00Z`, { weekday: 'short' }),
     date: (value, short = false) => written(`${value}T00:00:00Z`, short ? { day: 'numeric', month: 'short' } : { weekday: 'long', day: 'numeric', month: 'long' }),
     clock: (value) => written(`1970-01-01T${value}:00Z`, { hour: 'numeric', minute: '2-digit' }),
-    at: (value) => { const [day, time] = value.split(' '); return `${formats.date(day)}, ${formats.clock(time)}`; },
+    at: (value) => { const [day, time] = String(value ?? '').split(' '); return [day && formats.date(day), time && formats.clock(time)].filter(Boolean).join(', '); },
     /** A number as it would be typed. */
     plain: (value) => { const n = Number(value); return value === null || value === undefined || value === '' || Number.isNaN(n) ? '' : String(n).replace('.', decimal); },
     money: (value, currency) => { const n = Number(value); if (value === null || value === undefined || value === '' || Number.isNaN(n)) return ''; try { return new Intl.NumberFormat(lang, { style: 'currency', currency: currency || 'EUR' }).format(n); } catch { return `${n.toFixed(2)} ${currency}`; } },

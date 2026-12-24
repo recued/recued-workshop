@@ -27,9 +27,9 @@ export default {
   /** Each is a form on the setup page: the recipe's own fields. With `daily` it is a switch instead, for a recipe that then runs by itself once a day. The
    *  time is what the owner sees first, and can change. */
   asks: [
-    { recipe: 'set-repair-shop-rates', saved: { entity: 'rates', id: 'shop' }, usual: RATES, before: 'the first quotation', why: 'Nobody can add work or parts before this is filled in: every price is worked out from it.' },
+    { recipe: 'set-repair-shop-rates', saved: { entity: 'rates', id: 'shop' }, usual: RATES, before: 'the first booking or quotation', why: 'Nobody can add work or parts before this is filled in: every price is worked out from it. Drivers see the shop’s name and phone number where they book and on their own page.' },
     { recipe: 'set-booking-times', saved: { entity: 'hours', id: 'shop' }, usual: TIMES, why: 'When a car can be brought in, and how many at a time. Drivers and the front desk book from the same places.' },
-    { recipe: 'save-booking-service', usual: NEW_SERVICE, why: 'The work drivers choose from, with a price where you have one.',
+    { recipe: 'save-booking-service', usual: NEW_SERVICE, why: 'The work drivers choose from, with a price where you have one. A price needs your rates first.',
       list: { entity: 'service', sort: '_record.created_at', as: 'service', add: 'Add a service', none: 'There are none yet. Drivers write in their own words what is wrong.',
         row: (one) => ({ name: one.name, says: [one.off === true ? 'Not offered any more' : one.price && `${one.price_from === true ? 'From ' : ''}${price(one.price)}`, one.a_day && `At most ${one.a_day} a day`, one.until && `Until ${one.until}`, one.asks_first === true && 'You confirm it first'].filter(Boolean).join(' · ') }) } },
     { recipe: 'close-days', name: 'Days you are closed', fields: ['from', 'to', 'why'], why: 'Holidays, or a day somebody is ill. Nobody can book on them.', says: ({ 'Cars still booked on them': cars }) => (Number(cars) > 0 ? `Cars that stay booked on these days: ${cars}. Call their drivers.` : ''),

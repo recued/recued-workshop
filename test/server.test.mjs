@@ -235,7 +235,9 @@ describe('the customer’s page', () => {
     const app = await start(), link = await linkOf(app, await app.signIn()); recued.calls.length = 0;
     await app.ask(app.customer, `/q/${link}/answer`, { method: 'POST', body: { offer: 'q-1', yes: true, chosen: ['a'], total: '10.00', link: 'another', recipe: 'move-car' } });
     assert.deepEqual(recued.calls.find((call) => call.recipe === 'answer-quotation').args, { link: hashOf(link), offer: 'q-1', yes: true, chosen: ['a'], total: '10.00' });
-    await app.ask(app.customer, `/q/${link}/ask`, { method: 'POST', body: { offer: 'q-1', question: 'x'.repeat(5000) } }); assert.equal(recued.calls.find((call) => call.recipe === 'ask-the-shop').args.question.length, 2000);
+    // A question is as long as the shop keeps it, and the page knows how long that is. A longer one is not cut off unseen.
+    const question = (length) => app.ask(app.customer, `/q/${link}/ask`, { method: 'POST', body: { offer: 'q-1', question: 'x'.repeat(length) } }), asked = () => recued.calls.filter((call) => call.recipe === 'ask-the-shop').map((call) => call.args.question.length), { asks } = (await app.ask(app.customer, `/q/${link}/offer`)).body;
+    assert.equal((await question(asks)).status, 200); assert.equal((await question(asks + 1)).status, 400); assert.deepEqual(asked(), [500]);
     assert.equal((await app.ask(app.customer, `/q/${link}/answer`, { method: 'POST', body: {}, headers: { origin: 'https://elsewhere.example', 'sec-fetch-site': 'cross-site' } })).status, 403);
   });
   it('⛔ shows only the pictures in the version that was sent', async () => { const app = await start(), link = await linkOf(app, await app.signIn()); const reply = await app.ask(app.customer, `/q/${link}/p/picture-0002`); assert.equal(reply.status, 404); assert.deepEqual(reply.body, { why: 'gone' }); });

@@ -25,6 +25,9 @@ it('⛔ every pack says which Recued it needs, so an older one refuses it at the
 it('a pack says what it is for, in words that fit a card', () => {
   for (const [name, text] of packFiles()) { if (!name.endsWith('/pack.json')) continue; const { name: title, description } = JSON.parse(text); assert.ok(description.startsWith(`Use ${title} in Recued`) && description.length >= 80 && description.length <= 500 && !/[\r\n]/.test(description), name); }
 });
+it('and so does each recipe: Recued takes 80 to 360 characters', () => {
+  for (const { recipe_id, metadata: { description } } of recipes()) assert.ok(description.length >= 80 && description.length <= 360, `${recipe_id}: ${description.length}`);
+});
 
 /** What an AI in Recued's chat searched for when an owner asked, as tried with a real one, and the recipe that knows. Recued ranks by the words
  *  in a recipe's id (3), its tags (2) and its description (1); an AI that asks for the first few sees nothing else. */

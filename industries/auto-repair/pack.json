@@ -822,6 +822,20 @@
                     "source_operation": "booking.get"
                   },
                   {
+                    "maps_to": "price",
+                    "field_path": "dec1",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "booking.get"
+                  },
+                  {
+                    "maps_to": "price_from",
+                    "field_path": "b5",
+                    "type": "boolean",
+                    "optional": true,
+                    "source_operation": "booking.get"
+                  },
+                  {
                     "maps_to": "plate",
                     "field_path": "s4",
                     "type": "string",

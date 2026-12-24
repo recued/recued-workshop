@@ -579,7 +579,7 @@ const seeMine = recipe({
     sure(first('thing', '{{step.visit.record}}', '{{step.booking.record}}'), '{{step.thing}} is_null', 'This link does not open anything.'), { id: 'title', transform: 'trim', input: '{{step.thing.plate}} {{step.thing.car}}' },
     { id: 'starts_at', transform: 'date_parse', input: '{{step.booking.record.day}}T{{step.booking.record.time}}:00', time_zone: '{{context.server.time_zone}}', skip_when: '{{step.booking.record}} is_null' },
     // Once the car is in the shop its visit goes on where the booking ended.
-    either('booked', '{{step.visit.record}}', null, { state: '{{step.booking.record.state}}', open: '{{step.booking.record.open}}', when: '{{step.booking.record.day}} {{step.booking.record.time}}', starts_at: '{{step.starts_at}}', service: '{{step.booking.record.service}}', wrong: '{{step.booking.record.wrong}}' }),
+    either('booked', '{{step.visit.record}}', null, { state: '{{step.booking.record.state}}', open: '{{step.booking.record.open}}', when: '{{step.booking.record.day}} {{step.booking.record.time}}', starts_at: '{{step.starts_at}}', service: '{{step.booking.record.service}}', ref: '{{step.booking.record.service_ref}}', price: '{{step.booking.record.price}}', price_from: '{{step.booking.record.price_from}}', currency: '{{step.rates.record.currency}}', wrong: '{{step.booking.record.wrong}}' }),
     either('visited', '{{step.visit.record}}', { stage: '{{step.visit.record.stage}}', counts_as: '{{step.visit.record.counts_as}}', promised: '{{step.visit.record.promised_on}}', closed: '{{step.visit.record.archived}}', cancelled: '{{step.visit.record.cancelled}}' }, null),
     fresh('versions', C('quotation.search'), { filters: { visit_ref: `visit/${THING}` }, sort: '-number', limit: 50 }),
     { id: 'open_ones', transform: 'filter', array: '{{step.versions.records}}', field: 'state', operator: 'equal', value: 'sent' }, { id: 'answered_ones', transform: 'filter', array: '{{step.versions.records}}', field: 'state', operator: 'in', value: ['accepted', 'declined'] },
@@ -617,7 +617,7 @@ const moveCar = recipe({
 
 const correctCar = recipe({
   id: 'correct-car', pack: SLUG, name: 'Correct a car’s details', tags: ['staff', 'shop', 'cars'], depends_on: DEPENDS,
-  description: 'Only for the shop app: it corrects the car, its driver, what is wrong, the promised day or the deposit, and clears a question the driver asked. This visit’s work and parts follow a corrected plate, so what was declined is found next time. A field not sent keeps what was there; one named in “Fields to empty” is emptied.',
+  description: 'Only for the shop app: it corrects the car, its driver, what is wrong, the promised day or the deposit, and clears a question the driver asked. This visit’s work and parts follow a corrected plate, so what was declined is found later. A field not sent keeps what was there; one named in “Fields to empty” is emptied.',
   variables: { id: ID, seen: SEEN, ...DETAILS, clear: CLEAR, answered: { label: 'The question is answered', type: 'boolean', default: false } },
   steps: [...staff, ...theVisit, stillHere, ...typedDetails,
     filled('was', Object.fromEntries([...TEXTS, 'question'].map((f) => [f, [`{{step.visit.record.${f}}}`, '']]))), stays('{{step.visit.record}}'), filled('kept', Object.fromEntries(TEXTS.map((f) => [f, [`{{step.stays.${f}}}`, '']]))),

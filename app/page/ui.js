@@ -56,6 +56,8 @@ export const working = async (el, task) => {
 
 let notes = null, clear = 0;
 /** A short word at the bottom, read out too. */
+/** For a field that takes so much and no more. The browser cuts off the rest of what is pasted into it without a word, so the page says it. */
+export const fullAt = (say, most) => ({ target }) => { if (most && target.value.length >= most) note(say('field_full', { most }), 'danger'); };
 export const note = (text, tone = 'plain') => {
   if (notes === null || !notes.isConnected) { notes = h('div', { class: 'notes', role: 'status', 'aria-live': 'polite' }); document.body.append(notes); }
   // An open sheet lies above the page, so the word goes into it.

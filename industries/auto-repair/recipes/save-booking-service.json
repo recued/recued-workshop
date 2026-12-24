@@ -405,6 +405,24 @@
       "else": null
     },
     {
+      "id": "rates",
+      "op": "recued-workshop.auto-repair.rates.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "no_rates",
+      "transform": "all",
+      "conditions": [
+        "{{step.price_read}} is_not_empty",
+        "{{step.rates.record}} is_null"
+      ],
+      "fail_on": "{{step.no_rates}} equal true",
+      "fail_reason": "Fill in “Your repair shop’s rates” first. A price needs its currency and its VAT."
+    },
+    {
       "id": "some_a_day",
       "guard": "{{step.many_now}} less 1",
       "fail_reason": "At most none a day means not at all: use “Stop offering it” instead."

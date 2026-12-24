@@ -235,6 +235,29 @@
       "template": "{{step.booking.record.day}} {{step.booking.record.time}}"
     },
     {
+      "id": "rates",
+      "op": "recued-workshop.auto-repair.rates.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "price",
+      "transform": "ternary",
+      "if": "{{step.booking.record.price_from}}",
+      "then": {
+        "name": "price_from",
+        "label": "Price from",
+        "value": "{{step.booking.record.price}}"
+      },
+      "else": {
+        "name": "price",
+        "label": "Price",
+        "value": "{{step.booking.record.price}}"
+      }
+    },
+    {
       "id": "facts",
       "transform": "flatten",
       "array": [
@@ -249,6 +272,7 @@
             "label": "What for",
             "value": "{{step.booking.record.service}}"
           },
+          "{{step.price}}",
           {
             "name": "plate",
             "label": "Number plate",
@@ -316,6 +340,9 @@
           "text": "{{step.booking.record.wrong}}",
           "facts": "{{step.facts}}",
           "story": "{{step.story}}",
+          "money": {
+            "currency": "{{step.rates.record.currency}}"
+          },
           "values": {
             "service": "{{step.service_parts.1}}",
             "wrong": "{{step.booking.record.wrong}}"

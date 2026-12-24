@@ -3,11 +3,11 @@
  *  refuses any other. */
 import { cents, fromCents } from '../format.js';
 import { makeTimes } from '../times.js';
-import { button, callLink, h, icon, note, sheet, showPicture, sure, working } from '../ui.js';
+import { button, callLink, fullAt, h, icon, note, sheet, showPicture, sure, working } from '../ui.js';
 
-/** `answer({yes, chosen, total, name})`, `ask(question)` and `change({do, when})` send, and say what came of it; `src(id)` is where a picture is.
- *  `signs` asks for the name of whoever says yes. `times` reads the free times, `calendar` is where the booking is as a file, and `again` where
- *  anybody books. */
+/** `answer({yes, chosen, total, name})`, `ask(question)` and `change({do, when, was})` send, and say what came of it; `src(id)` is where a picture is.
+ *  `asks` is how long a question may be, where one can be asked, and `signs` asks for the name of whoever says yes. `times` reads the free times,
+ *  `calendar` is where the booking is as a file, and `again` where anybody books. */
 export const offer = ({ say, fmt, src, asks, signs, answer, ask, change, times, calendar, again, name }) => {
   const el = h('div', { class: 'offer' });
   let now = null, left_out = new Set(), told = null;
@@ -18,34 +18,40 @@ export const offer = ({ say, fmt, src, asks, signs, answer, ask, change, times, 
   const signed = h('input', { type: 'text', id: 'signed', autocomplete: 'name', maxlength: 80, oninput: () => signed.removeAttribute('aria-invalid') });
   const money = (value) => fmt.money(value, now.currency), chosen = () => now.lines.filter((line) => !left_out.has(line.id)), total = () => fromCents(chosen().reduce((sum, line) => sum + cents(line.total), 0));
   const tell = (text, tone) => { told = { text, tone }; draw(); el.querySelector('.told')?.scrollIntoView({ block: 'center' }); };
+  /** What the page still says is about what they sent before this. */
+  const changes = (given) => { told = null; return change(given); };
 
-  const send = async (yes) => {
+  /** `of` is the version that was on the page when they tapped. A newer one can come in while they are asked whether they are sure. */
+  const send = async (yes, of = now.offer) => {
     if (yes && signs && signed.value.trim() === '') { signed.setAttribute('aria-invalid', 'true'); signed.focus(); note(say('missing', { what: say('your_name') }), 'danger'); return; }
-    const picked = yes ? chosen() : [], did = await answer({ offer: now.offer, yes, chosen: picked.map((line) => line.id), total: fromCents(picked.reduce((sum, line) => sum + cents(line.total), 0)), ...(yes && signs ? { name: signed.value.trim() } : {}) });
+    const picked = yes ? chosen() : [], did = await answer({ offer: of, yes, chosen: picked.map((line) => line.id), total: fromCents(picked.reduce((sum, line) => sum + cents(line.total), 0)), ...(yes && signs ? { name: signed.value.trim() } : {}) });
     if (did?.held) held = yes ? 'yes' : 'no';
     if (did?.say) tell(did.say, did.done ? 'success' : 'warning');
   };
   const question = () => sheet(say('offer_question'), (close) => {
-    const text = h('textarea', { rows: 4, 'aria-label': say('offer_question') });
+    const text = h('textarea', { rows: 4, maxlength: asks, oninput: fullAt(say, asks), 'aria-label': say('offer_question') });
     const go = button(say('send'), () => void working(go, async () => { if (text.value.trim() === '') { text.focus(); return; } const did = await ask({ offer: now.offer ?? '', question: text.value.trim() }); if (did?.done) { close(); note(did.say ?? say('offer_asked'), 'success'); } else if (did?.say) note(did.say, 'danger'); }), { kind: 'main' });
     return h('div', { class: 'form' }, text, h('div', { class: 'row end' }, button(say('cancel'), () => close()), go));
   });
 
-  /** Another time for the same booking. Its own place counts as free. */
-  const move = () => sheet(say('booking_move'), (close) => {
-    const read = async () => { const given = await times(); picker.show(given); picker.put({ service: given?.rows?.find((row) => row.name === now.booking?.service) }); };
+  /** Another time for the same booking. Its own place counts as free. `was` is the time they decide by: the shop may move it while the sheet is open. */
+  const move = ({ when: was, ref }) => sheet(say('booking_move'), (close) => {
+    const read = async () => { const given = await times(); picker.show(given); picker.put({ service: ref ? given?.rows?.find((row) => row.ref === ref) : undefined }); };
     const picker = makeTimes({ say, fmt, id: 'move', again: () => void read() });
     const go = button(say('book_send'), () => void working(go, async () => {
       const when = picker.value(); if (when === '') { picker.focus(); note(say('missing', { what: say('times_when') }), 'danger'); return; }
-      const did = await change({ do: 'move', when }); if (did.done) { close(); if (!did.held) tell(say('booking_moved'), 'success'); } else { note(did.say, 'danger'); if (did.gone) await read(); }
+      if (when === was) { close(); return; }
+      const did = await changes({ do: 'move', when, was }); if (did.done || did.first) { close(); if (did.first) tell(did.say, 'warning'); else if (!did.held) tell(say('booking_moved'), 'success'); } else { note(did.say, 'danger'); if (did.gone) await read(); }
     }), { kind: 'main' });
     void read(); return h('div', { class: 'form' }, picker.el, h('div', { class: 'row end' }, button(say('cancel'), () => close()), go));
   });
-  const cancel = async () => { if (!await sure(say, say('booking_cancel_sure'), say('booking_cancel'))) return; const did = await change({ do: 'cancel' }); if (!did.done) note(did.say, 'danger'); };
+  const cancel = async ({ when: was }) => { if (!await sure(say, say('booking_cancel_sure'), say('booking_cancel'))) return; const did = await changes({ do: 'cancel', was }); if (did.first) tell(did.say, 'warning'); else if (!did.done) note(did.say, 'danger'); };
+  /** What the shop said it costs when it was booked. */
+  const costs = ({ price, price_from, currency }) => { const amount = fmt.money(price, currency); return amount && price_from ? say('price_from', { price: amount }) : amount; };
   const bookAgain = () => again && now.books !== false && h('a', { class: 'button plain', href: again }, say('book_title'));
   const bookingPart = (booking) => (booking.open ? h('section', { class: 'booked' }, h('p', { class: `told ${booking.state === 'asked' ? 'info' : 'success'}` }, say(booking.state === 'asked' ? 'booking_asked' : 'booking_booked')),
-    h('p', { class: 'when' }, fmt.at(booking.when)), booking.service && h('p', { class: 'lead' }, booking.service), booking.wrong && h('p', { class: 'help' }, booking.wrong),
-    waiting ? waiting.do !== 'book' && h('p', { class: 'told info' }, say(waiting.do === 'cancel' ? 'booking_cancel_waits' : 'booking_move_waits', { when: fmt.at(waiting.when) })) : h('div', { class: 'actions' }, calendar && h('a', { class: 'button plain', href: calendar }, icon('calendar'), h('span', {}, say('booking_calendar'))), change && now.books !== false && button(say('booking_move'), () => void move()), change && button(say('booking_cancel'), () => void cancel(), { kind: 'quiet' })),
+    h('p', { class: 'when' }, fmt.at(booking.when)), booking.service && h('p', { class: 'lead' }, [booking.service, costs(booking)].filter(Boolean).join(' · ')), booking.wrong && h('p', { class: 'help' }, booking.wrong),
+    waiting ? waiting.do !== 'book' && h('p', { class: 'told info' }, say(waiting.do === 'cancel' ? 'booking_cancel_waits' : 'booking_move_waits', { when: fmt.at(waiting.when) })) : h('div', { class: 'actions' }, calendar && h('a', { class: 'button plain', href: calendar }, icon('calendar'), h('span', {}, say('booking_calendar'))), change && now.books !== false && button(say('booking_move'), () => void move(booking)), change && button(say('booking_cancel'), () => void cancel(booking), { kind: 'quiet' })),
     h('p', { class: 'help' }, say('booking_keep'))) : h('section', { class: 'booked' }, h('p', { class: 'told' }, say(booking.state === 'cancelled' ? 'booking_cancelled' : 'booking_over')), h('p', { class: 'when over' }, fmt.at(booking.when)), h('div', { class: 'actions' }, bookAgain())));
   /** How far it is: a bar, and what that means in words. The shop's own names for its stages are not shown. */
   const wayPart = ({ way, promised }) => way && h('section', { class: 'way' }, h('div', { class: 'way-bar', role: 'img', 'aria-label': say('way_step', { n: way.n, of: way.of }) }, Array.from({ length: way.of }, (_, i) => h('span', { class: i < way.n ? 'done' : '' }))),
@@ -73,7 +79,7 @@ export const offer = ({ say, fmt, src, asks, signs, answer, ask, change, times, 
       h('ul', { class: 'offer-lines' }, now.lines.map(line)),
       h('div', { class: 'offer-total' }, h('span', {}, say('total'), ' ', count), sum),
       h('p', { class: 'help end' }, [say('total_with_vat'), open && say('offer_valid', { day: fmt.day(now.valid_until) })].filter(Boolean).join(' · ')),
-      open && h('div', { class: 'offer-answer' }, signs && h('div', { class: 'field' }, h('label', { for: 'signed' }, say('your_name')), signed), yes, button(say('offer_no'), async () => { if (await sure(say, say('offer_no_sure'), say('offer_no'))) await send(false); }, { kind: 'large' })),
+      open && h('div', { class: 'offer-answer' }, signs && h('div', { class: 'field' }, h('label', { for: 'signed' }, say('your_name')), signed), yes, button(say('offer_no'), async () => { const { offer: of } = now; if (await sure(say, say('offer_no_sure'), say('offer_no'))) await send(false, of); }, { kind: 'large' })),
     ];
   };
   /** What became of it, said above everything else. */
