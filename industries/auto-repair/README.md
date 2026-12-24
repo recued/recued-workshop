@@ -125,7 +125,7 @@ page at app.recued.com, which hands the sign-in to the Recued on your own comput
 | Launch URL, and connect or reconnect URL | `https://app.recued.com` |
 | Disconnect URL | `https://github.com/recued/recued-workshop/blob/main/industries/auto-repair/quickbooks/DISCONNECTED.md` |
 
-[The second](quickbooks/PRIVACY.md) says what this part does with your books, so read it before you put your name to it. Nobody has filled in Intuit's form with these
+[The privacy page](quickbooks/PRIVACY.md) says what this part does with your books, so read it before you put your name to it. Nobody has filled in Intuit's form with these
 addresses yet. If it refuses one, try a page of your own website.
 
 ⚠ QuickBooks was tried on 24 December 2026, with two test companies in the United States: one whose sales tax is set up by hand, and one in California where QuickBooks
