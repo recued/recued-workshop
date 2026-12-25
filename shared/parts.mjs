@@ -188,7 +188,8 @@ export const operation = (pack, op, description, bind = {}) => {
     args, bind: { kind: 'core.records', action, entity: name, ...bind } };
 };
 
-export const pack = ({ slug, name, description, version, tags, entities, operations, recipes, dependencies = [], requires = [], readme }) => ({
+/** `service`: what a pack without records of its own calls instead, and over which connection. */
+export const pack = ({ slug, name, description, version, tags, entities, service, operations, recipes, dependencies = [], requires = [], readme }) => ({
   manifest_version: 2,
   min_recued_version: OLDEST_RECUED,
   slug,
@@ -204,8 +205,8 @@ export const pack = ({ slug, name, description, version, tags, entities, operati
   ...(readme ? { readme } : {}),
   ...(dependencies.length > 0 ? { dependencies } : {}),
   contents: [
-    ...(entities ? [{ type: 'composition', composition: { schema_version: 1, slug,
-      ingredients: [{ slug: `${slug}-records`, kind: 'storage', entities }], operations } }] : []),
+    ...(entities || service ? [{ type: 'composition', composition: { schema_version: 1, slug,
+      ingredients: [service ?? { slug: `${slug}-records`, kind: 'storage', entities }], operations } }] : []),
     ...recipes.map(({ recipe_id, version: at, visible = true }) => ({ type: 'recipe', slug: recipe_id, version: at, visible })),
   ],
 });

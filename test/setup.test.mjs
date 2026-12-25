@@ -255,6 +255,42 @@ describe('people and screens', () => {
   });
 });
 
+describe('files that Recued fetches from this app, for an email', () => {
+  const FILES = 'email-invoice', MAIL = 'email-quotation', CHECK = 'check-invoice-files', NEAR = 'http://127.0.0.1:8790', LAN = 'http://192.168.1.5:8790';
+  /** A shop with the owner, a front desk and a mechanic. `through`: the addresses at which Recued gets to this app. */
+  const shop = async ({ through = [NEAR], leads = {}, ...more } = {}) => {
+    const owner = makeOwner({ market: MARKET, recipes: FORMS, leads }), at = await start({ owner, ...more }), tried = [];
+    owner.onRun = (recipe) => { if (recipe !== CHECK) return undefined; const { base_url } = owner.leads['shop-app']; tried.push(base_url); return through.includes(base_url) ? undefined : { success: false, errors: [{ code: 'NETWORK_ERROR', message: "connection.api call to 'shop-app' failed: fetch failed" }] }; };
+    const page = await at.open(); if (more.local === null) assert.equal((await page.ask('/recued', { code: 'GOOD', url: THERE })).ok, true); await at.press(page); for (const [name, job] of [['Cara', 'front-desk'], ['Ben', 'mechanic']]) await page.ask('/person', { name, job });
+    const turn = (recipe, on) => page.ask('/extra', { recipe, on }), may = (name) => [`recipe.recued-workshop/${FILES}`, 'data.mail', 'data.file'].map((entry) => owner.named(name).may.has(entry)), extra = async () => (await page.ask('')).extras.find((one) => one.recipe === FILES);
+    return { at, owner, page, turn, may, extra, tried };
+  };
+  it('the owner reads what it puts on their Recued, and that nothing of it could send email besides', async () => { const { extra } = await shop(), { packs, mails, on: is } = await extra(); assert.deepEqual([packs, mails, is], [['Auto Repair: invoices by email'], [], false]); });
+  it('⛔ turned on, Recued has a connection to this app with what its door asks for, and the front desk has the three switches', async () => {
+    const { at, owner, turn, may, extra, tried } = await shop(); assert.deepEqual(await turn(FILES, true), { ok: true }); assert.deepEqual(owner.leads, { 'shop-app': { base_url: NEAR, auth: { type: 'bearer', token: makeSecrets(at.settings.current.secret).forRecued } } });
+    assert.deepEqual([tried, may('Owner'), may('Cara'), may('Ben'), (await extra()).on], [[NEAR], [true, true, true], [true, true, true], [false, false, false], true]); assert.ok(owner.named('Cara').always.has(FILES)); assert.equal(owner.packs['auto-repair-email'].access, 'write');
+    // Pressed again, it is made anew: the app may have another secret by now.
+    assert.equal((await turn(FILES, true)).ok, true); assert.deepEqual(tried, [NEAR, NEAR]);
+  });
+  it('⛔ a Recued in a container, or on another computer, comes by the address the phones have', async () => {
+    const box = await shop({ through: [LAN] }); assert.equal((await box.turn(FILES, true)).ok, true); assert.deepEqual([box.tried, box.owner.leads['shop-app'].base_url], [[NEAR, LAN], LAN]);
+    const far = await shop({ through: [LAN], local: null }); assert.equal((await far.turn(FILES, true)).ok, true); assert.deepEqual(far.tried, [LAN], 'its own 127.0.0.1 is another computer');
+  });
+  it('⛔ where Recued does not get through, nobody gets anything, no connection stays, and the owner reads which address it was', async () => {
+    const { owner, turn, may, extra } = await shop({ through: [] }); assert.deepEqual(await turn(FILES, true), { ok: false, why: 'app_unreached', say: LAN, unfinished: [] }); const { on: is, half } = await extra(); assert.deepEqual([owner.leads, may('Cara'), is, half], [{}, [false, false, false], false, false]);
+  });
+  it('⛔ a connection of that name that leads elsewhere is not touched', async () => {
+    const theirs = { 'shop-app': { base_url: 'https://another.example' } }, { owner, turn, may, tried } = await shop({ leads: structuredClone(theirs) }); assert.deepEqual(await turn(FILES, true), { ok: false, why: 'other_connection', say: 'https://another.example', unfinished: [] }); assert.deepEqual([owner.leads, may('Cara'), tried], [theirs, [false, false, false], []]);
+  });
+  it('⛔ turned off, the connection goes, and what another extra still needs stays: also the other way round', async () => {
+    const { owner, turn, may, extra } = await shop(), mail = () => owner.named('Cara').may.has(`recipe.recued-workshop/${MAIL}`); for (const each of [FILES, MAIL]) assert.equal((await turn(each, true)).ok, true);
+    assert.equal((await turn(FILES, false)).ok, true); assert.deepEqual([owner.leads, may('Cara'), mail(), (await extra()).on], [{}, [false, true, false], true, false]); await turn(FILES, true); await turn(MAIL, false); assert.deepEqual([may('Cara'), mail()], [[true, true, true], false]);
+    await turn(FILES, false); assert.deepEqual(may('Cara'), [false, false, false]);
+    // The owner had deleted it in Recued already.
+    await turn(FILES, true); delete owner.leads['shop-app']; assert.equal((await turn(FILES, false)).ok, true); assert.equal((await extra()).on, false);
+  });
+});
+
 describe('the service the shop keeps its books in', () => {
   const QB = 'make-invoice-quickbooks', CORE = 'accounting-quickbooks', OURS = 'auto-repair-quickbooks', EXTRA = KIT.extras.find((one) => one.recipe === QB), CORE_NAME = 'Accounting & Bookkeeping - QuickBooks Online';
   /** What the service has, as `list-quickbooks-choices` tells it. */

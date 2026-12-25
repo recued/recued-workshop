@@ -27,6 +27,9 @@ describe('what a call came to', () => {
     const { say, ...rest } = outcomeOf(answers.service_refused); assert.deepEqual(rest, { ok: false, why: 'said' }); assert.match(say, /The account period has closed\.$/); assert.doesNotMatch(say, /quickbooks|400/i);
     for (const why of ['account', 'busy', 'there', 'unsure']) assert.ok(WORDS[`problem_${why}`], why);
   });
+  it('⛔ this app itself, that Recued did not get through to for a file: not said as if a service were down, since the owner puts it right in the app’s setup', () => {
+    for (const name of ['app_unknown', 'app_away']) assert.deepEqual(outcomeOf(answers[name]), { ok: false, why: 'unreached' }, name); assert.match(WORDS.problem_unreached, /setup/);
+  });
   it('and the rest', () => assert.deepEqual(['unknown_ref', 'not_turned_on', 'key_off', 'ended', 'paused'].map((name) => outcomeOf(answers[name]).why), ['gone', 'off', 'out', 'out', 'paused']));
 });
 

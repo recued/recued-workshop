@@ -1,0 +1,148 @@
+{
+  "manifest_version": 2,
+  "min_recued_version": "26.12.15",
+  "slug": "auto-repair-email",
+  "publisher": "recued-workshop",
+  "name": "Auto Repair: invoices by email",
+  "description": "Use Auto Repair: invoices by email in Recued beside Auto Repair: the shop’s own invoice, a photo or a PDF that the front desk added to a car, goes to its driver as a file in an email from your mailbox. A person at the shop sends it, with one tap in the shop app. For that, Recued fetches the file from the app on your computer and keeps a copy of it.",
+  "version": 1,
+  "recipes": [],
+  "requires": [
+    "install_bulk_pack",
+    "mail_send"
+  ],
+  "tags": [
+    "pack:auto-repair-email",
+    "car",
+    "shop",
+    "repair",
+    "garage",
+    "invoice",
+    "email",
+    "attachment",
+    "workflow"
+  ],
+  "pack_kind": "app_pack",
+  "service_kind": "workflow",
+  "dependencies": [
+    {
+      "type": "pack",
+      "slug": "auto-repair",
+      "min_version": 1
+    }
+  ],
+  "contents": [
+    {
+      "type": "composition",
+      "composition": {
+        "schema_version": 1,
+        "slug": "auto-repair-email",
+        "ingredients": [
+          {
+            "slug": "shop-app-files",
+            "kind": "http",
+            "http": {
+              "base": "http://127.0.0.1:8790",
+              "connection": "shop-app"
+            }
+          }
+        ],
+        "operations": [
+          {
+            "op": "app.read",
+            "ingredient": "shop-app-files",
+            "risk": "read",
+            "approval": "never",
+            "idempotency": "safe",
+            "cache_ttl_ms": 0,
+            "description": "Ask the shop app whether it is there. Read-only.",
+            "args": [],
+            "bind": {
+              "kind": "rest",
+              "method": "GET",
+              "path_template": "/recued"
+            },
+            "request_schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [],
+              "properties": {}
+            }
+          },
+          {
+            "op": "file.read",
+            "ingredient": "shop-app-files",
+            "risk": "read",
+            "approval": "never",
+            "idempotency": "safe",
+            "cache_ttl_ms": 0,
+            "description": "Fetch one page of the shop’s own invoice from the shop app, as a stored file. It answers with a reference to the file, never with what is in it. Read-only.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              },
+              {
+                "key": "query.of",
+                "type": "string",
+                "required": true
+              },
+              {
+                "key": "query.name",
+                "type": "string"
+              }
+            ],
+            "bind": {
+              "kind": "rest",
+              "method": "GET",
+              "path_template": "/recued/auto-repair/{{id}}",
+              "response_capture": {
+                "kind": "file_ref",
+                "filename_source": {
+                  "kind": "header"
+                },
+                "ai_enrichment": "opt_out"
+              }
+            },
+            "request_schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "query.of"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "query.of": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "query.name": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "recipe",
+      "slug": "email-invoice",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "check-invoice-files",
+      "version": 1,
+      "visible": true
+    }
+  ]
+}

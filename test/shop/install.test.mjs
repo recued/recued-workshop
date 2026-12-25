@@ -36,7 +36,7 @@ const makeComputer = async (folder, name, bin) => {
 
 let folder, floor, shop, desk, page, program, anna, phone, ben, car, kits, contractsBefore;
 before(async () => {
-  folder = mkdtempSync(join(tmpdir(), 'shop-install-')); kits = await readKits(); floor = await startFloor({ market: true, always: false, books: 'quickbooks' });
+  folder = mkdtempSync(join(tmpdir(), 'shop-install-')); kits = await readKits(); floor = await startFloor({ market: true, always: false, books: 'quickbooks', mailbox: 'taller' });
   shop = await makeComputer(folder, 'garage', floor.bin); desk = makeDevice({ size: 'desk' }); program = shop.start(); page = await desk.open(await program.link());
 });
 after(async () => { for (const one of [desk, phone, ben]) await one?.end(); shop?.stop(); await floor?.stop(); if (folder) rmSync(folder, { recursive: true, force: true }); });
@@ -124,6 +124,18 @@ it('⛔ invoices in QuickBooks: the owner reads what is still missing, then says
   await field('part_item').selectOption({ label: 'Another one…' }); await own.getByLabel('Product or service for parts: another one').fill('Parts'); await fits('its form'); await own.locator('text="Save"').click(); await says(page, 'Saved');
   await anna.action(car, 'Invoice in QuickBooks', {}); await says(anna.page, 'QuickBooks 1043', 'main'); await untilTrue(anna.page, () => ![...document.querySelectorAll('.thing button')].some((one) => one.textContent.includes('Invoice in'))); await fitsIn(anna.page, 'a car with its invoice', '.thing *'); assert.match(await anna.page.textContent('.top h1'), /^1234 ONE/, 'the name on top stays while the buttons change');
   const { invoices, customers } = await floor.books(); assert.deepEqual([invoices.length, invoices[0].TotalAmt, customers.map((one) => one.DisplayName)], [1, 151.25, ['Lola Ruiz']]); assert.deepEqual(await floor.asks(), [], 'nothing asks the first time');
+});
+
+it('⛔ an invoice of the shop’s own goes out as a file in an email, once the owner turned that on: Recued then has a way to this app, and none when it is off', async () => {
+  const NAME = 'Send your own invoices as files by email', own = page.locator('.fold', { hasText: NAME }), ways = async () => (await floor.owner('collection.connection.list', { kind: 'api' })).connections.filter(({ name }) => name === 'shop-app').map(({ base_url }) => base_url);
+  const switches = async () => (await floor.owner('contract.grant.read', { contract_id: shop.kept().people[0].contract_id })).grants.filter((one) => one.granted && /^data\.|email-invoice$/.test(one.entry_key)).map((one) => one.entry_key).sort();
+  await fold('Your repair shop’s rates'); await page.fill('#ask-0-mailbox', 'taller'); await page.click('.fold[open] >> text=Save'); await says(page, 'Saved'); await fold(NAME); await fits(NAME); assert.match(await own.textContent(), /“Auto Repair: invoices by email” on your Recued/);
+  assert.deepEqual([await ways(), await switches()], [[], []]); await own.locator('text="Turn it on"').click(); await says(page, 'Turned on', '.note', 90_000); assert.deepEqual([await ways(), await switches()], [[shop.base], ['data.file', 'data.mail', 'recipe.recued-workshop/email-invoice']]);
+  const { page: at } = anna, two = await anna.receive({ plate: '5678 TWO', car: 'VW Golf', customer_name: 'Pau Vidal', customer_phone: '+34 600 333 444', wrong: 'Service' }), PDF = Buffer.from('%PDF-1.4\n%%EOF'); await anna.action(two, 'Move to another stage', { stage: 'ready' });
+  await at.click('.thing >> text=Add your invoice'); await at.waitForSelector('.form:not([inert]) #field-invoice_total'); const chooser = at.waitForEvent('filechooser'); await at.click('.form >> text=Choose a file'); await (await chooser).setFiles({ name: 'from my program.pdf', mimeType: 'application/pdf', buffer: PDF }); await at.locator('.form .thumb').waitFor();
+  await anna.fill({ invoice_total: '60', invoice_number: '2041' }, '.form'); await at.click('.form-end button'); await at.click('.thing >> text=Send the invoice', { timeout: 60_000 }); await at.click('.ways >> text=Email'); await at.fill('#email-to', 'pau@elsewhere.example'); await at.waitForSelector('dialog.sheet >> text=Files that go with it: 1'); await at.click('dialog.sheet .main'); await at.waitForSelector('.noted');
+  const [email, ...more] = await floor.emails(); assert.deepEqual([email.to, more], [['pau@elsewhere.example'], []]); assert.match(email.raw, /filename="?Invoice 2041\.pdf/); assert.ok(email.raw.replace(/\s/g, '').includes(PDF.toString('base64'))); assert.deepEqual(await floor.asks(), [], 'nothing asks the first time');
+  await fold(NAME); await fits(NAME); await own.locator('text="Turn it off"').click(); await says(page, 'Turned off', '.note', 30_000); assert.deepEqual([await ways(), await switches()], [[], []]);
 });
 
 it('⛔ the name, the colour, the logo and the words are the shop’s own, on the phones too, and a layout that cannot be used changes nothing', async () => {

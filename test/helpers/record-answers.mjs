@@ -4,13 +4,13 @@
  *    node test/helpers/record-answers.mjs */
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { WHO, outcomeOf } from '../../app/server/door.mjs';
+import { APP, WHO, outcomeOf } from '../../app/server/door.mjs';
 import { QUICKBOOKS, connectionTo } from '../../industries/auto-repair/test/made-up-books.ts';
 import { named } from './packs.mjs';
 import { tap } from './person.mjs';
 import { REPAIR_SHOP, startFloor } from './shop.mjs';
 
-const floor = await startFloor({ ...REPAIR_SHOP, packs: [...REPAIR_SHOP.packs, 'email-outbox-pack', 'accounting-quickbooks', 'auto-repair-quickbooks'], books: 'quickbooks' }), answers = {}, wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
+const floor = await startFloor({ ...REPAIR_SHOP, packs: [...REPAIR_SHOP.packs, 'email-outbox-pack', 'accounting-quickbooks', 'auto-repair-quickbooks', 'auto-repair-email'], books: 'quickbooks' }), answers = {}, wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
 let id = 0;
 const call = (name, args, key = floor.people.Anna.key) => say('tools/call', { name: name.startsWith('recued_') ? name : named(name), arguments: args }, key);
 const say = async (method, params, key) => {
@@ -57,7 +57,12 @@ try {
   // Connected as before, its sign-in is one that has to be renewed before the next call goes out.
   await connect(); await floor.books({ away: true }); answers.service_away = await invoice(one); await floor.books({ away: false, ended: true }); answers.service_ended = await invoice(one); await floor.books({ ended: false });
   for (const [name, status] of [['service_locked', 401], ['service_busy', 429], ['service_down', 500]]) { await floor.books({ status }); answers[name] = await invoice(one); } await floor.books({ status: 0 });
-  await floor.books({ refuse: 'The account period has closed.' }); answers.service_refused = await invoice(one); await floor.books({ lose: true }); answers.service_unsure = await invoice(two); await floor.always(false);
+  await floor.books({ refuse: 'The account period has closed.' }); answers.service_refused = await invoice(one); await floor.books({ lose: true }); answers.service_unsure = await invoice(two);
+  // This app itself, from which Recued fetches a file for an email: first Recued has no way to it, and then nobody answers there. Ines sends it.
+  const ines = await floor.member('Ines', ['set-up-shop-phone', 'receive-car', 'save-own-invoice', 'add-car-picture', 'email-invoice']), asInes = (name, args) => settled(name, args, ines.key), picture = tap(); for (const entry_key of ['data.mail', 'data.file']) await floor.owner('contract.grant.write', { contract_id: ines.contract_id, entry_key, granted: true });
+  await asInes('set-up-shop-phone', { name: 'Ines' }); const { id: own, revision: seen } = dataOf(await asInes('receive-car', car('7777 OWN'))); dataOf(await asInes('save-own-invoice', { id: own, seen, invoice_total: 60 })); dataOf(await asInes('add-car-picture', { id: own, picture, file: `${picture}.pdf`, fingerprint: printOf('a page'), kind: 'pdf', of: 'invoice', bytes: 6 }));
+  const mailed = () => asInes('email-invoice', { id: `invoice.${own}`, to: 'lola@elsewhere.example', subject: 'Your invoice', body: 'Here it is.' }); answers.app_unknown = await mailed();
+  await floor.owner('collection.connection.enroll', { name: APP, kind: 'api', display_name: 'The shop app', config: { base_url: 'http://127.0.0.1:1' }, auth: { type: 'bearer', token: 'a-token' } }); answers.app_away = await mailed(); await floor.always(false);
   answers.unknown_ref = await follow('mcpact_00000000000000000000000000000000'); answers.not_turned_on = await call('see-car', { id: thing }, floor.people.Page.key); answers.key_off = await call('see-cars', {}, 'not-a-key');
   // What the customers' page may run, as this app asks for it, and as an AI app does.
   answers.list = await say('tools/list', WHO, floor.people.Page.key); answers.list_for_ai = await say('tools/list', {}, floor.people.Page.key);

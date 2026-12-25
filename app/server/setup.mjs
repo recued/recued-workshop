@@ -7,14 +7,14 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import QRCode from 'qrcode';
 import { DEFAULTS, configFile, writeConfig } from './config.mjs';
-import { Refused, isPrivate, json, jsonOf, makeLimit } from './http.mjs';
-import { install, letRun, makeKey, newKey, prepare, stopRun, turnOff, unlessEnded } from './install.mjs';
+import { Refused, isPrivate, isThisComputer, json, jsonOf, makeLimit } from './http.mjs';
+import { install, letOut, letRun, makeKey, newKey, prepare, stopRun, turnOff, unlessEnded } from './install.mjs';
 import { addressHere } from './network.mjs';
 import { exactly } from './listener.mjs';
 import { OwnerError, pairOwner, whyOf } from './owner.mjs';
 import { proofOf, takePass } from './pass.mjs';
 import { codeFrom, findRecued } from './recued.mjs';
-import { same } from './secrets.mjs';
+import { makeSecrets, same } from './secrets.mjs';
 import { makeStandIns } from './stand-ins.mjs';
 import { makeUnfinished } from './unfinished.mjs';
 import { makeYours } from './yours.mjs';
@@ -165,13 +165,19 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
   const mayDo = ({ pack, brings }, what) => [pack, ...brings].filter(({ needs }) => needs.includes(what)).map(({ name }) => name);
   const planOf = (kit) => ({ id: kit.id, name: kit.name, for: kit.for, packs: [kit.pack, ...kit.brings].map(({ name }) => name), mails: mayDo(kit, 'mail_send'), notifies: mayDo(kit, 'notification_send'),
     screens: kit.keys.screens.map(kit.nameOf), starts: kit.starts, customers: kit.keys.customers.map(kit.nameOf), jobs: kit.jobs.map(({ id, name, says, as, recipes }) => ({ id, name, says, as, recipes: recipes.map(kit.nameOf) })) });
-  /** What turning an extra on puts there, where it is not there yet. The industry's own pack is, since the install. */
-  const putBy = (kit, { packs }) => { if (packs === undefined) return {}; const brings = packs.brings.filter(({ slug }) => slug !== kit.pack.slug); return { packs: [packs.pack, ...brings].flatMap(({ name, along = [] }) => [name, ...along]), mails: mayDo({ pack: packs.pack, brings }, 'mail_send') }; };
+  /** What turning an extra on puts there, where it is not there yet. The industry's own pack is, since the install. `mails`: packs that could send email and are not
+   *  there for that. */
+  const putBy = (kit, { packs }) => { if (packs === undefined) return {}; const brings = packs.brings.filter(({ slug }) => slug !== kit.pack.slug); return { packs: [packs.pack, ...brings].flatMap(({ name, along = [] }) => [name, ...along]), mails: brings.filter(({ needs }) => needs.includes('mail_send')).map(({ name }) => name) }; };
   const personAt = (contract_id) => { const one = settings.current?.people?.find((person) => person.contract_id === contract_id); if (one === undefined) throw new OwnerError('person'); return one; };
   const extrasOn = () => settings.current.extras ?? [], halfway = () => settings.current.halfway ?? [];
   /** What a job may do now: its own recipes, and what the owner turned on for it since. */
   const mayOf = (kit, job) => { const on = kit.extras.filter(({ recipe, jobs }) => extrasOn().includes(recipe) && jobs.includes(job.id)); return { recipes: [...job.recipes, ...on.flatMap(({ recipes }) => recipes)], also: on.flatMap(({ also = [] }) => also) }; };
   const installed = () => { if (settings.current === null || kitNow() === undefined) throw new OwnerError('not_yet'); return kitNow(); };
+  /** Where Recued finds this app: on this computer by its own address, and otherwise, or where Recued runs in a container, by the one the phones have. */
+  const hereNow = () => {
+    const { recued, staff_url, staff_listen, secret } = settings.current, own = isThisComputer(new URL(recued).hostname) ? [`http://127.0.0.1:${staff_listen.port}`] : [];
+    return { token: makeSecrets(secret).forRecued, at: [...new Set([...own, staff_url.replace(/\/+$/, '')])] };
+  };
   /** What the app gets from Recued now. It goes on trying by itself, and it can show something once it has the industry's layout. */
   const goes = () => { const now = shop(); if (now === null) return 'stopped'; const { recued } = now.status(); return recued === 'ok' && !now.layouts().has(kitNow().layout) ? 'no_layout' : recued; };
   const yours = makeYours({ settings, kitNow, shop, format, folder, get, save });
@@ -255,11 +261,14 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
      *  neither on nor off, and that is written down first: a stop on the way must not look like the one or the other. */
     'POST /api/setup/extra': async (one, { recipe, on }) => {
       const kit = installed(), extra = kit.extras.find((each) => each.recipe === recipe); if (extra === undefined) throw new OwnerError('other');
-      const owner = await ownerOf(one), what = { recipes: extra.recipes, also: extra.also, publisher: kit.publisher }, others = extrasOn().filter((each) => each !== recipe), half = halfway().filter((each) => each !== recipe);
+      const owner = await ownerOf(one), { recipes, also = [], jobs, fetches } = extra, { publisher } = kit, others = extrasOn().filter((each) => each !== recipe), half = halfway().filter((each) => each !== recipe);
       // What it needs comes first: without that nobody gets anything, and all stays as it was.
-      if (on === true) await prepare(owner, kit, extra);
+      if (on === true) await prepare(owner, kit, extra, hereNow());
       save({ extras: others, halfway: [...half, recipe] });
-      try { for (const { contract_id, job } of settings.current.people) if (extra.jobs.includes(job)) await (on === true ? letRun : stopRun)(owner, contract_id, what).catch(unlessEnded); } finally { shop()?.recheck(); }
+      // What a job has for another reason as well, such as the owner's mail for another extra, stays when this one goes.
+      const without = (job) => { const kept = mayOf(kit, kit.jobs.find(({ id }) => id === job)); return { recipes: recipes.filter((each) => !kept.recipes.includes(each)), also: also.filter((each) => !kept.also.includes(each)), publisher }; };
+      try { for (const { contract_id, job } of settings.current.people) if (jobs.includes(job)) await (on === true ? letRun(owner, contract_id, { recipes, also, publisher }) : stopRun(owner, contract_id, without(job))).catch(unlessEnded); } finally { shop()?.recheck(); }
+      if (on !== true && fetches !== undefined) await letOut(owner);
       save({ extras: [...others, ...(on === true ? [recipe] : [])], halfway: half }); return {};
     },
     /** The code was scanned, or is not wanted any more. */

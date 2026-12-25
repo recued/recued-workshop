@@ -30,15 +30,20 @@ export const message = (ctx) => {
     await ctx.reload();
   };
   const isEmpty = () => { if (box.value.trim() !== '') return false; note(say('missing', { what: say('message') }), 'danger'); box.focus(); return true; };
+  /** How many files an email takes with it. Then nobody needs a page to open them on. */
+  const carried = (thing) => (screen.carries ? (thing.files ?? []).length : 0);
   const email = (thing) => {
+    // Where the customer has a page too, whoever sends it can leave the files out: some are too large for an email.
+    const count = carried(thing), along = count > 0 && screen.emails && !links.none ? h('input', { type: 'checkbox', checked: true }) : null;
     const to = h('input', { type: 'email', id: 'email-to', value: thing.email ?? '' }), subject = h('input', { type: 'text', id: 'email-subject', maxlength: 200, value: say('message_subject', { shop: shopOf(thing), title: thing.title }) });
     return sheet(say('offer_email'), (close) => {
       const go = button(say('send'), () => void working(go, async () => {
         const address = typedAddress(say, to); if (address === null) return;
-        const sent = await ctx.tap({ recipe: screen.emails, args: { id, to: address, subject: subject.value.trim(), body: box.value.trim() }, what: say('offer_email') });
+        const sent = await ctx.tap({ recipe: count > 0 && along?.checked !== false ? screen.carries : screen.emails, args: { id, to: address, subject: subject.value.trim(), body: box.value.trim() }, what: say('offer_email') });
         if (sent.done || sent.first) { close(); await ctx.reload(); }
       }), { kind: 'main' });
-      return h('form', { class: 'form', novalidate: true, onsubmit: (event) => { event.preventDefault(); go.click(); } }, h('div', { class: 'field' }, h('label', { for: 'email-to' }, say('offer_email_to')), to), h('div', { class: 'field' }, h('label', { for: 'email-subject' }, say('message_subject_name')), subject), h('div', { class: 'row end' }, button(say('cancel'), () => close()), go));
+      return h('form', { class: 'form', novalidate: true, onsubmit: (event) => { event.preventDefault(); go.click(); } }, h('div', { class: 'field' }, h('label', { for: 'email-to' }, say('offer_email_to')), to), h('div', { class: 'field' }, h('label', { for: 'email-subject' }, say('message_subject_name')), subject),
+        count > 0 && (along ? h('label', { class: 'field check' }, along, h('span', {}, say('message_attach', { count }))) : h('p', { class: 'help' }, say('message_attached', { count }))), h('div', { class: 'row end' }, button(say('cancel'), () => close()), go));
     });
   };
 
@@ -60,11 +65,11 @@ export const message = (ctx) => {
     write.hidden = over; box.disabled = links === null; box.placeholder = links === null ? say('wait') : '';
     if (links !== null) { const text = textFor(thing, { fmt, shop: shopOf(thing), links }); if (filled === null || box.value === filled) { box.value = text; filled = text; } }
     // With no page to open them on, words alone bring nobody the files a message is about.
-    const nowhere = links?.none === true && (thing.files ?? []).length > 0;
-    help.replaceChildren(...[links?.none && needsLinks(thing) && h('p', { class: 'help' }, say(nowhere ? 'message_nowhere' : 'message_no_link')), links?.problem && h('p', { class: 'help' }, `${links.problem} `, button(say('try_again'), () => { links = null; update(); }, { kind: 'quiet' }))].filter(Boolean));
+    const nowhere = links?.none === true && (thing.files ?? []).length > 0, mails = carried(thing) > 0 || (screen.emails && !nowhere);
+    help.replaceChildren(...[links?.none && needsLinks(thing) && h('p', { class: 'help' }, say(!nowhere ? 'message_no_link' : mails ? 'message_nowhere_email' : 'message_nowhere')), links?.problem && h('p', { class: 'help' }, `${links.problem} `, button(say('try_again'), () => { links = null; update(); }, { kind: 'quiet' }))].filter(Boolean));
     const leave = (how, name) => h('a', { class: 'button large', href: '#', data: { way: how }, ...(how === 'whatsapp' ? { target: '_blank', rel: 'noopener noreferrer' } : {}), onclick: (event) => { if (isEmpty()) event.preventDefault(); else void did(how, name, true); } }, h('span', {}, say(name)));
     const called = button(say('message_called'), () => void working(called, () => did('call', 'message_called')), { kind: 'large' });
-    const all = links === null ? [] : [phoned && !nowhere && leave('text', 'offer_text'), phoned && !nowhere && leave('whatsapp', 'offer_whatsapp'), screen.emails && !nowhere && button(say('offer_email'), () => { if (!isEmpty()) void email(thing); }, { kind: 'large' }), called].filter(Boolean);
+    const all = links === null ? [] : [phoned && !nowhere && leave('text', 'offer_text'), phoned && !nowhere && leave('whatsapp', 'offer_whatsapp'), mails && button(say('offer_email'), () => { if (!isEmpty()) void email(thing); }, { kind: 'large' }), called].filter(Boolean);
     all[0]?.classList.add('main'); ways.replaceChildren(...all); point();
 
     facts.replaceChildren(h('h2', {}, say('facts')), factList(ctx, thing));

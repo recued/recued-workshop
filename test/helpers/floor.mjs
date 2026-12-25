@@ -19,7 +19,7 @@
  *                                now, and what it is to do next (`next` in industries/auto-repair/test/made-up-books.ts).
  *  With "market": true in the plan, this Recued is as it comes to anyone: it has no packs in its files, and gets them from its
  *  marketplace, whose address is answered from this folder and from Recued's. `bin` in the answer is a folder with its own command, `recued`. Nobody
- *  has opened it yet: {open: true} is its owner's first start.
+ *  has opened it yet: {open: true} is its owner's first start, and gives it the plan's mailbox.
  *  Nothing here is a real server's. */
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -139,8 +139,9 @@ try {
   await start();
   const post = plan.mailbox ? await startSmtpSink() : undefined;
   // Nothing is read: no mail server is at port 1.
-  if (post) await client.call('collection.mail.enrollImap', { name: plan.mailbox, host: '127.0.0.1', port: 1, secure: false, username: 'shop@taller.example', password: randomBytes(12).toString('hex'), folders: ['INBOX'],
-    smtp: { host: '127.0.0.1', port: post.port, secure: false, from: 'shop@taller.example' } });
+  const giveMailbox = async () => { if (post) await client.call('collection.mail.enrollImap', { name: plan.mailbox, host: '127.0.0.1', port: 1, secure: false, username: 'shop@taller.example', password: randomBytes(12).toString('hex'), folders: ['INBOX'],
+    smtp: { host: '127.0.0.1', port: post.port, secure: false, from: 'shop@taller.example' } }); };
+  if (!plan.market) await giveMailbox();
   for (const slug of plan.packs ?? (plan.market ? [] : ['shop-app', 'auto-repair'])) await install(slug);
   for (const [recipe_id, config] of plan.runs ?? []) {
     const run = await client.call('execute', { recipe_id, config, trigger_source: 'manual' }, 30_000);
@@ -173,7 +174,7 @@ try {
         if (ask.update) return answer(200, await update(ask.update, ask.recipes));
         if (ask.emails) return answer(200, (post?.sent() ?? []).map(({ to, from, subject, raw }) => ({ to, from, subject, raw })));
         if (ask.books) return answer(200, await (await fetch(`http://127.0.0.1:${booksPort}`, { method: 'POST', body: JSON.stringify(ask.books) })).json());
-        if (ask.open) { await open(); return answer(200, { open: true }); }
+        if (ask.open) { await open(); await giveMailbox(); return answer(200, { open: true }); }
         if (ask.restart) { await restart(); return answer(200, { restarted: true }); }
         answer(200, await client.call(ask.method, ask.params, ask.timeout ?? 30_000));
       } catch (e) { answer(500, { error: String(e?.message ?? e) }); }

@@ -180,7 +180,7 @@ const seeMessage = recipe({
 });
 
 /** Notes that somebody contacted the driver, or takes it back. `before` runs once it is sure that nobody was first. */
-const noted = ({ how, before = [], did, say }) => [...staff, ...theCard,
+export const noted = ({ how, before = [], did, say }) => [...staff, ...theCard,
   is('undo', how, 'undo'), is('mine', '{{step.row.record.changed_by_id}}', '{{step.person.record.id}}'), is('same_way', '{{step.row.record.how}}', how), all('did_it', '{{step.contacted}} equal true', '{{step.mine}} equal true', '{{step.same_way}} equal true'),
   all('not_done', '{{step.undo}} equal true', '{{step.contacted}} equal false'), any('already', '{{step.did_it}} equal true', '{{step.not_done}} equal true'), all('beaten', '{{step.contacted}} equal true', '{{step.undo}} equal false', '{{step.mine}} equal false'),
   object('refused', { done: false, why: 'first', who: '{{step.row.record.changed_by}}', what: '{{step.row.record.last_change}}', at: '{{step.row.record._record.updated_at}}', id: '{{config.id}}', revision: '{{step.row.record._record.revision}}', say: '{{step.row.record.changed_by}} was first: {{step.row.record.last_change}}.' }, { skip_when: '{{step.beaten}} equal false', stop_when: '{{step.beaten}} equal true' }),
@@ -199,15 +199,21 @@ const noteContact = recipe({
   steps: noted({ how: '{{config.how}}', did: { id: 'did', transform: 'switch', input: '{{config.how}}', cases: DID, default: 'Contacted the driver' }, say: '{{step.after.last_change}}.' }),
   output: ANSWER,
 });
+/** What an email to the driver needs, whatever it carries: a mailbox, an address and words. An address goes into the send's id as a print of it. */
+export const EMAIL = { id: ID, to: { label: 'To', type: 'string', default: '', help: 'Leave it empty for the driver’s own address.' }, subject: { label: 'Subject', type: 'string' }, body: { label: 'Text', type: 'long_text' } };
+export const addressed = [
+  sure(fresh('rates', C('rates.get'), { id: 'shop' }), '{{step.rates.record.mailbox}} is_empty', 'The owner chooses the mailbox first, in Recued: “Your repair shop’s rates”.'), sure(orElse('to', '{{config.to}}', '{{step.thing.customer_email}}'), '{{step.to}} is_empty', 'There is no email address for this driver. Write one, or send a text message.'),
+  guard('text_needed', '{{config.body}} is_empty', 'Write the message.'), { id: 'to_print', transform: 'sha256', input: '{{step.to}}' }, { id: 'to_short', transform: 'truncate', input: '{{step.to_print}}', max_length: 16, suffix: '' },
+];
+/** The email itself. One goes to an address once a day at most, and a tap that comes twice is one. `mark`: what makes it another one than the last, and `attachments` the files it carries. */
+export const sendIt = ({ mark = '', attachments } = {}) => [
+  { id: 'sent', op: 'core.mail.send', args: { sender_mail_instance: '{{step.rates.record.mailbox}}', to: ['{{step.to}}'], subject: '{{config.subject}}', body: '{{config.body}}', body_format: 'text', reconciliation_id: `${SLUG}-contact-{{config.id}}-{{step.today}}-{{step.to_short}}${mark}`, ...(attachments ? { attachments } : {}) } },
+  either('said', '{{step.sent.already_sent}}', 'This email already went to {{step.to}}.', 'Emailed to {{step.to}}.'),
+];
 const emailMessage = recipe({
   id: 'email-message', pack: SLUG, name: 'Email a message to a driver', tags: ['staff', 'shop', 'contact', 'email'], depends_on: [...DEPENDS, 'recued'],
   description: 'Only for the shop app: it emails one message from the list “To contact” to its driver, from the mailbox chosen in “Your repair shop’s rates”, and notes that. The person’s contract also needs “Your mail”, under this recipe. One message goes to an address once a day at most, however often the phone repeats the tap.',
-  variables: { id: ID, to: { label: 'To', type: 'string', default: '', help: 'Leave it empty for the driver’s own address.' }, subject: { label: 'Subject', type: 'string' }, body: { label: 'Text', type: 'long_text' } },
-  steps: noted({ how: 'email', did: text('did', 'Wrote an email'), say: '{{step.said}}', before: [
-    sure(fresh('rates', C('rates.get'), { id: 'shop' }), '{{step.rates.record.mailbox}} is_empty', 'The owner chooses the mailbox first, in Recued: “Your repair shop’s rates”.'), sure(orElse('to', '{{config.to}}', '{{step.thing.customer_email}}'), '{{step.to}} is_empty', 'There is no email address for this driver. Write one, or send a text message.'),
-    guard('text_needed', '{{config.body}} is_empty', 'Write the message.'), { id: 'to_print', transform: 'sha256', input: '{{step.to}}' }, { id: 'to_short', transform: 'truncate', input: '{{step.to_print}}', max_length: 16, suffix: '' },
-    { id: 'sent', op: 'core.mail.send', args: { sender_mail_instance: '{{step.rates.record.mailbox}}', to: ['{{step.to}}'], subject: '{{config.subject}}', body: '{{config.body}}', body_format: 'text', reconciliation_id: `${SLUG}-contact-{{config.id}}-{{step.today}}-{{step.to_short}}` } },
-    either('said', '{{step.sent.already_sent}}', 'This email already went to {{step.to}}.', 'Emailed to {{step.to}}.')] }),
+  variables: EMAIL, steps: noted({ how: 'email', did: text('did', 'Wrote an email'), say: '{{step.said}}', before: [...addressed, ...sendIt()] }),
   output: ANSWER,
 });
 

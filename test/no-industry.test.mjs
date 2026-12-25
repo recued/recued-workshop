@@ -17,7 +17,7 @@ const LIST = ['car', 'cars', 'vehicle', 'garage', 'mechanic', 'driver', 'plate',
 /** What a layout calls its things, its stages and its points, apart from words any app has. */
 const EVERYDAY = new Set(['item', 'items', 'customer', 'offer', 'number', 'numbers', 'name', 'time', 'day', 'today', 'now', 'next', 'back', 'done', 'ready', 'waiting', 'closed', 'open', 'phone', 'email', 'person', 'people', 'the', 'with', 'for', 'and', 'you', 'your', 'call', 'called', 'new', 'who', 'what', 'where']);
 const wordsOf = (layout) => [layout.words?.thing, layout.words?.things, layout.words?.customer, layout.words?.offer].filter(Boolean).flatMap((text) => text.toLowerCase().split(/\s+/)).filter((word) => !EVERYDAY.has(word));
-const recipesOf = (layout) => [...new Set(JSON.stringify(layout).match(/"(?:from|runs|asks|sends|emails|records|changes|words|choices|times)":"([a-z0-9-]+)"/g)?.map((found) => found.split(':')[1].slice(1, -1)) ?? [])];
+const recipesOf = (layout) => [...new Set(JSON.stringify(layout).match(/"(?:from|runs|asks|sends|emails|carries|records|changes|words|choices|times)":"([a-z0-9-]+)"/g)?.map((found) => found.split(':')[1].slice(1, -1)) ?? [])];
 
 describe('no word of any industry in the app’s code', () => {
   const words = new Set([...LIST, ...layouts().flatMap(wordsOf)]);

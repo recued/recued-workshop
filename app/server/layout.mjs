@@ -12,7 +12,7 @@ export const BLOCKS = {
   page: { needs: ['from'], uses: [], says: [], may: ['actions', 'answers', 'link'] },
   checklist: { needs: ['from', 'runs'], uses: [], says: ['checklist', 'marks'], may: ['pictures', 'then'] },
   lines: { needs: ['from', 'runs'], uses: ['words', 'taxes', 'sends', 'emails', 'records'], says: ['kinds'], may: ['follow', 'remove'] },
-  message: { needs: ['from', 'runs'], uses: ['emails'], says: [], may: [] },
+  message: { needs: ['from', 'runs'], uses: ['emails', 'carries'], says: [], may: [] },
   offer: { needs: ['from', 'runs'], uses: ['asks', 'changes', 'times'], says: [], may: [] },
   book: { needs: ['from', 'runs'], uses: [], says: ['groups'], may: ['fields'] },
 };

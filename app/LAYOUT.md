@@ -97,7 +97,7 @@ reads, `runs` the one it writes with. Name a recipe by its id, without its publi
 | `page` | One thing: its details, what was found, what can be done next | `from` | `actions`, `answers`, `link` |
 | `checklist` | Points to mark, with a reading, a note and pictures | `from`, `runs`, `checklist`, `marks` | `pictures`, `then` |
 | `lines` | Work, parts and prices, and what the customer is sent | `from`, `runs`, `kinds` | `words`, `taxes`, `sends`, `emails`, `records`, `follow`, `remove` |
-| `message` | One customer to write to or call, with the shop's message filled in | `from`, `runs` | `emails` |
+| `message` | One customer to write to or call, with the shop's message filled in | `from`, `runs` | `emails`, `carries` |
 | `offer` | The customer's own page, behind a link | `from`, `runs` | `asks`, `changes`, `times` |
 | `book` | The page where anybody books a time | `from`, `runs`, `groups` | `fields` |
 | `number` | One big number for a wall | `from` | |
@@ -133,6 +133,10 @@ reads, `runs` the one it writes with. Name a recipe by its id, without its publi
 - **`fields`** of a `book` screen: other words for its fields there, since a customer reads "Your name" where the shop reads "Customer".
 - **`emails`** of a `message` or of `lines`: the recipe that sends it by email. Text message and WhatsApp need none: the phone opens them with the words
   already in them, and the person sends it. `runs` is the recipe that notes what was done, for everybody.
+- **`carries`** of a `message`: the recipe that sends it by email with its `files` in it, for whoever may run that. Where the customer has a page to open them on,
+  the person can leave the files out, and then `emails` sends it. Recued fetches each file over the connection `shop-app`, which the setup makes:
+  `GET /recued/<the pack's layout>/<the picture's id>?of=<the form's word>&name=<such as its number>`. It arrives as a file called by what
+  `pictures.papers` says that word is, and that `name`. Only papers come that way, and `GET /recued` alone says whether the app is there.
 - **`marks`** of a checklist: `{ "value": "now", "name": "Now", "tone": "danger" }`. The tones are `success`, `warning`, `danger` and
   `info`. Points with a mark other than `success` are shown on the page and suggested as lines. `then` is the button at the end:
   `name`, `runs`, `stage`, `stages`.
@@ -178,11 +182,11 @@ fingerprint of the customer's link, for the thing with this `id` or the one this
 - **A message** is read by `id` and answers `id`, `title`, `stage`, `revision`, `phone`, `email`, `facts`, `text` (the shop's words, with names in
   braces), `values` (what the names stand for; the app adds `{link}`, the page of the thing that `about` names, `{book}`, the page where anybody books,
   and `{shop}` where there is none; `"books": false` leaves `{book}` out), `about` (`screen` and `id`: which thing it is about, and the screen that shows it), `files` (`id`, `kind`, `caption`:
-  what the message is about and the customer opens on their page, so without a page nothing is sent), `offer` (true for one that a
+  what the message is about and the customer opens on their page, so without a page only an email that `carries` them is sent), `offer` (true for one that a
   customer can say they want no more of), `told` (`who`, `what`, `at`, once somebody did it) and `closed` with `say` (its reason is over, and which). A line
   of the text is left out when it names something there is none of. What was done is noted with `id` and `how`: `text`, `whatsapp`, `call`, `skip`
   (nothing to send), `never` (no more offers) or `undo` (back on the list). A message with a `stage` the board does not have is on no list: a button of a
-  page opens it, and leads back there. `emails` gets `id`, `to`, `subject` and `body`.
+  page opens it, and leads back there. `emails` and `carries` get `id`, `to`, `subject` and `body`. `carries` looks the files up itself.
 - **Another tax** for one thing is set with `id`, `seen` and the fields that `taxes` names, as percentages; one that was left empty is not sent, and means the usual. The recipe works the lines out again, and a line that was sent is `open` once more.
 - **A checklist** is saved a point at a time: `id`, `checklist`, `point`, `label`, `group`, `mark`, `note`, `reading`, `seen`. The answer has
   `id`, `revision`, `mark`, `note` and `reading`.
@@ -257,6 +261,8 @@ Values in braces are put in by the app, so keep them. `{thing}`, `{things}`, `{c
   "problem_account": "The service this goes to does not let the shop in. Tell the owner: it is connected again in Recued, under “Connections”.",
   "problem_unsure": "It was sent, and no answer came back, so it may be done already. Look there before you try again.",
   "problem_there": "The service this goes to did not do it, and gave no reason. Try again later. If it goes on, tell the owner.",
+  "problem_unreached": "Recued could not get the files from this app, so nothing was sent. Tell the owner: in the app’s setup, turn off what sends files by email, then turn it on again.",
+  "file_gone": "One of the files is not on the shop’s computer any more, so nothing was sent. Take it off, and add it again.",
   "problem_app": "The app could not do this. Try again.",
   "was_first": "{who} was first",
   "look_again": "Look again",
@@ -393,6 +399,9 @@ Values in braces are put in by the app, so keep them. `{thing}`, `{things}`, `{c
   "message_subject_name": "Subject",
   "message_no_link": "Lines with a link are left out: the {customer}’s page has no address on the internet yet. The owner can give it one in the app’s setup.",
   "message_nowhere": "The {customer}’s page has no address on the internet yet, so nobody can open this there. The owner can give it one in the app’s setup.",
+  "message_nowhere_email": "The {customer}’s page has no address on the internet yet, so this goes by email, with the files in it.",
+  "message_attach": "Attach the files ({count})",
+  "message_attached": "Files that go with it: {count}",
   "answer_record": "Record the answer",
   "answer_yes": "They said yes",
   "answer_no": "They said no",

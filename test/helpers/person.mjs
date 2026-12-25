@@ -3,6 +3,8 @@ import { randomBytes } from 'node:crypto';
 import sharp from 'sharp';
 
 export const tap = () => randomBytes(12).toString('hex');
+/** As much as a phone sends of a file at once. */
+const PIECE = 1_000_000;
 const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
 
 export const makePerson = async (shop, name, layout = 'auto-repair') => {
@@ -20,9 +22,11 @@ export const makePerson = async (shop, name, layout = 'auto-repair') => {
     offer: async (screen, does, given, options) => { const args = does === 'send' ? { lines_seen: (await one.see(given.id)).lines_revision, ...given } : given, reply = await post('/api/offer', { layout, screen, does, args }); const answer = await settle(reply, options); return does === 'link' ? reply : answer; },
     /** A photo that says what it shows, so a person who looks at the pictures can tell them apart. */
     picture: async (id, of, text, color = '#6b3a2a') => {
-      const picture = tap(), bytes = await sharp({ create: { width: 1200, height: 900, channels: 3, background: color } }).composite([{ input: Buffer.from(`<svg width="1200" height="900"><text x="60" y="470" font-size="90" font-family="Arial" fill="white">${text}</text></svg>`) }]).jpeg().toBuffer();
-      await post(`/api/picture/${picture}/0`, new Uint8Array(bytes), 'PUT');
-      for (;;) { const reply = await post(`/api/picture/${picture}`, { layout, thing: id, parts: 1, of, caption: text, shown: true }); if (reply.ok) return picture; if (!reply.asked) throw new Error(JSON.stringify(reply)); await pause(400); }
+      const bytes = await sharp({ create: { width: 1200, height: 900, channels: 3, background: color } }).composite([{ input: Buffer.from(`<svg width="1200" height="900"><text x="60" y="470" font-size="90" font-family="Arial" fill="white">${text}</text></svg>`) }]).jpeg().toBuffer(); return one.file(id, of, bytes, text);
+    },
+    file: async (id, of, bytes, caption = '') => {
+      const picture = tap(), parts = Math.ceil(bytes.length / PIECE); for (let n = 0; n < parts; n += 1) await post(`/api/picture/${picture}/${n}`, new Uint8Array(bytes.subarray(n * PIECE, (n + 1) * PIECE)), 'PUT');
+      for (;;) { const reply = await post(`/api/picture/${picture}`, { layout, thing: id, parts, of, caption, shown: true }); if (reply.ok) return picture; if (!reply.asked) throw new Error(JSON.stringify(reply)); await pause(400); }
     },
   };
   if (shop.floor.plan?.people?.[name]?.includes('set-up-shop-phone') ?? true) await one.run('set-up-shop-phone', { name }, { fine: true });

@@ -789,7 +789,8 @@
               "block": "message",
               "from": "see-message",
               "runs": "note-contact",
-              "emails": "email-message"
+              "emails": "email-message",
+              "carries": "email-invoice"
             },
             {
               "id": "offer",

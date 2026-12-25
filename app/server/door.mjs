@@ -51,10 +51,14 @@ export const WHO = { _meta: { 'io.modelcontextprotocol/clientInfo': { name: 'rec
 /** A recipe that nobody has. Calling it does nothing, and tells whether the key still counts. */
 const NOTHING = { name: 'none/none', arguments: {} };
 
+/** The connection by which Recued comes to this app, for a file that goes out with an email. The setup makes it. */
+export const APP = 'shop-app';
 /** What another service came back with when a recipe asked it for something, such as the one the shop keeps its books in, or null when it was no such
  *  call. Its own reason is `said`, without the name of a connection before it. Otherwise it is one of these: `account` it did not let the shop in, or
- *  nobody connected it · `unsure` it was told, and no answer came, so it may be done · `busy` · `there` it did not do it, and gave no reason. */
+ *  nobody connected it · `unsure` it was told, and no answer came, so it may be done · `busy` · `there` it did not do it, and gave no reason ·
+ *  `unreached` Recued did not get through to this app. */
 export const ofService = ({ code, message = '' } = {}) => {
+  if (message.startsWith(`connection.api call to '${APP}' `) || message.includes(`needs a connection for '${APP}'`)) return { why: 'unreached' };
   // Each sign-in is renewed about every hour, before a call goes out. That it was refused is not the same as that nobody was reached.
   if (code === 'TOKEN_REFRESH_FAILED') return { why: / returned 4(?!29)\d\d| refused: /.test(message) ? 'account' : 'there' };
   if (code === 'OAUTH_EXPIRED' || /needs a connection for '/.test(message)) return { why: 'account' };

@@ -29,6 +29,8 @@ export const makeSecrets = (secret) => {
     /** The id of what a stranger makes on the page, out of the id their browser gave the tap. The same tap finds the same thing again, and nobody
      *  can name one that is somebody else's. */
     thingFor: (layout, tap) => createHmac('sha256', things).update(`${layout}\n${tap}`).digest('hex').slice(0, 24),
+    /** What Recued shows when it comes for a file that goes out with an email. */
+    forRecued: mac(purpose('recued'), 'files', 43),
     /** What a door of this app answers when it is asked whether it is there. */
     here: (door, n) => mac(purpose('here'), `${door}\n${n}`, 32),
     /** The layout a link belongs to, or nothing when this app never made it. */

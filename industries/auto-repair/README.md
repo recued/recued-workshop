@@ -86,6 +86,8 @@ You write your invoices on paper, or in a program of your own? Once the car is r
    says so when yours is another one.
 2. **Send it.** “Send the invoice” has a message ready with the driver's link, for a text message, WhatsApp or email. They open the invoice on their
    own page, where they find everything else about their car.
+3. **Or email the files themselves.** Turn on “Send your own invoices as files by email” on the setup page. The photo or PDF is then in the email, so the
+   driver needs no page of yours to open it.
 
 - **You need none of it.** Hand over the paper and type only its number and total, or leave it out altogether.
 - **The app writes no invoices itself.** What has to be on one and how they are numbered differs by country, so that stays with your paper or your
@@ -94,8 +96,18 @@ You write your invoices on paper, or in a program of your own? Once the car is r
   when the car has left.
 - **Its pages lie on your computer,** in the folder with the pictures, and stay until you take them off. A PDF can have up to 20 MB.
 - **A link needs a page it leads to.** While your customers' page has no address on the internet, the app offers no message with a link that nobody
-  could open.
+  could open. An email with the files in it goes out all the same.
 - **A car has one invoice:** your own, or the one in QuickBooks or Xero.
+
+**To email the files,** you need a mailbox in Recued that can send. Choose it in “Your repair shop’s rates”.
+
+- **An email carries up to 6 pages and 7 MB.** Many mailboxes take no larger email. When an invoice has more, the app says so and sends nothing. Add it as one
+  smaller PDF then, or send the link.
+- **Recued fetches the files from the app.** For that, turning it on makes a connection called “shop-app” in your Recued, and the setup page tells you at once when
+  Recued does not get through to the app. If it stops working one day, turn it off and on again: that makes the connection anew.
+- **Recued keeps a copy of every file it sent,** under Data → Files. Taking an invoice off in the app does not delete that copy, so delete it there as well if you
+  want it gone.
+- **Your front desk gets “Your mail” and “Your files” in Recued for this.** With them the app can send these emails, and it cannot read your mail or your other files.
 
 ## The invoice, in QuickBooks or Xero
 
@@ -171,6 +183,7 @@ driver's yes is kept with a typed name and the time. What counts as a signed ord
 | What your messages to drivers say, and who wants offers after all | “Your messages to drivers” |
 | Whether you are told each morning how the day stands, and at what time | “Tell me each morning” |
 | Quotations and messages by email, or an AI that puts the work into the driver's words | Turn it on there. The first needs a mailbox in Recued, the second an AI |
+| Your own invoices as files in an email | “Send your own invoices as files by email”. It needs a mailbox in Recued too |
 | Invoices in QuickBooks or Xero, which account or product they name, and the days to pay | “Invoices in QuickBooks” or “Invoices in Xero” |
 
 `npm run setup` opens that page. The first quotation needs the rates, and so does the first price of a service. The same form has the shop's name and
@@ -182,4 +195,5 @@ phone number that drivers see where they book. Nothing else is needed to start: 
 - `pack.mjs` is the pack: its records, its recipes and its layout, with `booking.mjs` for the bookings, `contact.mjs` for the list “To contact”, `today.mjs` for the owner's day, `steps.mjs` for the steps they share and
   `usual.mjs` for what holds until the owner says otherwise. `npm run packs` writes `pack.json` and `recipes/` from it.
 - `quickbooks/` and `xero/` are the two add-ons for invoices, each a pack of its own that only a shop that turns it on gets. `invoice.mjs` has what holds for both.
+- `email/` is the add-on that emails the shop's own invoice as a file.
 - `test/` tries it as a shop does. `repair-day.ts` and `hands.mjs` are the people in those tests, and `made-up-books.ts` is the QuickBooks and the Xero.

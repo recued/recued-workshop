@@ -61,7 +61,7 @@ describe('what people run from the things of a board', () => {
   it('is on the screen it opens, on the form that leads there, and on what a button opens', () => {
     const cars = of('cars'); for (const recipe of ['move-car', 'receive-car', 'save-check', 'save-line', 'send-quotation', 'record-answer']) assert.ok(cars.has(recipe), recipe);
     const bookings = of('bookings'); for (const recipe of ['book-car', 'change-booking', 'end-booking', 'receive-booked-car']) assert.ok(bookings.has(recipe), recipe);
-    const contact = of('contact'); for (const recipe of ['note-contact', 'email-message']) assert.ok(contact.has(recipe), recipe);
+    const contact = of('contact'); for (const recipe of ['note-contact', 'email-message', 'email-invoice']) assert.ok(contact.has(recipe), recipe);
   });
   it('⛔ and nothing of other things, so a long checklist does not have every board read again at each point', () => {
     for (const [board, recipe] of [['bookings', 'save-check'], ['bookings', 'move-car'], ['bookings', 'note-contact'], ['contact', 'save-check'], ['contact', 'change-booking'], ['contact', 'add-car-picture'], ['cars', 'note-contact']]) assert.ok(!of(board).has(recipe), `${board}: ${recipe}`);
@@ -143,8 +143,8 @@ describe('the list of words', () => {
   it('LAYOUT.md has every word the app says, as it says it', () => { const { text, now } = written(); assert.equal(text, now, 'run: node test/helpers/write-words.mjs'); });
   it('⛔ every word is used, and none is missing', () => {
     const files = readdirSync(new URL('../app/page', import.meta.url), { recursive: true }).map(String).filter((name) => name.endsWith('.js') && name !== 'words.js'); assert.ok(files.includes(join('blocks', 'offer.js')));
-    // The server names a reason by its word, such as a picture that cannot be read, and writes the file for a customer's calendar.
-    const code = [...files.map((name) => `../app/page/${name}`), '../app/server/pictures.mjs', '../app/server/customer.mjs'].map((name) => readFileSync(new URL(name, import.meta.url), 'utf8')).join('\n');
+    // The server names a reason by its word, such as a picture that cannot be read, writes the file for a customer's calendar, and tells Recued why it gets no file.
+    const code = [...files.map((name) => `../app/page/${name}`), '../app/server/pictures.mjs', '../app/server/customer.mjs', '../app/server/staff.mjs'].map((name) => readFileSync(new URL(name, import.meta.url), 'utf8')).join('\n');
     const said = new Set([...code.matchAll(/(?:say|words|makeSay\([\w.]*\))\(\s*'([a-z_]+)'/g)].map((found) => found[1]));
     assert.deepEqual([...said].filter((name) => !Object.hasOwn(WORDS, name)), []);
     // Words whose name is put together, such as `state_` and a line's state.

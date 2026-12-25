@@ -1,7 +1,7 @@
 /** What the setup page does in Recued, as its owner: puts an industry's packs there, and makes a contract and a key for each screen and
  *  person. Whoever pressed the button has read what each key may do, so Recued is told "Always" for exactly that, and the first tap of
  *  the day waits for nobody. */
-import { ofService } from './door.mjs';
+import { APP, ofService } from './door.mjs';
 import { OwnerError } from './owner.mjs';
 
 const MINUTES = 60;
@@ -65,10 +65,25 @@ const putPacks = async (owner, { pack, brings }) => {
   for (const what of seen) { const { result } = await owner.call('packs.installBySlug', what, 5 * MINUTES); if (result?.ok !== true) refused('pack', result?.failure?.message); }
 };
 
+/** For an extra whose recipe has Recued fetch files from this app: the connection for that, which nobody has to type in there. `at` are the addresses where it may
+ *  find the app, and `check` is the recipe that asks whether it does. The first one that works stays. One of that name that leads elsewhere is not this app's to change. */
+const letIn = async (owner, { at, token }, check) => {
+  const { connections } = await owner.call('collection.connection.list', { kind: 'api' }), there = connections.find(({ name }) => name === APP);
+  if (there !== undefined && !at.includes(there.base_url)) refused('other_connection', there.base_url);
+  for (const base_url of at) {
+    await owner.call('collection.connection.enroll', { name: APP, kind: 'api', display_name: 'The shop app', config: { base_url }, auth: { type: 'bearer', token }, if_name_taken: 'replace' });
+    if ((await owner.call('execute', { recipe_id: check, config: {}, trigger_source: 'manual' }, 2 * MINUTES)).success === true) return;
+  }
+  await letOut(owner); refused('app_unreached', at.at(-1));
+};
+export const letOut = (owner) => owner.call('collection.connection.delete', { kind: 'api', name: APP }).catch(unlessEnded);
+
 /** What an extra needs in Recued before anybody may use it: its packs, and the connection it works through. Which one that is, the owner says there. Only when
- *  they have exactly one, and never said that this pack may use it, is it put on the pack's list here: they have just asked for that. */
-export const prepare = async (owner, kit, { packs, connection, ask }) => {
+ *  they have exactly one, and never said that this pack may use it, is it put on the pack's list here: they have just asked for that. `here`: where Recued finds
+ *  this app, and what it shows there. */
+export const prepare = async (owner, kit, { packs, connection, ask, fetches }, here) => {
   if (packs !== undefined) await putPacks(owner, packs);
+  if (fetches !== undefined) await letIn(owner, here, fetches);
   if (connection === undefined) return;
   const { pack: pack_slug, slot: name } = connection, { slots } = await owner.call('packs.connections.list', { pack_slug }), slot = slots.find((one) => one.slot === name);
   const { connections = [], candidates = [] } = slot ?? {}, ready = connections.filter(({ enrolled }) => enrolled);

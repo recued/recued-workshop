@@ -2,11 +2,12 @@
 import QRCode from 'qrcode';
 import { bookedIn } from './book.mjs';
 import { OPENED, TAP, untilSettled } from './door.mjs';
-import { isPaper, ofThing } from '../page/screens.js';
+import { isPaper, ofThing, papersIn } from '../page/screens.js';
+import { makeSay } from '../page/words.js';
 import { recipesOf } from './layout.mjs';
 import { Refused, bodyOf, cookieOf, fromOwnPage, isPrivate, json, jsonOf } from './http.mjs';
-import { MAX_PART, MAX_PARTS, isId, sendFile } from './pictures.mjs';
-import { hashOf } from './secrets.mjs';
+import { MAX_PART, MAX_PARTS, isId, named, sendFile } from './pictures.mjs';
+import { hashOf, same } from './secrets.mjs';
 
 const YEAR = 31_536_000;
 const KINDS = ['phone', 'desk', 'wall'];
@@ -190,6 +191,18 @@ export const makeStaff = ({ shop, door, pictures, secrets, config, files, old, s
     reply(res, outcome);
   };
 
+  /** Recued comes here for a paper that goes out with an email, over the connection the setup made for that. A `message` is a reason that Recued hands on, word for
+   *  word, to whoever pressed the button. */
+  const fetched = async (req, res, url, id, picture) => {
+    const layout = shop.layouts().get(id)?.layout, say = makeSay(layout?.words);
+    // Not a 401: that tells Recued of a sign-in that ran out, and its owner would look for one.
+    if (!same(req.headers.authorization ?? '', `Bearer ${secrets.forRecued}`)) throw new Refused(400, { message: say('problem_unreached') });
+    if (id === undefined) return json(res, 200, { ok: true });
+    const of = url.searchParams.get('of'), file = layout !== undefined && isPaper(layout, { of }) && isId(picture) ? await pictures.find(id, picture) : null;
+    if (file === null) throw new Refused(404, { message: say('file_gone') });
+    return sendFile(req, res, file, { 'cache-control': 'no-store', ...named(`${[papersIn(layout)[of], url.searchParams.get('name')].filter(Boolean).join(' ')}.${file.ext}`) });
+  };
+
   return async (req, res, url) => {
     const path = url.pathname, changes = req.method !== 'GET' && req.method !== 'HEAD';
     if (changes && !fromOwnPage(req)) throw new Refused(403, { why: 'page' });
@@ -199,6 +212,7 @@ export const makeStaff = ({ shop, door, pictures, secrets, config, files, old, s
     const [, area, a, b, c] = path.split('/');
     if (area === 'api' && a === 'picture' && b && ((req.method === 'PUT' && c) || (req.method === 'POST' && !c))) return picture(req, res, b, c);
     if (changes) throw new Refused(404, { why: 'page' });
+    if (area === 'recued') return fetched(req, res, url, a, b);
     if (area === 'p' && a && isId(b)) {
       const me = await whoIs(req, res); if (me === null) return;
       if (!layoutOf(me.person, a).screens.some(ofThing)) throw new Refused(403, { why: 'off' });

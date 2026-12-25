@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import sharp from 'sharp';
 import { ANNA, BOARD, PACK, PAGE, listen, makeRecued, startWith, until } from './helpers/app.mjs';
-import { hashOf } from '../app/server/secrets.mjs';
+import { hashOf, makeSecrets } from '../app/server/secrets.mjs';
 import { makeStandIns } from '../app/server/stand-ins.mjs';
 
 let recued, it_is;
@@ -220,10 +220,20 @@ describe('a paper, such as the shop’s own bill', () => {
       const { app, cookie, send } = await shop(); await send('picture-0002', 'invoice'); await send('picture-0003', 'invoice'); const link = await linkOf(app, cookie), page = async () => (await app.ask(app.customer, `/q/${link}/offer`)).body.offer, open = (id) => app.ask(app.customer, `/q/${link}/p/${id}`), whole = recued.offer;
       assert.equal((await page()).papers, undefined); recued.offer = { ...whole, papers: [{ of: 'invoice', number: 'A/7 ñ', total: '170.0000', currency: 'EUR', files: [{ id: 'picture-0002', kind: 'pdf', caption: '' }] }] };
       const [paper] = (await page()).papers; assert.deepEqual([paper.name, paper.number, paper.files.length], ['Factura (copia)', 'A/7 ñ', 1]); const got = await open('picture-0002'); assert.deepEqual([got.status, got.headers.get('content-type'), got.headers.get('x-robots-tag')], [200, 'application/pdf', 'noindex, nofollow']);
-      const name = got.headers.get('content-disposition'); assert.match(name, /^inline; filename\*=UTF-8''[\w%.~-]+$/); assert.equal(decodeURIComponent(name.split("''")[1]), 'Factura (copia) A/7 ñ.pdf'); assert.equal((await open('picture-0003')).status, 404);
+      const name = got.headers.get('content-disposition'); assert.match(name, /^inline; filename\*=UTF-8''[\w%.~-]+$/); assert.equal(decodeURIComponent(name.split("''")[1]), 'Factura (copia) A-7 ñ.pdf'); assert.equal((await open('picture-0003')).status, 404);
       // The shop hid it, or the car it stands by was the wrong one. Whoever had the page open does not get it from there for long.
       recued.offer = { ...whole, papers: [] }; ahead = 20_000; assert.equal((await open('picture-0002')).status, 404); recued.offer = { ...whole, papers: null }; assert.equal((await page()).papers, undefined);
     } finally { Date.now = real; }
+  });
+  it('⛔ goes to Recued for an email, under the shop’s own name for it, and to nobody who does not show what the setup gave Recued', async () => {
+    recued.layouts = [{ id: 'auto-repair', changes: JSON.stringify({ pictures: { papers: { invoice: 'Factura' } } }) }]; const { app, cookie, send } = await shop(); await send('picture-0001', 'invoice');
+    const token = makeSecrets(app.config.secret).forRecued, from = (path, shown = `Bearer ${token}`, more = {}) => app.ask(app.staff, `/recued${path}`, { ...more, headers: shown === null ? {} : { authorization: shown } }), PAGE_1 = '/auto-repair/picture-0001?of=invoice', nameOf = (got) => decodeURIComponent(got.headers.get('content-disposition').split("''")[1]);
+    assert.deepEqual([(await from('')).status, (await from('')).body], [200, { ok: true }]); const got = await from(`${PAGE_1}&name=${encodeURIComponent('A/7: ñ')}`);
+    assert.deepEqual([got.status, got.headers.get('content-type'), got.headers.get('cache-control'), got.text, nameOf(got), nameOf(await from(PAGE_1))], [200, 'application/pdf', 'no-store', PDF.toString('utf8'), 'Factura A-7- ñ.pdf', 'Factura.pdf']);
+    // A reason is a `message`, since that is what Recued hands on to the person who pressed the button.
+    for (const [shown, more] of [[null], [''], ['Bearer '], [`Bearer ${ANNA}`], [`Bearer ${token}x`], [token], [null, { cookie }]]) for (const path of ['', PAGE_1]) { const { status, body } = await from(path, shown, more); assert.equal(status, 400, String(shown)); assert.match(body.message, /^Recued could not get the files from this app/); }
+    for (const path of ['/auto-repair/picture-0009?of=invoice', '/auto-repair/picture-0001', '/auto-repair/picture-0001?of=reception', '/auto-repair/picture-0001?of=constructor', '/auto-repair?of=invoice', '/another/picture-0001?of=invoice', '/auto-repair/..%2f..%2fconfig.json?of=invoice']) { const { status, body } = await from(path); assert.equal(status, 404, path); assert.match(body.message, /not on the shop’s computer any more/); }
+    assert.equal((await from('', `Bearer ${token}`, { method: 'POST', body: {} })).status, 404); assert.equal((await app.ask(app.customer, '/recued', { headers: { authorization: `Bearer ${token}` } })).status, 404, 'and none of it is open to the internet');
   });
 });
 

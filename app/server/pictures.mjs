@@ -136,6 +136,8 @@ export const makePictures = ({ folder, now = Date.now }) => {
   };
 };
 
+/** What a file is called where it is kept outside this app, in any letters. The signs that some computer does not take in a name are left out. */
+export const named = (name) => ({ 'content-disposition': `inline; filename*=UTF-8''${encodeURIComponent(name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-')).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}` });
 /** Sends a file, whole or the part that was asked for: a phone plays a video only from a server that can send parts. */
 export const sendFile = async (req, res, { path, type, bytes }, headers = {}) => {
   const asked = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');

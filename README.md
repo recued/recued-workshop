@@ -62,7 +62,7 @@ The app runs as long as its window is open. After the computer was off, start it
 |:--|:--|
 | What the industry needs from you | Auto Repair asks for your rates before the first booking or quotation, and for your booking times. It can also tell you each morning how the day stands. Queue Desk asks for more lines and counters |
 | **People and screens** | Makes a code for each person or wall screen, by what they do. A code works for 15 minutes, and “Done” ends it at once. Turn someone off, and their phone is signed out |
-| What needs something else first | Such as sending quotations and messages by email, which needs a mailbox in Recued, or making invoices in QuickBooks or Xero, which needs a connection to it there |
+| What needs something else first | Such as sending quotations, messages and your own invoices by email, which needs a mailbox in Recued, or making invoices in QuickBooks or Xero, which needs a connection to it there |
 | **Name, colour and logo** | What people see at the top of every page |
 | **Words, stages and lists** | You say what should be different, any AI chat writes it, and you look at it before anyone else does |
 | **A page for your customers** | An address on the internet, so that customers book and answer by themselves. Without one you do both for them |
@@ -176,7 +176,8 @@ a block that every industry can use.
 `shared/parts.mjs`. Never change the JSON by hand.
 
 - **An add-on** is a pack in a folder of its own inside an industry's, such as [`quickbooks`](industries/auto-repair/quickbooks). A shop gets it when its owner
-  turns on what it is for: the kit says which packs that takes, and which connection.
+  turns on what it is for: the kit says which packs that takes, and which connection. Where its recipe has Recued fetch files from the app, as
+  [`email`](industries/auto-repair/email) does, `fetches` names the recipe that asks whether Recued gets through, and the setup makes the connection.
 - **A release** raises the pack's `VERSION`, and the `version` of each recipe that is not as it was in the last one. For Shop App
   and Auto Repair those are all that change a record, because each names the version of the pack.
 - **The app and the packs go together.** The app sends what a recipe asks for, so a recipe that asks for something new needs the

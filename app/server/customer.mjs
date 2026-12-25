@@ -7,7 +7,7 @@ import { calendarOf } from './calendar.mjs';
 import { OPENED, TAP, untilSettled } from './door.mjs';
 import { layoutFor } from './layout.mjs';
 import { Refused, fromOwnPage, json, jsonOf, makeLimit, oneOf } from './http.mjs';
-import { isId, sendFile } from './pictures.mjs';
+import { isId, named, sendFile } from './pictures.mjs';
 import { hashOf } from './secrets.mjs';
 import { makeWaits } from './waits.mjs';
 
@@ -22,8 +22,6 @@ export const wayOf = ({ stages }, { stage, counts_as }, offer) => {
   return { n: shown.indexOf(at) + 1, of: shown.length, tells: (offer === 'shut' && pack?.by_hand === false) || (offer === 'open' && tells === last) ? undefined : tells };
 };
 
-/** A name for a file that is kept outside the page, in any letters. */
-const named = (name) => ({ 'content-disposition': `inline; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}` });
 /** So long can a question be. The page lets nobody type more, so nothing of it is cut off unseen. */
 const QUESTION = 500;
 /** What is kept of something that waits for the owner: what the page shows of it. */

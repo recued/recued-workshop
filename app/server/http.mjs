@@ -33,7 +33,7 @@ export const fromOwnPage = (req) => {
   if (origin === undefined) return true;
   try { return new URL(origin).host === (req.headers['x-forwarded-host'] ?? req.headers.host); } catch { return false; }
 };
-const isThisComputer = (hostname) => ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
+export const isThisComputer = (hostname) => ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
 /** Whether the browser asked for this computer by its own address. A website can give its name that address, and then it is the name that is asked for. */
 export const askedHere = (req) => { try { return isThisComputer(new URL(`http://${req.headers.host}`).hostname); } catch { return false; } };
 /** Whether nobody on the way can read what the page sends: it is open on this computer, or came over https. */

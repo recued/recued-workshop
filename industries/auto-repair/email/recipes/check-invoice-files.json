@@ -1,0 +1,52 @@
+{
+  "recipe_id": "check-invoice-files",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Check that Recued reaches the shop app",
+    "description": "Use “Check that Recued reaches the shop app” in Recued. It asks the shop app whether it is there, so that an email can carry the shop’s own invoice. It sends nothing.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair-email",
+    "tags": [
+      "pack:auto-repair-email",
+      "shop",
+      "invoice",
+      "email"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair-email"
+  ],
+  "variables": {},
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "app",
+      "op": "recued-workshop.auto-repair-email.app.read",
+      "args": {},
+      "cache": "fresh"
+    },
+    {
+      "id": "card",
+      "transform": "to_summary",
+      "fields": [
+        {
+          "label": "Shop app",
+          "value": "It answers."
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "summary",
+        "source": "step.card"
+      }
+    ]
+  }
+}

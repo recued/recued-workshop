@@ -888,7 +888,7 @@ export const LAYOUT = {
       follow: [{ do: DO.ordered, name: 'Ordered', states: ['accepted'], kinds: ['part'] }, { do: DO.done, name: 'Done', states: ['accepted', 'ordered'] },
         { do: DO.returned, name: 'Sent back', states: ['ordered'] }, { do: DO.kept, name: 'Kept', states: ['ordered'] }] },
     { id: 'own-invoice', name: 'Your invoice', block: 'form', from: 'see-car', runs: 'save-own-invoice', opens: 'car', pictures: PAPER, groups: [{ name: 'What it says', fields: ['invoice_total', 'invoice_number'] }] },
-    { id: 'message', name: 'Message', block: 'message', from: 'see-message', runs: 'note-contact', emails: 'email-message' },
+    { id: 'message', name: 'Message', block: 'message', from: 'see-message', runs: 'note-contact', emails: 'email-message', carries: 'email-invoice' },
     { id: 'offer', name: 'For you', block: 'offer', on: ['customer'], from: 'see-my-visit', runs: 'answer-quotation', asks: 'ask-the-shop', changes: 'change-my-booking', times: 'see-free-times' },
     { id: 'booking-page', name: 'Book a time', block: 'book', on: ['customer'], from: 'see-free-times', runs: 'book-online',
       groups: [{ name: 'What does your car need?', fields: ['service', 'wrong'], needs_one: true }, { name: 'When will you bring it?', fields: ['when'] }, { name: 'Your car', fields: ['plate', 'car'], needs_one: true }, { name: 'You', fields: ['customer_name', 'customer_phone', 'customer_email'] }],
