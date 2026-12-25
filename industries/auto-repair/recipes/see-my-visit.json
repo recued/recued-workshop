@@ -5,7 +5,7 @@
   "ttl": 0,
   "metadata": {
     "name": "See my visit",
-    "description": "Use “See my visit” in Recued. Only for the shop app’s page for drivers: what is behind one link. First the booking, then where the car is in the shop, and the quotation as it was sent: the lines and prices, the pictures, until when it is valid, and what was answered. It finds nothing without the link.",
+    "description": "Use “See my visit” in Recued. Only for the shop app’s page for drivers: what is behind one link. First the booking, then where the car is, and the quotation as it was sent: lines, prices, pictures, until when it is valid, and what was answered. The shop’s own invoice is there too, once it has a photo or a PDF of it. It finds nothing without the link.",
     "author": "recued-workshop",
     "supported_platforms": [],
     "recipe_bundle": "recued-workshop/auto-repair",
@@ -286,6 +286,82 @@
       ]
     },
     {
+      "id": "invoice",
+      "op": "recued-workshop.auto-repair.invoice.get",
+      "args": {
+        "id": "{{step.door.record.thing}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "own_there",
+      "transform": "all",
+      "conditions": [
+        "{{step.invoice.record.made}} equal true",
+        "{{step.invoice.record.made_in}} is_empty"
+      ]
+    },
+    {
+      "id": "pictures_found",
+      "op": "recued-workshop.auto-repair.picture.search",
+      "args": {
+        "filters": {
+          "visit_ref": "visit/{{step.door.record.thing}}"
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.own_there}} equal false"
+    },
+    {
+      "id": "files",
+      "transform": "filter",
+      "array": "{{step.pictures_found.records}}",
+      "conditions": [
+        {
+          "field": "of",
+          "operator": "equal",
+          "value": "invoice"
+        },
+        {
+          "field": "shown",
+          "operator": "equal",
+          "value": true
+        },
+        {
+          "field": "gone",
+          "operator": "equal",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "file_rows",
+      "transform": "map",
+      "array": "{{step.files}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "kind": "{{item.kind}}",
+        "caption": "{{item.caption}}"
+      }
+    },
+    {
+      "id": "papers",
+      "transform": "ternary",
+      "if": "{{step.file_rows.length}}",
+      "then": [
+        {
+          "of": "invoice",
+          "number": "{{step.invoice.record.number}}",
+          "total": "{{step.invoice.record.total}}",
+          "currency": "{{step.invoice.record.currency}}",
+          "files": "{{step.file_rows}}"
+        }
+      ],
+      "else": []
+    },
+    {
       "id": "answer",
       "transform": "merge",
       "sources": [
@@ -312,6 +388,7 @@
           "chosen_total": "{{step.current.chosen_total}}",
           "answered_at": "{{step.current.answered_at}}",
           "shown": "{{step.shown}}",
+          "papers": "{{step.papers}}",
           "closed": "{{step.visit.record.archived}}",
           "books": "{{step.hours.record.online}}"
         }

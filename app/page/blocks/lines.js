@@ -2,9 +2,10 @@
  *  what the recipe answered. */
 import { labelOf, makeFields, newTap } from '../fields.js';
 import { makeSums, ownTax, taxesOf } from '../format.js';
+import { isPaper } from '../screens.js';
 import { share, typedAddress } from '../share.js';
-import { button, group, h, icon, note, sheet, working } from '../ui.js';
-import { stateTone, toneOf } from './page.js';
+import { button, group, h, icon, note, pictureName, sheet, working } from '../ui.js';
+import { notYet, stateTone, toneOf } from './page.js';
 
 export const parsed = (value) => { if (typeof value !== 'string') return value ?? null; try { return JSON.parse(value); } catch { return null; } };
 const UNDECIDED = new Set(['open', 'offered']);
@@ -52,8 +53,8 @@ export const lines = (ctx) => {
   /** What the customer sees, chosen before it goes: pictures, a word from the shop, and until when it holds. */
   const send = async (typed = {}) => {
     const thing = ctx.thing(), tap = newTap(), needing = new Set((thing.marks ?? []).filter((mark) => mark.mark && toneOf(layout, mark.checklist, mark.mark).tone !== 'success').map((mark) => `${mark.checklist}/${mark.point}`));
-    const can = (thing.pictures ?? []).filter((one) => one.shown !== false), last = new Set((parsed(thing.offers?.[0]?.shown)?.pictures ?? []).map((one) => one.id));
-    const picks = can.map((one) => ({ one, input: h('input', { type: 'checkbox', checked: typed.pictures?.includes(one.id) ?? (needing.has(one.of) || last.has(one.id)), 'aria-label': one.caption || say(one.kind === 'video' ? 'video' : 'photo') }) }));
+    const can = (thing.pictures ?? []).filter((one) => one.shown !== false && !isPaper(layout, one)), last = new Set((parsed(thing.offers?.[0]?.shown)?.pictures ?? []).map((one) => one.id));
+    const picks = can.map((one) => ({ one, input: h('input', { type: 'checkbox', checked: typed.pictures?.includes(one.id) ?? (needing.has(one.of) || last.has(one.id)), 'aria-label': pictureName(say, one) }) }));
     const word = h('textarea', { rows: 2, id: 'offer-note' }), until = h('input', { type: 'date', id: 'offer-until' }), chosen = () => picks.filter((pick) => pick.input.checked).map((pick) => pick.one.id);
     word.value = typed.note ?? ''; until.value = typed.until ?? '';
     const did = await sheet(say('offer_send'), (close) => {
@@ -140,7 +141,7 @@ export const lines = (ctx) => {
   const update = () => {
     const thing = ctx.thing(), now = JSON.stringify([thing, ctx.problem()?.why]);
     if (now === last) return; last = now;
-    if (thing) draw(thing); else el.replaceChildren(h('p', { class: 'empty' }, ctx.problem() ? ctx.problem().say ?? app.reason(ctx.problem().why) : say('wait')));
+    if (thing) draw(thing); else el.replaceChildren(...notYet(ctx));
   };
   update();
   return { el, update };

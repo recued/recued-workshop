@@ -54,6 +54,12 @@
       "label": "A thank-you, the day after",
       "help": "Only with an address for reviews, which {review} stands for."
     },
+    "invoice": {
+      "type": "long_text",
+      "default": "",
+      "label": "Your own invoice",
+      "help": "Somebody sends it from the car’s page, once a photo or a PDF of the invoice is there."
+    },
     "review": {
       "label": "The address where drivers write reviews",
       "type": "string",
@@ -90,12 +96,13 @@
       "if": "{{step.before.record}}",
       "then": "{{step.before.record}}",
       "else": {
-        "ready": "Hello {customer}.\nYour car ({car}) is ready to collect.\nWhat you agreed to comes to {total}.\nHere you can see what was done: {link}\n{shop}\n{phone}",
+        "ready": "Hello {customer}.\nYour car ({car}) is ready to collect.\nIt comes to {total}.\nHere you can see what was done: {link}\n{shop}\n{phone}",
         "tomorrow": "Hello {customer}.\nWe expect your car ({car}) on {when}.\nIf you cannot come, please say so here: {link}\n{shop}\n{phone}",
         "quotation": "Hello {customer}.\nWe wait for your answer before we work on your car ({car}).\nYou can look at the quotation and answer it here: {link}\nIf you have a question, call us: {phone}\n{shop}",
         "declined": "Hello {customer}.\nWhen your car ({car}) was here, you left this for later: {work}.\nShall we do it now? Call us: {phone}\nYou can choose a time here: {book}\nIf you would rather not get messages like this, just tell us.\n{shop}",
         "due": "Hello {customer}.\nThe next service or inspection of your car ({car}) is due: {when}.\nTo bring it in, call us: {phone}\nYou can choose a time here: {book}\nIf you would rather not get messages like this, just tell us.\n{shop}",
         "thanks": "Hello {customer}.\nThank you for bringing your car to us. We hope all is well with it.\nHow was it? A short review helps us and other drivers: {review}\nIf you would rather not get messages like this, just tell us.\n{shop}",
+        "invoice": "Hello {customer}.\nHere is the invoice for your car ({car}).\nIt comes to {total}.\nYou can open it here: {link}\n{shop}\n{phone}",
         "review": ""
       }
     },
@@ -125,6 +132,10 @@
         },
         "thanks": {
           "value": "{{step.base.thanks}}",
+          "fallback": ""
+        },
+        "invoice": {
+          "value": "{{step.base.invoice}}",
           "fallback": ""
         },
         "review": {
@@ -166,6 +177,10 @@
         "thanks": {
           "value": "{{config.thanks}}",
           "fallback": "{{step.stays.thanks}}"
+        },
+        "invoice": {
+          "value": "{{config.invoice}}",
+          "fallback": "{{step.stays.invoice}}"
         },
         "review": {
           "value": "{{config.review}}",
@@ -358,6 +373,7 @@
           "declined": "{{step.next.declined}}",
           "due": "{{step.next.due}}",
           "thanks": "{{step.next.thanks}}",
+          "invoice": "{{step.next.invoice}}",
           "review": "{{step.next.review}}"
         }
       ]
@@ -381,6 +397,7 @@
         "{{step.values.declined}} equal {{step.before.record.declined}}",
         "{{step.values.due}} equal {{step.before.record.due}}",
         "{{step.values.thanks}} equal {{step.before.record.thanks}}",
+        "{{step.values.invoice}} equal {{step.before.record.invoice}}",
         "{{step.values.review}} equal {{step.before.record.review}}"
       ]
     },
@@ -440,6 +457,10 @@
         {
           "label": "A thank-you, the day after",
           "value": "{{step.saved.thanks}}"
+        },
+        {
+          "label": "Your own invoice",
+          "value": "{{step.saved.invoice}}"
         },
         {
           "label": "Reviews",

@@ -11,7 +11,7 @@ import { page } from './blocks/page.js';
 import { newTap } from './fields.js';
 import { makeFormat } from './format.js';
 import { makeSender } from './send.js';
-import { boardOf, pageBefore } from './screens.js';
+import { boardOf, isPaper, ofThing, pageBefore } from './screens.js';
 import { makeSteady } from './steady.js';
 import { openStore } from './store.js';
 import { makeThings, nameOf } from './things.js';
@@ -19,8 +19,6 @@ import { button, h, icon, logo, note, sheet, tick, timeOf, wear, working } from 
 import { makeSay } from './words.js';
 
 const BLOCKS = { board, checklist, form, lines, message, number, page };
-/** These show one thing, which someone opens. The others stand by themselves and get a tab. */
-const OF_A_THING = new Set(['page', 'checklist', 'lines', 'message']);
 const root = document.querySelector('#app'), wide = matchMedia('(min-width: 1000px)');
 const store = await openStore();
 /** This page, among all that are open: what it changed itself it need not be told. */
@@ -57,13 +55,17 @@ const leaving = async (path, body) => {
 /* ── What waits on this phone ─────────────────────────────────────────────────────────────────────────────────────── */
 
 app.waitingChanged = async () => {
-  app.waiting = { checks: await store.all('checks'), pictures: await store.all('pictures') };
+  app.waiting = { checks: await store.all('checks'), pictures: (await store.all('pictures')).sort((a, b) => a.at - b.at) };
   banner(); app.screens.forEach(again);
 };
 /** What the shop's computer has just confirmed shows at once, without a reading. */
 const sent = ({ kind, of, answer }) => {
   if (kind === 'check') { const { checklist, point, label, group } = of.args; things.lay(of.layout, of.thing, 'marks', { checklist, point, label, group, by: app.name, at: Date.now(), id: answer.id, revision: answer.revision, mine: true, mark: answer.mark ?? '', note: answer.note ?? '', reading: answer.reading ?? '' }); }
-  else things.lay(of.layout, of.thing, 'pictures', { id: of.id, kind: of.kind, of: of.of, caption: of.caption, seconds: of.seconds, shown: of.shown, by: app.name, at: Date.now(), revision: answer?.revision });
+  else {
+    things.lay(of.layout, of.thing, 'pictures', { id: of.id, kind: of.kind, of: of.of, caption: of.caption, seconds: of.seconds, shown: of.shown, by: app.name, at: Date.now(), revision: answer?.revision });
+    // With a page of a paper there is more to do about the thing, and only Recued knows what.
+    if (isPaper(app.me?.layouts.find((one) => one.id === of.layout)?.layout ?? {}, of)) things.soon(of.layout, of.thing);
+  }
 };
 app.sender = makeSender({ post, store, changed: () => void app.waitingChanged(), sent });
 
@@ -121,13 +123,15 @@ const hashOf = (layout, screen, id, query) => `#/${[layout, screen, ...(id ? [id
 let going = false;
 app.go = (layout, screen, id, query, { replace = false } = {}) => { const hash = hashOf(layout, screen, id, query); if (replace) { history.replaceState(null, '', hash); route(); } else if (location.hash === hash) route(); else { going = true; location.hash = hash; } };
 app.back = () => {
+  // What was opened from something else, such as a message about it, leads back there.
+  const [cameFrom, about] = (app.at.query.get('from') ?? '').split('/'); if (about && layoutNow()?.layout.screens.some((s) => s.id === cameFrom && ofThing(s))) { app.go(app.at.layout, cameFrom, about); return; }
   const { layout, screen: name, id } = app.at, one = layoutNow(), mine = tabs(one), screen = one?.layout.screens.find((s) => s.id === name), before = screen && id && pageBefore(one.layout, screen), board = screen && boardOf(one.layout, screen);
   if (before) app.go(layout, before.id, id); else app.go(layout, (mine.includes(board) ? board : mine[0])?.id ?? name);
 };
 const size = () => (app.me.as === 'wall' ? 'wall' : wide.matches ? 'desk' : 'phone');
 const layoutNow = () => app.me.layouts.find((one) => one.id === app.at.layout) ?? app.me.layouts[0];
 const onSize = (screen) => screen.on.includes(size());
-const tabs = (one) => (one?.layout.screens ?? []).filter((screen) => Object.hasOwn(BLOCKS, screen.block) && !OF_A_THING.has(screen.block) && onSize(screen));
+const tabs = (one) => (one?.layout.screens ?? []).filter((screen) => Object.hasOwn(BLOCKS, screen.block) && !ofThing(screen) && onSize(screen));
 
 /** Where the person is, down to the point of a list. It lies beside what waits to be sent, because a browser that is closed from
  *  one moment to the next has written that down, and its quicker storage not yet. */
@@ -173,7 +177,7 @@ const contextOf = (layoutId, layout, screen, id, query) => {
     /** What a field's choices or its free times come from, or null when it cannot be read now. */
     look: async (recipe) => { const reply = await post('/api/run', { layout: layoutId, recipe, args: id ? { id } : {}, reads: true }); return reply.ok ? reply.answer : null; },
   };
-  if (OF_A_THING.has(screen.block)) {
+  if (ofThing(screen)) {
     ctx.reads = nameOf(layoutId, screen.from, id);
     ctx.thing = () => things.answer(ctx.reads);
     ctx.problem = () => things.problem(ctx.reads);
@@ -216,21 +220,21 @@ const draw = () => {
   // The preview of a draft stays until the person leaves it.
   if (app.at.layout === 'draft') return;
   const one = layoutNow(), { say } = app, mine = tabs(one), at = app.at;
-  const usable = (s) => Object.hasOwn(BLOCKS, s.block) && (OF_A_THING.has(s.block) ? at.id !== null : onSize(s));
+  const usable = (s) => Object.hasOwn(BLOCKS, s.block) && (ofThing(s) ? at.id !== null : onSize(s));
   const screen = one?.layout.screens.find((s) => s.id === at.screen && usable(s)) ?? mine[0];
   if (screen === undefined) { alone(h('p', { class: 'lead' }, say('nothing_on'))); return; }
-  const { layout, id: layoutId } = one, ofThing = OF_A_THING.has(screen.block), wall = size() === 'wall', none = new URLSearchParams();
+  const { layout, id: layoutId } = one, isOne = ofThing(screen), wall = size() === 'wall', none = new URLSearchParams();
   const board = boardOf(layout, screen), home = mine.includes(board) ? board : mine.find((s) => s.block === 'board'), beside = size() === 'desk' && screen !== home ? home : undefined;
   // One thing puts its own name on top as soon as it is known, which may be right now, and says nothing again while it stays the same.
-  const last = app.screens.at(-1)?.ctx; if (last?.screen !== screen || last.id !== (ofThing ? at.id : null)) title.textContent = screen.name;
-  const shown = wall ? mine.map((s) => mount(layoutId, layout, s, null, none)) : [beside && mount(layoutId, layout, beside, null, none), mount(layoutId, layout, screen, ofThing ? at.id : null, ofThing ? at.query : none)].filter(Boolean);
+  const last = app.screens.at(-1)?.ctx; if (last?.screen !== screen || last.id !== (isOne ? at.id : null)) title.textContent = screen.name;
+  const shown = wall ? mine.map((s) => mount(layoutId, layout, s, null, none)) : [beside && mount(layoutId, layout, beside, null, none), mount(layoutId, layout, screen, isOne ? at.id : null, isOne ? at.query : none)].filter(Boolean);
   leaveAll(shown); app.screens = shown;
   document.body.dataset.size = size(); document.title = layout.name;
 
   const switcher = app.me.layouts.length > 1 && h('select', { class: 'switch', 'aria-label': say('choose'), onchange: (event) => app.go(event.target.value, '') }, app.me.layouts.map((l) => h('option', { value: l.id, selected: l.id === layoutId }, l.layout.name)));
   top = put(top, wall ? h('header', { class: 'top wall-top' }, logo(layout.look), h('p', { class: 'wall-name' }, layout.name), h('p', { class: 'wall-clock' }))
-    : h('header', { class: 'top' }, ofThing ? h('button', { type: 'button', class: 'button icon-only', 'aria-label': say('back'), onclick: () => app.back() }, icon('back')) : logo(layout.look), title, switcher));
-  nav = put(nav, h('nav', { class: 'tabs', hidden: wall || mine.length < 2 }, mine.map((s) => h('a', { href: hashOf(layoutId, s.id), data: { screen: s.id }, 'aria-current': s === screen || (ofThing && s === home) ? 'page' : undefined }, h('span', {}, s.name), s.counts && h('span', { class: 'count', hidden: true })))));
+    : h('header', { class: 'top' }, isOne ? h('button', { type: 'button', class: 'button icon-only', 'aria-label': say('back'), onclick: () => app.back() }, icon('back')) : logo(layout.look), title, switcher));
+  nav = put(nav, h('nav', { class: 'tabs', hidden: wall || mine.length < 2 }, mine.map((s) => h('a', { href: hashOf(layoutId, s.id), data: { screen: s.id }, 'aria-current': s === screen || (isOne && s === home) ? 'page' : undefined }, h('span', {}, s.name), s.counts && h('span', { class: 'count', hidden: true })))));
   count();
   panes.className = `panes${shown.length > 1 ? ' two' : ''}`;
   for (const pane of [...panes.children]) if (!shown.some((each) => each.pane === pane)) pane.remove();

@@ -72,7 +72,10 @@
           "pictures": {
             "runs": "add-car-picture",
             "changes": "change-car-picture",
-            "keep_video_days": 90
+            "keep_video_days": 90,
+            "papers": {
+              "invoice": "Invoice"
+            }
           },
           "fields": {
             "plate": {
@@ -99,7 +102,10 @@
               "help": "In the driver’s words."
             },
             "promised_on": "Promised for",
-            "deposit": "Deposit",
+            "deposit": {
+              "label": "Deposit",
+              "money": true
+            },
             "agreed_total": "Agreed",
             "next_due": {
               "label": "Next service or inspection",
@@ -114,6 +120,7 @@
             "quantity": "Quantity",
             "price": {
               "label": "Price",
+              "money": true,
               "help": "For one hour or one part, or for the whole job when you leave the hours empty. Without a price, work goes by the shop’s hourly rate."
             },
             "words": {
@@ -130,6 +137,15 @@
             "how": "How did they say it?",
             "bill_to": "Invoice to",
             "same_customer": "Same person, although the email there is another one",
+            "invoice_total": {
+              "label": "Invoice total",
+              "money": true,
+              "help": "What the driver pays, with tax."
+            },
+            "invoice_number": {
+              "label": "Invoice number",
+              "help": "As it stands on the invoice. Leave it empty if it has none."
+            },
             "service": {
               "label": "What for",
               "choices": "see-free-times"
@@ -569,6 +585,45 @@
                   "confirm": "Hand over this car?"
                 },
                 {
+                  "name": "Add your invoice",
+                  "opens": "own-invoice",
+                  "stages": [
+                    "ready"
+                  ],
+                  "until": "invoice",
+                  "closed": true,
+                  "quiet": [
+                    "make-invoice-quickbooks",
+                    "make-invoice-xero"
+                  ]
+                },
+                {
+                  "name": "Send the invoice",
+                  "opens": "message",
+                  "about": "invoice.{id}",
+                  "once": "invoice_file",
+                  "closed": true
+                },
+                {
+                  "name": "Change the invoice",
+                  "opens": "own-invoice",
+                  "quiet": true,
+                  "once": "own_invoice",
+                  "closed": true
+                },
+                {
+                  "name": "Take the invoice off",
+                  "runs": "save-own-invoice",
+                  "quiet": true,
+                  "sets": {
+                    "remove": true
+                  },
+                  "fields": [],
+                  "once": "own_invoice",
+                  "closed": true,
+                  "confirm": "Take the invoice off this car, with its pages?"
+                },
+                {
                   "name": "Correct details",
                   "runs": "correct-car",
                   "quiet": true,
@@ -706,6 +761,24 @@
                   "name": "Kept",
                   "states": [
                     "ordered"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "own-invoice",
+              "name": "Your invoice",
+              "block": "form",
+              "from": "see-car",
+              "runs": "save-own-invoice",
+              "opens": "car",
+              "pictures": "invoice",
+              "groups": [
+                {
+                  "name": "What it says",
+                  "fields": [
+                    "invoice_total",
+                    "invoice_number"
                   ]
                 }
               ]

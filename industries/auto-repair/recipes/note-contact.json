@@ -120,6 +120,12 @@
           "offer": true,
           "from": 1,
           "to": 5
+        },
+        {
+          "id": "invoice",
+          "name": "Invoice",
+          "holds": 7,
+          "offer": false
         }
       ],
       "field": "id",

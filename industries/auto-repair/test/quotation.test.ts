@@ -49,19 +49,19 @@ describe('no repair before a yes, and no yes to an old price', () => {
     expect((await page.call('answer-quotation', { link, offer, yes: true, name: 'Lola Ruiz', chosen, total: '205.70' })).answer).toMatchObject({ done: true, already: true });
     expect((await page.call('answer-quotation', { link, offer, yes: false })).answer).toMatchObject({ done: false, why: 'answered' });
     const declined = (await shop.owner('list-declined-work', { plate: 'yes-1' })).answer;
-    expect(declined.rows).toMatchObject([{ plate: 'YES-1', what: 'Wiper blades', total: 48.4 }]);
+    expect(declined.rows).toMatchObject([{ plate: 'YES-1', what: 'Wiper blades', total: '€48.40' }]);
     // The owner's own lists: the cars in the shop, and one of them with all that happened to it.
     const mine = (await shop.owner('list-cars-in-shop')).answer.rows.find((row: { id: string }) => row.id === id);
     expect(mine).toMatchObject({ plate: 'YES-1', stage: 'approved', agreed: true, changed_by: 'Lola Ruiz', actions: [{ kind: 'recipe.run', recipe_id: 'show-car-visit', config: { id } }] });
     const [card, marks, work, offers, story] = partsOf(await shop.owner('show-car-visit', mine.actions[0].config));
-    expect(card.fields).toEqual(expect.arrayContaining([{ label: 'Car', value: 'YES-1 Seat Ibiza' }, { label: 'Agreed', value: 205.7 }]));
+    expect(card.fields).toEqual(expect.arrayContaining([{ label: 'Car', value: 'YES-1 Seat Ibiza' }, { label: 'Agreed', value: '205.7000', format: 'currency', currency: 'EUR' }]));
     expect(marks.rows).toMatchObject([{ label: 'Front pads', mark: 'now', note: 'Worn out', by: 'Ben' }]);
-    expect(work.rows.map((row: { what: string; total: number; state: string }) => [row.what, row.total, row.state])).toEqual([['Fit front pads', 108.9, 'accepted'], ['Front pads', 96.8, 'accepted'], ['Wiper blades', 48.4, 'declined']]);
-    expect(offers.rows).toMatchObject([{ version: 1, state: 'accepted', total: 254.1, chosen_total: 205.7, answered_by: 'Lola Ruiz' }]);
+    expect(work.rows.map((row: { what: string; hours: number; total: string; state: string }) => [row.what, row.hours, row.total, row.state])).toEqual([['Fit front pads', 1.5, '€108.90', 'accepted'], ['Front pads', null, '€96.80', 'accepted'], ['Wiper blades', null, '€48.40', 'declined']]);
+    expect(offers.rows).toMatchObject([{ version: 1, state: 'accepted', total: '€254.10', chosen_total: '€205.70', answered_by: 'Lola Ruiz' }]);
     // Nothing agreed and nothing priced yet reads as nothing, never as 0.
     const early = await receive('early'); await anna.tap('save-line', { id: early, tap: 'early-a', kind: 'part', what: 'A bulb' });
     const [first, , bulb] = partsOf(await shop.owner('show-car-visit', { id: early }));
-    expect(first.fields).toEqual(expect.arrayContaining([{ label: 'Agreed', value: null }])); expect(bulb.rows).toMatchObject([{ what: 'A bulb', quantity: 1, total: null }]);
+    expect(first.fields).toEqual(expect.arrayContaining([expect.objectContaining({ label: 'Agreed', value: null })])); expect(bulb.rows).toMatchObject([{ what: 'A bulb', quantity: 1, total: null }]);
     expect(story.rows[0]).toMatchObject({ who: 'Lola Ruiz' }); expect(story.rows.at(-1)).toMatchObject({ who: 'Anna', what: 'Received the car' });
   });
 

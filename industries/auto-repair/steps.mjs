@@ -34,10 +34,23 @@ export const LINK = { label: 'The link’s fingerprint', type: 'string', help: '
 export const linkGiven = sure({ id: 'link_length', transform: 'string_length', input: '{{config.link}}' }, '{{step.link_length}} not_equal 64', 'This link does not open anything.');
 export const theDoor = [linkGiven, sure(fresh('door', C('link.get'), { id: '{{config.link}}' }), '{{step.door.record}} is_null', 'This link does not open anything.')];
 export const THING = '{{step.door.record.thing}}';
+/** The states of a line its driver said yes to. */
+export const AGREED = ['accepted', 'ordered', 'done'];
+/** What a picture shows when it is a page of the shop's own invoice. */
+export const PAPER = 'invoice';
+/** Whether there is an invoice the shop wrote itself, from `step.invoice`. One that is in a service names it. */
+export const ownThere = all('own_there', '{{step.invoice.record.made}} equal true', '{{step.invoice.record.made_in}} is_empty');
+/** The files of that invoice that its driver may see. */
+export const papersOf = (id, array) => ({ id, transform: 'filter', array, conditions: [{ field: 'of', operator: 'equal', value: PAPER }, { field: 'shown', operator: 'equal', value: true }, { field: 'gone', operator: 'equal', value: false }] });
 export const linkOp = (thing) => ({ entity: 'link', action: 'create', args: { id: '{{config.link}}', values: { thing } } });
 export const is = (id, left, right) => ({ id, transform: 'compare', left, operator: 'equal', right });
 export const known = (id, value) => ({ id, transform: 'compare', left: value, operator: 'is_not_empty' });
 export const count = (id, input) => ({ id, transform: 'count', input });
+/** The currency of the shop's prices, for an amount on a card. */
+export const OURS = { currency: '{{step.rates.record.currency}}' };
+/** The rows of a list with these amounts as the owner reads them, "€96.80", each as `<name>_read`. What has no amount has none there either. `money` says the currency. */
+export const amountsRead = (id, array, names, money = OURS) => names.map((name, i) => ({ id: i === names.length - 1 ? id : `${id}_${name}`, transform: 'map', array: i === 0 ? array : `{{step.${id}_${names[i - 1]}}}`,
+  apply: 'amount_text', amount_field: name, ...money, output_field: `${name}_read` }));
 /** The tiny addition settles an exact half cent upwards, where binary numbers fall short. The store takes an amount only as text. */
 const asText = (expression) => ({ $concat: { parts: [expression] } }), inCents = (expression) => `round(${expression} + 0.0000001, 2)`,
   TOTAL = inCents('{{item.units}} * {{item.price}} * (100 + {{item.percent}}) / (100 + {{item.within}})'), TAX_IN = inCents(`${TOTAL} * {{item.percent}} / (100 + {{item.percent}})`), WORTH = { total: asText(TOTAL), tax: asText(TAX_IN) };

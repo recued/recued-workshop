@@ -1,5 +1,5 @@
 /** Made-up things for the preview of a draft, so an owner sees it filled in before anyone works with it. */
-import { stagesOf } from '../page/screens.js';
+import { papersIn, stagesOf } from '../page/screens.js';
 import { recipesOf } from './layout.mjs';
 
 const PEOPLE = ['Alex', 'Sam', 'Robin', 'Kim'];
@@ -34,7 +34,7 @@ export const sample = (layout, toolOf = () => undefined, now = Date.now()) => {
   };
   const message = { id: 'sample-1', title: title(1), revision: 0, closed: false, say: '', phone: '+00 000 000', email: '', text: 'Hello {customer}.\n…\n{shop}', facts: thing.facts, about: null, told: null, offer: true, money: thing.money, values: { customer: PEOPLE[0], shop: layout.name } };
   const offer = { offer: 'sample', version: 1, state: 'sent', title: title(1), customer: PEOPLE[0], lines, total, currency: 'EUR', valid_until: new Date(now + 14 * 86_400_000).toISOString().slice(0, 10),
-    over: false, changing: false, extra: false, chosen: [], chosen_total: null, answered_at: null, shown: { pictures: [], note: '…', shop: layout.name, phone: '', tax: TAX }, closed: false, asked: '' };
+    over: false, changing: false, extra: false, chosen: [], chosen_total: null, answered_at: null, shown: { pictures: [], note: '…', shop: layout.name, phone: '', tax: TAX }, closed: false, asked: '', papers: Object.entries(papersIn(layout)).map(([of, name]) => ({ of, name, number: '12', total, currency: 'EUR', files: [] })) };
   /** The next days, of which one is full and one is closed. */
   const dayAt = (n) => new Date(now + n * 86_400_000).toISOString().slice(0, 10), times = ['08:30', '10:00', '16:00'];
   const free = { open: true, today: dayAt(0), days_before: 1, days_ahead: 9, note: '…', confirms: false, currency: 'EUR', shop: layout.name, phone: '', days: Array.from({ length: 8 }, (_, n) => ({ day: dayAt(n + 1), away: n + 1, closed: n === 4, why: '', times, full: n === 1 ? times : n === 2 ? ['10:00'] : null, left: n === 1 ? 0 : 5 })),

@@ -51,7 +51,7 @@ const makeInvoice = invoiceRecipe({
   ],
   customer_id: '{{step.customer}}', taxes_itself: BOOK('us'), names: 'If QuickBooks says the name exists already, a supplier or an employee has it: add the number plate to it.',
   look: [
-    fresh('theirs_all', Q('invoice.by_customer.search'), { customer_id: '{{step.invoice.record.customer_id}}' }, { skip_when: '{{step.invoice.record}} is_null' }),
+    fresh('theirs_all', Q('invoice.by_customer.search'), { customer_id: '{{step.invoice.record.customer_id}}' }, { skip_when: '{{step.invoice.record.customer_id}} is_empty' }),
     { id: 'left_there', transform: 'find', array: '{{step.theirs_all.result.QueryResponse.Invoice}}', field: 'PrivateNote', operator: 'contains', value: '{{step.visit.record.id}}' },
     // Where QuickBooks works the sales tax out by itself, it does so for the place an invoice is shipped to. That is where the customer lives unless the invoice says otherwise, and whoever lives in
     // another state would pay no tax at all. A car is handed over at the shop, so nothing is shipped: an address with nothing in it. Without one, it is the customer's again.

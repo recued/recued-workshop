@@ -26,6 +26,8 @@ export const makeFormat = (say) => {
     at: (value) => { const [day, time] = String(value ?? '').split(' '); return [day && formats.date(day), time && formats.clock(time)].filter(Boolean).join(', '); },
     /** A number as it would be typed. */
     plain: (value) => { const n = Number(value); return value === null || value === undefined || value === '' || Number.isNaN(n) ? '' : String(n).replace('.', decimal); },
+    /** An amount of money the same way, with both digits of its cents where it has any. */
+    amount: (value) => formats.plain(value).replace(/[.,]\d$/, (tenths) => `${tenths}0`),
     money: (value, currency) => { const n = Number(value); if (value === null || value === undefined || value === '' || Number.isNaN(n)) return ''; try { return new Intl.NumberFormat(lang, { style: 'currency', currency: currency || 'EUR' }).format(n); } catch { return `${n.toFixed(2)} ${currency}`; } },
     percent: (value) => new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 4 }).format(Number(value) / 100),
     /** The time today, and the day with it before that. */

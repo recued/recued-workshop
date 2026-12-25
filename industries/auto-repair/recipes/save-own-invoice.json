@@ -1,0 +1,690 @@
+{
+  "recipe_id": "save-own-invoice",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Add your own invoice",
+    "description": "Use “Add your own invoice” in Recued. Only for the shop app: it keeps the number and the total of an invoice the shop wrote itself, on paper or in its own program, with the car it is for. It says so where the total is not what the driver agreed to. It also changes such an invoice, or takes it off with its pages, and works for a car that has left.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/auto-repair",
+    "tags": [
+      "pack:auto-repair",
+      "staff",
+      "shop",
+      "invoice"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.auto-repair",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "id": {
+      "label": "Car",
+      "type": "string",
+      "help": "The visit’s id, as the board shows it."
+    },
+    "seen": {
+      "label": "The version on the screen",
+      "type": "number",
+      "help": "The app sends it, so nobody overwrites what someone else has just changed."
+    },
+    "invoice_total": {
+      "label": "Invoice total",
+      "type": "number",
+      "optional": true,
+      "help": "What the driver pays, with tax. Leave it out to keep what was there."
+    },
+    "invoice_number": {
+      "label": "Invoice number",
+      "type": "string",
+      "default": "",
+      "help": "As it stands on the invoice. One without a number is fine."
+    },
+    "remove": {
+      "label": "Take it off",
+      "type": "boolean",
+      "default": false
+    },
+    "clear": {
+      "label": "Fields to empty",
+      "type": "array",
+      "default": [],
+      "help": "The names of fields the person emptied. Any other field left empty keeps what was there."
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. In Recued, use “Cars in the shop” and “One car’s visit”."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "visit",
+      "op": "recued-workshop.auto-repair.visit.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "missing",
+      "guard": "{{step.visit.record}} is_null",
+      "fail_reason": "This car is not in the shop’s list."
+    },
+    {
+      "id": "not_cancelled",
+      "guard": "{{step.visit.record.cancelled}} equal true",
+      "fail_reason": "This visit was cancelled."
+    },
+    {
+      "id": "invoice",
+      "op": "recued-workshop.auto-repair.invoice.get",
+      "args": {
+        "id": "{{step.visit.record.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "of_service",
+      "transform": "compare",
+      "left": "{{step.invoice.record.made_in}}",
+      "operator": "is_not_empty"
+    },
+    {
+      "id": "typed_total",
+      "transform": "decimal_math",
+      "left": "{{config.invoice_total}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 2
+    },
+    {
+      "id": "unread",
+      "transform": "filter",
+      "array": [
+        {
+          "typed": "{{config.invoice_total}}",
+          "read": "{{step.typed_total}}"
+        }
+      ],
+      "conditions": [
+        {
+          "field": "typed",
+          "operator": "is_not_empty"
+        },
+        {
+          "field": "read",
+          "operator": "is_null"
+        }
+      ]
+    },
+    {
+      "id": "numbers_off",
+      "transform": "any",
+      "conditions": [
+        "{{step.unread}} is_not_empty",
+        "{{step.typed_total}} less 0"
+      ]
+    },
+    {
+      "id": "numbers_ok",
+      "guard": "{{step.numbers_off}} equal true",
+      "fail_reason": "Write what the invoice comes to as a number, with two decimals at most, such as 168.90."
+    },
+    {
+      "id": "typed_number",
+      "transform": "trim",
+      "input": "{{config.invoice_number}}"
+    },
+    {
+      "id": "was",
+      "transform": "defaults",
+      "fields": {
+        "invoice_number": {
+          "value": "{{step.invoice.record.number}}",
+          "fallback": ""
+        },
+        "invoice_total": {
+          "value": "{{step.invoice.record.total}}",
+          "fallback": null
+        }
+      }
+    },
+    {
+      "id": "stays",
+      "transform": "omit",
+      "source": "{{step.was}}",
+      "fields": "{{config.clear}}"
+    },
+    {
+      "id": "next",
+      "transform": "defaults",
+      "fields": {
+        "invoice_number": {
+          "value": "{{step.typed_number}}",
+          "fallback": "{{step.stays.invoice_number}}"
+        },
+        "invoice_total": {
+          "value": "{{step.typed_total}}",
+          "fallback": "{{step.stays.invoice_total}}"
+        }
+      }
+    },
+    {
+      "id": "number_now",
+      "transform": "default",
+      "value": "{{step.next.invoice_number}}",
+      "fallback": ""
+    },
+    {
+      "id": "total_needed",
+      "transform": "all",
+      "conditions": [
+        "{{config.remove}} equal false",
+        "{{step.next.invoice_total}} is_null"
+      ],
+      "fail_on": "{{step.total_needed}} equal true",
+      "fail_reason": "Write what the invoice comes to."
+    },
+    {
+      "id": "total_was",
+      "transform": "to_number",
+      "input": "{{step.was.invoice_total}}"
+    },
+    {
+      "id": "total_now",
+      "transform": "to_number",
+      "input": "{{step.next.invoice_total}}"
+    },
+    {
+      "id": "kept",
+      "transform": "all",
+      "conditions": [
+        "{{config.remove}} equal false",
+        "{{step.invoice.record.made}} equal true",
+        "{{step.number_now}} equal {{step.was.invoice_number}}",
+        "{{step.total_now}} equal {{step.total_was}}"
+      ]
+    },
+    {
+      "id": "off",
+      "transform": "all",
+      "conditions": [
+        "{{config.remove}} equal true",
+        "{{step.invoice.record.made}} not_equal true"
+      ]
+    },
+    {
+      "id": "already",
+      "transform": "any",
+      "conditions": [
+        "{{step.kept}} equal true",
+        "{{step.off}} equal true"
+      ]
+    },
+    {
+      "id": "beaten",
+      "transform": "all",
+      "conditions": [
+        "{{step.already}} equal false",
+        "{{config.seen}} not_equal {{step.visit.record._record.revision}}"
+      ]
+    },
+    {
+      "id": "refused",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": false,
+          "why": "first",
+          "who": "{{step.visit.record.changed_by}}",
+          "what": "{{step.visit.record.last_change}}",
+          "at": "{{step.visit.record._record.updated_at}}",
+          "id": "{{step.visit.record.id}}",
+          "revision": "{{step.visit.record._record.revision}}",
+          "say": "{{step.visit.record.changed_by}} was first: {{step.visit.record.last_change}}."
+        }
+      ],
+      "skip_when": "{{step.beaten}} equal false",
+      "stop_when": "{{step.beaten}} equal true"
+    },
+    {
+      "id": "in_service",
+      "transform": "all",
+      "conditions": [
+        "{{step.of_service}} equal true",
+        "{{step.invoice.record.made}} equal true"
+      ],
+      "fail_on": "{{step.in_service}} equal true",
+      "fail_reason": "The invoice for this car is in the service your shop keeps its books in, so it is changed there."
+    },
+    {
+      "id": "age",
+      "transform": "date_diff",
+      "from": "{{step.invoice.record.asked_at}}",
+      "to": "now",
+      "unit": "seconds"
+    },
+    {
+      "id": "on_its_way",
+      "transform": "all",
+      "conditions": [
+        "{{step.of_service}} equal true",
+        "{{step.age}} less 120"
+      ],
+      "fail_on": "{{step.on_its_way}} equal true",
+      "fail_reason": "Somebody asked your bookkeeping service for this invoice less than two minutes ago, and it may still be on its way. Look again in two minutes."
+    },
+    {
+      "id": "rates",
+      "op": "recued-workshop.auto-repair.rates.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.rates.record}} is_null",
+      "fail_reason": "The owner sets the hourly rate and the tax first, in Recued: “Your repair shop’s rates”."
+    },
+    {
+      "id": "lines_found",
+      "op": "recued-workshop.auto-repair.line.search",
+      "args": {
+        "filters": {
+          "visit_ref": "visit/{{step.visit.record.id}}"
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "agreed_lines",
+      "transform": "filter",
+      "array": "{{step.lines_found.records}}",
+      "field": "state",
+      "operator": "in",
+      "value": [
+        "accepted",
+        "ordered",
+        "done"
+      ]
+    },
+    {
+      "id": "agreed_sum",
+      "transform": "sum",
+      "array": "{{step.agreed_lines}}",
+      "field": "total"
+    },
+    {
+      "id": "agreed_rounded",
+      "transform": "round",
+      "input": "{{step.agreed_sum}}",
+      "precision": 2
+    },
+    {
+      "id": "agreed",
+      "transform": "decimal_math",
+      "left": "{{step.agreed_rounded}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 2
+    },
+    {
+      "id": "sums",
+      "transform": "project",
+      "object": {
+        "total": "{{step.total_now}}"
+      },
+      "expression": {
+        "total": {
+          "$concat": {
+            "parts": [
+              "floor(round({{item.total}} * 100, 0) / 100)",
+              ".",
+              "floor(round({{item.total}} * 100, 0) % 100 / 10)",
+              "round({{item.total}} * 100, 0) % 10"
+            ]
+          }
+        },
+        "beyond": "round(abs({{step.agreed}} - {{item.total}}) * 100, 0) - {{step.agreed_lines.length}} / 2 - 2"
+      }
+    },
+    {
+      "id": "differs",
+      "transform": "all",
+      "conditions": [
+        "{{step.agreed_lines}} is_not_empty",
+        "{{step.sums.beyond}} greater 0"
+      ]
+    },
+    {
+      "id": "numbered",
+      "transform": "compare",
+      "left": "{{step.number_now}}",
+      "operator": "is_not_empty"
+    },
+    {
+      "id": "called",
+      "transform": "ternary",
+      "if": "{{step.numbered}}",
+      "then": {
+        "first": "Invoice {{step.number_now}}",
+        "then": "invoice {{step.number_now}}"
+      },
+      "else": {
+        "first": "The invoice",
+        "then": "the invoice"
+      }
+    },
+    {
+      "id": "comes_to",
+      "transform": "project",
+      "object": "{{step.sums}}",
+      "expression": {
+        "short": {
+          "$ternary": {
+            "if": "{{step.differs}}",
+            "then": "{{step.sums.total}} {{step.rates.record.currency}}, and {{step.agreed}} {{step.rates.record.currency}} was agreed to.",
+            "else": "{{step.sums.total}} {{step.rates.record.currency}}."
+          }
+        }
+      }
+    },
+    {
+      "id": "words",
+      "transform": "project",
+      "object": "{{step.called}}",
+      "expression": {
+        "say": {
+          "$ternary": {
+            "if": "{{config.remove}}",
+            "then": "{{step.called.first}} is taken off.",
+            "else": {
+              "$concat": {
+                "parts": [
+                  "{{step.called.first}} is saved.",
+                  {
+                    "$ternary": {
+                      "if": "{{step.differs}}",
+                      "then": "It comes to {{step.comes_to.short}}",
+                      "else": null
+                    }
+                  },
+                  {
+                    "$ternary": {
+                      "if": "{{step.of_service}}",
+                      "then": "One was also asked for in {{step.invoice.record.made_in}}, which never said that it is there. Look there, or the driver may get two.",
+                      "else": null
+                    }
+                  }
+                ],
+                "separator": " "
+              }
+            }
+          }
+        },
+        "what": {
+          "$ternary": {
+            "if": "{{config.remove}}",
+            "then": "Took {{step.called.then}} off",
+            "else": {
+              "$concat": {
+                "parts": [
+                  {
+                    "$ternary": {
+                      "if": "{{step.invoice.record.made}}",
+                      "then": "Changed {{step.called.then}}.",
+                      "else": "Added {{step.called.then}}."
+                    }
+                  },
+                  "It comes to {{step.comes_to.short}}"
+                ],
+                "separator": " "
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "pictures_found",
+      "op": "recued-workshop.auto-repair.picture.search",
+      "args": {
+        "filters": {
+          "visit_ref": "visit/{{step.visit.record.id}}"
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "skip_when": "{{config.remove}} equal false"
+    },
+    {
+      "id": "pages",
+      "transform": "filter",
+      "array": "{{step.pictures_found.records}}",
+      "field": "of",
+      "operator": "equal",
+      "value": "invoice"
+    },
+    {
+      "id": "page_ids",
+      "transform": "pluck",
+      "array": "{{step.pages}}",
+      "field": "id"
+    },
+    {
+      "id": "pages_left",
+      "transform": "filter",
+      "array": "{{step.pages}}",
+      "field": "gone",
+      "operator": "equal",
+      "value": false
+    },
+    {
+      "id": "picture_ops",
+      "transform": "map",
+      "array": "{{step.pages_left}}",
+      "expression": {
+        "entity": "picture",
+        "action": "update",
+        "args": {
+          "id": "{{item.id}}",
+          "expected_version": 1,
+          "expected_revision": "{{item._record.revision}}",
+          "set": {
+            "gone": true,
+            "changed_by": "{{step.person.record.name}}",
+            "changed_by_id": "{{step.person.record.id}}"
+          }
+        }
+      }
+    },
+    {
+      "id": "title",
+      "transform": "default",
+      "value": "{{step.visit.record.plate}}",
+      "fallback": "{{step.visit.record.car}}"
+    },
+    {
+      "id": "invoice_change",
+      "transform": "ternary",
+      "if": "{{config.remove}}",
+      "then": {
+        "set": {
+          "made": false,
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}"
+        },
+        "unset": [
+          "number",
+          "total"
+        ]
+      },
+      "else": {
+        "set": {
+          "made": true,
+          "number": "{{step.number_now}}",
+          "total": "{{step.next.invoice_total}}",
+          "currency": "{{step.rates.record.currency}}",
+          "agreed": "{{step.agreed}}",
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}"
+        },
+        "unset": [
+          "made_in",
+          "asked_at"
+        ]
+      }
+    },
+    {
+      "id": "invoice_op",
+      "transform": "ternary",
+      "if": "{{step.invoice.record}}",
+      "then": {
+        "entity": "invoice",
+        "action": "update",
+        "args": {
+          "id": "{{step.visit.record.id}}",
+          "expected_version": 1,
+          "expected_revision": "{{step.invoice.record._record.revision}}",
+          "set": "{{step.invoice_change.set}}",
+          "unset": "{{step.invoice_change.unset}}"
+        }
+      },
+      "else": {
+        "entity": "invoice",
+        "action": "create",
+        "args": {
+          "id": "{{step.visit.record.id}}",
+          "values": {
+            "visit_ref": "visit/{{step.visit.record.id}}",
+            "made": true,
+            "number": "{{step.number_now}}",
+            "total": "{{step.next.invoice_total}}",
+            "currency": "{{step.rates.record.currency}}",
+            "agreed": "{{step.agreed}}",
+            "changed_by": "{{step.person.record.name}}",
+            "changed_by_id": "{{step.person.record.id}}"
+          }
+        }
+      }
+    },
+    {
+      "id": "main_ops",
+      "transform": "flatten",
+      "array": [
+        [
+          {
+            "entity": "visit",
+            "action": "update",
+            "args": {
+              "id": "{{step.visit.record.id}}",
+              "expected_version": 1,
+              "expected_revision": "{{step.visit.record._record.revision}}",
+              "set": {
+                "changed_by": "{{step.person.record.name}}",
+                "changed_by_id": "{{step.person.record.id}}",
+                "last_change": "{{step.words.what}}"
+              },
+              "unset": []
+            }
+          },
+          "{{step.invoice_op}}"
+        ]
+      ]
+    },
+    {
+      "id": "ops",
+      "transform": "flatten",
+      "array": [
+        "{{step.main_ops}}",
+        "{{step.picture_ops}}"
+      ]
+    },
+    {
+      "id": "saved",
+      "op": "recued-workshop.auto-repair.visit.batch",
+      "skip_when": "{{step.already}} equal true",
+      "args": {
+        "ops": "{{step.ops}}"
+      }
+    },
+    {
+      "id": "after",
+      "transform": "coalesce",
+      "values": [
+        "{{step.saved.results.0.record}}",
+        "{{step.visit.record}}"
+      ]
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "auto-repair-{{step.after.id}}-r{{step.after._record.revision}}",
+        "values": {
+          "who": "{{step.after.changed_by}}",
+          "person_id": "{{step.after.changed_by_id}}",
+          "industry": "auto-repair",
+          "thing": "{{step.after.id}}",
+          "title": "{{step.title}}",
+          "what": "{{step.after.last_change}}"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "already": "{{step.already}}",
+          "id": "{{step.after.id}}",
+          "revision": "{{step.after._record.revision}}",
+          "stage": "{{step.after.stage}}",
+          "say": "{{step.words.say}}",
+          "gone": "{{step.page_ids}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.refused"
+      },
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

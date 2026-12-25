@@ -7,6 +7,7 @@ import { describe, it } from 'node:test';
 import { layoutFor, layoutProblems, mergeLayout, ranFrom, recipesOf } from '../app/server/layout.mjs';
 import { sample } from '../app/server/sample.mjs';
 import { BY_APP, helpOf } from '../app/page/fields.js';
+import { boardOf, fits, isPaper, ofThing, pageBefore, papersIn } from '../app/page/screens.js';
 import { WORDS } from '../app/page/words.js';
 import { PUBLISHER, layoutOf, layouts, named, recipe } from './helpers/packs.mjs';
 import { written } from './helpers/write-words.mjs';
@@ -68,6 +69,31 @@ describe('what people run from the things of a board', () => {
   it('is nothing where a board opens nothing', () => { const layout = mergeLayout(PACK, {}); assert.equal(ranFrom(layout, { block: 'board', from: 'see-cars' }).size, 0); });
 });
 
+describe('a form about one thing', () => {
+  const layout = mergeLayout(PACK, {}), form = layout.screens.find((screen) => screen.id === 'own-invoice'), keyed = (...names) => layoutFor(layout, new Map(names.map((name) => [name, { fields: {}, required: [] }]))).screens.map((screen) => screen.id);
+  it('has no tab, belongs to the board of its page, and leads back there', () => {
+    assert.deepEqual(layout.screens.filter(ofThing).map((screen) => screen.id).sort(), ['booking', 'car', 'inspect', 'message', 'own-invoice', 'quotation']); assert.ok(!ofThing(layout.screens.find((screen) => screen.id === 'receive')));
+    assert.equal(pageBefore(layout, form).id, 'car'); assert.equal(boardOf(layout, form).id, 'cars');
+  });
+  it('⛔ is not there at all for a key that cannot read the thing: without that it would be a form for something new', () => { assert.deepEqual(keyed('save-own-invoice'), []); assert.deepEqual(keyed('save-own-invoice', 'see-car'), ['car', 'own-invoice']); });
+  it('⛔ a message opened from the page is none of its screens: it stays with its own board', () => { const message = layout.screens.find((screen) => screen.id === 'message'); assert.equal(pageBefore(layout, message), undefined); assert.equal(boardOf(layout, message).id, 'contact'); assert.ok(ranFrom(layout, layout.screens.find((screen) => screen.id === 'cars')).has('save-own-invoice')); });
+});
+
+describe('a button that waits for something', () => {
+  const thing = { stage: 'ready', counts_as: 'ready', facts: [{ name: 'number', value: '2041' }, { name: 'total', value: '' }], has: { page: true, copy: false } }, shown = (button, more) => fits({ runs: 'x', ...button }, { ...thing, ...more });
+  it('comes once it is there, or goes with it: a detail with something in it, or what the thing has', () => {
+    assert.deepEqual(['number', 'total', 'page', 'copy', 'other'].map((once) => shown({ once })), [true, false, true, false, false]); assert.deepEqual(['number', 'total', 'page', 'copy', 'other'].map((until) => shown({ until })), [false, true, false, true, true]);
+  });
+  it('⛔ and still not on a thing that is over, unless it is for one', () => { assert.deepEqual([shown({ once: 'page' }, { closed: true }), shown({ once: 'page', closed: true }, { closed: true }), shown({ once: 'page', closed: true }, { closed: true, cancelled: true })], [false, true, false]); });
+  it('⛔ every one of the repair shop’s waits for something its page really says', () => { for (const { from, actions = [] } of PACK.screens) for (const { once, until } of actions) for (const name of [once, until].filter(Boolean)) assert.ok(recipe(from).steps.some((step) => (step.id === 'facts' && step.array.some((fact) => fact.name === name)) || (step.id === 'thing' && JSON.stringify(step).includes(`"${name}":"{{step.`))), name); });
+});
+
+describe('papers', () => {
+  const named = (heading) => mergeLayout(PACK, { pictures: { keep_video_days: 30, papers: { invoice: heading, contract: 'Contract' } } });
+  it('get the heading of the shop’s, and no others than the pack has', () => { assert.deepEqual(papersIn(mergeLayout(PACK, {})), { invoice: 'Invoice' }); assert.deepEqual(named('Factura').pictures.papers, { invoice: 'Factura' }); assert.equal(named('Factura').pictures.runs, PACK.pictures.runs); });
+  it('⛔ are told from other pictures for whoever may take none', () => { const mine = layoutFor(named('Factura'), new Map([['see-car', { fields: {}, required: [] }]])); assert.equal(mine.pictures, null); assert.ok(isPaper(mine, { of: 'invoice' })); assert.deepEqual(['reception', '', undefined, 'constructor'].map((of) => isPaper(mine, { of })), [false, false, false, false]); });
+});
+
 describe('what stands below a field', () => {
   it('⛔ whatever a recipe says of a field that a phone asks for is shown there, so none of it is too long for that', () => {
     const actionsIn = (value) => (value === null || typeof value !== 'object' ? [] : [...(typeof value.runs === 'string' && named(value.runs).startsWith(`${PUBLISHER}/`) ? [value] : []), ...Object.values(value).flatMap(actionsIn)]); let seen = 0;
@@ -99,6 +125,14 @@ describe('what is wrong with a layout, in words', () => {
     const on = (more) => problems({ screens: [{ id: 'car', actions: [{ name: 'Bill it', runs: 'see-car', ...more }] }] }); assert.equal(on({ until: 'invoice', closed: true }), ''); for (const until of ['', 7, null]) assert.match(on({ until }), /The button "Bill it": "until" has to be the name of a fact/, String(until)); assert.match(on({ closed: 'yes' }), /The button "Bill it": "closed" has to be true, or left out/);
     for (const { from, actions = [] } of PACK.screens) for (const { until } of actions) if (until !== undefined) assert.ok(recipe(from).steps.some((step) => step.id === 'facts' && step.array.some((fact) => fact.name === until)), until);
   });
+  it('⛔ a button about something else, a small one, and a paper', () => {
+    const on = (more) => problems({ screens: [{ id: 'car', actions: [{ name: 'Send it', ...more }] }] }); assert.equal(on({ opens: 'message', about: 'invoice.{id}', once: 'own_invoice', quiet: ['see-car'] }), '');
+    for (const more of [{ opens: 'message', about: 'invoice' }, { opens: 'message', about: 7 }, { runs: 'see-car', opens: 'message', about: 'invoice.{id}' }, { runs: 'see-car', about: 'invoice.{id}' }]) assert.match(on(more), /"about" has to be the id of what it opens, with \{id\} in it/, JSON.stringify(more));
+    for (const quiet of ['yes', [7], {}]) assert.match(on({ runs: 'see-car', quiet }), /"quiet" has to be true, or a list of recipes/); assert.match(on({ runs: 'see-car', once: '' }), /"once" has to be the name of a fact/);
+    const papers = (value) => problems({ pictures: { papers: value } }); assert.equal(papers({ invoice: 'Factura' }), ''); assert.match(papers({ contract: 'Contract' }), /names "contract", which the pack does not have. It has: invoice/); assert.match(papers({ invoice: ' ' }), /what each paper is called/); assert.match(papers('Factura'), /pictures\.papers has to be an object/);
+    assert.match(problems({ screens: [{ id: 'cars', opens: 'receive' }] }), /opens "Receive a car", which does not show one thing. It has to be a page, a checklist, lines, a message, or a form/);
+  });
+  it('⛔ a shop that put its own buttons on a page is not told that a new form of the pack has none', () => assert.equal(problems({ screens: [{ id: 'car', actions: [{ name: 'Look', runs: 'see-car' }] }] }), ''));
   it('⛔ a button that runs something and then opens another screen stays for whoever cannot see that one', () => {
     const [button] = layoutFor(mergeLayout(PACK, {}), new Map(['see-bookings', 'see-booking', 'receive-booked-car'].map((name) => [name, { fields: {}, required: [] }]))).screens.find((screen) => screen.id === 'booking').actions; assert.deepEqual([button.runs, button.opens], ['receive-booked-car', undefined]);
   });

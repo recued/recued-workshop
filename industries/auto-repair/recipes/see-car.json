@@ -175,18 +175,11 @@
                   "{{item.made_in}}",
                   "{{item.number}}"
                 ],
-                "separator": " "
+                "separator": " ",
+                "fallback": "without a number"
               }
             },
-            "read": {
-              "$concat": {
-                "parts": [
-                  "{{item.total | number}}",
-                  "{{item.currency}}"
-                ],
-                "separator": " "
-              }
-            },
+            "of": "{{item.total}}",
             "total": {
               "$ternary": {
                 "if": "{{step.our_money}}",
@@ -202,15 +195,7 @@
                 }
               }
             },
-            "tax_read": {
-              "$concat": {
-                "parts": [
-                  "{{item.tax | number}}",
-                  "{{item.currency}}"
-                ],
-                "separator": " "
-              }
-            },
+            "of_tax": "{{item.tax}}",
             "tax": {
               "$ternary": {
                 "if": "{{step.our_money}}",
@@ -594,6 +579,100 @@
       ]
     },
     {
+      "id": "own_there",
+      "transform": "all",
+      "conditions": [
+        "{{step.invoice.record.made}} equal true",
+        "{{step.invoice.record.made_in}} is_empty"
+      ]
+    },
+    {
+      "id": "agreed_lines",
+      "transform": "filter",
+      "array": "{{step.lines_found.records}}",
+      "field": "state",
+      "operator": "in",
+      "value": [
+        "accepted",
+        "ordered",
+        "done"
+      ]
+    },
+    {
+      "id": "agreed_sum",
+      "transform": "sum",
+      "array": "{{step.agreed_lines}}",
+      "field": "total"
+    },
+    {
+      "id": "agreed_rounded",
+      "transform": "round",
+      "input": "{{step.agreed_sum}}",
+      "precision": 2
+    },
+    {
+      "id": "agreed",
+      "transform": "decimal_math",
+      "left": "{{step.agreed_rounded}}",
+      "operator": "add",
+      "right": 0,
+      "decimal_places": 2
+    },
+    {
+      "id": "comes_to",
+      "transform": "ternary",
+      "if": "{{step.own_there}}",
+      "then": "{{step.invoice.record.total}}",
+      "else": "{{step.agreed_rounded}}"
+    },
+    {
+      "id": "to_invoice_read",
+      "transform": "to_number",
+      "input": "{{step.comes_to}}"
+    },
+    {
+      "id": "to_invoice",
+      "transform": "ternary",
+      "if": "{{step.comes_to}}",
+      "then": "{{step.to_invoice_read}}",
+      "else": null
+    },
+    {
+      "id": "own_number",
+      "transform": "ternary",
+      "if": "{{step.own_there}}",
+      "then": "{{step.invoice.record.number}}",
+      "else": null
+    },
+    {
+      "id": "papers",
+      "transform": "filter",
+      "array": "{{step.pictures_kept}}",
+      "conditions": [
+        {
+          "field": "of",
+          "operator": "equal",
+          "value": "invoice"
+        },
+        {
+          "field": "shown",
+          "operator": "equal",
+          "value": true
+        },
+        {
+          "field": "gone",
+          "operator": "equal",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "paper_there",
+      "transform": "compare",
+      "left": "{{step.papers}}",
+      "operator": "is_not_empty"
+    },
+    {
       "id": "thing",
       "transform": "merge",
       "sources": [
@@ -605,6 +684,10 @@
           "revision": "{{step.visit.record._record.revision}}",
           "closed": "{{step.visit.record.archived}}",
           "cancelled": "{{step.visit.record.cancelled}}",
+          "has": {
+            "own_invoice": "{{step.own_there}}",
+            "invoice_file": "{{step.paper_there}}"
+          },
           "text": "{{step.visit.record.wrong}}",
           "question": "{{step.visit.record.question}}",
           "waiting": "{{step.visit.record.waiting}}",
@@ -622,7 +705,9 @@
           },
           "values": {
             "next_due": "{{step.next_due}}",
-            "bill_to": "{{step.visit.record.customer_name}}"
+            "bill_to": "{{step.visit.record.customer_name}}",
+            "invoice_total": "{{step.to_invoice}}",
+            "invoice_number": "{{step.own_number}}"
           },
           "money": {
             "currency": "{{step.rates.record.currency}}",

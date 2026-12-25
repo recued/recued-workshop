@@ -192,6 +192,41 @@ describe('a layout from Recued', () => {
   it('one that is broken does not stop the app', async () => { recued.answers['auto-repair-layout'] = () => ({ layout: 1, name: 'x', screens: [null] }); const app = await start(); assert.equal(app.app.shop.status().recued, 'ok'); assert.ok(app.lines.some((line) => /cannot be used/.test(line))); });
 });
 
+describe('a paper, such as the shop’s own bill', () => {
+  const PDF = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(2000, 65), Buffer.from('\n%%EOF')]);
+  const shop = async (...recipes) => {
+    recued.keys.get(ANNA).push(...recipes); const app = await start(), cookie = await app.signIn(), post = async (path, body) => (await app.ask(app.staff, path, { method: 'POST', cookie, body })).body, files = () => readdirSync(join(app.folder, 'pictures', 'auto-repair')).sort();
+    return { app, cookie, post, files, run: (recipe, args, more) => post('/api/run', { layout: 'auto-repair', recipe, args: { id: 'v-1', ...args }, ...more }), send: async (id, of, more = {}) => { await app.ask(app.staff, `/api/picture/${id}/0`, { method: 'PUT', cookie, body: new Uint8Array(PDF) }); return post(`/api/picture/${id}`, { layout: 'auto-repair', thing: 'v-1', parts: 1, of, ...more }); } };
+  };
+  it('⛔ can be a PDF, which is kept and opened as one; no other picture can', async () => {
+    const { app, cookie, send, files } = await shop(); assert.equal((await send('picture-0001', 'invoice', { shown: false })).ok, true); const { args } = recued.calls.find((call) => call.recipe === 'add-car-picture'); assert.deepEqual([args.kind, args.of, args.file, args.shown], ['pdf', 'invoice', 'auto-repair/picture-0001.pdf', false]);
+    const got = await app.ask(app.staff, '/p/auto-repair/picture-0001', { cookie }); assert.deepEqual([got.status, got.headers.get('content-type'), got.headers.get('x-content-type-options')], [200, 'application/pdf', 'nosniff']); assert.equal((await app.ask(app.staff, '/p/auto-repair/picture-0001')).status, 401);
+    for (const of of ['', 'reception', 'inspection/Leaks', 'constructor']) assert.deepEqual(await send('picture-0002', of), { ok: false, why: 'picture', reason: 'picture_unknown' }, of); assert.deepEqual(files(), ['picture-0001.pdf']);
+  });
+  it('⛔ taken off, its pages go with it, and no others: also when the owner says yes only later', async () => {
+    const { send, files, run, post } = await shop('save-own-invoice', 'change-car-picture'), all = ['picture-0001', 'picture-0002', 'picture-0003', 'picture-0004']; for (const id of all) await send(id, 'invoice'); const left = () => files().map((name) => name.slice(8, 12));
+    let gone = { done: true, gone: ['picture-0001', '../picture-0002', 7] }; recued.answers['save-own-invoice'] = () => gone; await run('save-own-invoice', { remove: true }); assert.deepEqual(left(), ['0002', '0003', '0004']);
+    // Only the recipe that changes pictures may say it of the one it was called with. A reading takes nothing away.
+    gone = { done: true, gone: true }; await run('save-own-invoice', { picture: 'picture-0002' }); gone = { gone: ['picture-0002'] }; await run('save-own-invoice', {}, { reads: true }); assert.equal(left().length, 3);
+    recued.answers['change-car-picture'] = () => ({ done: true, gone: true }); await run('change-car-picture', { picture: 'picture-0002', remove: true }); assert.deepEqual(left(), ['0003', '0004']);
+    let owner = { ok: false, asked: true, ref: 'r' }; recued.door.follow = async () => owner; for (const recipe of ['change-car-picture', 'save-own-invoice']) recued.answers[recipe] = () => ({ outcome: owner });
+    await run('change-car-picture', { picture: 'picture-0003', remove: true }); assert.equal((await post('/api/follow', { ref: 'r' })).asked, true); assert.equal(left().length, 2); owner = { ok: true, answer: { done: true, gone: true } }; await post('/api/follow', { ref: 'r' }); assert.deepEqual(left(), ['0004']);
+    owner = { ok: false, asked: true, ref: 'r' }; await run('save-own-invoice', { remove: true }); owner = { ok: false, why: 'no' }; await post('/api/follow', { ref: 'r' }); assert.deepEqual(left(), ['0004']);
+    owner = { ok: false, asked: true, ref: 'r' }; await run('save-own-invoice', { remove: true }); owner = { ok: true, answer: { done: true, gone: ['picture-0004'] } }; await post('/api/follow', { ref: 'r' }); assert.deepEqual(left(), []);
+  });
+  it('⛔ is on the customer’s page under the shop’s own heading: its pages open there, and what was taken back does not a moment later', async () => {
+    recued.layouts = [{ id: 'auto-repair', changes: JSON.stringify({ pictures: { papers: { invoice: 'Factura (copia)' } } }) }]; const real = Date.now; let ahead = 0; Date.now = () => real() + ahead;
+    try {
+      const { app, cookie, send } = await shop(); await send('picture-0002', 'invoice'); await send('picture-0003', 'invoice'); const link = await linkOf(app, cookie), page = async () => (await app.ask(app.customer, `/q/${link}/offer`)).body.offer, open = (id) => app.ask(app.customer, `/q/${link}/p/${id}`), whole = recued.offer;
+      assert.equal((await page()).papers, undefined); recued.offer = { ...whole, papers: [{ of: 'invoice', number: 'A/7 ñ', total: '170.0000', currency: 'EUR', files: [{ id: 'picture-0002', kind: 'pdf', caption: '' }] }] };
+      const [paper] = (await page()).papers; assert.deepEqual([paper.name, paper.number, paper.files.length], ['Factura (copia)', 'A/7 ñ', 1]); const got = await open('picture-0002'); assert.deepEqual([got.status, got.headers.get('content-type'), got.headers.get('x-robots-tag')], [200, 'application/pdf', 'noindex, nofollow']);
+      const name = got.headers.get('content-disposition'); assert.match(name, /^inline; filename\*=UTF-8''[\w%.~-]+$/); assert.equal(decodeURIComponent(name.split("''")[1]), 'Factura (copia) A/7 ñ.pdf'); assert.equal((await open('picture-0003')).status, 404);
+      // The shop hid it, or the car it stands by was the wrong one. Whoever had the page open does not get it from there for long.
+      recued.offer = { ...whole, papers: [] }; ahead = 20_000; assert.equal((await open('picture-0002')).status, 404); recued.offer = { ...whole, papers: null }; assert.equal((await page()).papers, undefined);
+    } finally { Date.now = real; }
+  });
+});
+
 describe('a message to a customer', () => {
   const linksOf = async (app, key = ANNA) => (await app.ask(app.staff, '/api/offer', { method: 'POST', cookie: await app.signIn(key), body: { layout: 'auto-repair', screen: 'message', does: 'link', args: { id: 'v-1' } } }));
   const may = (...more) => { recued.keys.get(ANNA).push('see-message', 'note-contact', ...more); };

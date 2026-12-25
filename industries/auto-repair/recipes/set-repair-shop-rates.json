@@ -441,11 +441,6 @@
       ]
     },
     {
-      "id": "rate_shown",
-      "transform": "to_number",
-      "input": "{{step.rates.hourly_rate}}"
-    },
-    {
       "id": "parts_shown",
       "transform": "coalesce",
       "values": [
@@ -459,7 +454,8 @@
       "fields": [
         {
           "label": "Hourly rate",
-          "value": "{{step.rate_shown}} {{step.rates.currency}}"
+          "value": "{{step.rates.hourly_rate:currency}}",
+          "currency": "{{step.rates.currency}}"
         },
         {
           "label": "Tax on work",

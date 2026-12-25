@@ -6,7 +6,7 @@
  *
  *  A row of `contact` with a `how` means that somebody did it. Its id is the reason and what it is about, so there is one for each. */
 import { ANSWER, BY, CLEAR, all, any, either, entity, first, fresh, guard, logged, notGone, object, operation, orElse, recipe, settings, staffOnly, sure, text } from '../../shared/parts.mjs';
-import { C, DEPENDS, SLUG, VERSION, is, now, ops, printOf, staff, today } from './steps.mjs';
+import { C, DEPENDS, SLUG, VERSION, is, known, now, ops, ownThere, papersOf, printOf, staff, today } from './steps.mjs';
 import { MESSAGES } from './usual.mjs';
 
 /** `holds`: for so many days one message is enough. After them the card is back if its reason still is there: a car that stands ready a
@@ -16,6 +16,8 @@ export const REASONS = [
   { id: 'ready', name: 'Ready to collect', holds: 7, offer: false }, { id: 'tomorrow', name: 'Comes next', holds: 30, offer: false }, { id: 'quotation', name: 'No answer yet', holds: 7, offer: false },
   { id: 'declined', name: 'Said no to work', holds: 0, offer: true, from: 7, to: 37 }, { id: 'due', name: 'Next service', holds: 0, offer: true, from: -30, to: 14 }, { id: 'thanks', name: 'Say thank you', holds: 0, offer: true, from: 1, to: 5 },
 ];
+/** What a person can write about besides: the shop's own invoice, from the car's page. Nobody is put on the list for it. */
+const ABOUT_INVOICE = { id: 'invoice', name: 'Invoice', holds: 7, offer: false }, KINDS = [...REASONS, ABOUT_INVOICE];
 /** The columns of the screen “To contact”, each there only while something is in it. */
 export const CONTACT_STAGES = [...REASONS, { id: 'done', name: 'Done today' }].map(({ id, name }) => ({ id, name, hide: true }));
 /** What is written down for each way. The app's block for a message has these ways. */
@@ -28,7 +30,7 @@ export const entities = {
     ['car', 't1', 'optional', 'pii:content'], ['what', 't2', 'optional', 'pii:content'], ['plate_print', 'n1', 'optional', 'pii:external_id'],
     ['from', 'd1'], ['until', 'd2'], ['day', 'd3', 'optional'], ['offer', 'b1'], ['never', 'b2'],
   ]),
-  wording: entity('wording', [['id', 'pk'], ...REASONS.map(({ id }, i) => [id, `s${i + 1}`, 'optional']), ['review', 's7', 'optional']]),
+  wording: entity('wording', [['id', 'pk'], ...KINDS.map(({ id }, i) => [id, `s${i + 1}`, 'optional']), ['review', 's8', 'optional']]),
 };
 export const operations = [
   operation(SLUG, 'contact.get', 'Read whether a driver was contacted about one thing.'),
@@ -143,7 +145,7 @@ const ID = { label: 'Card', type: 'string', help: 'Its id, as “See who to cont
 const GONE = 'This is not on the list any more.', ABOUT = '{{step.parts.1}}', TITLE = '{{step.title}}';
 /** A card's id says why and what it is about: a visit, or a booking and its day. What is only put on the list when a visit ends has a row. */
 const theCard = [
-  { id: 'parts', transform: 'split', input: '{{config.id}}', delimiter: '.' }, sure({ id: 'kind', transform: 'find', array: REASONS, field: 'id', operator: 'equal', value: '{{step.parts.0}}' }, '{{step.kind}} is_null', GONE),
+  { id: 'parts', transform: 'split', input: '{{config.id}}', delimiter: '.' }, sure({ id: 'kind', transform: 'find', array: KINDS, field: 'id', operator: 'equal', value: '{{step.parts.0}}' }, '{{step.kind}} is_null', GONE),
   fresh('row', C('contact.get'), { id: '{{config.id}}' }), sure(all('made_up', '{{step.kind.offer}} equal true', '{{step.row.record}} is_null'), '{{step.made_up}} equal true', GONE), is('of_booking', '{{step.kind.id}}', 'tomorrow'),
   fresh('booking', C('booking.get'), { id: ABOUT }, { skip_when: '{{step.of_booking}} equal false' }), fresh('visit', C('visit.get'), { id: ABOUT }, { skip_when: '{{step.of_booking}} equal true' }),
   sure(first('thing', '{{step.booking.record}}', '{{step.visit.record}}'), '{{step.thing}} is_null', GONE), orElse('title', '{{step.thing.plate}}', '{{step.thing.car}}'), now, today,
@@ -157,16 +159,21 @@ const seeMessage = recipe({
   description: 'Only for the shop app: one driver to contact, with the reason, their phone number and email address, the shop’s message for it and what goes into it. It also says who has contacted them already.',
   variables: { id: ID },
   steps: [...staff, ...theCard, fresh('quotation', C('quotation.get'), { id: '{{step.parts.2}}' }, { skip_when: '{{step.kind.id}} not_equal quotation' }), fresh('rates', C('rates.get'), { id: 'shop' }), fresh('hours', C('hours.get'), { id: 'shop' }), ...messages,
-    { id: 'message', transform: 'find', array: REASONS.map(({ id }) => ({ id, text: `{{step.messages.${id}}}` })), field: 'id', operator: 'equal', value: '{{step.kind.id}}' },
+    { id: 'message', transform: 'find', array: KINDS.map(({ id }) => ({ id, text: `{{step.messages.${id}}}` })), field: 'id', operator: 'equal', value: '{{step.kind.id}}' },
+    // What an invoice comes to is what the driver pays, unless a service bills them in another currency than the shop's.
+    fresh('invoice', C('invoice.get'), { id: ABOUT }, { skip_when: '{{step.of_booking}} equal true' }), ownThere, all('billed', '{{step.invoice.record.made}} equal true', '{{step.invoice.record.currency}} equal {{step.rates.record.currency}}'), either('to_pay', '{{step.billed}}', '{{step.invoice.record.total}}', '{{step.visit.record.agreed_total}}'),
+    // The files of the shop's own, for the driver to open, and for an email to carry.
+    fresh('pictures_found', C('picture.search'), { filters: { visit_ref: `visit/${ABOUT}` }, sort: '_record.created_at', limit: 200 }, { skip_when: '{{step.kind.id}} not_equal invoice' }), papersOf('papers', '{{step.pictures_found.records}}'), known('paper_there', '{{step.papers}}'), map('files', 'papers', { id: '{{item.id}}', kind: '{{item.kind}}', caption: '{{item.caption}}' }),
     // While the card is open its reason can pass.
     { id: 'reason', transform: 'find', field: 'id', operator: 'equal', value: '{{step.kind.id}}', array: [
       { id: 'ready', is: '{{step.visit.record.counts_as}} {{step.visit.record.archived}}', while: 'ready false', say: 'This car is not waiting to be collected any more.' }, { id: 'tomorrow', is: '{{step.booking.record.state}} {{step.booking.record.day}}', while: 'booked {{step.parts.2}}', say: 'This booking was moved or cancelled.' },
-      { id: 'quotation', is: '{{step.quotation.record.state}}', while: 'sent', say: 'The driver has answered, or there is a newer quotation.' }] }, all('over', '{{step.reason}} is_not_null', '{{step.reason.is}} not_equal {{step.reason.while}}'), either('why_over', '{{step.over}}', '{{step.reason.say}}', ''),
+      { id: 'quotation', is: '{{step.quotation.record.state}}', while: 'sent', say: 'The driver has answered, or there is a newer quotation.' },
+      { id: 'invoice', is: '{{step.own_there}} {{step.paper_there}}', while: 'true true', say: 'There is no invoice here that the driver could open. Add a photo or a PDF of it first.' }] }, all('over', '{{step.reason}} is_not_null', '{{step.reason.is}} not_equal {{step.reason.while}}'), either('why_over', '{{step.over}}', '{{step.reason.say}}', ''),
     { id: 'when', transform: 'switch', input: '{{step.kind.id}}', cases: { tomorrow: '{{step.booking.record.day}} {{step.booking.record.time}}', due: '{{step.row.record.day}}' }, default: null }, { id: 'work', transform: 'switch', input: '{{step.kind.id}}', cases: { tomorrow: '{{step.booking.record.service}}', declined: '{{step.row.record.what}}' }, default: null },
-    { id: 'total', transform: 'switch', input: '{{step.kind.id}}', cases: { ready: '{{step.visit.record.agreed_total}}', quotation: '{{step.quotation.record.total}}' }, default: null }, either('opens', '{{step.of_booking}}', 'booking', 'car'), either('told', '{{step.contacted}}', { who: '{{step.row.record.changed_by}}', what: '{{step.row.record.last_change}}', at: '{{step.row.record._record.updated_at}}' }, null), orElse('car', '{{step.thing.car}}', TITLE), orElse('revision', '{{step.row.record._record.revision}}', 0),
+    { id: 'total', transform: 'switch', input: '{{step.kind.id}}', cases: { ready: '{{step.to_pay}}', invoice: '{{step.to_pay}}', quotation: '{{step.quotation.record.total}}' }, default: null }, { id: 'number', transform: 'switch', input: '{{step.kind.id}}', cases: { invoice: '{{step.invoice.record.number}}' }, default: null }, either('opens', '{{step.of_booking}}', 'booking', 'car'), either('told', '{{step.contacted}}', { who: '{{step.row.record.changed_by}}', what: '{{step.row.record.last_change}}', at: '{{step.row.record._record.updated_at}}' }, null), orElse('car', '{{step.thing.car}}', TITLE), orElse('revision', '{{step.row.record._record.revision}}', 0),
     { id: 'facts', transform: 'flatten', array: [[fact('customer_name', 'Driver', '{{step.thing.customer_name}}'), fact('customer_phone', 'Phone', '{{step.thing.customer_phone}}'), fact('customer_email', 'Email', '{{step.thing.customer_email}}'), fact('car', 'Car', '{{step.thing.car}}'), fact('work', 'Work', '{{step.work}}'), fact('on_day', 'When', '{{step.when}}'), fact('total', 'Total', '{{step.total}}'),
-      fact('valid_until', 'Valid until', '{{step.quotation.record.valid_until}}')]] },
-    object('answer', { id: '{{config.id}}', title: TITLE, stage: '{{step.kind.id}}', revision: '{{step.revision}}', closed: '{{step.over}}', say: '{{step.why_over}}', phone: '{{step.thing.customer_phone}}', email: '{{step.thing.customer_email}}', text: '{{step.message.text}}', facts: '{{step.facts}}', about: { screen: '{{step.opens}}', id: ABOUT }, told: '{{step.told}}', offer: '{{step.kind.offer}}',
+      fact('valid_until', 'Valid until', '{{step.quotation.record.valid_until}}'), fact('invoice_number', 'Invoice number', '{{step.number}}')]] },
+    object('answer', { id: '{{config.id}}', title: TITLE, stage: '{{step.kind.id}}', revision: '{{step.revision}}', closed: '{{step.over}}', say: '{{step.why_over}}', phone: '{{step.thing.customer_phone}}', email: '{{step.thing.customer_email}}', text: '{{step.message.text}}', files: '{{step.files}}', facts: '{{step.facts}}', about: { screen: '{{step.opens}}', id: ABOUT }, told: '{{step.told}}', offer: '{{step.kind.offer}}',
       books: '{{step.hours.record.online}}', money: { currency: '{{step.rates.record.currency}}', mailbox: '{{step.rates.record.mailbox}}' },
       values: { customer: '{{step.thing.customer_name}}', car: '{{step.car}}', plate: '{{step.thing.plate}}', when: '{{step.when}}', work: '{{step.work}}', total: '{{step.total}}', shop: '{{step.rates.record.shop_name}}', phone: '{{step.rates.record.shop_phone}}', review: '{{step.messages.review}}' } })],
   output: [{ type: 'json', source: 'step.answer' }],
@@ -210,6 +217,7 @@ const NAMES = 'Names in braces are filled in: {customer}, {car}, {plate}, {when}
 const TEXTS = {
   ready: { label: 'The car is ready', help: `${NAMES} Leave a message empty, and nobody is asked to send it.` }, tomorrow: { label: 'The working day before a booking' }, quotation: { label: 'No answer to a quotation after two days' },
   declined: { label: 'Work they said no to, a week later' }, due: { label: 'The next service, a month before' }, thanks: { label: 'A thank-you, the day after', help: 'Only with an address for reviews, which {review} stands for.' },
+  invoice: { label: 'Your own invoice', help: 'Somebody sends it from the car’s page, once a photo or a PDF of the invoice is there.' },
 };
 const setMessages = recipe({
   id: 'set-driver-messages', pack: SLUG, name: 'Your messages to drivers', tags: ['shop', 'contact', 'customers', 'messages'], depends_on: [DEPENDS[0]],

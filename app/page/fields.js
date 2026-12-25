@@ -67,7 +67,7 @@ export const makeFields = ({ say, fmt, layout, screen, tool, look, cards = false
     } else {
       const number = field.type !== 'string', date = field.format === 'date';
       input = h('input', { id, type: date ? 'date' : 'text', maxlength: own.most, inputmode: number ? 'decimal' : own.keyboard === 'tel' ? 'tel' : own.keyboard === 'email' ? 'email' : undefined, autocapitalize: own.capitals ? 'characters' : own.keyboard === 'email' ? 'none' : undefined, autocomplete: 'off', spellcheck: own.capitals || own.keyboard ? 'false' : undefined, oninput: typing });
-      input.value = number && first !== '' && first !== null ? fmt.plain(first) : String(first ?? '');
+      input.value = number && first !== '' && first !== null ? (own.money ? fmt.amount : fmt.plain)(first) : String(first ?? '');
       read = number ? () => typedNumber(input.value, fmt.decimal) : () => input.value.trim();
     }
     const help = helpOf(own, field), under = !group && own.help !== null && help && h('p', { class: 'help' }, help);

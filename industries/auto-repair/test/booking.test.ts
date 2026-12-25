@@ -53,7 +53,7 @@ describe('the owner’s times', () => {
   });
 
   it('the shop’s rates keep what is not sent too', async () => {
-    expect((await shop.owner('set-repair-shop-rates', { hourly_rate: 62 })).errors).toEqual([]);
+    const saved = await shop.owner('set-repair-shop-rates', { hourly_rate: 62 }); expect(saved.errors).toEqual([]); expect(saved.answer.fields).toContainEqual({ label: 'Hourly rate', value: '62.0000', format: 'currency', currency: 'EUR' });
     expect(rowOf('rates', 'shop')).toMatchObject({ tax_name: 'VAT', tax_percent: 21, parts_tax_percent: null, prices: PRICES.shown, shop_name: 'Taller Rueda', shop_phone: '+34 600 000 000' });
     expect(Number(rowOf('rates', 'shop')!.hourly_rate)).toBe(62);
   });
@@ -341,7 +341,7 @@ describe('the owner asks', () => {
   it('who comes in, which days are closed, and what can be booked', async () => {
     const day = workdays[16]!, did = await shop.owner('close-days', { from: day, to: workdays[17], why: 'Holiday' }); expect(did.raw).toContain('Cars still booked on them');
     const who = await shop.owner('list-bookings'); expect(who.errors).toEqual([]); expect(who.raw).toContain('MINE-2 1'); expect(who.raw).toContain(day); expect(who.raw).not.toContain('CALL-3 1');
-    expect((await shop.owner('list-booking-services')).raw).toContain('Service with oil change'); expect((await shop.owner('close-days', { from: workdays[17], to: day })).errors.length).toBeGreaterThan(0);
+    const offered = (await shop.owner('list-booking-services')).raw; for (const says of ['Service with oil change', '€89.00']) expect(offered).toContain(says); expect((await shop.owner('close-days', { from: workdays[17], to: day })).errors.length).toBeGreaterThan(0);
   });
 });
 

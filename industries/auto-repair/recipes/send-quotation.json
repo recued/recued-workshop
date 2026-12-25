@@ -422,6 +422,11 @@
           "field": "gone",
           "operator": "equal",
           "value": false
+        },
+        {
+          "field": "of",
+          "operator": "not_equal",
+          "value": "invoice"
         }
       ]
     },

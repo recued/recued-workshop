@@ -1,29 +1,30 @@
 /** What an industry gives the app: its words, look, stages, screens and checklists. The pack's layout comes first, the shop's own
  *  changes go on top of it, and a person sees only the screens their key can run. `LAYOUT.md` describes the format. */
 import { lookProblems } from '../page/look.js';
-import { stagesOf } from '../page/screens.js';
+import { ofThing, stagesOf, staysWith } from '../page/screens.js';
 import { WORDS } from '../page/words.js';
 
-/** Each block: the recipes it cannot do without, the ones it can use, what else it has to say and what it may. `thing` blocks
- *  show one thing. */
+/** Each block: the recipes it cannot do without, the ones it can use, what else it has to say and what it may. */
 export const BLOCKS = {
   board: { needs: ['from'], uses: [], says: [], may: ['card', 'stages', 'every', 'counts', 'empty'] },
   number: { needs: ['from'], uses: [], says: [], may: [] },
-  form: { needs: ['runs'], uses: [], says: [], may: ['groups', 'pictures', 'button', 'keeps'] },
-  page: { needs: ['from'], uses: [], says: [], may: ['actions', 'answers', 'link'], thing: true },
-  checklist: { needs: ['from', 'runs'], uses: [], says: ['checklist', 'marks'], may: ['pictures', 'then'], thing: true },
-  lines: { needs: ['from', 'runs'], uses: ['words', 'taxes', 'sends', 'emails', 'records'], says: ['kinds'], may: ['follow', 'remove'], thing: true },
-  message: { needs: ['from', 'runs'], uses: ['emails'], says: [], may: [], thing: true },
+  form: { needs: ['runs'], uses: [], says: [], may: ['from', 'groups', 'pictures', 'button', 'keeps'] },
+  page: { needs: ['from'], uses: [], says: [], may: ['actions', 'answers', 'link'] },
+  checklist: { needs: ['from', 'runs'], uses: [], says: ['checklist', 'marks'], may: ['pictures', 'then'] },
+  lines: { needs: ['from', 'runs'], uses: ['words', 'taxes', 'sends', 'emails', 'records'], says: ['kinds'], may: ['follow', 'remove'] },
+  message: { needs: ['from', 'runs'], uses: ['emails'], says: [], may: [] },
   offer: { needs: ['from', 'runs'], uses: ['asks', 'changes', 'times'], says: [], may: [] },
   book: { needs: ['from', 'runs'], uses: [], says: ['groups'], may: ['fields'] },
 };
+/** The recipes one screen cannot do without. A form reads something only where it is about one thing. */
+const needsOf = (screen) => [...BLOCKS[screen.block].needs, ...(screen.block === 'form' && ofThing(screen) ? ['from'] : [])];
 /** These are the customers': nobody at the shop opens them. */
 const OF_CUSTOMERS = ['offer', 'book'];
 /** What each part of a layout can say. Anything else is a slip, which a draft is told about. */
 const CAN_SAY = {
   layout: ['layout', 'name', 'words', 'look', 'fields', 'stages', 'pictures', 'screens', 'checklists'], look: ['accent', 'colors', 'corners', 'font', 'spacing', 'logo'], stage: ['id', 'name', 'after', 'hide', 'by_hand', 'tells'],
-  field: ['label', 'long', 'capitals', 'keyboard', 'help', 'options', 'choices', 'times', 'of', 'over'], pictures: ['runs', 'changes', 'keep_video_days', 'keep_photo_days'], screen: ['id', 'name', 'block', 'on', 'hide', 'opens'],
-  card: ['title', 'lines', 'alert', 'due', 'since'], group: ['name', 'fields', 'needs_one'], button: ['name', 'opens', 'runs', 'stage', 'stages', 'until', 'closed', 'main', 'fields', 'confirm', 'quiet', 'sets'], then: ['name', 'runs', 'stage', 'stages'], answers: ['runs', 'sets', 'name', 'title'],
+  field: ['label', 'long', 'capitals', 'money', 'keyboard', 'help', 'options', 'choices', 'times', 'of', 'over'], pictures: ['runs', 'changes', 'papers', 'keep_video_days', 'keep_photo_days'], screen: ['id', 'name', 'block', 'on', 'hide', 'opens'],
+  card: ['title', 'lines', 'alert', 'due', 'since'], group: ['name', 'fields', 'needs_one'], button: ['name', 'opens', 'about', 'runs', 'stage', 'stages', 'until', 'once', 'closed', 'main', 'fields', 'confirm', 'quiet', 'sets'], then: ['name', 'runs', 'stage', 'stages'], answers: ['runs', 'sets', 'name', 'title'],
   mark: ['value', 'name', 'tone'], kind: ['value', 'name', 'fields'], step: ['do', 'name', 'states', 'kinds'], points: ['group', 'points', 'point'], changes: ['rename', 'hide', 'add'],
 };
 const TONES = ['success', 'warning', 'danger', 'info'];
@@ -58,8 +59,9 @@ const mergedPoints = (groups, changes = {}) => {
   return merged.filter((group) => group.points.length > 0);
 };
 
-/** Which recipes keep pictures is the industry's; how long they are kept is the shop's. */
-const keptFor = (own) => Object.fromEntries(['keep_video_days', 'keep_photo_days'].filter((name) => isObject(own) && own[name] !== undefined).map((name) => [name, own[name]]));
+/** Which recipes keep pictures, and which of them are papers, is the industry's; what those are called and how long pictures are kept is the shop's. */
+const picturesFor = (pack, own) => ({ ...pack, ...Object.fromEntries(['keep_video_days', 'keep_photo_days'].filter((name) => isObject(own) && own[name] !== undefined).map((name) => [name, own[name]])),
+  ...(isObject(pack.papers) ? { papers: Object.fromEntries(Object.entries(pack.papers).map(([of, heading]) => [of, own?.papers?.[of] ?? heading])) } : {}) });
 
 /** One layout from the pack's and the shop's changes. The pack keeps what is its own: a change names what it changes by id,
  *  so an update of the pack brings what is new and the shop's words, colours, stages and points stay. */
@@ -75,7 +77,7 @@ export const mergeLayout = (pack, changes) => {
     layout: 1, name: over.name ?? whole.name, words: { ...whole.words, ...over.words },
     look: { ...whole.look, ...over.look, ...(whole.look?.colors || over.look?.colors ? { colors: { ...whole.look?.colors, ...over.look?.colors } } : {}) },
     fields: { ...whole.fields, ...over.fields }, stages: mergedStages(list(whole.stages), list(over.stages)),
-    pictures: whole.pictures ? { ...whole.pictures, ...keptFor(over.pictures) } : null,
+    pictures: whole.pictures ? picturesFor(whole.pictures, over.pictures) : null,
     screens: screens.filter((screen) => screen.hide !== true).map((screen) => ({ ...screen, on: list(screen.on).length > 0 ? screen.on : usualSizes(screen) })), checklists,
   };
 };
@@ -86,7 +88,7 @@ const recipesIn = (layout) => {
   const note = (recipe, where) => { if (recipe !== undefined) found.push({ recipe, where }); };
   for (const screen of layout.screens) {
     const block = BLOCKS[screen.block]; if (block === undefined) continue;
-    for (const name of [...block.needs, ...block.uses]) note(screen[name], `the screen "${screen.name}"`);
+    for (const name of [...needsOf(screen), ...block.uses]) note(screen[name], `the screen "${screen.name}"`);
     for (const action of list(screen.actions)) note(action.runs, `the button "${action.name}"`);
     if (screen.then !== undefined) note(screen.then.runs, `the button "${screen.then.name}"`);
     if (screen.answers !== undefined) note(screen.answers.runs, `"answers" on the screen "${screen.name}"`);
@@ -103,6 +105,7 @@ const shapes = (raw) => {
   const listOf = (value, where, what = isObject, words = 'objects, each in braces') => { if (value === undefined || (Array.isArray(value) && value.every(what))) return true; wrong.push(`${where} has to be a list of ${words}.`); return false; };
   const text = (value) => typeof value === 'string';
   for (const part of ['words', 'look', 'fields', 'pictures', 'checklists']) object(raw[part], part);
+  object(raw.pictures?.papers, 'pictures.papers');
   if (object(raw.look, 'look') && object(raw.look?.colors, 'look.colors')) for (const [theme, colours] of Object.entries(raw.look?.colors ?? {})) object(colours, `look.colors.${theme}`);
   listOf(raw.stages, 'stages');
   if (listOf(raw.screens, 'screens')) for (const screen of list(raw.screens)) {
@@ -127,6 +130,7 @@ const slips = (raw, layout, pack) => {
   const only = (value, kind, where, more = []) => { if (isObject(value)) for (const name of Object.keys(value)) if (![...CAN_SAY[kind], ...more].includes(name)) wrong.push(`${where} says "${name}", which means nothing there. It can say: ${[...CAN_SAY[kind], ...more].join(', ')}.`); };
   only(raw, 'layout', 'The layout'); only(raw.look, 'look', 'look'); only(raw.pictures, 'pictures', 'pictures');
   for (const [name, field] of Object.entries(raw.fields ?? {})) only(field, 'field', `fields.${name}`);
+  if (!isWhole(raw)) for (const of of Object.keys(raw.pictures?.papers ?? {})) if (!Object.hasOwn(pack?.pictures?.papers ?? {}, of)) wrong.push(`pictures.papers names "${of}", which the pack does not have. It has: ${Object.keys(pack?.pictures?.papers ?? {}).join(', ') || 'none'}.`);
   for (const stage of list(raw.stages)) { only(stage, 'stage', `The stage "${stage?.id}"`); if (stage?.after !== undefined && list(pack?.stages).some((one) => one.id === stage.id)) wrong.push(`The stage "${stage.id}" is not your own, so it stays where it is: leave "after" out.`); }
   for (const screen of list(raw.screens)) {
     const whole = layout.screens.find((one) => one.id === screen?.id) ?? screen, block = BLOCKS[whole?.block], where = `The screen "${whole?.name ?? whole?.id}"`; if (block === undefined) continue;
@@ -163,6 +167,8 @@ export const layoutProblems = (raw, { pack = null, recipes = null, strict = fals
   if (strict) wrong.push(...slips(raw, layout, pack));
   for (const name of ['keep_video_days', 'keep_photo_days']) { const days = layout.pictures?.[name]; if (days !== undefined && !(Number.isInteger(days) && days >= 0 && days <= 36_500)) wrong.push(`pictures.${name} has to be a number of days, or 0 to keep them for good.`); }
 
+  for (const [of, heading] of Object.entries(layout.pictures?.papers ?? {})) if (!/^[a-z0-9][a-z0-9_-]*$/.test(of) || typeof heading !== 'string' || heading.trim() === '') wrong.push(`pictures.papers has to give what each paper is called, by a word of small letters, digits and hyphens. "${of}" is not so.`);
+
   for (const [name, field] of Object.entries(layout.fields)) if (typeof field !== 'string' && !(isObject(field) && (field.label === undefined || typeof field.label === 'string'))) wrong.push(`fields.${name} has to be the words for the field, or an object with a "label".`);
 
   for (const stages of [layout.stages, ...layout.screens.map((screen) => list(screen.stages))]) {
@@ -182,7 +188,7 @@ export const layoutProblems = (raw, { pack = null, recipes = null, strict = fals
     if (target === undefined) return;
     const screen = layout.screens.find((s) => s.id === target);
     if (screen === undefined) wrong.push(`${where} opens "${target}", and there is no screen with that id. There are: ${[...screenIds].join(', ')}.`);
-    else if (BLOCKS[screen.block]?.thing !== true) wrong.push(`${where} opens "${screen.name}", which does not show one thing. It has to be a page, a checklist, lines or a message.`);
+    else if (!ofThing(screen)) wrong.push(`${where} opens "${screen.name}", which does not show one thing. It has to be a page, a checklist, lines, a message, or a form that says what it reads the thing "from".`);
   };
   if (screenIds.size < layout.screens.length) wrong.push('Two screens have the same id, or one has none.');
   for (const screen of layout.screens) {
@@ -204,7 +210,9 @@ export const layoutProblems = (raw, { pack = null, recipes = null, strict = fals
       if (action.opens === undefined && action.runs === undefined) wrong.push(`The button "${action.name}" has to say what it "runs", what it "opens", or both.`);
       opens(action.opens, `The button "${action.name}"`);
       if (action.stage !== undefined && action.stage !== 'next' && !ids.has(action.stage)) wrong.push(`The button "${action.name}" moves to "${action.stage}", which is not a stage.`);
-      if (action.until !== undefined && (typeof action.until !== 'string' || action.until === '')) wrong.push(`The button "${action.name}": "until" has to be the name of a fact.`);
+      for (const part of ['until', 'once']) if (action[part] !== undefined && (typeof action[part] !== 'string' || action[part] === '')) wrong.push(`The button "${action.name}": "${part}" has to be the name of a fact.`);
+      if (action.about !== undefined && !(typeof action.about === 'string' && action.about.includes('{id}') && action.opens !== undefined && action.runs === undefined)) wrong.push(`The button "${action.name}": "about" has to be the id of what it opens, with {id} in it for the id of the thing, and the button "opens" it and runs nothing.`);
+      if (action.quiet !== undefined && typeof action.quiet !== 'boolean' && !(Array.isArray(action.quiet) && action.quiet.every((recipe) => typeof recipe === 'string'))) wrong.push(`The button "${action.name}": "quiet" has to be true, or a list of recipes.`);
       if (action.closed !== undefined && typeof action.closed !== 'boolean') wrong.push(`The button "${action.name}": "closed" has to be true, or left out.`);
       for (const stage of [...list(action.stages), ...list(action.main)]) if (!ids.has(stage)) wrong.push(`The button "${action.name}" is for the stage "${stage}", which is not there.`);
     }
@@ -231,7 +239,7 @@ export const ranFrom = (layout, board) => {
   const near = new Set([board.opens]);
   for (const one of layout.screens) {
     if (one.opens === board.opens && one.block !== 'board') near.add(one.id);
-    if (one.id === board.opens) for (const action of list(one.actions)) if (action.opens !== undefined && action.runs === undefined) near.add(action.opens);
+    if (one.id === board.opens) for (const action of list(one.actions)) if (staysWith(action)) near.add(action.opens);
   }
   return recipesOf({ screens: layout.screens.filter((one) => near.has(one.id)), fields: {}, pictures: null });
 };
@@ -249,7 +257,7 @@ export const appNeeds = (layouts) => {
 /** The layout as one key may use it: the screens whose recipes it has, and in them only the buttons it can press. */
 export const layoutFor = (layout, tools) => {
   const has = (recipe) => recipe !== undefined && tools.has(recipe);
-  const open = layout.screens.filter((screen) => (BLOCKS[screen.block]?.needs ?? ['?']).every((name) => has(screen[name])));
+  const open = layout.screens.filter((screen) => BLOCKS[screen.block] !== undefined && needsOf(screen).every((name) => has(screen[name])));
   const shown = new Set(open.map((screen) => screen.id));
   const screens = open.map((screen) => {
     const mine = { ...screen };
@@ -262,5 +270,6 @@ export const layoutFor = (layout, tools) => {
     return mine;
   });
   const pictures = layout.pictures && has(layout.pictures.runs) ? { ...layout.pictures, ...(has(layout.pictures.changes) ? {} : { changes: undefined }) } : null;
-  return { ...layout, screens, pictures };
+  // Whoever may take no pictures still sees them, and which of them are papers.
+  return { ...layout, screens, pictures, papers: layout.pictures?.papers ?? {} };
 };

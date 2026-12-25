@@ -5,7 +5,7 @@
   "ttl": 0,
   "metadata": {
     "name": "Add a picture of a car",
-    "description": "Use “Add a picture of a car” in Recued. Only for the shop app: it records a photo or a video the app has just saved in the shop’s folder. It keeps the file’s name and fingerprint, what it shows and who took it. Recued never holds the file itself.",
+    "description": "Use “Add a picture of a car” in Recued. Only for the shop app: it records a photo or a video the app has just saved in the shop’s folder, or a page of the shop’s own invoice, which may be a PDF. It keeps the file’s name and fingerprint, what it shows and who took it. The file itself stays in that folder.",
     "author": "recued-workshop",
     "supported_platforms": [],
     "recipe_bundle": "recued-workshop/auto-repair",
@@ -47,7 +47,8 @@
       "type": "enum",
       "options": [
         "photo",
-        "video"
+        "video",
+        "pdf"
       ],
       "default": "photo"
     },
@@ -55,7 +56,7 @@
       "label": "What it shows",
       "type": "string",
       "default": "",
-      "help": "The checklist and point, such as “inspection/Front pads”, or “reception”."
+      "help": "The checklist and point, such as “inspection/Front pads”, “reception”, or “invoice” for the shop’s own."
     },
     "caption": {
       "label": "Caption",
@@ -121,8 +122,57 @@
     },
     {
       "id": "left",
-      "guard": "{{step.visit.record.archived}} equal true",
+      "transform": "all",
+      "conditions": [
+        "{{step.visit.record.archived}} equal true",
+        "{{config.of}} not_equal invoice"
+      ],
+      "fail_on": "{{step.left}} equal true",
       "fail_reason": "This car has left the shop, so its visit cannot change any more."
+    },
+    {
+      "id": "of_paper",
+      "transform": "compare",
+      "left": "{{config.of}}",
+      "operator": "equal",
+      "right": "invoice"
+    },
+    {
+      "id": "invoice",
+      "op": "recued-workshop.auto-repair.invoice.get",
+      "args": {
+        "id": "{{step.visit.record.id}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.of_paper}} equal false"
+    },
+    {
+      "id": "own_there",
+      "transform": "all",
+      "conditions": [
+        "{{step.invoice.record.made}} equal true",
+        "{{step.invoice.record.made_in}} is_empty"
+      ]
+    },
+    {
+      "id": "paper_of",
+      "transform": "all",
+      "conditions": [
+        "{{step.of_paper}} equal true",
+        "{{step.own_there}} equal false"
+      ],
+      "fail_on": "{{step.paper_of}} equal true",
+      "fail_reason": "The invoice this belongs to was taken off the car again."
+    },
+    {
+      "id": "pdf_of",
+      "transform": "all",
+      "conditions": [
+        "{{config.kind}} equal pdf",
+        "{{step.of_paper}} equal false"
+      ],
+      "fail_on": "{{step.pdf_of}} equal true",
+      "fail_reason": "Only an invoice can be a PDF."
     },
     {
       "id": "incomplete",

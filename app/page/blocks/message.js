@@ -4,7 +4,7 @@ import { namesIn, textFor } from '../fill.js';
 import { boardOf, stagesOf } from '../screens.js';
 import { typedAddress, waysTo } from '../share.js';
 import { button, h, icon, note, sheet, sure, timeOf, working } from '../ui.js';
-import { factList } from './page.js';
+import { factList, notYet } from './page.js';
 
 export const message = (ctx) => {
   const { app, say, fmt, layout, screen, id } = ctx, board = boardOf(layout, screen), stages = stagesOf(layout, screen);
@@ -16,7 +16,7 @@ export const message = (ctx) => {
   let links = null, filled = null, noting = false, last = '';
 
   const shopOf = (thing) => thing.values?.shop || layout.name;
-  const needsLinks = (thing) => namesIn(thing.text).some((name) => name === 'link' || name === 'book');
+  const needsLinks = (thing) => (thing.files ?? []).length > 0 || namesIn(thing.text).some((name) => name === 'link' || name === 'book');
   const getLinks = async (thing) => {
     const got = await ctx.link(thing.about?.id ?? id);
     links = got.ok ? { link: got.url, book: got.book, none: got.none === true } : { problem: got.say ?? app.reason(got.why) }; ctx.again();
@@ -47,32 +47,35 @@ export const message = (ctx) => {
   const draw = (thing, next) => {
     if (head.parentNode !== el) el.replaceChildren(head, told, write, facts, quiet);
     app.title(thing.title);
-    const stage = stages.find((one) => one.id === thing.stage), over = Boolean(thing.told) || thing.closed === true, about = layout.screens.find((one) => one.id === thing.about?.screen), phoned = String(thing.phone ?? '').trim() !== '';
+    const stage = stages.find((one) => one.id === thing.stage), over = Boolean(thing.told) || thing.closed === true, listed = stage !== undefined, about = layout.screens.find((one) => one.id === thing.about?.screen), phoned = String(thing.phone ?? '').trim() !== '', opens = (kind) => about && button(say('message_open', { screen: about.name }), () => ctx.go(about.id, thing.about.id), { kind });
     head.replaceChildren(h('h2', { class: 'thing-title' }, thing.title), h('div', { class: 'row' }, stage && h('span', { class: 'chip accent' }, stage.name)));
     told.hidden = !over;
     told.replaceChildren(...[
       thing.told && h('p', { class: 'noted' }, icon('check'), h('span', {}, h('strong', {}, thing.told.what), h('small', {}, thing.told.who, ', ', timeOf(fmt, thing.told.at)))),
       thing.closed && h('p', { class: 'lead' }, thing.say || say('closed')),
-      over && (next ? button(say('message_next', { what: next[board?.card?.title] ?? say('thing') }), () => ctx.go(screen.id, next.id), { kind: 'main large' }) : h('p', { class: 'help' }, board?.empty ?? say('nothing_now'))),
+      // One that is on no list was written from the thing itself, and there the person goes on.
+      over && !listed && opens('main large'), over && listed && (next ? button(say('message_next', { what: next[board?.card?.title] ?? say('thing') }), () => ctx.go(screen.id, next.id), { kind: 'main large' }) : h('p', { class: 'help' }, board?.empty ?? say('nothing_now'))),
     ].filter(Boolean));
 
     write.hidden = over; box.disabled = links === null; box.placeholder = links === null ? say('wait') : '';
     if (links !== null) { const text = textFor(thing, { fmt, shop: shopOf(thing), links }); if (filled === null || box.value === filled) { box.value = text; filled = text; } }
-    help.replaceChildren(...[links?.none && needsLinks(thing) && h('p', { class: 'help' }, say('message_no_link')), links?.problem && h('p', { class: 'help' }, `${links.problem} `, button(say('try_again'), () => { links = null; update(); }, { kind: 'quiet' }))].filter(Boolean));
+    // With no page to open them on, words alone bring nobody the files a message is about.
+    const nowhere = links?.none === true && (thing.files ?? []).length > 0;
+    help.replaceChildren(...[links?.none && needsLinks(thing) && h('p', { class: 'help' }, say(nowhere ? 'message_nowhere' : 'message_no_link')), links?.problem && h('p', { class: 'help' }, `${links.problem} `, button(say('try_again'), () => { links = null; update(); }, { kind: 'quiet' }))].filter(Boolean));
     const leave = (how, name) => h('a', { class: 'button large', href: '#', data: { way: how }, ...(how === 'whatsapp' ? { target: '_blank', rel: 'noopener noreferrer' } : {}), onclick: (event) => { if (isEmpty()) event.preventDefault(); else void did(how, name, true); } }, h('span', {}, say(name)));
     const called = button(say('message_called'), () => void working(called, () => did('call', 'message_called')), { kind: 'large' });
-    const all = links === null ? [] : [phoned && leave('text', 'offer_text'), phoned && leave('whatsapp', 'offer_whatsapp'), screen.emails && button(say('offer_email'), () => { if (!isEmpty()) void email(thing); }, { kind: 'large' }), called].filter(Boolean);
+    const all = links === null ? [] : [phoned && !nowhere && leave('text', 'offer_text'), phoned && !nowhere && leave('whatsapp', 'offer_whatsapp'), screen.emails && !nowhere && button(say('offer_email'), () => { if (!isEmpty()) void email(thing); }, { kind: 'large' }), called].filter(Boolean);
     all[0]?.classList.add('main'); ways.replaceChildren(...all); point();
 
     facts.replaceChildren(h('h2', {}, say('facts')), factList(ctx, thing));
     const small = (name, how, ask) => { const one = button(say(name), () => void working(one, async () => { if (!ask || await sure(say, say(ask), say(name))) await did(how, name); }), { kind: 'quiet' }); return one; };
-    quiet.replaceChildren(h('h2', {}, say('more')), h('div', { class: 'row' }, [!over && small('message_skip', 'skip'), !over && thing.offer === true && small('message_never', 'never', 'message_never_sure'), thing.told && small('message_undo', 'undo'), about && button(say('message_open', { screen: about.name }), () => ctx.go(about.id, thing.about.id), { kind: 'quiet' })]));
+    quiet.replaceChildren(h('h2', {}, say('more')), h('div', { class: 'row' }, [!over && listed && small('message_skip', 'skip'), !over && thing.offer === true && small('message_never', 'never', 'message_never_sure'), thing.told && small(listed ? 'message_undo' : 'message_again', 'undo'), (listed || !over) && opens('quiet')]));
   };
   const update = () => {
     const thing = ctx.thing(); if (thing && links === null) { if (needsLinks(thing)) { if (!update.asked) { update.asked = true; void getLinks(thing).finally(() => { update.asked = false; }); } } else links = {}; }
     const next = thing && nextOf(thing), now = JSON.stringify([thing, links, next?.id, ctx.problem()?.why]);
     if (now === last) return; last = now;
-    if (thing) draw(thing, next); else el.replaceChildren(h('p', { class: 'empty' }, ctx.problem() ? ctx.problem().say ?? app.reason(ctx.problem().why) : say('wait')), ...(ctx.problem() ? [button(say('try_again'), () => void ctx.reload())] : []));
+    if (thing) draw(thing, next); else el.replaceChildren(...notYet(ctx));
   };
   update();
   // What comes next is on the board, so it is drawn again when that changes.

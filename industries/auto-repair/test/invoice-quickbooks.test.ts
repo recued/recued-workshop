@@ -230,6 +230,6 @@ describe('what the owner says of their QuickBooks', () => {
     expect((await shop.owner('set-repair-shop-rates', { currency: 'EUR' })).errors).toEqual([]); await agreed('a'); expect((await invoice('a')).errors.join()).toContain('in another currency by now');
     // What was made before says which money it is in, beside prices in another one. The owner reads it in Recued as well.
     expect((await anna.call('see-car', { id: 'b' })).answer.facts).toContainEqual({ name: 'invoice_total', label: 'Invoiced', value: '168.92 GBP' });
-    const card = await shop.owner('show-car-visit', { id: 'b' }); expect(card.errors).toEqual([]); expect(card.raw).toContain('QuickBooks 1043'); expect(card.raw).toContain('168.92 GBP');
+    const card = await shop.owner('show-car-visit', { id: 'b' }); expect(card.errors).toEqual([]); for (const says of ['QuickBooks 1043', '£168.92']) expect(card.raw).toContain(says);
   });
 });

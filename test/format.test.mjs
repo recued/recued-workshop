@@ -51,5 +51,6 @@ describe('what the person reads', () => {
     const zone = process.env.TZ;
     try { for (const tz of ['Pacific/Kiritimati', 'Pacific/Pago_Pago', 'Europe/Madrid']) { process.env.TZ = tz; const f = fmt('en'); assert.equal(f.day(today()), 'today', tz); assert.equal(f.day('2020-03-05'), 'Mar 5, 2020', tz); assert.equal(f.isLate(today()), false, tz); assert.equal(f.isLate('2020-03-05'), true, tz); } } finally { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; }
   });
-  it('nothing where there is nothing', () => { const f = fmt('en'); for (const none of [null, undefined, '']) assert.deepEqual([f.at(none), f.money(none), f.number(none), f.plain(none), f.day(none), f.when(none)], ['', '', '', '', '', '']); });
+  it('as an amount to type over: both digits of the cents, and none where there are none', () => { assert.deepEqual(['96.8000', 96.8, '96.85', '80.0000', 0.5, -3.1, 1200, 12.345].map(fmt('en').amount), ['96.80', '96.80', '96.85', '80', '0.50', '-3.10', '1200', '12.345']); assert.equal(fmt('es').amount('96.8000'), '96,80'); });
+  it('nothing where there is nothing', () => { const f = fmt('en'); for (const none of [null, undefined, '']) assert.deepEqual([f.at(none), f.money(none), f.number(none), f.plain(none) || f.amount(none), f.day(none), f.when(none)], ['', '', '', '', '', '']); });
 });

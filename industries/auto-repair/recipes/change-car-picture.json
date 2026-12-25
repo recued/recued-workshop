@@ -5,7 +5,7 @@
   "ttl": 0,
   "metadata": {
     "name": "Change a picture of a car",
-    "description": "Use “Change a picture of a car” in Recued. Only for the shop app: it changes a picture’s caption, whether the driver may see it, or takes it off the car. The app then deletes its file. A picture the driver was sent with a quotation stays, because what was sent never changes.",
+    "description": "Use “Change a picture of a car” in Recued. Only for the shop app: it changes a picture’s caption, whether the driver may see it, or takes it off the car. The app then deletes its file. A picture the driver was sent with a quotation stays, because what was sent never changes. A page of the shop’s own invoice can still be changed when the car is gone.",
     "author": "recued-workshop",
     "supported_platforms": [],
     "recipe_bundle": "recued-workshop/auto-repair",
@@ -94,17 +94,22 @@
       "fail_reason": "This car is not in the shop’s list."
     },
     {
-      "id": "left",
-      "guard": "{{step.visit.record.archived}} equal true",
-      "fail_reason": "This car has left the shop, so its visit cannot change any more."
-    },
-    {
       "id": "found",
       "op": "recued-workshop.auto-repair.picture.get",
       "args": {
         "id": "{{config.picture}}"
       },
       "cache": "fresh"
+    },
+    {
+      "id": "left",
+      "transform": "all",
+      "conditions": [
+        "{{step.visit.record.archived}} equal true",
+        "{{step.found.record.of}} not_equal invoice"
+      ],
+      "fail_on": "{{step.left}} equal true",
+      "fail_reason": "This car has left the shop, so its visit cannot change any more."
     },
     {
       "id": "picture_there",
@@ -252,24 +257,38 @@
       ]
     },
     {
+      "id": "of_paper",
+      "transform": "compare",
+      "left": "{{step.found.record.of}}",
+      "operator": "equal",
+      "right": "invoice"
+    },
+    {
+      "id": "noun",
+      "transform": "ternary",
+      "if": "{{step.of_paper}}",
+      "then": "a page of the invoice",
+      "else": "a picture"
+    },
+    {
       "id": "did",
       "transform": "filter",
       "array": [
         {
           "is": "{{step.takes_off}}",
-          "what": "Took a picture off"
+          "what": "Took {{step.noun}} off"
         },
         {
           "is": "{{step.hidden}}",
-          "what": "Hid a picture from the driver"
+          "what": "Hid {{step.noun}} from the driver"
         },
         {
           "is": "{{step.let_see}}",
-          "what": "Let the driver see a picture"
+          "what": "Let the driver see {{step.noun}}"
         },
         {
           "is": true,
-          "what": "Wrote what a picture shows"
+          "what": "Wrote what {{step.noun}} shows"
         }
       ],
       "field": "is",

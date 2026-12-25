@@ -1,5 +1,6 @@
 /** The only part of the app that is open to the internet: the page where anybody books a time (book.mjs), and the one behind a customer's link.
  *  It runs with a key of its own, which can book, open one visit whose link it was given, take what its customer says, and nothing else. */
+import { papersIn } from '../page/screens.js';
 import { makeSay } from '../page/words.js';
 import { forAnybody, makeBook } from './book.mjs';
 import { calendarOf } from './calendar.mjs';
@@ -21,6 +22,8 @@ export const wayOf = ({ stages }, { stage, counts_as }, offer) => {
   return { n: shown.indexOf(at) + 1, of: shown.length, tells: (offer === 'shut' && pack?.by_hand === false) || (offer === 'open' && tells === last) ? undefined : tells };
 };
 
+/** A name for a file that is kept outside the page, in any letters. */
+const named = (name) => ({ 'content-disposition': `inline; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}` });
 /** So long can a question be. The page lets nobody type more, so nothing of it is cut off unseen. */
 const QUESTION = 500;
 /** What is kept of something that waits for the owner: what the page shows of it. */
@@ -71,10 +74,11 @@ export const makeCustomer = ({ shop, door, pictures, secrets, config, files, wai
     // It is there, whatever is known of the run that made it.
     if (said?.of === 'book' && !said.done) { waits.told('book', page.hash); said = undefined; }
     if (opened.size > 2000) opened.delete(opened.keys().next().value);
-    opened.set(page.hash, { at: now(), layout: page.id, pictures: new Set((got.answer?.shown?.pictures ?? []).map((p) => p.id)) });
-    const { visit, ...rest } = got.answer ?? {}, { stage, counts_as, ...about } = visit ?? {}, { offer, yes, chosen } = waits.get('answer', page.hash) ?? {}, held = offer !== undefined && offer === rest.offer ? { yes, chosen } : undefined;
+    const { visit, papers: given, ...rest } = got.answer ?? {}, papers = (given ?? []).map((one) => ({ ...one, name: papersIn(page.layout)[one.of] ?? '' }));
+    opened.set(page.hash, { at: now(), layout: page.id, pictures: new Set((rest.shown?.pictures ?? []).map((p) => p.id)), pages: new Map(papers.flatMap(({ name: heading, number, files = [] }) => files.map((one) => [one.id, [heading, number].filter(Boolean).join(' ')]))) });
+    const { stage, counts_as, ...about } = visit ?? {}, { offer, yes, chosen } = waits.get('answer', page.hash) ?? {}, held = offer !== undefined && offer === rest.offer ? { yes, chosen } : undefined;
     const offered = !rest.state || rest.state === 'accepted' ? undefined : rest.state === 'sent' && !rest.over && !rest.changing && held === undefined ? 'open' : 'shut';
-    return reply({ ...rest, ...(visit ? { visit: { ...about, way: wayOf(page.layout, { stage, counts_as }, offered) } } : {}) }, { held, waits: change && { do: change.do, when: change.when } });
+    return reply({ ...rest, ...(papers.length > 0 ? { papers } : {}), ...(visit ? { visit: { ...about, way: wayOf(page.layout, { stage, counts_as }, offered) } } : {}) }, { held, waits: change && { do: change.do, when: change.when } });
   };
 
   /** What the page behind a link can send: the recipe it runs, and exactly what goes to it. */
@@ -118,12 +122,13 @@ export const makeCustomer = ({ shop, door, pictures, secrets, config, files, wai
     if (what === 'p' && isId(id) && req.method === 'GET') {
       if (!pictureCalls(from(req))) throw new Refused(429, { ok: false, why: 'busy' });
       let seen = opened.get(hashOf(link));
-      if (seen === undefined || now() - seen.at > 600_000) { const page = await pageOf(link); if (page.why || !(await show(page)).ok) throw new Refused(404, { why: 'link' }); seen = opened.get(page.hash); }
-      // A customer sees only the pictures in the version they were sent.
-      if (!seen?.pictures.has(id)) throw new Refused(404, { why: 'gone' });
+      // The shop may have taken a page of a paper back a moment ago.
+      if (seen === undefined || now() - seen.at > (seen.pages.has(id) ? 15_000 : 600_000)) { const page = await pageOf(link); if (page.why || !(await show(page)).ok) throw new Refused(404, { why: 'link' }); seen = opened.get(page.hash); }
+      // A customer sees only the pictures in the version they were sent, and the papers that are theirs.
+      if (!seen?.pictures.has(id) && !seen?.pages.has(id)) throw new Refused(404, { why: 'gone' });
       const file = size === 'small' ? await pictures.small(seen.layout, id) : await pictures.find(seen.layout, id);
       if (file === null) throw new Refused(404, { why: 'gone' });
-      return sendFile(req, res, file, PRIVATE);
+      return sendFile(req, res, file, { ...PRIVATE, ...(file.type === 'application/pdf' && seen.pages.get(id) ? named(`${seen.pages.get(id)}.pdf`) : {}) });
     }
 
     if (!may(req)) throw new Refused(429, refusal('busy'));

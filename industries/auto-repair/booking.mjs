@@ -8,7 +8,7 @@
 import {
   ANSWER, BY, CLEAR, SHOP, all, any, asNumber, either, entity, filled, first, fresh, guard, logged, notGone, numbers, object, operation, orElse, pageOnly, recipe, settings, staffOnly, sure, text, yesNo,
 } from '../../shared/parts.mjs';
-import { C, DEPENDS, DETAILS, LINK, SEEN, SLUG, TAP, THING, VERSION, count, is, linkGiven, linkOp, needed, now, priced, printOf, staff, stays, tapped, theDoor, today } from './steps.mjs';
+import { C, DEPENDS, DETAILS, LINK, OURS, SEEN, SLUG, TAP, THING, VERSION, amountsRead, count, is, linkGiven, linkOp, needed, now, priced, printOf, staff, stays, tapped, theDoor, today } from './steps.mjs';
 import { NEW_SERVICE, PRICES, TIMES } from './usual.mjs';
 
 /* ── The tables ───────────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -403,14 +403,14 @@ const saveService = recipe({
     { id: 'made', op: C('service.create'), skip_when: '{{step.before.record}} is_not_null', args: { id: '{{step.service_id}}', values: '{{step.values}}' } },
     ...asNumber('price_now', '{{step.price_read}}'), asItWas(['name', 'help', 'price_from', 'a_day', 'until', 'asks_first', 'off'], '{{step.price_now}} equal {{step.price_was}}'), any('no_change', '{{step.before.record}} is_null', '{{step.same}} equal true'),
     { id: 'changed', op: C('service.update'), skip_when: '{{step.no_change}} equal true', args: { id: '{{step.service_id}}', expected_version: VERSION, expected_revision: '{{step.before.record._record.revision}}', set: '{{step.values}}', unset: [] } }, first('after', '{{step.made.record}}', '{{step.changed.record}}', '{{step.before.record}}'),
-    ...asNumber('price_shown', '{{step.after.price}}'), { id: 'card', transform: 'to_summary', fields: [{ label: 'Service', value: '{{step.after.name}}' }, { label: 'Price', value: '{{step.price_shown}}' }, { label: 'At most a day', value: '{{step.after.a_day}}' }, { label: 'Only until', value: '{{step.after.until}}' }, { label: 'Not offered any more', value: '{{step.after.off}}' }] }],
+    { id: 'card', transform: 'to_summary', fields: [{ label: 'Service', value: '{{step.after.name}}' }, { label: 'Price', value: '{{step.after.price:currency}}', ...OURS }, { label: 'At most a day', value: '{{step.after.a_day}}' }, { label: 'Only until', value: '{{step.after.until}}' }, { label: 'Not offered any more', value: '{{step.after.off}}' }] }],
   output: [{ type: 'summary', source: 'step.card' }],
 });
 const listServices = recipe({
   id: 'list-booking-services', pack: SLUG, name: 'Services drivers can book', tags: ['shop', 'bookings', 'services', 'prices'], depends_on: [DEPENDS[0]],
   description: 'It lists what a driver can choose on the booking page, with prices and limits, and what is no longer offered. Open one to change it.',
-  steps: [fresh('found', C('service.search'), { sort: '_record.created_at', limit: 100 }),
-    map('rows', 'found.records', { id: '{{item.id}}', name: '{{item.name}}', price: '{{item.price | number}}', price_from: '{{item.price_from}}', a_day: '{{item.a_day}}', until: '{{item.until}}', asks_first: '{{item.asks_first}}', off: '{{item.off}}', actions: [{ kind: 'recipe.run', label: 'Change', recipe_id: 'save-booking-service', config: { service: '{{item.id}}' } }] }),
+  steps: [fresh('found', C('service.search'), { sort: '_record.created_at', limit: 100 }), fresh('rates', C('rates.get'), { id: 'shop' }), ...amountsRead('priced', '{{step.found.records}}', ['price']),
+    map('rows', 'priced', { id: '{{item.id}}', name: '{{item.name}}', price: '{{item.price_read}}', price_from: '{{item.price_from}}', a_day: '{{item.a_day}}', until: '{{item.until}}', asks_first: '{{item.asks_first}}', off: '{{item.off}}', actions: [{ kind: 'recipe.run', label: 'Change', recipe_id: 'save-booking-service', config: { service: '{{item.id}}' } }] }),
     { id: 'table', transform: 'to_table', array: '{{step.rows}}', columns: [{ field: 'name', label: 'Service' }, { field: 'price', label: 'Price' }, { field: 'price_from', label: 'Lowest price' }, { field: 'a_day', label: 'At most a day' }, { field: 'until', label: 'Only until' }, { field: 'asks_first', label: 'Confirmed first' }, { field: 'off', label: 'Not offered' },
       { field: 'id', label: 'Service id' }, { field: 'actions', label: 'Actions', type: 'action' }] }],
   output: [{ type: 'table', source: 'step.table' }],

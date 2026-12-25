@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import sharp from 'sharp';
 import { makeOld } from '../app/server/old.mjs';
+import { LARGEST_PDF } from '../app/page/screens.js';
+import { WORDS } from '../app/page/words.js';
 import { forgetPlace, isId, makePictures, sendFile } from '../app/server/pictures.mjs';
 import { isClosed } from './helpers/strangers.mjs';
 
@@ -81,6 +83,23 @@ describe('a video', () => {
   });
 });
 
+describe('a PDF', () => {
+  const pdf = (before = '') => Buffer.concat([Buffer.from(`${before}%PDF-1.7\n`), Buffer.alloc(3000, 65), Buffer.from('\n%%EOF')]), paper = { paper: true };
+  it('is kept as it came where a paper may be one, and is one file however often it is sent', async () => {
+    for (const [id, bytes] of [['picture-0002', pdf()], ['picture-0003', pdf('something a program wrote first\n')]]) {
+      const parts = await send(id, bytes), first = await pictures.keep('shop', id, parts, paper), again = await pictures.keep('shop', id, parts, paper), found = await pictures.find('shop', id);
+      assert.deepEqual([first.ok, first.fresh, first.kind, first.name, again.kind, again.fresh, again.fingerprint === first.fingerprint], [true, true, 'pdf', `shop/${id}.pdf`, 'pdf', undefined, true]); assert.equal(found.type, 'application/pdf'); assert.ok(readFileSync(found.path).equals(bytes)); assert.equal(await pictures.small('shop', id), null);
+    }
+    await pictures.remove('shop', 'picture-0002'); assert.deepEqual(readdirSync(join(folder, 'shop')), ['picture-0003.pdf']);
+  });
+  it('⛔ is nothing anywhere else, and one that is too large is refused with a reason that says how large it can be', async () => {
+    assert.deepEqual(await pictures.keep('shop', ID, await send(ID, pdf())), { ok: false, reason: 'picture_unknown' }); assert.ok(!existsSync(join(folder, '.arriving', ID)));
+    const parts = await send(ID, Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(LARGEST_PDF)]), 5_000_000); assert.deepEqual(await pictures.keep('shop', ID, parts, paper), { ok: false, reason: 'picture_pdf_large' }); assert.ok(!existsSync(join(folder, '.arriving', ID)));
+    assert.ok(WORDS.picture_pdf_large.includes(`${LARGEST_PDF / 1e6} MB`));
+  });
+  it('a photo of a page is a photo there too', async () => { assert.equal((await pictures.keep('shop', ID, await send(ID, await photo(300, 400)), paper)).kind, 'photo'); });
+});
+
 it('⛔ an id that means something in a path is no id', () => { for (const id of ['../../etc/passwd', 'a/b-12345678', '..-1234567', 'short', 'UPPER-0001', 'a'.repeat(65), '', null, 7, 'pic\u0000ture-1']) assert.equal(isId(id), false, String(id)); assert.equal(isId(ID), true); });
 it('pieces nobody finished sending go after two weeks', async () => {
   await pictures.part('picture-old1', 0, Buffer.from('x')); await pictures.part('picture-new1', 0, Buffer.from('x')); const then = new Date(Date.now() - 15 * DAY); utimesSync(join(folder, '.arriving', 'picture-old1'), then, then);
@@ -101,5 +120,6 @@ describe('how long they are kept', () => {
   it('a thing that came back starts its days anew', async () => { const old = filled(); rows = ['t-2']; await old.tidy(); time += 80 * DAY; rows = ['t-1', 't-2']; await old.tidy(); rows = ['t-2']; time += 20 * DAY; await old.tidy(); time += 80 * DAY; await old.tidy(); assert.deepEqual(gone, []); });
   it('⛔ a board that could not be read, or was read long ago, deletes nothing', async () => { const old = filled(); rows = ['t-2']; await old.tidy(); time += 200 * DAY; for (const none of [null, Object.assign([], { old: true })]) { rows = none; await old.tidy(); } assert.deepEqual(gone, []); });
   it('as long as the shop says, photos too', async () => { settings = { keep_video_days: 0, keep_photo_days: 10 }; const old = filled(); rows = []; await old.tidy(); time += 11 * DAY; await old.tidy(); assert.deepEqual(gone, ['shop/photo-0001']); });
+  it('⛔ a paper for good, whatever the shop says of photos', async () => { settings = { keep_photo_days: 10 }; const old = filled(); old.add('shop', 'page-0001', 't-1', 'paper'); rows = []; await old.tidy(); time += 900 * DAY; await start().tidy(); assert.deepEqual(gone.sort(), ['shop/photo-0001', 'shop/video-0001', 'shop/video-0002']); });
   it('nothing is read when all is kept for good', async () => { settings = { keep_video_days: 0 }; await filled().tidy(); assert.equal(reads, 0); });
 });

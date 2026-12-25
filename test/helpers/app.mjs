@@ -18,6 +18,7 @@ export const TOOLS = {
   'see-free-times': { link: field() }, 'change-my-booking': { link: field(), do: field(), when: field(), was: field() }, 'see-bookings': {}, 'see-booking': { id: field() },
   'book-online': { tap: field(), link: field(), when: field(), service: field(), plate: field(), car: field(), customer_name: field(), customer_phone: field(), customer_email: field(), wrong: field() },
   'see-who-to-contact': {}, 'see-message': { id: field() }, 'note-contact': { id: field(), how: field() }, 'email-message': { id: field(), to: field(), subject: field(), body: field() },
+  'change-car-picture': { id: field(), picture: field(), seen: field('number'), remove: field('boolean') }, 'save-own-invoice': { id: field(), seen: field('number'), invoice_total: field('number'), remove: field('boolean') },
   'book-car': { tap: field(), link: field(), when: field(), plate: field() }, 'receive-car': { tap: field(), link: field(), plate: field() },
 };
 /** What the page of a repair shop shows of the coming days, before the app leaves out what is nobody's business. */

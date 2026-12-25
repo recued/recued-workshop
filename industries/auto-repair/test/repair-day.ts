@@ -13,7 +13,7 @@ import { closeShopFloors, shopFloor } from '../helpers/shop-floor.js';
 const PACKS = [shippedPack('shop-app'), shippedPack('auto-repair')], { publisher } = PACKS[0]!.manifest as unknown as { publisher: string };
 export const CAR = { publisher, pack_slug: 'auto-repair' }, APP = { publisher, pack_slug: 'shop-app' };
 const DESK = ['set-up-shop-phone', 'see-cars', 'see-car', 'receive-car', 'save-line', 'set-car-tax', 'send-quotation', 'record-answer', 'move-car', 'correct-car', 'hand-over-car', 'cancel-visit', 'add-car-picture', 'change-car-picture', 'save-check',
-  'see-free-times', 'see-bookings', 'see-booking', 'book-car', 'change-booking', 'notice-booking', 'end-booking', 'receive-booked-car', 'see-message', 'note-contact', 'email-message'];
+  'see-free-times', 'see-bookings', 'see-booking', 'book-car', 'change-booking', 'notice-booking', 'end-booking', 'receive-booked-car', 'see-message', 'note-contact', 'email-message', 'save-own-invoice'];
 const WORKSHOP = ['see-message', 'note-contact', 'set-up-shop-phone', 'see-cars', 'see-car', 'save-check', 'save-line', 'move-car', 'add-car-picture', 'change-car-picture'];
 export const PAGE = ['see-my-visit', 'answer-quotation', 'ask-the-shop', 'see-free-times', 'book-online', 'change-my-booking'];
 /** What an owner can say of the prices they type, in the words of the form. */

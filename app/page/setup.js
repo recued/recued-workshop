@@ -196,7 +196,6 @@ const people = () => {
 };
 
 /** A saved number as it would be typed. An amount has two places or none: 62.5 is shown as 62.50. */
-const shownNumber = (value) => fmt.plain(value).replace(/^(-?\d+[.,]\d)$/, (one) => `${one}0`);
 /** One of the names another service has, or one it did not list: a long list there is cut off, and the recipe looks the name up anyway. */
 const choiceOf = (one, id) => {
   const { value, choices } = one, all = value === '' || choices.some((each) => each.value === value) ? choices : [{ value }, ...choices], typed = h('input', { type: 'text', 'aria-label': `${one.label}: another one`, hidden: true });
@@ -210,7 +209,7 @@ const formOf = async (i, close, of) => {
     const id = `ask-${i}-${one.name}`, { type, options, value } = one; if (one.choices?.length > 0) return choiceOf(one, id);
     if (type === 'boolean') { const input = h('input', { type: 'checkbox', id, checked: value === true }); return { one, read: () => input.checked, el: h('div', { class: 'field check' }, input, h('label', { for: id }, one.label), one.help && h('p', { class: 'help' }, one.help)) }; }
     const number = type === 'number', input = options ? h('select', {}, options.map((option) => h('option', { value: option, selected: option === value }, option))) : type === 'long_text' ? h('textarea', { rows: Math.max(3, String(value ?? '').split('\n').length + 1), value: String(value ?? '') })
-      : h('input', { type: type === 'date' ? 'date' : 'text', inputmode: number ? 'decimal' : undefined, value: number ? shownNumber(value) : String(value ?? '') });
+      : h('input', { type: type === 'date' ? 'date' : 'text', inputmode: number ? 'decimal' : undefined, value: number ? fmt.amount(value) : String(value ?? '') });
     return { one, input, read: number ? () => { const typed = typedNumber(input.value, fmt.decimal); return typed === null ? '' : typed; } : () => input.value, el: field(id, one.label, input, one.help) };
   });
   const save = button('Save', () => {

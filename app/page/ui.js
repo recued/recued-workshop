@@ -19,7 +19,7 @@ export const h = (tag, props = {}, ...children) => {
 const PATHS = {
   back: 'M15 5l-7 7 7 7', close: 'M6 6l12 12M18 6L6 18', check: 'M5 12.5l4.5 4.5L19 7.5', plus: 'M12 5v14M5 12h14', more: 'M5 12h.01M12 12h.01M19 12h.01', next: 'M9 5l7 7-7 7',
   camera: 'M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 16.5a3.25 3.25 0 100-6.5 3.25 3.25 0 000 6.5z', video: 'M4 7h11v10H4zM15 11l5-3v8l-5-3', play: 'M8 5.5l11 6.5-11 6.5z', picture: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9h.01',
-  write: 'M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19zM13.5 7l3.5 3.5', calendar: 'M4.5 6h15v14h-15zM4.5 10.5h15M8.5 3.5V8M15.5 3.5V8', waiting: 'M12 7v5l3 2M12 21a9 9 0 100-18 9 9 0 000 18z', warn: 'M12 9v4M12 17h.01M10.3 4.3L2.8 17.5A2 2 0 004.5 20.5h15a2 2 0 001.7-3L13.7 4.3a2 2 0 00-3.4 0z', light: 'M13 3L5 14h6l-1 7 8-11h-6z', share: 'M12 15V4M8 7.5L12 4l4 3.5M6 12v8h12v-8', find: 'M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4', trash: 'M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13',
+  write: 'M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19zM13.5 7l3.5 3.5', calendar: 'M4.5 6h15v14h-15zM4.5 10.5h15M8.5 3.5V8M15.5 3.5V8', waiting: 'M12 7v5l3 2M12 21a9 9 0 100-18 9 9 0 000 18z', warn: 'M12 9v4M12 17h.01M10.3 4.3L2.8 17.5A2 2 0 004.5 20.5h15a2 2 0 001.7-3L13.7 4.3a2 2 0 00-3.4 0z', light: 'M13 3L5 14h6l-1 7 8-11h-6z', share: 'M12 15V4M8 7.5L12 4l4 3.5M6 12v8h12v-8', find: 'M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4', trash: 'M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13', paper: 'M6.5 3.5h7.5l4 4v13H6.5zM14 3.5v4h4M9.5 12.5h5M9.5 16h5',
 };
 export const icon = (name) => {
   const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
@@ -89,9 +89,15 @@ export const wear = (look, say) => {
 };
 export const logo = (look) => (look?.logo ? h('img', { class: 'logo', src: '/logo', alt: '', onerror: (event) => event.target.remove() }) : null);
 
+/** What a picture is called, and what stands in its place where there is no small one of it. */
+const KINDS = { photo: 'picture', video: 'video', pdf: 'paper' }, kindOf = (kind) => (Object.hasOwn(KINDS, kind) ? kind : 'photo');
+export const pictureName = (say, { kind, caption }) => caption || say(kindOf(kind));
+export const noStill = ({ kind }) => h('span', { class: 'no-still' }, icon(KINDS[kindOf(kind)]));
+/** A PDF is shown by the browser, which does so only on a page of its own. */
+export const pdfLink = (say, src, name) => h('a', { class: 'button plain', href: src, target: '_blank', rel: 'noopener' }, icon('paper'), h('span', {}, name || say('pdf_open')));
 /** One picture or video at a time, large. Closing it lets go of it. */
-export const showPicture = (say, { src, kind, caption }, more) => sheet(caption || say(kind === 'video' ? 'video' : 'photo'), () => {
+export const showPicture = (say, { src, kind, caption }, more) => sheet(pictureName(say, { kind, caption }), () => {
   const gone = () => el.replaceWith(h('p', { class: 'empty' }, say('picture_gone')));
-  const el = kind === 'video' ? h('video', { src, controls: true, playsinline: true, autoplay: true, preload: 'metadata', onerror: gone }) : h('img', { src, alt: caption || '', onerror: gone });
+  const el = kind === 'pdf' ? pdfLink(say, src) : kind === 'video' ? h('video', { src, controls: true, playsinline: true, autoplay: true, preload: 'metadata', onerror: gone }) : h('img', { src, alt: caption || '', onerror: gone });
   return h('div', { class: 'large-picture' }, el, more);
 }, { wide: true });

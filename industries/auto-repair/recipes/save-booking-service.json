@@ -760,18 +760,6 @@
       ]
     },
     {
-      "id": "price_shown_read",
-      "transform": "to_number",
-      "input": "{{step.after.price}}"
-    },
-    {
-      "id": "price_shown",
-      "transform": "ternary",
-      "if": "{{step.after.price}}",
-      "then": "{{step.price_shown_read}}",
-      "else": null
-    },
-    {
       "id": "card",
       "transform": "to_summary",
       "fields": [
@@ -781,7 +769,8 @@
         },
         {
           "label": "Price",
-          "value": "{{step.price_shown}}"
+          "value": "{{step.after.price:currency}}",
+          "currency": "{{step.rates.record.currency}}"
         },
         {
           "label": "At most a day",

@@ -40,7 +40,7 @@ Every part can be left out. The changes are one object and replace the earlier c
     { "id": "cars", "name": "The yard" },
     { "id": "receive", "hide": true }
   ],
-  "pictures": { "keep_video_days": 30 }
+  "pictures": { "keep_video_days": 30, "papers": { "invoice": "Bill" } }
 }
 ```
 
@@ -50,7 +50,7 @@ Every part can be left out. The changes are one object and replace the earlier c
 - **`checklists`**: name the points as the pack does. A renamed point keeps its history. `rename` works for a group too.
 - **`screens`**: by `id`. What you give replaces that part of the screen, so give a list as a whole.
 - **`pictures`**: `keep_video_days` (90 if not said) and `keep_photo_days` (0, which means for good). They count from the day
-  the thing leaves the board.
+  the thing leaves the board. `papers` gives those of the pack another heading, by the names the pack has for them. They are kept for good.
 
 ## The parts
 
@@ -66,8 +66,8 @@ done. The pages before anybody is signed in, and a customer's link that opens no
 
 **`fields`** say what a recipe's fields are called and how they are typed, by the field's name in the recipe. Either the
 words alone, or an object: `label`; `help`, a sentence under it (the recipe's own if you give none, `null` for no sentence at
-all); `long`, a box of several lines; `capitals`; `keyboard`, `tel` or `email`; `options`, other words for the values of a
-list; `choices`, a recipe whose rows, each with an `id` and a `name`, are what can be chosen, and what a thing has already
+all); `long`, a box of several lines; `capitals`; `money`, an amount, written with its cents; `keyboard`, `tel` or `email`;
+`options`, other words for the values of a list; `choices`, a recipe whose rows, each with an `id` and a `name`, are what can be chosen, and what a thing has already
 stays among them, named by its fact of the same name; `times`, a recipe that gives free times, to pick a day and a time from.
 With `times` go `of`, the field that says what the time is for, and `over`, a checkbox that lets a full one be chosen.
 
@@ -78,7 +78,9 @@ says what the pack's stage before it says. The last `tells` of all, that it is r
 has an offer to answer. The names of the stages are never shown to a customer.
 
 **`pictures`**, if the industry takes any: `runs`, the recipe that records a picture, and `changes`, the one that changes or
-removes it.
+removes it. `papers` names what is read rather than looked at, such as a bill: `{ "invoice": "Invoice" }`, the word its pictures have in `of`
+and the heading they stand under. A page of a paper is a photo or a PDF of up to 20 MB. It is shown apart from the other pictures, never goes
+along with an offer, and is kept for good.
 
 **`checklists`**, by name, each a list of groups: `{ "group": "Brakes", "points": ["Front pads", "Rear pads"] }`.
 
@@ -91,7 +93,7 @@ reads, `runs` the one it writes with. Name a recipe by its id, without its publi
 | Block | What it is | Has to say | Can say |
 |:--|:--|:--|:--|
 | `board` | Cards in a column for each stage | `from` | `card`, `opens`, `stages`, `every`, `counts`, `empty` |
-| `form` | What to fill in, with the camera | `runs` | `groups`, `pictures`, `button`, `keeps`, `opens` |
+| `form` | What to fill in, with the camera | `runs` | `from`, `groups`, `pictures`, `button`, `keeps`, `opens` |
 | `page` | One thing: its details, what was found, what can be done next | `from` | `actions`, `answers`, `link` |
 | `checklist` | Points to mark, with a reading, a note and pictures | `from`, `runs`, `checklist`, `marks` | `pictures`, `then` |
 | `lines` | Work, parts and prices, and what the customer is sent | `from`, `runs`, `kinds` | `words`, `taxes`, `sends`, `emails`, `records`, `follow`, `remove` |
@@ -100,9 +102,11 @@ reads, `runs` the one it writes with. Name a recipe by its id, without its publi
 | `book` | The page where anybody books a time | `from`, `runs`, `groups` | `fields` |
 | `number` | One big number for a wall | `from` | |
 
-- **`opens`**: the `id` of a `page`, `checklist`, `lines` or `message` screen. On a board it is what a card opens. On a form it is what is
+- **`opens`**: the `id` of a `page`, `checklist`, `lines` or `message` screen, or of a `form` with `from`. On a board it is what a card opens. On a form it is what is
   opened once it is saved, on the thing whose `id` the recipe answered with; without it, the person sees only the recipe's `say`
-  for a moment and stays on the form. Those four show one thing, so they get no tab of their own.
+  for a moment and stays on the form. Those show one thing, so they get no tab of their own.
+- **`from`** of a form: the recipe that reads a thing, the same as its page's. The form is then about that one thing: a button opens it, it starts
+  with the thing's `facts` and `values` of the same names, sends the `id` along, and ends on the thing's page. Without `from` a form makes something new.
 - **`stages`** and **`every`** of a board: its own columns, where it shows something else than the layout's stages do (a list as above; what
   the board opens goes by the same), and how many seconds one reading of it does, for a board that changes seldom (what people do with its own things is on it at once). A stage with `"hide": true` is
   there only while something is in it.
@@ -112,14 +116,16 @@ reads, `runs` the one it writes with. Name a recipe by its id, without its publi
   `due` (a date) and `since` (a time).
 - **`groups`** of a form: `{ "name": "The driver", "fields": ["customer_name", "customer_phone"] }`. Without them the form has
   every field of its recipe; with them, only the fields they name. A group with `"needs_one": true` asks for at least one of its fields. `button` is the button's name, and `keeps` lists fields that
-  stay filled in for the next one. `pictures` is a word that says what pictures taken here show, such as `"reception"`.
+  stay filled in for the next one. `pictures` is a word that says what pictures taken here show, such as `"reception"`. With the name of
+  a paper there, the form takes photos and PDFs, and asks whether the customer may see them.
 - **`actions`** of a page, each a button: a `name` and `runs` or `opens`, another screen of the same thing. With both, the button runs the recipe and
   then opens the thing it answered with on that screen. `stages` are
   the stages it is shown in (all of them if left out), `main` the ones where it comes first. `until` is the name of a fact: once the thing has it, the button
-  is gone. A thing that is over has only the buttons with `"closed": true`, and none once it was cancelled. `stage` is sent to a recipe that
+  is gone. `once` is the other way round: the button comes with it. Both also look at what the thing `has`. A thing that is over has only the buttons with `"closed": true`, and none once it was cancelled. `stage` is sent to a recipe that
   asks for a `stage` to move to; `"stage": "next"` sends the next one and names the button after it. A recipe that moves the
   thing by itself needs none. `fields` are asked first (`[]` for none; left out, all the recipe has), `sets` are values sent
-  along, `confirm` is a question before it is done, and `quiet` puts it at the bottom.
+  along, `confirm` is a question before it is done, and `quiet` puts it at the bottom: `true` for everybody, or a list of recipes, for whoever may run
+  one of them, because they do the same in another way. `about` goes with `opens` where what is opened has an id of its own: `"about": "invoice.{id}"`, with `{id}` for the thing's.
 - **`answers`** of a page: the button under a customer's question, `{ "runs": "…", "sets": { … } }`, with a `name` for the button and a `title` over
   the question if the app's own words do not fit.
 - **`link`** of a page: the words that go with the customer's link when somebody at the shop sends it, with `{link}` and perhaps `{shop}` in
@@ -164,29 +170,33 @@ fingerprint of the customer's link, for the thing with this `id` or the one this
   `facts` (`name`, `label`, `value`); `marks` (`id`, `checklist`, `point`, `label`, `mark`, `note`, `reading`, `by`, `revision`); `lines` (`id`,
   `kind`, `what`, `words`, `part`, `hours`, `quantity`, `price`, `total`, `tax` (what of the total is tax), `state`, `promised`, `of`, `revision`); `pictures` (`id`, `kind`, `of`,
   `caption`, `seconds`, `shown`, `by`, `revision`; a list with nothing in it too, where some can be taken); `offers` (`id`, `version`, `state`, `total`, `currency`, `valid_until`, `lines`, `shown`, `chosen`,
-  `chosen_total`, `sent_by`, `sent_at`, `answered_by`, `how`); `story` (`who`, `what`, `at`); `before` (`visits`, `lines`); `money`
+  `chosen_total`, `sent_by`, `sent_at`, `answered_by`, `how`); `story` (`who`, `what`, `at`); `before` (`visits`, `lines`); `has` (what a button's `until`
+  or `once` asks for and is no fact, each `true` or `false`); `money`
   (`currency`; `tax`: its `name`, and `added`, which is true where a customer sees prices before tax and the tax as a line of its own at the end; `taxes`, for the recipe of that name: the `field` of it that
   sets each one, its `percent` here and the shop's `usual` one); `values`, what a form about it starts with where that is not a fact. Times are milliseconds, a day with a time `2026-12-28 08:30`, plain dates `YYYY-MM-DD`, amounts text with a point. A line's `state` is `open`, `offered`,
   `accepted`, `declined`, `ordered`, `done`, `returned` or `kept`.
 - **A message** is read by `id` and answers `id`, `title`, `stage`, `revision`, `phone`, `email`, `facts`, `text` (the shop's words, with names in
   braces), `values` (what the names stand for; the app adds `{link}`, the page of the thing that `about` names, `{book}`, the page where anybody books,
-  and `{shop}` where there is none; `"books": false` leaves `{book}` out), `about` (`screen` and `id`: which thing it is about, and the screen that shows it), `offer` (true for one that a
+  and `{shop}` where there is none; `"books": false` leaves `{book}` out), `about` (`screen` and `id`: which thing it is about, and the screen that shows it), `files` (`id`, `kind`, `caption`:
+  what the message is about and the customer opens on their page, so without a page nothing is sent), `offer` (true for one that a
   customer can say they want no more of), `told` (`who`, `what`, `at`, once somebody did it) and `closed` with `say` (its reason is over, and which). A line
   of the text is left out when it names something there is none of. What was done is noted with `id` and `how`: `text`, `whatsapp`, `call`, `skip`
-  (nothing to send), `never` (no more offers) or `undo` (back on the list). `emails` gets `id`, `to`, `subject` and `body`.
+  (nothing to send), `never` (no more offers) or `undo` (back on the list). A message with a `stage` the board does not have is on no list: a button of a
+  page opens it, and leads back there. `emails` gets `id`, `to`, `subject` and `body`.
 - **Another tax** for one thing is set with `id`, `seen` and the fields that `taxes` names, as percentages; one that was left empty is not sent, and means the usual. The recipe works the lines out again, and a line that was sent is `open` once more.
 - **A checklist** is saved a point at a time: `id`, `checklist`, `point`, `label`, `group`, `mark`, `note`, `reading`, `seen`. The answer has
   `id`, `revision`, `mark`, `note` and `reading`.
-- **A picture** is recorded with `id`, `picture`, `file`, `fingerprint`, `kind`, `of` (`checklist/point`, or the form's word), `caption`,
+- **A picture** is recorded with `id`, `picture`, `file`, `fingerprint`, `kind` (`photo`, `video` or `pdf`), `of` (`checklist/point`, or the form's word), `caption`,
   `bytes`, `seconds` and `shown`, and changed with `id`, `picture`, `seen` (the picture's own `revision`), `caption`, `shown` or `remove`.
-  An answer with `gone: true` lets the app delete the file, so a recipe refuses to remove a picture that a customer was sent.
+  An answer with `gone: true` lets the app delete the file, so a recipe refuses to remove a picture that a customer was sent. A recipe that takes off
+  a whole paper answers `gone` with a list, the `id` of each of its pictures.
 - **An offer** is sent with `id`, `seen`, `lines_seen` (the `lines_revision` on the screen, so no line goes out unseen), `tap`, `pictures`,
   `note`, `valid_until` and `link`, a fingerprint of the customer's link.
   The customer's page is read by `link` alone and answers `offer`, `version`, `state`, `title`, `customer`, `lines`, `total`, `currency`,
   `valid_until`, `over`, `changing`, `extra`, `closed`, `chosen`, `chosen_total` and `shown` (`pictures`, `note`, `shop`, `phone`, and `tax` as it was when this was sent). The answer
   comes back as `link`, `offer`, `yes`, `chosen`, `total` and, if the recipe has it, `name`, which the customer types; a question of up to 500 characters as `link`, `offer` and `question`.
   The same recipe can also answer `shop`, `phone`, `booking` (`state`, which can be `asked` or `cancelled`, `open`, `when`, `starts_at` in milliseconds, `service`, `ref` (its row of the free times), `price`, `price_from`, `plus`, `currency`, `wrong`) and `visit`
-  (`stage`, `counts_as`, `promised`, `closed`, `cancelled`), with `offer` null while nothing was sent, and `"books": false` where a customer can cancel and not move. The page then shows the booking, how far the thing is, and the
+  (`stage`, `counts_as`, `promised`, `closed`, `cancelled`), and `papers` (`of`, `number`, `total`, `currency` and `files`: `id`, `kind`, `caption`), with `offer` null while nothing was sent, and `"books": false` where a customer can cancel and not move. The page then shows the booking, how far the thing is, and the
   offer, whichever there is. `changes` takes `link`, `do` (`move` or `cancel`), `when` and `was`, the time that was on the page: when the shop has moved the booking since,
   it changes nothing and answers `"why": "first"`. `times` gives the free times for it.
 
@@ -299,6 +309,12 @@ Values in braces are put in by the app, so keep them. `{thing}`, `{things}`, `{c
   "picture_missing": "A part of this did not arrive. Take it again.",
   "picture_gone": "This video was deleted after its time.",
   "picture_waiting": "Waiting to be sent",
+  "picture_pdf_large": "This PDF is too large. It can have up to 20 MB.",
+  "picture_held": "This goes out once you save.",
+  "pdf": "PDF",
+  "pdf_open": "Open the PDF",
+  "file_choose": "Choose a file",
+  "paper_help": "A photo of each page, or a PDF.",
   "video_not_here": "This device cannot record video in the page. Choose one from the device.",
   "phone_full": "This device has no room left. Send what waits, then go on.",
   "kept_here": "{count} kept on this phone",
@@ -370,11 +386,13 @@ Values in braces are put in by the app, so keep them. `{thing}`, `{things}`, `{c
   "message_never": "No more offers",
   "message_never_sure": "Send this {customer} no more offers? They still hear about what is here or booked.",
   "message_undo": "Put it back on the list",
+  "message_again": "Send it again",
   "message_next": "Next: {what}",
   "message_open": "Open “{screen}”",
   "message_subject": "{shop}: {title}",
   "message_subject_name": "Subject",
   "message_no_link": "Lines with a link are left out: the {customer}’s page has no address on the internet yet. The owner can give it one in the app’s setup.",
+  "message_nowhere": "The {customer}’s page has no address on the internet yet, so nobody can open this there. The owner can give it one in the app’s setup.",
   "answer_record": "Record the answer",
   "answer_yes": "They said yes",
   "answer_no": "They said no",

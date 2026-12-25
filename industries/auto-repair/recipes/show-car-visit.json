@@ -153,18 +153,11 @@
                   "{{item.made_in}}",
                   "{{item.number}}"
                 ],
-                "separator": " "
+                "separator": " ",
+                "fallback": "without a number"
               }
             },
-            "read": {
-              "$concat": {
-                "parts": [
-                  "{{item.total | number}}",
-                  "{{item.currency}}"
-                ],
-                "separator": " "
-              }
-            },
+            "of": "{{item.total}}",
             "total": {
               "$ternary": {
                 "if": "{{step.our_money}}",
@@ -180,15 +173,7 @@
                 }
               }
             },
-            "tax_read": {
-              "$concat": {
-                "parts": [
-                  "{{item.tax | number}}",
-                  "{{item.currency}}"
-                ],
-                "separator": " "
-              }
-            },
+            "of_tax": "{{item.tax}}",
             "tax": {
               "$ternary": {
                 "if": "{{step.our_money}}",
@@ -385,40 +370,68 @@
       }
     },
     {
-      "id": "lines_read",
+      "id": "lines_money_total",
       "transform": "map",
       "array": "{{step.lines}}",
+      "apply": "amount_text",
+      "amount_field": "total",
+      "currency": "{{step.rates.record.currency}}",
+      "output_field": "total_read"
+    },
+    {
+      "id": "lines_money",
+      "transform": "map",
+      "array": "{{step.lines_money_total}}",
+      "apply": "amount_text",
+      "amount_field": "tax",
+      "currency": "{{step.rates.record.currency}}",
+      "output_field": "tax_read"
+    },
+    {
+      "id": "lines_read",
+      "transform": "map",
+      "array": "{{step.lines_money}}",
       "expression": {
         "id": "{{item.id}}",
         "what": "{{item.what}}",
         "kind": "{{item.kind}}",
         "hours": "{{item.hours | number}}",
         "quantity": "{{item.quantity | number}}",
-        "total": "{{item.total | number}}",
-        "tax": "{{item.tax | number}}",
+        "total": "{{item.total_read}}",
+        "tax": "{{item.tax_read}}",
         "state": "{{item.state}}"
       }
     },
     {
-      "id": "offers_read",
+      "id": "offers_money_total",
       "transform": "map",
       "array": "{{step.quotations}}",
+      "apply": "amount_text",
+      "amount_field": "total",
+      "currency_field": "currency",
+      "output_field": "total_read"
+    },
+    {
+      "id": "offers_money",
+      "transform": "map",
+      "array": "{{step.offers_money_total}}",
+      "apply": "amount_text",
+      "amount_field": "chosen_total",
+      "currency_field": "currency",
+      "output_field": "chosen_total_read"
+    },
+    {
+      "id": "offers_read",
+      "transform": "map",
+      "array": "{{step.offers_money}}",
       "expression": {
         "id": "{{item.id}}",
         "version": "{{item.version}}",
         "state": "{{item.state}}",
-        "total": "{{item.total | number}}",
-        "chosen_total": "{{item.chosen_total | number}}",
+        "total": "{{item.total_read}}",
+        "chosen_total": "{{item.chosen_total_read}}",
         "answered_by": "{{item.answered_by}}",
         "valid_until": "{{item.valid_until}}"
-      }
-    },
-    {
-      "id": "sums",
-      "transform": "project",
-      "object": "{{step.visit.record}}",
-      "expression": {
-        "agreed": "{{item.agreed_total | number}}"
       }
     },
     {
@@ -451,7 +464,8 @@
         },
         {
           "label": "Agreed",
-          "value": "{{step.sums.agreed}}"
+          "value": "{{step.visit.record.agreed_total:currency}}",
+          "currency": "{{step.rates.record.currency}}"
         },
         {
           "label": "Invoice",
@@ -459,11 +473,13 @@
         },
         {
           "label": "Invoiced",
-          "value": "{{step.invoiced.read}}"
+          "value": "{{step.invoiced.of:currency}}",
+          "currency": "{{step.invoice.record.currency}}"
         },
         {
           "label": "Tax on the invoice",
-          "value": "{{step.invoiced.tax_read}}"
+          "value": "{{step.invoiced.of_tax:currency}}",
+          "currency": "{{step.invoice.record.currency}}"
         },
         {
           "label": "Next service",

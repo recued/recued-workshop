@@ -10,14 +10,14 @@ const LONGEST = 300;
 const bytesOf = (canvas, quality) => new Promise((done, fail) => canvas.toBlob((blob) => (blob ? blob.arrayBuffer().then(done, fail) : fail(new Error('no picture'))), 'image/jpeg', quality));
 
 /** `keep` puts one piece into the phone's storage: `photo(bytes, still)`, and for a video `begin(still)`, `piece(id, n, bytes)`
- *  and `end(id, count, seconds)`. `choose` opens the phone's own pictures. */
-export const openCamera = ({ say, title, keep, choose, count }) => {
+ *  and `end(id, count, seconds)`. `choose` opens the phone's own pictures. `video`: whether it films too. */
+export const openCamera = ({ say, title, keep, choose, count, video = true }) => {
   const view = h('video', { autoplay: true, playsinline: true, muted: true }), canvas = document.createElement('canvas'), little = document.createElement('canvas');
   view.muted = true;
   let stream = null, mode = 'photo', recorder = null, closed = false, lit = false, turn = 0;
   const kept = h('p', { class: 'camera-count', 'aria-live': 'polite' }), clock = h('p', { class: 'camera-clock' });
   const shutter = h('button', { type: 'button', class: 'shutter', 'aria-label': say('take') });
-  const modes = ['photo', 'video'].map((name) => h('button', { type: 'button', class: 'camera-mode', onclick: () => void open(name), data: { mode: name } }, say(name)));
+  const modes = (video ? ['photo', 'video'] : []).map((name) => h('button', { type: 'button', class: 'camera-mode', onclick: () => void open(name), data: { mode: name } }, say(name)));
   const lamp = h('button', { type: 'button', class: 'button icon-only', 'aria-label': say('light'), hidden: true, onclick: async () => { lit = !lit; await stream?.getVideoTracks()[0]?.applyConstraints({ advanced: [{ torch: lit }] }).catch(() => undefined); } }, icon('light'));
   const message = h('div', { class: 'camera-message', hidden: true });
   const el = h('dialog', { class: 'camera', 'aria-label': title },

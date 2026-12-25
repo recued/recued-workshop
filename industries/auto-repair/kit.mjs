@@ -18,8 +18,8 @@ export default {
   for: 'A garage that repairs its customers’ cars, with people at a front desk and in the workshop.',
   /** The first is for whoever sets the app up, so it can do all the work there is. */
   jobs: [
-    { id: 'front-desk', name: 'Front desk', says: 'Books cars in, receives them, sends quotations, writes down answers, hands cars over and writes to drivers. Can do all a mechanic can.',
-      recipes: [...MECHANIC, 'see-free-times', 'see-bookings', 'see-booking', 'book-car', 'change-booking', 'notice-booking', 'end-booking', 'receive-booked-car', 'receive-car', 'set-car-tax', 'send-quotation', 'record-answer', 'hand-over-car', 'correct-car', 'cancel-visit', 'change-car-picture', 'see-who-to-contact', 'see-message', 'note-contact'] },
+    { id: 'front-desk', name: 'Front desk', says: 'Books cars in, receives them, sends quotations, writes down answers, adds your own invoices, hands cars over and writes to drivers. Can do all a mechanic can.',
+      recipes: [...MECHANIC, 'see-free-times', 'see-bookings', 'see-booking', 'book-car', 'change-booking', 'notice-booking', 'end-booking', 'receive-booked-car', 'receive-car', 'set-car-tax', 'send-quotation', 'record-answer', 'hand-over-car', 'correct-car', 'cancel-visit', 'save-own-invoice', 'change-car-picture', 'see-who-to-contact', 'see-message', 'note-contact'] },
     { id: 'mechanic', name: 'Mechanic', says: 'Goes through the checks, takes pictures, adds work and parts, and moves cars on.', recipes: MECHANIC },
     { id: 'wall', name: 'Wall screen', as: 'wall', says: 'Shows the board, and can change nothing.', recipes: ['see-cars'] },
   ],

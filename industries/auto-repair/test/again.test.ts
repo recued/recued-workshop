@@ -67,8 +67,9 @@ describe('the owner opens a form and fills in nothing', () => {
     for (const [recipe, values, table, id, key] of everything) {
       const typed = await shop.owner(recipe, values), before = rowOf(table, id); expect(typed.errors, recipe).toEqual([]); expect(before, recipe).toBeTruthy();
       const empty = await shop.owner(recipe, key ? { [key]: id } : {}); expect(empty.errors, recipe).toEqual([]); expect(rowOf(table, id), recipe).toEqual(before);
-      // The store writes 89.9 as “89.9000”. Nobody else does.
-      expect(empty.answer, recipe).toEqual(typed.answer); expect(JSON.stringify(typed.answer), recipe).not.toMatch(/\d\.\d{4}/);
+      // The store writes 89.9 as “89.9000”. Nobody reads that: a field that says its currency is written out by Recued's page, and no other may have it.
+      const read = JSON.stringify(typed.answer, (_, one) => (one?.format === 'currency' && one.currency === 'EUR' ? 'written out' : one));
+      expect(empty.answer, recipe).toEqual(typed.answer); expect(read, recipe).not.toMatch(/\d\.\d{4}/); if (recipe === 'set-repair-shop-rates') expect(read).toContain('written out');
     }
   });
 

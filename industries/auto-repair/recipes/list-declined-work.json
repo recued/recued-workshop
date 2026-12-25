@@ -116,16 +116,33 @@
       "cache": "fresh"
     },
     {
-      "id": "rows",
+      "id": "rates",
+      "op": "recued-workshop.auto-repair.rates.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "priced",
       "transform": "map",
       "array": "{{step.page.records}}",
+      "apply": "amount_text",
+      "amount_field": "total",
+      "currency": "{{step.rates.record.currency}}",
+      "output_field": "total_read"
+    },
+    {
+      "id": "rows",
+      "transform": "map",
+      "array": "{{step.priced}}",
       "expression": {
         "id": "{{item.id}}",
         "at": "{{item.decided_at}}",
         "plate": "{{item.plate}}",
         "car": "{{item.car}}",
         "what": "{{item.what}}",
-        "total": "{{item.total | number}}"
+        "total": "{{item.total_read}}"
       }
     },
     {

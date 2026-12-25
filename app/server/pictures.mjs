@@ -1,17 +1,19 @@
 /** Photos and videos, as ordinary files in the shop's own folder. A phone sends each in pieces, so nothing is ever whole in
- *  memory there or here. This computer makes a photo smaller, makes the small preview, and takes out where it was taken. */
+ *  memory there or here. This computer makes a photo smaller, makes the small preview, and takes out where it was taken.
+ *  A paper can be a PDF, which is kept as it came. */
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, open, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import sharp from 'sharp';
+import { LARGEST_PDF } from '../page/screens.js';
 
 /** A picture's id comes from the phone and becomes a file name, so it may hold nothing that means something in a path. */
 export const isId = (id) => typeof id === 'string' && /^[a-z0-9][a-z0-9-]{7,63}$/.test(id);
 export const MAX_PART = 1_500_000, MAX_PARTS = 1200;
 const LARGEST_PHOTO = 40_000_000;
-const TYPES = { jpg: 'image/jpeg', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' };
+const TYPES = { jpg: 'image/jpeg', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', pdf: 'application/pdf' }, KINDS = { jpg: 'photo', pdf: 'pdf' };
 const DAY = 86_400_000;
 sharp.cache(false); sharp.concurrency(1);
 
@@ -19,6 +21,8 @@ sharp.cache(false); sharp.concurrency(1);
  *  may go. Windows opens no folder for this, and keeps its list of files by itself. */
 const settled = async (path, as = 'r+') => { const one = await open(path, as); try { await one.sync(); } finally { await one.close(); } };
 
+/** So much of a file says what it is. A PDF may have something else before its own first words, up to here. */
+const HEAD = 1024;
 /** What a file is, by its first bytes: never by its name or by what the phone calls it. */
 const kindOf = (head) => {
   if (head[0] === 0xff && head[1] === 0xd8) return { kind: 'photo' };
@@ -30,6 +34,7 @@ const kindOf = (head) => {
     if (/^(heic|heix|hevc|mif1|msf1|avif)$/.test(brand)) return { kind: 'unreadable' };
     return { kind: 'video', ext: brand === 'qt  ' ? 'mov' : 'mp4' };
   }
+  if (head.includes('%PDF-')) return { kind: 'pdf', ext: 'pdf' };
   return { kind: 'unknown' };
 };
 
@@ -90,22 +95,23 @@ export const makePictures = ({ folder, now = Date.now }) => {
     },
     /** All its pieces are here: put them together and keep the result. What cannot be kept is refused with a reason. `parts` is
      *  `null` when the phone cannot say how many there are, because it closed the page while it was filming: then it is as many
-     *  as came. `fresh` says this call made the file, so only then may a refusal by Recued take it away again. */
-    keep: async (layout, id, parts) => {
+     *  as came. `paper`: it may be a PDF. `fresh` says this call made the file, so only then may a refusal by Recued take it away again. */
+    keep: async (layout, id, parts, { paper = false } = {}) => {
       const done = await find(layout, id);
-      if (done) return { ok: true, name: done.name, bytes: done.bytes, kind: done.ext === 'jpg' ? 'photo' : 'video', fingerprint: await fingerprint(done.path) };
+      if (done) return { ok: true, name: done.name, bytes: done.bytes, kind: KINDS[done.ext] ?? 'video', fingerprint: await fingerprint(done.path) };
       if (parts === null) { parts = 0; while (await exists(join(partsOf(id), String(parts)))) parts += 1; if (parts === 0) return { ok: false, reason: 'picture_empty' }; }
       const pieces = Array.from({ length: parts }, (_, n) => join(partsOf(id), String(n)));
       const missing = []; for (const [n, piece] of pieces.entries()) if (!(await exists(piece))) missing.push(n);
       if (missing.length > 0) return { ok: false, missing };
       const whole = join(partsOf(id), 'whole');
       for (const [n, piece] of pieces.entries()) await pipeline(createReadStream(piece), createWriteStream(whole, { flags: n === 0 ? 'w' : 'a' }));
-      const head = Buffer.alloc(16), file = await open(whole, 'r'); await file.read(head, 0, 16, 0); await file.close();
+      const head = Buffer.alloc(HEAD), file = await open(whole, 'r'); await file.read(head, 0, HEAD, 0); await file.close();
       const what = kindOf(head), { size } = await stat(whole);
       await mkdir(join(folder, layout), { recursive: true, mode: 0o700 });
       const give = async (reason) => { await rm(partsOf(id), { recursive: true, force: true }); return { ok: false, reason }; };
       if (what.kind === 'unreadable') return give('picture_format');
-      if (what.kind === 'unknown') return give('picture_unknown');
+      if (what.kind === 'unknown' || (what.kind === 'pdf' && !paper)) return give('picture_unknown');
+      if (what.kind === 'pdf' && size > LARGEST_PDF) return give('picture_pdf_large');
       if (what.kind === 'photo') {
         if (size > LARGEST_PHOTO) return give('picture_large');
         // Under another name until it is whole: a photo half written must never be found.
@@ -113,7 +119,7 @@ export const makePictures = ({ folder, now = Date.now }) => {
         try { await keepPhoto(whole, ready, small); } catch { return give('picture_unknown'); }
         await settled(ready); await rename(small, at(layout, `${id}.small.jpg`)); await rename(ready, at(layout, `${id}.jpg`));
       } else {
-        if (what.ext !== 'webm') await forgetPlace(whole);
+        if (['mp4', 'mov'].includes(what.ext)) await forgetPlace(whole);
         const still = join(partsOf(id), 'still');
         if (await exists(still)) await inTurn(() => sharp(still).rotate().resize({ width: 480, height: 480, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 72 }).toFile(at(layout, `${id}.small.jpg`))).catch(() => undefined);
         await settled(whole); await rename(whole, at(layout, `${id}.${what.ext}`));

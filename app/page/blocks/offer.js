@@ -3,7 +3,7 @@
  *  refuses any other. */
 import { costOf, makeSums } from '../format.js';
 import { makeTimes } from '../times.js';
-import { button, callLink, fullAt, h, icon, note, sheet, showPicture, sure, working } from '../ui.js';
+import { button, callLink, fullAt, h, icon, noStill, note, pdfLink, pictureName, sheet, showPicture, sure, working } from '../ui.js';
 
 /** `answer({yes, chosen, total, name})`, `ask(question)` and `change({do, when, was})` send, and say what came of it; `src(id)` is where a picture is.
  *  `asks` is how long a question may be, where one can be asked, and `signs` asks for the name of whoever says yes. `times` reads the free times,
@@ -55,6 +55,16 @@ export const offer = ({ say, fmt, src, asks, signs, answer, ask, change, times, 
   const wayPart = ({ way, promised }) => way && h('section', { class: 'way' }, h('div', { class: 'way-bar', role: 'img', 'aria-label': say('way_step', { n: way.n, of: way.of }) }, Array.from({ length: way.of }, (_, i) => h('span', { class: i < way.n ? 'done' : '' }))),
     way.tells && h('p', { class: 'lead' }, way.tells), promised && way.n < way.of && h('p', { class: 'help' }, say('way_promised', { day: fmt.day(promised) })));
 
+  const thumb = (one) => {
+    const small = h('img', { src: `${src(one.id)}/small`, alt: one.caption || '', loading: 'lazy', onerror: () => small.replaceWith(noStill(one)) });
+    return h('button', { type: 'button', class: 'thumb', 'aria-label': pictureName(say, one), onclick: () => void showPicture(say, { src: src(one.id), kind: one.kind, caption: one.caption }) }, small, one.kind === 'video' && h('span', { class: 'thumb-play' }, icon('play')), one.caption && h('span', { class: 'thumb-name' }, one.caption));
+  };
+  /** What they get to read, such as a bill: what it says, and its pages. */
+  const paperPart = ({ name: heading, number, total, currency, files = [] }) => {
+    const says = [number, total && fmt.money(total, currency)].filter(Boolean).join(' · '), pdfs = files.filter((one) => one.kind === 'pdf'), pages = files.filter((one) => one.kind !== 'pdf');
+    return h('section', { class: 'paper' }, h('h2', {}, heading), says && h('p', { class: 'lead' }, says), pages.length > 0 && h('div', { class: 'strip large' }, pages.map(thumb)), pdfs.length > 0 && h('div', { class: 'row' }, pdfs.map((one) => pdfLink(say, src(one.id), one.caption))));
+  };
+
   const offerPart = () => {
     const { shown = {}, state } = now, open = state === 'sent' && held === null && !now.over && !now.changing && !now.closed, { total, amount, above, below } = sums();
     const parts = h('div', { class: 'parts' }), sum = h('strong', { class: 'offer-sum' }), count = h('span', { class: 'help' }), under = h('p', { class: 'help end' });
@@ -76,10 +86,7 @@ export const offer = ({ say, fmt, src, asks, signs, answer, ask, change, times, 
     return [
       open && now.extra && h('p', { class: 'told info' }, say('offer_extra')),
       shown.note && h('p', { class: 'offer-note' }, shown.note),
-      (shown.pictures ?? []).length > 0 && h('section', {}, h('h2', {}, say('pictures')), h('div', { class: 'strip large' }, shown.pictures.map((one) => {
-        const small = h('img', { src: `${src(one.id)}/small`, alt: one.caption || '', loading: 'lazy', onerror: () => small.replaceWith(h('span', { class: 'no-still' }, icon(one.kind === 'video' ? 'video' : 'picture'))) });
-        return h('button', { type: 'button', class: 'thumb', 'aria-label': one.caption || say(one.kind === 'video' ? 'video' : 'photo'), onclick: () => void showPicture(say, { src: src(one.id), kind: one.kind, caption: one.caption }) }, small, one.kind === 'video' && h('span', { class: 'thumb-play' }, icon('play')), one.caption && h('span', { class: 'thumb-name' }, one.caption));
-      }))),
+      (shown.pictures ?? []).length > 0 && h('section', {}, h('h2', {}, say('pictures')), h('div', { class: 'strip large' }, shown.pictures.map(thumb))),
       h('ul', { class: 'offer-lines' }, now.lines.map(line)),
       parts, h('div', { class: 'offer-total' }, h('span', {}, say('total'), ' ', count), sum), under,
       open && h('div', { class: 'offer-answer' }, signs && h('div', { class: 'field' }, h('label', { for: 'signed' }, say('your_name')), signed), yes, button(say('offer_no'), async () => { const { offer: of } = now; if (await sure(say, say('offer_no_sure'), say('offer_no'))) await send(false, of); }, { kind: 'large' })),
@@ -98,6 +105,7 @@ export const offer = ({ say, fmt, src, asks, signs, answer, ask, change, times, 
       told && h('p', { class: `told ${told.tone}`, role: 'status' }, told.text),
       booking && bookingPart(booking), visit && !now.closed && wayPart(visit),
       status && h('p', { class: `told ${status[1]}` }, say(status[0]), now.state === 'accepted' && !told && ` ${say('offer_thanks')}`),
+      ...(now.papers ?? []).map(paperPart),
       ...(some ? offerPart() : []),
       h('div', { class: 'row offer-more' }, asks && !now.closed && !booking && button(say('offer_ask'), () => void question(), { kind: 'quiet' }), phone && callLink(say, shop, phone), now.closed && bookAgain()),
     ].flat().filter(Boolean));

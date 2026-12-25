@@ -10,10 +10,11 @@ For an independent garage that repairs its customers' cars, with some people at 
 3. **It is inspected.** A mechanic goes through the points on a phone, marks each one OK, soon or now, and takes photos and videos.
 4. **It is quoted.** Work and parts get their prices from the shop's rates, and the front desk sends the driver a link.
 5. **The driver decides.** On their own phone they see the pictures, choose the lines and say yes. No repair starts before that.
-6. **It is repaired and handed over.** What the driver declined is kept, and the day of the next service, so the shop can offer both later.
+6. **It is repaired and handed over,** with your invoice on the driver's page if you like. What the driver declined is kept, and the day of the next
+   service, so the shop can offer both later.
 
-**The driver has one link for all of it.** It moves or cancels the booking, then says how far the car is, takes the answer to the quotation, and
-says when the car is ready. Everybody at the shop sees the same board, on a phone, at the desk and on a wall screen. Recued keeps every
+**The driver has one link for all of it.** It moves or cancels the booking, then says how far the car is, takes the answer to the quotation,
+says when the car is ready, and has the invoice. Everybody at the shop sees the same board, on a phone, at the desk and on a wall screen. Recued keeps every
 record and who changed it.
 
 ## A car with another tax
@@ -77,6 +78,25 @@ at 11”, “an hour of work costs 65”. That does the same as the setup page.
 plates in it, and it stays silent on days you take no cars in and when there is nothing to say. Recued's own app shows it when you open it. To get it on
 your phone, turn on a channel such as Telegram in Recued, under Settings → Notifications.
 
+## Your own invoice
+
+You write your invoices on paper, or in a program of your own? Once the car is ready, or later, press “Add your invoice” on it.
+
+1. **Add it.** Photograph each page, or choose a PDF, and type the number and the total. The total starts as what the driver agreed to, and the app
+   says so when yours is another one.
+2. **Send it.** “Send the invoice” has a message ready with the driver's link, for a text message, WhatsApp or email. They open the invoice on their
+   own page, where they find everything else about their car.
+
+- **You need none of it.** Hand over the paper and type only its number and total, or leave it out altogether.
+- **The app writes no invoices itself.** What has to be on one and how they are numbered differs by country, so that stays with your paper or your
+  program.
+- **The driver sees it once you save it,** and no page that you hide from them. Change it later or take it off, and their page changes with it, also
+  when the car has left.
+- **Its pages lie on your computer,** in the folder with the pictures, and stay until you take them off. A PDF can have up to 20 MB.
+- **A link needs a page it leads to.** While your customers' page has no address on the internet, the app offers no message with a link that nobody
+  could open.
+- **A car has one invoice:** your own, or the one in QuickBooks or Xero.
+
 ## The invoice, in QuickBooks or Xero
 
 If you keep your books in QuickBooks Online or Xero, the front desk makes the invoice there with one tap: when the car is ready, or later. It has a line for
@@ -134,8 +154,8 @@ Look at your first invoices there before you send them.
 
 ## What it leaves out
 
-Selling or renting cars, a parts store, payments and working hours. It makes no invoices of its own, only those in QuickBooks or Xero. The driver's yes is kept
-with a typed name and the time. What counts as a signed order differs by country, so ask what yours needs.
+Selling or renting cars, a parts store, payments and working hours. It writes no invoices itself: you add your own, or QuickBooks or Xero makes them. The
+driver's yes is kept with a typed name and the time. What counts as a signed order differs by country, so ask what yours needs.
 
 ## Make it yours
 

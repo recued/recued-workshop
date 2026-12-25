@@ -2,7 +2,7 @@
 import { labelOf, makeFields, namesOf, newTap } from '../fields.js';
 import { isDay, isDayTime, makeSums } from '../format.js';
 import { strip, takePictures } from '../pictures.js';
-import { fits, stagesOf } from '../screens.js';
+import { fits, isPaper, papersIn, stagesOf } from '../screens.js';
 import { share } from '../share.js';
 import { button, h, icon, note, sheet, sure, working, timeOf } from '../ui.js';
 
@@ -22,10 +22,15 @@ const factValue = (fmt, fact, thing) => {
 export const factList = ({ layout, fmt }, thing) => h('dl', { class: 'facts' }, (thing.facts ?? []).filter((fact) => fact.value !== null && fact.value !== '' && fact.value !== undefined && fact.value !== thing.text)
   .map((fact) => h('div', {}, h('dt', {}, labelOf(layout, fact.name, { description: fact.label })), h('dd', {}, factValue(fmt, fact, thing)))));
 
+export const factsOf = (thing) => Object.fromEntries((thing.facts ?? []).map((fact) => [fact.name, fact.value]));
+/** What a form about a thing starts with. */
+export const firstValues = (thing) => ({ ...factsOf(thing), stage: thing.stage, ...thing.values });
+/** While a thing is not here yet, or why it is not. */
+export const notYet = ({ app, say, problem, reload }) => { const wrong = problem(); return [h('p', { class: 'empty' }, wrong ? wrong.say ?? app.reason(wrong.why) : say('wait')), ...(wrong ? [button(say('try_again'), () => void reload())] : [])]; };
+
 export const page = (ctx) => {
   const { app, say, fmt, layout, layoutId, screen, id } = ctx, el = h('div', { class: 'thing' }), stages = stagesOf(layout, screen), nextStage = (stage) => nextOf(stages, stage);
   const section = (title, ...children) => (children.flat().filter(Boolean).length > 0 ? h('section', {}, h('h2', {}, title), children) : null);
-  const factsOf = (thing) => Object.fromEntries((thing.facts ?? []).map((fact) => [fact.name, fact.value])), firstValues = (thing) => ({ ...factsOf(thing), stage: thing.stage, ...thing.values });
 
   const run = async (action, thing, typed = {}) => {
     const tool = ctx.tool(action.runs), stage = action.stage === 'next' ? nextStage(thing.stage)?.id : action.stage;
@@ -48,13 +53,17 @@ export const page = (ctx) => {
   };
   const nameOf = (action, thing) => (action.stage === 'next' ? say('move_to', { stage: nextStage(thing.stage)?.name ?? '' }) : action.name);
   const fitsNow = (action, thing) => fits(action, thing, nextStage(thing.stage) !== undefined);
-  const actionButton = (action, thing, kind) => { const one = button(nameOf(action, thing), () => (action.runs ? void working(one, () => run(action, thing)) : ctx.go(action.opens)), { kind }); return one; };
+  /** What is opened about this thing, such as a message, has an id of its own, and leads back here. */
+  const open = ({ opens, about }) => (about === undefined ? ctx.go(opens) : ctx.go(opens, about.replaceAll('{id}', id), { from: `${screen.id}/${id}` }));
+  /** A shop that does something in another way as a rule still finds this one, among the small buttons. */
+  const isQuiet = ({ quiet }) => (Array.isArray(quiet) ? quiet.some((recipe) => ctx.can(recipe)) : quiet === true);
+  const actionButton = (action, thing, kind) => { const one = button(nameOf(action, thing), () => (action.runs ? void working(one, () => run(action, thing)) : open(action)), { kind }); return one; };
 
   const linkTo = (thing) => screen.link && button(say('offer_link'), () => void share(ctx, { text: (link) => screen.link.replaceAll('{shop}', layout.name).replaceAll('{link}', link), phone: firstValues(thing).customer_phone ?? '' }), { icon: 'share' });
   const draw = (thing) => {
     app.title(thing.title);
     const { checks, pictures } = ctx.waiting(), stage = stages.find((s) => s.id === thing.stage), actions = (screen.actions ?? []).filter((action) => fitsNow(action, thing));
-    const now = (action) => (action.main ?? []).some((s) => s === thing.counts_as || s === thing.stage), loud = actions.filter((action) => !action.quiet).sort((a, b) => Number(now(b)) - Number(now(a))), quiet = actions.filter((action) => action.quiet), marks = (thing.marks ?? []).filter((mark) => mark.mark);
+    const now = (action) => (action.main ?? []).some((s) => s === thing.counts_as || s === thing.stage), loud = actions.filter((action) => !isQuiet(action)).sort((a, b) => Number(now(b)) - Number(now(a))), quiet = actions.filter(isQuiet), marks = (thing.marks ?? []).filter((mark) => mark.mark);
     const telling = marks.filter((mark) => toneOf(layout, mark.checklist, mark.mark).tone !== 'success' || mark.note), fine = marks.length - telling.length;
     const answers = screen.answers && ctx.can(screen.answers.runs) ? screen.answers : null;
     const picturesOf = (mark) => (thing.pictures ?? []).filter((p) => p.of === `${mark.checklist}/${mark.point}`), told = new Set(telling.flatMap(picturesOf).map((p) => p.id));
@@ -67,18 +76,19 @@ export const page = (ctx) => {
       section(say('facts'), factList(ctx, thing)),
       section(say('found'), telling.map((mark) => { const { name, tone } = toneOf(layout, mark.checklist, mark.mark); return h('div', { class: 'found' }, h('p', {}, h('span', { class: `chip ${tone}` }, name), h('strong', {}, mark.label ?? mark.point), mark.reading && h('span', { class: 'reading' }, mark.reading)), mark.note && h('p', { class: 'help' }, mark.note), strip(ctx, picturesOf(mark), [])); }), fine > 0 && h('p', { class: 'help' }, `${fine} × ${marks.filter((mark) => !telling.includes(mark)).map((mark) => toneOf(layout, mark.checklist, mark.mark).name)[0]}`)),
       section(layout.screens.find((s) => s.block === 'lines')?.name ?? say('total'), above.length > 0 && h('p', { class: 'help end' }, say('before_tax')), (thing.lines ?? []).length > 0 && h('ul', { class: 'lines short' }, thing.lines.map((line) => h('li', {}, h('span', {}, line.what), h('span', { class: `chip ${stateTone(line.state)}` }, say(`state_${line.state}`)), h('span', { class: 'amount' }, line.total === null ? say('no_price') : amount(line)))))),
-      section(say('pictures'), strip(ctx, (thing.pictures ?? []).filter((p) => !told.has(p.id)), pictures), layout.pictures && Array.isArray(thing.pictures) && !thing.closed && button(say('picture_take'), async () => { await takePictures(app, { title: thing.title, about: () => ({ layout: layoutId, thing: id, of: '' }), count: async () => (await app.store.all('pictures')).filter((p) => p.thing === id).length }); await app.waitingChanged(); }, { icon: 'camera' })),
+      Object.entries(papersIn(layout)).map(([of, heading]) => section(heading, strip(ctx, (thing.pictures ?? []).filter((p) => p.of === of), pictures.filter((p) => p.of === of)))),
+      section(say('pictures'), strip(ctx, (thing.pictures ?? []).filter((p) => !told.has(p.id) && !isPaper(layout, p)), pictures.filter((p) => !isPaper(layout, p))), layout.pictures && Array.isArray(thing.pictures) && !thing.closed && button(say('picture_take'), async () => { await takePictures(app, { title: thing.title, about: () => ({ layout: layoutId, thing: id, of: '' }), count: async () => (await app.store.all('pictures')).filter((p) => p.thing === id).length }); await app.waitingChanged(); }, { icon: 'camera' })),
       section(say('before'), (thing.before?.visits ?? []).map((visit) => h('p', {}, h('strong', {}, fmt.day(visit.at)), ` ${visit.wrong ?? ''}`)), (thing.before?.lines ?? []).filter((line) => ['declined', 'done'].includes(line.state)).map((line) => h('p', { class: 'help' }, `${say(line.state === 'declined' ? 'before_no' : 'before_done')}: ${line.what}${line.total ? `, ${amount(line)}` : ''} (${fmt.day(line.at)})`))),
       section(say('what_happened'), (thing.story ?? []).length > 0 && h('ol', { class: 'story' }, thing.story.map((one) => h('li', {}, h('p', {}, h('strong', {}, one.who), ` ${one.what}`), timeOf(fmt, one.at))))),
       quiet.length > 0 && h('section', { class: 'quiet-actions' }, h('h2', {}, say('more')), h('div', { class: 'row' }, quiet.map((action) => actionButton(action, thing, 'quiet')))),
       checks.length > 0 && h('p', { class: 'help' }, say('to_send', { count: checks.length })),
-    ].filter(Boolean));
+    ].flat().filter(Boolean));
   };
   let last = '';
   const update = () => {
     const thing = ctx.thing(), now = JSON.stringify([thing, ctx.waiting(), ctx.problem()?.why]);
     if (now === last) return; last = now;
-    if (thing) draw(thing); else el.replaceChildren(h('p', { class: 'empty' }, ctx.problem() ? ctx.problem().say ?? app.reason(ctx.problem().why) : say('wait')), ...(ctx.problem() ? [button(say('try_again'), () => void ctx.reload())] : []));
+    if (thing) draw(thing); else el.replaceChildren(...notYet(ctx));
   };
   update();
   return { el, update };

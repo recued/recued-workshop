@@ -2,7 +2,8 @@
 import QRCode from 'qrcode';
 import { bookedIn } from './book.mjs';
 import { OPENED, TAP, untilSettled } from './door.mjs';
-import { BLOCKS, recipesOf } from './layout.mjs';
+import { isPaper, ofThing } from '../page/screens.js';
+import { recipesOf } from './layout.mjs';
 import { Refused, bodyOf, cookieOf, fromOwnPage, isPrivate, json, jsonOf } from './http.mjs';
 import { MAX_PART, MAX_PARTS, isId, sendFile } from './pictures.mjs';
 import { hashOf } from './secrets.mjs';
@@ -24,8 +25,8 @@ export const makeStaff = ({ shop, door, pictures, secrets, config, files, old, s
   const asked = new Map();
   /** Which thing a call that waits for the owner is about, so the others hear of it once it is done. */
   const held = new Map();
-  const after = (req, outcome, layout, id, ran) => {
-    if (outcome.asked && typeof id === 'string') { if (held.size > 500) held.delete(held.keys().next().value); held.set(outcome.ref, { layout, id, ran }); }
+  const after = (req, outcome, layout, id, ran, picture) => {
+    if (outcome.asked && typeof id === 'string') { if (held.size > 500) held.delete(held.keys().next().value); held.set(outcome.ref, { layout, id, ran, picture }); }
     if (!outcome.ok) return;
     shop.refresh(ran);
     if (typeof id === 'string') shop.touched(layout, id, req.headers['x-screen']);
@@ -52,6 +53,12 @@ export const makeStaff = ({ shop, door, pictures, secrets, config, files, old, s
   const withLink = (person, layout, recipe, { link: _theirs, ...args }) => {
     const thing = args.id ?? args.tap; if (person.tools.get(recipe)?.fields.link === undefined || typeof thing !== 'string' || thing === '') return args;
     layoutOf(person, layout); return { ...args, link: hashOf(secrets.linkFor(layout, thing)) };
+  };
+  /** What Recued has just let go of is deleted here as well: the one `picture` that was taken off, or every page of a paper, whose ids the answer
+   *  has. It is the same whether the owner had to say yes first. */
+  const letGo = async (person, id, recipe, picture, outcome) => {
+    const layout = shop.layoutsFor(person).find((one) => one.id === id)?.layout, gone = outcome.ok ? outcome.answer?.gone : undefined; if (layout === undefined) return;
+    for (const one of Array.isArray(gone) ? gone : gone === true && recipe === layout.pictures?.changes ? [picture] : []) if (isId(one)) await pictures.remove(id, one);
   };
   const reply = (res, outcome) => (outcome.why === 'out' ? signedOut(res) : json(res, STATUS[outcome.why] ?? 200, outcome));
   const customers = () => config.customer_url.replace(/\/+$/, ''), linkOf = (layout, thing) => `${customers()}/q/${secrets.linkFor(layout, thing)}`;
@@ -102,18 +109,14 @@ export const makeStaff = ({ shop, door, pictures, secrets, config, files, old, s
       const me = await whoIs(req, res); if (me === null) return;
       const { layout, recipe, args = {}, reads = false } = await jsonOf(req, 1_000_000);
       const outcome = await run(me.person, recipe, withLink(me.person, layout, recipe, args ?? {}), reads === true ? OPENED : TAP);
-      if (reads !== true) after(req, outcome, layout, args.id, recipe);
-      if (outcome.ok && reads !== true) {
-        const changes = shop.layoutsFor(me.person).find((l) => l.id === layout)?.layout.pictures?.changes;
-        if (recipe === changes && outcome.answer?.gone === true && isId(args.picture)) await pictures.remove(layout, args.picture);
-      }
+      if (reads !== true) { after(req, outcome, layout, args.id, recipe, args.picture); await letGo(me.person, layout, recipe, args.picture, outcome); }
       reply(res, outcome);
     },
     'POST /api/follow': async (req, res) => {
       const me = await whoIs(req, res); if (me === null) return;
-      const { ref } = await jsonOf(req), outcome = await door.follow(me.person.key, String(ref)), { layout, id, ran } = held.get(ref) ?? {};
+      const { ref } = await jsonOf(req), outcome = await door.follow(me.person.key, String(ref)), { layout, id, ran, picture } = held.get(ref) ?? {};
       if (!outcome.asked) held.delete(ref);
-      after(req, outcome, layout, id, ran);
+      after(req, outcome, layout, id, ran, picture); await letGo(me.person, layout, ran, picture, outcome);
       reply(res, outcome);
     },
 
@@ -173,10 +176,10 @@ export const makeStaff = ({ shop, door, pictures, secrets, config, files, old, s
     let outcome, fresh = waiting?.fresh;
     if (waiting) outcome = await door.follow(me.person.key, waiting.ref);
     else {
-      const kept = await pictures.keep(name, id, parts);
+      const paper = isPaper(layout, { of }), kept = await pictures.keep(name, id, parts, { paper });
       if (!kept.ok) return json(res, 200, { ok: false, why: kept.missing ? 'missing' : 'picture', ...kept });
       outcome = await run(me.person, layout.pictures.runs, { id: thing, picture: id, file: kept.name, fingerprint: kept.fingerprint, kind: kept.kind, of, caption, bytes: kept.bytes, ...(Number.isFinite(seconds) ? { seconds: Math.round(seconds) } : {}), shown }, OPENED);
-      if (outcome.ok || outcome.asked) old.add(name, id, thing, kept.kind);
+      if (outcome.ok || outcome.asked) old.add(name, id, thing, paper ? 'paper' : kept.kind);
       fresh = kept.fresh === true;
     }
     if (outcome.asked) asked.set(id, { ref: outcome.ref, fresh }); else asked.delete(id);
@@ -198,7 +201,7 @@ export const makeStaff = ({ shop, door, pictures, secrets, config, files, old, s
     if (changes) throw new Refused(404, { why: 'page' });
     if (area === 'p' && a && isId(b)) {
       const me = await whoIs(req, res); if (me === null) return;
-      if (!layoutOf(me.person, a).screens.some((screen) => BLOCKS[screen.block].thing)) throw new Refused(403, { why: 'off' });
+      if (!layoutOf(me.person, a).screens.some(ofThing)) throw new Refused(403, { why: 'off' });
       const file = c === 'small' ? await pictures.small(a, b) : await pictures.find(a, b);
       if (file === null) throw new Refused(404, { why: 'gone' });
       return sendFile(req, res, file);

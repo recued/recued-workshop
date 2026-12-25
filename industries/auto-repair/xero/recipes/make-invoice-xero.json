@@ -112,8 +112,16 @@
                 "$concat": {
                   "parts": [
                     "This car has its invoice already:",
-                    "{{item.made_in}}",
-                    "{{item.number}}"
+                    {
+                      "$concat": {
+                        "parts": [
+                          "{{item.made_in}}",
+                          "{{item.number}}"
+                        ],
+                        "separator": " ",
+                        "fallback": "the shop’s own"
+                      }
+                    }
                   ],
                   "separator": " "
                 }
@@ -698,6 +706,7 @@
         "expected_revision": "{{step.invoice.record._record.revision}}",
         "unset": [],
         "set": {
+          "made_in": "Xero",
           "customer_name": "{{step.bill_to}}",
           "customer_id": "{{step.whom.id}}",
           "asked_at": "{{step.now}}",
@@ -930,6 +939,7 @@
         "expected_revision": "{{step.row._record.revision}}",
         "unset": [],
         "set": {
+          "made_in": "Xero",
           "number": "{{step.theirs.number}}",
           "their_id": "{{step.theirs.id}}",
           "currency": "{{step.theirs.currency}}",

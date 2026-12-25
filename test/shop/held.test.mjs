@@ -51,7 +51,7 @@ describe('in a form', () => {
   it('⛔ what is typed the moment the form opens stays, on a phone whose storage takes its time', async () => {
     await cleo.board(); await cleo.page.evaluate(() => { const { get } = shopApp.store; shopApp.store.get = async (...what) => { await new Promise((done) => { setTimeout(done, 1500); }); return get(...what); }; });
     await cleo.page.goto(`${shop.staff}/#/auto-repair/receive`); await cleo.page.click('.form-pane #field-plate'); await cleo.page.keyboard.type('9999 FRM'); await cleo.page.waitForTimeout(2000); assert.equal((await typed()).plate, '9999 FRM');
-    await cleo.fill({ plate: '' }, '.form-pane'); await untilTrue(cleo.page, async () => (await shopApp.store.get('kept', 'form|auto-repair|receive'))?.typed.plate === ''); await cleo.page.reload(); await shows();
+    await cleo.fill({ plate: '' }, '.form-pane'); await untilTrue(cleo.page, async () => (await shopApp.store.get('kept', 'form|auto-repair|receive')) === undefined, undefined, 15_000); await cleo.page.reload(); await shows();
   });
   it('⛔ the next car can be typed and sent while the owner is asked, and the yes to the first takes nothing away', async () => {
     const first = car('1111 FRM', 'Iván Paz'), next = car('2222 FRM', 'Rosa Gil');

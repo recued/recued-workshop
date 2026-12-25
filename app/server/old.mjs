@@ -4,8 +4,8 @@ import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { writePrivately } from './config.mjs';
 
 const DAY = 86_400_000;
-/** 0 days means for good. */
-const daysOf = (layout) => ({ video: layout.pictures?.keep_video_days ?? 90, photo: layout.pictures?.keep_photo_days ?? 0 });
+/** 0 days means for good. A paper is kept for good whatever the layout says: somebody may have to show it years later. */
+const daysOf = (layout) => ({ video: layout.pictures?.keep_video_days ?? 90, photo: layout.pictures?.keep_photo_days ?? 0, paper: 0 });
 
 export const makeOld = ({ list, left: leftFile, shop, pictures, now = Date.now, log = () => {} }) => {
   /** `layout/id` → { thing, kind }, and `layout/thing` → when it was first seen gone. */

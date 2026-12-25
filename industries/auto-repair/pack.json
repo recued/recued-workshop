@@ -828,6 +828,7 @@
                     "maps_to": "made_in",
                     "field_path": "s1",
                     "type": "string",
+                    "optional": true,
                     "source_operation": "invoice.get"
                   },
                   {
@@ -855,6 +856,7 @@
                     "maps_to": "customer_name",
                     "field_path": "s5",
                     "type": "string",
+                    "optional": true,
                     "source_operation": "invoice.get",
                     "pii": "name"
                   },
@@ -905,6 +907,7 @@
                     "maps_to": "asked_at",
                     "field_path": "dt1",
                     "type": "datetime",
+                    "optional": true,
                     "date_granularity": "datetime",
                     "source_operation": "invoice.get"
                   },
@@ -1481,8 +1484,15 @@
                     "source_operation": "wording.get"
                   },
                   {
-                    "maps_to": "review",
+                    "maps_to": "invoice",
                     "field_path": "s7",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "wording.get"
+                  },
+                  {
+                    "maps_to": "review",
+                    "field_path": "s8",
                     "type": "string",
                     "optional": true,
                     "source_operation": "wording.get"
@@ -1595,7 +1605,7 @@
             "ingredient": "auto-repair-records",
             "risk": "write",
             "approval": "never",
-            "description": "Open a visit with the driver’s link, or change it with its lines, its quotation and what comes after it. One transaction, all or none, so an answer and the car’s new stage are stored together.",
+            "description": "Open a visit with the driver’s link, or change it with its lines, its quotation, its invoice and what comes after it. One transaction, all or none, so an answer and the car’s new stage are stored together.",
             "args": [
               {
                 "key": "ops",
@@ -1638,6 +1648,18 @@
                 },
                 {
                   "entity": "contact",
+                  "action": "update"
+                },
+                {
+                  "entity": "invoice",
+                  "action": "create"
+                },
+                {
+                  "entity": "invoice",
+                  "action": "update"
+                },
+                {
+                  "entity": "picture",
                   "action": "update"
                 }
               ]
@@ -1926,7 +1948,7 @@
             "ingredient": "auto-repair-records",
             "risk": "read",
             "approval": "never",
-            "description": "List the pictures and videos of one visit.",
+            "description": "List the pictures and videos of one visit, and what its invoice looks like.",
             "args": [
               {
                 "key": "filters",
@@ -2043,7 +2065,7 @@
             "ingredient": "auto-repair-records",
             "risk": "read",
             "approval": "never",
-            "description": "Read whether a visit has an invoice yet: its number, and in which service it is.",
+            "description": "Read whether a visit has an invoice yet: its number, what it comes to, and in which service it is.",
             "args": [
               {
                 "key": "id",
@@ -2063,7 +2085,7 @@
             "ingredient": "auto-repair-records",
             "risk": "write",
             "approval": "never",
-            "description": "Record that an invoice for a visit is being made in the shop’s bookkeeping service.",
+            "description": "Record that an invoice for a visit is being made in the shop’s bookkeeping service, or is there.",
             "args": [
               {
                 "key": "id",
@@ -2920,6 +2942,12 @@
     {
       "type": "recipe",
       "slug": "cancel-visit",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "save-own-invoice",
       "version": 1,
       "visible": true
     },
