@@ -5,12 +5,34 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { describe, it } from 'node:test';
 import { WORDS } from '../app/page/words.js';
-import { makeDoor, outcomeOf } from '../app/server/door.mjs';
+import { CHANGED, OPENED, OWN, TAP, makeDoor, makeLine, outcomeOf } from '../app/server/door.mjs';
 import { makeWay } from '../app/server/listener.mjs';
 import { REPAIR_SHOP } from './helpers/shop.mjs';
 import { asStrangers } from './helpers/strangers.mjs';
 
 const answers = JSON.parse(readFileSync(new URL('./fixtures/recued-answers.json', import.meta.url), 'utf8'));
+describe('the line all calls go through', () => {
+  /** On a clock that only goes on when told to. `sent` is what went out, and when. */
+  const lineOn = (t) => {
+    let time = 0; t.mock.method(performance, 'now', () => time); t.mock.timers.enable({ apis: ['setTimeout'] }); const line = makeLine(), sent = [];
+    const ask = (name, rank) => void line.run(async () => { sent.push([name, time]); }, rank), at = (name) => sent.find(([one]) => one === name)?.[1];
+    const pass = async (ms) => { for (const end = time + ms; time < end;) { time += 10; t.mock.timers.tick(10); await new Promise(setImmediate); } };
+    return { line, sent, ask, at, pass, empty: async () => { for (let n = 0; n < 18; n += 1) ask('before', TAP); await pass(10); assert.equal(sent.length, 18); } };
+  };
+  it('⛔ a tap goes as soon as one call is left, also while the app’s own wait until there are more', async (t) => {
+    const { ask, at, pass, empty } = lineOn(t); await empty(); ask('own', OWN); await pass(100); ask('tap', TAP); await pass(4000);
+    assert.ok(at('tap') <= 550, `${at('tap')} ms`); assert.ok(at('own') > 2000, `${at('own')} ms: some are kept for taps`);
+  });
+  it('⛔ a tap goes first, then a page someone opened, then a board after a change, and last what the app reads by itself', async (t) => {
+    const { sent, ask, at, pass, empty } = lineOn(t); await empty(); for (const [name, rank] of [['own', OWN], ['changed', CHANGED], ['opened', OPENED], ['tap', TAP]]) ask(name, rank); await pass(6000);
+    assert.deepEqual(sent.slice(18).map(([name]) => name), ['tap', 'opened', 'changed', 'own']); assert.ok(at('changed') < 1700, `${at('changed')} ms: it goes as soon as one call is left`); assert.ok(at('own') > 3500, `${at('own')} ms`);
+  });
+  it('says whether one of the app’s own would go now: not when few are left, and not while somebody waits', async (t) => {
+    const { line, ask, pass, empty } = lineOn(t); assert.equal(line.room(), true); assert.equal(makeDoor({ url: 'http://127.0.0.1:1', line }).room(), true); await empty(); assert.equal(line.room(), false); await pass(1500); assert.equal(line.room(), false); await pass(700); assert.equal(line.room(), true);
+    line.hold(5000); ask('tap', TAP); await pass(4000); assert.deepEqual([line.waiting(), line.room()], [1, false]); await pass(9000); assert.deepEqual([line.waiting(), line.room()], [0, true]);
+    const ends = []; for (let n = 0; n < 8; n += 1) void line.run(() => new Promise((done) => { ends.push(done); }), TAP); assert.equal(line.room(), false, 'eight are under way'); for (const end of ends) end(); await pass(10); assert.equal(line.room(), true);
+  });
+});
 describe('what a call came to', () => {
   const { held, waiting } = answers, ref = held.body.result.structuredContent.action_ref;
   it('done at once, and done after the owner said yes', () => { const now = outcomeOf(answers.done); assert.equal(now.ok, true); assert.equal(now.answer.done, true); const later = outcomeOf(answers.done_later); assert.equal(later.ok, true); assert.notEqual(later.answer, null); });

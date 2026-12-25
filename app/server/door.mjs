@@ -4,10 +4,11 @@ import { fetch } from 'undici';
 import { Withheld, exactly, makeWay } from './listener.mjs';
 
 /** The door lets one address make 20 calls at once and then 2 a second. Everything this app asks goes through one line, a
- *  person's tap first, so a busy shop waits a moment instead of being refused. */
-export const TAP = 0, OPENED = 1, OWN = 2;
+ *  person's tap first, so a busy shop waits a moment instead of being refused. After a tap comes a page someone opened, then a
+ *  board that somebody's change is to show on, and last what the app reads by itself now and then. */
+export const TAP = 0, OPENED = 1, CHANGED = 2, OWN = 3;
 export const makeLine = ({ burst = 18, per_second = 1.9, at_once = 8, kept_for_taps = 4 } = {}) => {
-  const waiting = [[], [], []];
+  const waiting = [[], [], [], []];
   let left = burst, last = performance.now(), running = 0, timer = null;
   const refill = () => { const now = performance.now(); left = Math.min(burst, left + (now - last) / 1000 * per_second); last = now; };
   const needs = (rank) => (rank === OWN ? kept_for_taps : 1);
@@ -17,7 +18,8 @@ export const makeLine = ({ burst = 18, per_second = 1.9, at_once = 8, kept_for_t
       const rank = waiting.findIndex((calls) => calls.length > 0);
       if (rank === -1 || running >= at_once) return;
       if (left < needs(rank)) {
-        timer ??= setTimeout(() => { timer = null; pump(); }, Math.ceil((needs(rank) - left) / per_second * 1000) + 5);
+        // Set anew each time: whoever is first now may need fewer calls than the one it was set for.
+        clearTimeout(timer); timer = setTimeout(pump, Math.ceil((needs(rank) - left) / per_second * 1000) + 5);
         return;
       }
       left -= 1; running += 1;
@@ -29,6 +31,8 @@ export const makeLine = ({ burst = 18, per_second = 1.9, at_once = 8, kept_for_t
     /** The door said "not yet": nobody goes before that moment. */
     hold: (ms) => { refill(); left = Math.min(left, 1 - ms / 1000 * per_second); },
     waiting: () => waiting.reduce((n, calls) => n + calls.length, 0),
+    /** Whether a call of the app's own would go at once. */
+    room: () => { refill(); return running < at_once && left >= needs(OWN); },
   };
 };
 
@@ -138,6 +142,7 @@ export const makeDoor = ({ url, line = makeLine(), patience = 4, log = () => {},
   };
   return {
     line,
+    room: line.room,
     /** The recipes a key may run now, by their short name. The shop's own copy of a recipe goes before the pack's. */
     tools: async (key, rank = OWN) => {
       const reply = await ask(key, 'tools/list', WHO, rank, 20);

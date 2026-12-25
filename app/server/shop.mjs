@@ -1,7 +1,7 @@
 /** What the app knows at this moment: the layouts, the board as it was last read, what each open phone's key may do, and the
  *  screens that are listening. One reader serves them all, so ten screens cost Recued no more than one. */
 import { existsSync, readFileSync } from 'node:fs';
-import { OPENED, OWN } from './door.mjs';
+import { CHANGED, OPENED, OWN } from './door.mjs';
 import { layoutFor, layoutProblems, mergeLayout, parsed, publishedLayout, ranFrom, recipesOf } from './layout.mjs';
 import { writePrivately } from './config.mjs';
 import { hashOf } from './secrets.mjs';
@@ -82,18 +82,18 @@ export const makeShop = ({ door, config, file, seconds = { board: 3, layouts: 30
   const isFrom = (recipe, ran) => [...layouts.values()].some(({ layout }) => layout.screens.some((one) => one.block === 'board' && one.from === recipe && ranFrom(layout, one).has(ran)));
   /** One reading of a board at a time. A change made while one is under way may have come too late for it, so another follows. */
   const reading = new Map();
-  const readBoard = (recipe, { after_change = false } = {}) => {
+  const readBoard = (recipe, rank = OWN) => {
     const under_way = reading.get(recipe);
-    if (under_way) { under_way.again ||= after_change; return under_way.done; }
+    if (under_way) { under_way.again ||= rank === CHANGED; return under_way.done; }
     const turn = { again: false };
-    turn.done = readOnce(recipe).finally(() => { reading.delete(recipe); if (turn.again) void readBoard(recipe); });
+    turn.done = readOnce(recipe, rank).finally(() => { reading.delete(recipe); if (turn.again) void readBoard(recipe, CHANGED); });
     reading.set(recipe, turn);
     return turn.done;
   };
-  const readOnce = async (recipe) => {
+  const readOnce = async (recipe, rank) => {
     const tool = boardTools.get(recipe); if (tool === undefined) return;
     asked.set(recipe, now()); stale.delete(recipe);
-    const read = await door.run(config.board_key, tool, {}, OWN);
+    const read = await door.run(config.board_key, tool, {}, rank);
     if (read.why === 'busy') { asked.delete(recipe); return; }
     if (!read.ok) { is(read.why === 'paused' ? 'paused' : read.why === 'out' ? 'board_key_off' : read.why === 'said' || read.why === 'off' ? 'refused' : 'silent'); if (read.say) log(`The board: ${read.say}`); return; }
     is('ok');
@@ -145,7 +145,7 @@ export const makeShop = ({ door, config, file, seconds = { board: 3, layouts: 30
     /** Reads the boards again now, after a change someone here made, so every screen has it at once. `ran` is the recipe that made it. A board
      *  that changes seldom waits a few seconds when that belongs to something else: a phone going down a long checklist would otherwise spend
      *  the calls that one key has on boards it does not touch. */
-    refresh: (ran) => { for (const [recipe, lasts] of wanted()) if (ran === undefined || lasts <= seconds.board * 1000 || isFrom(recipe, ran)) void readBoard(recipe, { after_change: true }); else stale.add(recipe); },
+    refresh: (ran) => { for (const [recipe, lasts] of wanted()) if (ran === undefined || lasts <= seconds.board * 1000 || isFrom(recipe, ran)) void readBoard(recipe, CHANGED); else stale.add(recipe); },
     readBoard,
     /** The setup changed what somebody may do. Whoever has a screen open is asked about now, instead of within the next minute. */
     recheck: () => { for (const person of new Set([...screens].map((screen) => screen.person))) void check(person); },
@@ -153,8 +153,9 @@ export const makeShop = ({ door, config, file, seconds = { board: 3, layouts: 30
     touched: (layout, id, by) => tell('thing', { layout, id }, (screen) => screen.id !== by && screen.person.tools !== null),
     start: async () => {
       await readLayouts().catch((error) => log(String(error?.stack ?? error)));
-      // One that is due before the next round is read in this one.
-      every(seconds.board * 1000, async () => { await Promise.all([...wanted()].filter(([recipe, lasts]) => now() - (asked.get(recipe) ?? 0) > (stale.has(recipe) ? Math.min(lasts, SOON) : lasts) - seconds.board * 1000).map(([recipe]) => readBoard(recipe))); });
+      // One that is due before the next round is read in this one. While people ask a lot it is left for a later round: in line behind them
+      // it would hold up the reading after a change, since there is one at a time.
+      every(seconds.board * 1000, async () => { await Promise.all([...wanted()].filter(([recipe, lasts]) => now() - (asked.get(recipe) ?? 0) > (stale.has(recipe) ? Math.min(lasts, SOON) : lasts) - seconds.board * 1000).map(([recipe]) => (door.room() ? readBoard(recipe) : undefined))); });
       every(seconds.layouts * 1000, readLayouts);
       every(Math.min(5, seconds.keys) * 1000, async () => {
         const open = new Set([...screens].map((screen) => screen.person));
@@ -181,7 +182,7 @@ export const makeShop = ({ door, config, file, seconds = { board: 3, layouts: 30
         if (!screen.person.tools?.has(recipe)) continue;
         const board = boards.get(recipe);
         if (board) screen.send('board', { recipe, data: board.data, at: board.at });
-        if (!board || now() - board.at > lasts) void readBoard(recipe);
+        if (!board || now() - board.at > lasts) void readBoard(recipe, OPENED);
       }
       return () => screens.delete(screen);
     },

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import sharp from 'sharp';
 import { ANNA, BOARD, PACK, PAGE, listen, makeRecued, startWith, until } from './helpers/app.mjs';
+import { CHANGED, OPENED, OWN } from '../app/server/door.mjs';
 import { hashOf, makeSecrets } from '../app/server/secrets.mjs';
 import { makeStandIns } from '../app/server/stand-ins.mjs';
 
@@ -135,6 +136,21 @@ describe('every screen, after a change', () => {
     rows = [{ ...rows[0], revision: 2 }]; await until(() => told().length === 2, 'the change a little later', 2000); assert.equal(reads(), 2);
     rows = [{ ...rows[0], todo: false, revision: 3 }]; const at = Date.now(); await run('note-contact', { id: 'ready.v-1', how: 'call' }); await until(() => told().length === 3, 'its own change'); assert.ok(Date.now() - at < 150, `${Date.now() - at} ms`);
     await screen.close();
+  });
+  it('⛔ while people ask a lot, the app leaves its own readings for later, and a change is on every screen all the same', async () => {
+    const app = await start({ seconds: { board: 0.05, layouts: 60, keys: 60 } }), cookie = await app.signIn(), screen = await listen(app.staff, cookie, 'screen-a'), reads = () => recued.calls.filter((one) => one.recipe === 'see-cars').map((one) => one.rank);
+    await until(() => reads().length >= 3, 'its own readings'); assert.deepEqual(reads().slice(0, 2), [OPENED, OWN], 'the first is for whoever opened the page');
+    recued.room = false; await new Promise((done) => setTimeout(done, 100)); recued.calls.length = 0; await new Promise((done) => setTimeout(done, 300)); assert.deepEqual(reads(), []);
+    recued.answers['move-car'] = ({ stage }) => { recued.rows = [{ ...recued.rows[0], stage, revision: 2 }]; return { done: true, id: 'v-1' }; };
+    await app.ask(app.staff, '/api/run', { method: 'POST', cookie, body: { layout: 'auto-repair', recipe: 'move-car', args: { id: 'v-1', stage: 'ready' } } });
+    await until(() => screen.told.filter((one) => one.event === 'board').at(-1).data.data.rows[0].stage === 'ready', 'the new board'); assert.deepEqual(reads(), [CHANGED]);
+    recued.room = true; await until(() => reads().length >= 3, 'its own readings again'); await screen.close();
+  });
+  it('⛔ a change made while a board is being read is read after it, and before what the app reads by itself', async () => {
+    const app = await start({ seconds: { board: 60, layouts: 60, keys: 60 } }), cookie = await app.signIn(), waits = []; recued.answers['see-cars'] = () => new Promise((done) => { waits.push(() => done({ rows: recued.rows })); });
+    const screen = await listen(app.staff, cookie, 'screen-a'), reads = () => recued.calls.filter((one) => one.recipe === 'see-cars').map((one) => one.rank); await until(() => waits.length === 1);
+    await app.ask(app.staff, '/api/run', { method: 'POST', cookie, body: { layout: 'auto-repair', recipe: 'move-car', args: { id: 'v-1', stage: 'ready' } } }); assert.deepEqual(reads(), [OPENED], 'one at a time');
+    waits[0](); await until(() => waits.length === 2); assert.deepEqual(reads(), [OPENED, CHANGED]); waits[1](); await screen.close();
   });
   it('reads one board for all of them', async () => {
     const app = await start({ seconds: { board: 0.1, layouts: 60, keys: 60 } }), cookie = await app.signIn(), screens = await Promise.all(Array.from({ length: 10 }, () => listen(app.staff, cookie)));

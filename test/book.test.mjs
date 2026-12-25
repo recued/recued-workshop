@@ -10,7 +10,7 @@ import { placesOf } from '../app/page/times.js';
 import { forAnybody } from '../app/server/book.mjs';
 import { calendarOf } from '../app/server/calendar.mjs';
 import { wayOf } from '../app/server/customer.mjs';
-import { untilSettled } from '../app/server/door.mjs';
+import { OPENED, untilSettled } from '../app/server/door.mjs';
 import { makeLimit, oneOf } from '../app/server/http.mjs';
 import { hashOf } from '../app/server/secrets.mjs';
 import { makeWaits } from '../app/server/waits.mjs';
@@ -38,7 +38,7 @@ describe('the page where anybody books', () => {
   it('⛔ shows the days that can be booked there, and nothing of what the shop sees of them', async () => {
     const app = await start(), { body } = await app.ask(app.customer, '/book/times');
     assert.deepEqual(body.times.days, [{ day: '2026-12-29', closed: false, why: null, times: ['08:30', '16:00'], full: ['08:30'], left: 2 }]); assert.deepEqual(['today', 'clock', 'done', 'days_before', 'days_ahead'].filter((name) => name in body.times), []); assert.equal(body.times.note, 'Bring the service book.');
-    assert.deepEqual(callsOf('see-free-times'), [{ key: PAGE, recipe: 'see-free-times', args: {} }]);
+    assert.deepEqual(callsOf('see-free-times'), [{ key: PAGE, recipe: 'see-free-times', args: {}, rank: OPENED }]);
   });
   it('asks for what its recipe takes, in the words the layout has for customers', async () => {
     const app = await start(), { groups, fields, tool, layout } = (await app.ask(app.customer, '/book/times')).body;

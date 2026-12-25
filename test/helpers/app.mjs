@@ -27,17 +27,18 @@ export const FREE = { done: true, open: true, today: '2026-12-28', clock: '2026-
   rows: [{ id: 'oil', name: 'Oil change', help: '', price: '89.0000', price_from: true, until: null, asks_first: false, full: [] }] };
 export const makeRecued = () => {
   const recued = {
-    state: 'ok', calls: [], rows: [{ id: 'v-1', stage: 'received', revision: 1, plate: '1234 KLM' }], layouts: [], offer: { offer: 'q-1', state: 'sent', title: 'A car', lines: [], total: '0', shown: { pictures: [{ id: 'picture-0001', kind: 'photo' }] } },
+    state: 'ok', room: true, calls: [], rows: [{ id: 'v-1', stage: 'received', revision: 1, plate: '1234 KLM' }], layouts: [], offer: { offer: 'q-1', state: 'sent', title: 'A car', lines: [], total: '0', shown: { pictures: [{ id: 'picture-0001', kind: 'photo' }] } },
     keys: new Map([[ANNA, ['see-cars', 'see-car', 'save-line', 'move-car', 'send-quotation', 'add-car-picture']], [BOARD, ['see-cars', 'shop-layouts', 'auto-repair-layout']], [PAGE, ['see-my-visit', 'answer-quotation', 'ask-the-shop', 'see-free-times', 'book-online', 'change-my-booking']]]),
     /** What a recipe answers, unless a test says otherwise. */
     answers: { 'see-cars': () => ({ rows: recued.rows }), 'shop-layouts': () => ({ layouts: recued.layouts }), 'auto-repair-layout': () => PACK, 'see-my-visit': () => recued.offer, 'see-free-times': () => FREE },
   };
   const problem = (key) => (recued.state === 'silent' ? { ok: false, why: 'silent' } : !recued.keys.has(key) ? { ok: false, why: 'out' } : null);
   recued.door = {
+    room: () => recued.room,
     tools: async (key) => problem(key) ?? { ok: true, tools: new Map(recued.state === 'paused' ? [] : recued.keys.get(key).map((name) => [name, { name: `p/${name}`, title: name, fields: TOOLS[name], required: [] }])) },
-    run: async (key, tool, args) => {
+    run: async (key, tool, args, rank) => {
       const recipe = tool.name.slice(2), known = Object.fromEntries(Object.entries(args).filter(([name]) => Object.hasOwn(tool.fields, name)));
-      recued.calls.push({ key, recipe, args: known });
+      recued.calls.push({ key, recipe, args: known, rank });
       if (problem(key)) return problem(key);
       if (recued.state === 'paused') return { ok: false, why: 'paused' };
       if (!recued.keys.get(key).includes(recipe)) return { ok: false, why: 'off' };
