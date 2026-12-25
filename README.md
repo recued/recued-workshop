@@ -121,6 +121,11 @@ The app has two doors, and only one of them is for the internet:
 
 If another program has one of these ports when you install, the app takes the next two that are free.
 
+**Your computer may ask once whether “Node.js” may be reached from the network.** Allow it: otherwise neither the shop's phones nor, on
+the way with a name, your customers get in. On Windows, that takes an account that manages the computer. If somebody has said no, change it
+in Windows Security, under Firewall & network protection → Allow an app through firewall, or on a Mac in System Settings, under Network →
+Firewall → Options.
+
 **At first the staff door is not https.** Then the app takes pictures with the phone's own camera app, and it does not open without the
 network. ⚠ Anyone on that network can read what passes and pass for one of your people. So use a network that customers are not on, and get
 https when you can.
@@ -129,31 +134,37 @@ https when you can.
 
 There are three ways to put the customers' door on the internet. The setup page goes them with you, under “A page for your customers”:
 
-| | You need | In your router | Who could read what passes |
+| | You need | Your router | Who could read what passes |
 |:--|:--|:--|:--|
+| A name | one from Recued Pro, or one of your own | has to let customers in. The app asks it to | nobody |
 | [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel) | an account there. Its free plan is not meant for a business | nothing | nobody |
 | [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/get-started/) | a name of your own that is managed at Cloudflare | nothing | Cloudflare |
-| [Caddy](https://caddyserver.com) | a name of your own | the ports 80 and 443 have to lead to this computer | nobody |
 
-- **Tailscale is the shortest.** Install it on this computer, sign in, and press “Get an address” on the setup page. The app has it lead
-  visitors to the customers' door and to nothing else. The first time, Tailscale wants you to allow Funnel, and the page has the link. The
-  address ends in `.ts.net` and stays the same. It works while Tailscale runs, so let that start with the computer, too.
+- **With a name, customers come straight to this computer.** Choose one that your Recued has, or write one of your own. The page says what one
+  press does and what is in the way, and then the app does all of it, or takes all of it back:
+  - *A name that Recued has on this computer:* Recued opens the page itself, with the certificate it has. From then on that name opens your
+    customers' page and no longer Recued.
+  - *Any other name:* the app fetches [Caddy](https://caddyserver.com), a program of others ([THIRD-PARTY.md](THIRD-PARTY.md)), asks the router to
+    lead the ports 443 and 80 to this computer, and has Caddy get a certificate from Let's Encrypt. Customers come to the app, which passes
+    them on to Caddy as they are: only that opens what they send. It starts and ends with the app. The name has to lead to the internet
+    address of your shop, also after your provider gave you another. A name from Recued Pro follows it by itself.
+  - Some internet providers give a shop no address of its own. Then nobody can come in this way, so take one of the other two.
+  - Many routers do what the app asks only when “UPnP” is on in their settings. Where yours does not, the page says what to set by hand.
+  - While that Caddy runs, Recued itself cannot be open to the internet from this computer, because both need port 443. To have both, add
+    the name in Recued, under Settings → Server → Hostnames, and choose it here again.
+  - On Linux, an ordinary account may not open the ports 443 and 80. There the app takes 8443 and 8080, and the router leads to those.
+- **Tailscale needs no name, and nothing in your router.** Install it on this computer, sign in, and press “Get an address” on the setup
+  page. The app has it lead visitors to the customers' door and to nothing else. The first time, Tailscale wants you to allow Funnel, and
+  the page has the link. The address ends in `.ts.net` and stays the same. It works while Tailscale runs, so let that start with the
+  computer, too.
 - **Cloudflare:** in its dashboard, under Networking → Tunnels, create a tunnel, and run the command it shows on this computer. Then add a
   route of the kind “Published application”, with the name customers are to open and `http://127.0.0.1:8791` as its Service URL.
-- **Caddy:** where you got your name, lead it to the internet address of your shop. In your router, lead the ports 80 and 443 to this
-  computer. Some internet providers give a shop no address of its own: then this way does not work. Caddy gets the certificate by itself:
-
-```
-offers.example.com {
-	reverse_proxy 127.0.0.1:8791
-}
-```
 
 The page tries an address when you save it. Open it once on a phone with its Wi-Fi off, too: that is how your customers come.
 
 ### https for the shop's phones
 
-The staff door needs a name of yours and a certificate as well. With Caddy, this does both:
+The staff door needs a name of yours and a certificate as well. With a Caddy that you look after yourself, this does both:
 
 ```
 staff.example.com {
@@ -166,7 +177,16 @@ staff.example.com {
 Caddy gets the certificate over the ports 80 and 443, so they have to lead to this computer for this name too. Whoever comes from outside
 gets no answer all the same. That is also so when a tunnel leads to this door by mistake: the app looks at whom a request was made for.
 
-Recued's own door stays closed to the internet. Nothing here needs it open.
+It cannot run on this computer beside the Caddy that the app brings, or beside a Recued that opens your customers' page: they need the same
+ports. But one Caddy can have both doors. Turn the name off on the setup page, give yours this as well, and write the address on the page:
+
+```
+offers.example.com {
+	reverse_proxy 127.0.0.1:8791
+}
+```
+
+Nothing here needs Recued's own door open to the internet. Where Recued opens the customers' page, that name leads there and nowhere else.
 
 ## Pictures
 
@@ -198,7 +218,8 @@ yet, the page says what, and turns it on when you agree.
   `npm run setup` puts it right. A fixed address in the router saves you that.
 - The app keeps no records. What it writes beside its settings are the last layouts that worked, which picture belongs to what,
   and what customers sent that waits for your yes, without their names. If you lose those three, the app reads the layouts again,
-  old videos stay until you delete them, and a customer who waits is not told what you decided.
+  old videos stay until you delete them, and a customer who waits is not told what you decided. With a name of your own, the folder `caddy`
+  is there too, with that program, its certificate and its log. Without it, the app fetches the program anew.
 
 ## For developers
 
@@ -207,6 +228,7 @@ npm test              # the app by itself, and the packs' files. A few seconds
 npm run test:packs    # the packs on a real Recued, and the checks Recued makes of every pack it brings
 npm run test:shop     # all of it, in Chromium and WebKit, against a throwaway shop
 npm run packs         # writes the packs again, after a change in a pack.mjs
+npm run caddy 2.12.0  # goes over to that version of Caddy, once all its files are what its makers say
 ```
 
 After `npm install`, `npm test` runs on any computer. The two after it need all of the source that Recued is made from, with every pack of
@@ -235,3 +257,8 @@ a block that every industry can use.
 **A new industry** is a new folder in `industries/` with a `pack.mjs`, a layout and a `kit.mjs`. The kit is what the setup page knows of
 it: who it is for, who works there and what each may do, and what it asks for. The tests, the page and `npm run packs` find the
 folder by themselves. Give an AI [LAYOUT.md](app/LAYOUT.md) and a few sentences about the work: Queue Desk's layout was written that way.
+
+## Licenses
+
+The app is under the [GNU Affero General Public License 3.0](LICENSE). What others have made for it, with the license of each, is in
+[THIRD-PARTY.md](THIRD-PARTY.md).

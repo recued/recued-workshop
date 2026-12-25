@@ -117,8 +117,9 @@ export const makeStarter = ({ folder, by_itself = false, platform = process.plat
     /** What runs goes on. It is not started any more. */
     off: async () => { await list.drop(!by_itself); rmSync(sign, { force: true }); },
     unseen: () => begin(command), again: () => { if (by_itself) list?.again?.(); },
-    /** What a Mac says about a program without a window, and asks where it does: about the folder the app is in, and about a Recued that is on another computer. */
-    asks: (recued) => (platform !== 'darwin' ? [] : ['background', ...(ASKED_FOR.some((name) => main.startsWith(join(home, name) + sep)) || main.startsWith('/Volumes/') ? ['folder'] : []), ...(recued !== undefined && !isThisComputer(new URL(recued).hostname) ? ['network'] : [])]),
+    /** What a Mac says about a program without a window, and asks where it does: about the folder the app is in, and about what it speaks to in the shop's network, which is a
+     *  Recued on another computer or the `router`. */
+    asks: (recued, router = false) => (platform !== 'darwin' ? [] : ['background', ...(ASKED_FOR.some((name) => main.startsWith(join(home, name) + sep)) || main.startsWith('/Volumes/') ? ['folder'] : []), ...(recued !== undefined && !isThisComputer(new URL(recued).hostname) ? ['network'] : []), ...(router ? ['router'] : [])]),
   };
 };
 

@@ -15,8 +15,13 @@ export const isNear = (address = '') => { const plain = address.replace(/^::ffff
  *  internet, by mistake or not, comes from near and was made far away. */
 export const isInside = ({ socket, headers }) => [socket.remoteAddress ?? '', ...String(headers['x-forwarded-for'] ?? '').split(',').map((one) => one.trim()).filter(Boolean)].every((one) => isNear(one));
 
+/** Whether an address is one that a router gives out in its own network. */
+export const isHome = (address) => isIPv4(address) && PRIVATE.check(address, 'ipv4');
+
 /** Whether a port of this computer is free: nothing answers there. */
 export const nobodyAt = (port) => new Promise((done) => { const socket = connect({ port, host: '127.0.0.1', timeout: 1500 }), say = (free) => () => { socket.destroy(); done(free); }; socket.once('connect', say(false)); socket.once('timeout', say(false)); socket.once('error', say(true)); });
+/** The first port from there on that nobody has. */
+export const freeFrom = async (first) => { let port = first; while (!await nobodyAt(port)) port += 1; return port; };
 
 /** The address this computer would speak from to the world. Asking for it sends nothing. */
 const spokenFrom = () => new Promise((done) => {

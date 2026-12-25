@@ -13,9 +13,10 @@ import { appAt } from '../app/server/main.mjs';
 import { OwnerError } from '../app/server/owner.mjs';
 import { leavePass } from '../app/server/pass.mjs';
 import { makeSecrets } from '../app/server/secrets.mjs';
+import { makeNames, NAME, PRO, US } from './helpers/named.mjs';
 import { makeOwner } from './helpers/owner.mjs';
 import { makeStandInTailscale } from './helpers/tailscale.mjs';
-import { ALL_THREE, blocked, endAll, FORMS, HERE, keyOf, KIT, makeComputer, MARKET, MINUTE, NEW, passOf, slowly, standInOf, start, THERE, until } from './helpers/setup.mjs';
+import { ALL_THREE, blocked, endAll, FORMS, HERE, keyOf, KIT, makeComputer, MARKET, MINUTE, NEW, passOf, slowly, standInOf, start, startWithName, THERE, until } from './helpers/setup.mjs';
 import { PRICES, RATES } from '../industries/auto-repair/usual.mjs';
 import { isClosed } from './helpers/strangers.mjs';
 
@@ -24,10 +25,10 @@ afterEach(endAll);
 describe('who the page opens for', () => {
   const BEN = { industry: 'auto-repair', people: [{ name: 'Ben', job: 'mechanic', contract_id: 'c1' }] };
   it('⛔ whoever has not shown that they are the owner learns nothing and can do nothing', async () => {
-    const at = await start({ config: BEN }), page = at.page(), only = { ok: false, why: 'closed', installed: true };
-    assert.deepEqual(await page.ask(''), only); await at.open(); for (const token of ['', 'made-up', 'é'.repeat(32)]) { page.token = encodeURIComponent(token); for (const path of ['', '/ask?i=0', '/layout']) assert.deepEqual(await page.ask(path), only, path); }
-    for (const path of ['/recued', '/install', '/tidy', '/person', '/code', '/off', '/moved', '/hide', '/by-itself', '/tailscale', '/extra', '/ask', '/look', '/logo', '/layout', '/layout/do', '/layout/allow', '/address', '/screens', '/looked', '/close']) assert.deepEqual(await page.ask(path, { contract_id: 'c1', kit: 'auto-repair' }), only, path);
-    assert.deepEqual([at.paired, at.asked, at.owner.calls], [[], 0, []]);
+    const at = await startWithName({ config: BEN }), page = at.page(), only = { ok: false, why: 'closed', installed: true };
+    assert.deepEqual(await page.ask(''), only); await at.open(); for (const token of ['', 'made-up', 'é'.repeat(32)]) { page.token = encodeURIComponent(token); for (const path of ['', '/ask?i=0', '/layout', '/name', '/name?by_itself']) assert.deepEqual(await page.ask(path), only, path); }
+    for (const path of ['/recued', '/install', '/tidy', '/person', '/code', '/off', '/moved', '/hide', '/by-itself', '/tailscale', '/extra', '/ask', '/look', '/logo', '/layout', '/layout/do', '/layout/allow', '/address', '/screens', '/looked', '/name', '/name/on', '/name/off', '/close']) assert.deepEqual(await page.ask(path, { contract_id: 'c1', kit: 'auto-repair', name: NAME }), only, path);
+    assert.deepEqual([at.paired, at.asked, at.owner.calls, at.its.router.told], [[], 0, [], []]);
   });
   it('⛔ before the install no code opens it: anybody’s Recued could give one', async () => {
     const at = await start(), page = at.page(); for (const url of [undefined, 'http://evil.example']) assert.deepEqual(await page.ask('/open', { code: 'GOOD', url }), { ok: false, why: 'here' });
@@ -202,10 +203,25 @@ describe('the install', () => {
 
 it('every reason it can give has words on the page', () => {
   const read = (path) => readFileSync(new URL(`../app/${path}`, import.meta.url), 'utf8'), page = read('page/setup.js'), words = page.slice(page.indexOf('const WHY = {'), page.indexOf('const reason ='));
-  const given = new Set(['setup', 'install', 'owner', 'recued', 'yours'].flatMap((name) => [...read(`server/${name}.mjs`).matchAll(/(?:OwnerError|refused|failed)\((.*?)\)(?=[;, })]|$)|\{ why: ('\w+')/gm)].flatMap(([, inside = '', plain = '']) => [...`${inside}${plain}`.matchAll(/'([a-z_]+)'/g)].map(([, why]) => why))));
+  const given = new Set(['setup', 'install', 'owner', 'recued', 'yours', 'named', 'caddy', 'entrance', 'router'].flatMap((name) => [...read(`server/${name}.mjs`).matchAll(/(?:OwnerError|refused|failed)\((.*?)\)(?=[;, })]|$)|\{ why: ('\w+')/gm)].flatMap(([, inside = '', plain = '']) => [...`${inside}${plain}`.matchAll(/'([a-z_]+)'/g)].map(([, why]) => why))));
   // The look at who answers gives two more. Three bring words of their own along, and `page` answers what no page of the app asks.
   for (const why of ['stranger', 'unknown']) given.add(why);
-  for (const own of ['other', 'said', 'layout', 'page']) given.delete(own); assert.ok(given.size > 30 && given.has('sent_on') && given.has('port'), [...given].join()); assert.deepEqual([...given].filter((why) => !new RegExp(`\\b${why}: `).test(words)), []);
+  for (const own of ['other', 'said', 'layout', 'page']) given.delete(own); assert.ok(given.size > 60 && ['sent_on', 'port', 'leads_elsewhere', 'recued_port', 'too_often', 'no_certificate', 'port_denied', 'router_forever'].every((why) => given.has(why)), [...given].join()); assert.deepEqual([...given].filter((why) => !new RegExp(`\\b${why}: `).test(words)), []);
+});
+
+describe('a name for the customers’ page', () => {
+  const through = async (page) => { for (;;) { const said = await page.ask('/name?by_itself'); if (!said.work?.running) return said; await new Promise((done) => { setTimeout(done, 5); }); } };
+  it('⛔ there is none before the install; one press puts the page on the internet, and it stays there when the setup is closed', async () => {
+    const { starter } = makeComputer(), at = await startWithName({ more: { starter: { ...starter, asks: (_recued, router) => [`router: ${router}`] } } }), page = await at.open(); for (const [path, body] of [['/name'], ['/name', { name: NAME }], ['/name/on', { name: NAME }], ['/name/off', {}]]) assert.equal((await page.ask(path, body)).why, 'not_yet', path);
+    await at.press(page); const before = await page.ask(''); assert.deepEqual([before.named, before.customer_url, before.by_itself.asks], [{}, '', ['router: false']]); const { plan } = await page.ask('/name', { name: NAME }); assert.deepEqual([plan.by, plan.name, plan.warns], ['caddy', NAME, []]); assert.deepEqual([at.its.makers.asked, at.its.router.leads(), (await page.ask('')).named], [[], [], {}], 'asking does nothing');
+    assert.deepEqual(await page.ask('/name/on', { name: NAME }), { ok: true }); const on = { by: 'caddy', name: NAME, url: `https://${NAME}` }, said = await through(page); assert.deepEqual([said.ok, said.on, said.work.done], [true, on, true]); const { named, customer_url, by_itself } = await page.ask(''); assert.deepEqual([named.on, named.work.at, customer_url, by_itself.asks], [on, 'look', on.url, ['router: true']]);
+    assert.deepEqual([readConfig(at.file).customer_url, readConfig(at.file).named], [on.url, { by: 'caddy', name: NAME, led: US }]); assert.equal((await page.ask('/close', {})).ok, true); assert.ok(at.its.runs()); assert.equal(at.its.router.leads().length, 2);
+    const again = await at.open(); assert.deepEqual(await again.ask('/name/off', {}), { ok: true }); const after = await again.ask(''); assert.deepEqual([after.named, after.customer_url, at.its.runs(), at.its.router.leads()], [{}, '', false, []]);
+  });
+  it('⛔ a page that is closed in the middle does not cut off what Recued is asked for a name of its own', async () => {
+    const { names, front } = await makeNames(), owner = makeOwner({ market: MARKET, recipes: FORMS, names, way: { port: front.port, lan: US, says: [{ outcome: 'idle' }, { outcome: 'idle' }, { outcome: 'mapped' }] } }), at = await startWithName({ owner, around: { recued: { cert: front.cert } } }), { page } = await at.installed();
+    assert.deepEqual((await page.ask('/name')).names, [PRO]); assert.equal((await page.ask('/name', { name: PRO })).plan.by, 'recued'); assert.deepEqual(await page.ask('/name/on', { name: PRO }), { ok: true }); assert.equal(readConfig(at.file).named, undefined); assert.deepEqual(await page.ask('/close', {}), { ok: true, gone: true }); assert.equal(readConfig(at.file).named?.name, PRO); assert.equal(names[0].program_port, at.its.door);
+  });
 });
 
 describe('starting by itself', () => {

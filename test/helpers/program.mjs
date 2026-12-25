@@ -2,12 +2,14 @@
  *  as the app wrote it, and start what it says with as little around it as a Mac gives. So no test ever puts something on a real list.
  *
  *  `node test/helpers/program.mjs …` takes what `app/server/main.mjs` takes, and `off` and `on` for the computer itself. With `win32` before that it is one
- *  with Windows, which looks after nothing that it has started: what the app starts there itself is only noted. Its home is the one the test gives it. */
+ *  with Windows, which looks after nothing that it has started: what the app starts there itself is only noted. Its home is the one the test gives it, and
+ *  what is around a name on the internet stands in `around.json` there. Without that file no router answers, and nobody has a Caddy. */
 import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { run } from '../../app/server/main.mjs';
+import { inPlace, made, makeMakers } from './named.mjs';
 
 const home = process.env.HOME, kept = join(home, 'computer.json'), loaded = () => JSON.parse(existsSync(kept) ? readFileSync(kept, 'utf8') : '{}');
 /** When the program with this number started, or nothing once it is over. A number goes to another program later, and that one is not to be ended. */
@@ -40,5 +42,6 @@ const list = join(home, 'Library', 'LaunchAgents'), entries = () => (existsSync(
 if (process.argv[2] === 'off') { for (const label of Object.keys(loaded())) await DOES.bootout(label); process.exit(0); }
 if (process.argv[2] === 'on') { for (const name of entries()) await DOES.bootstrap('', join(list, name)); process.exit(0); }
 
-const its = { home, account: home, main: fileURLToPath(import.meta.url), run: computer }, begin = (command) => { appendFileSync(join(home, 'computer.log'), `begins ${command.slice(2).join(' ')}\n`); return true; };
+const around = join(home, 'around.json'), one = made('2.0.0'), there = { folder: join(home, '.recued-workshop'), its: one, makers: makeMakers(one.bytes), router: { gone: true }, given: {}, names: [], ...(existsSync(around) ? JSON.parse(readFileSync(around, 'utf8')) : { taken: new Error('nobody has a port') }) };
+const its = { home, account: home, main: fileURLToPath(import.meta.url), run: computer, named: inPlace(there, (line) => console.log(line)) }, begin = (command) => { appendFileSync(join(home, 'computer.log'), `begins ${command.slice(2).join(' ')}\n`); return true; };
 if (process.argv[2] === 'win32') await run(process.argv.slice(3), { ...its, platform: 'win32', env: { APPDATA: home }, begin }); else await run(process.argv.slice(2), { ...its, platform: 'darwin', uid: 501 });

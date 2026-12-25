@@ -1,0 +1,77 @@
+# What others have made
+
+The app itself is under the [GNU Affero General Public License 3.0](LICENSE). It is made with programs of others, each under a license of its
+own. None of them is in this repository: `npm install` fetches the packages, and the app fetches Caddy when an owner wants it.
+
+## Caddy
+
+[Caddy](https://caddyserver.com) 2.11.9 is a web server by The Caddy Authors, under the
+[Apache License 2.0](https://github.com/caddyserver/caddy/blob/v2.11.9/LICENSE).
+
+- **What it is here for:** it gets the certificate for a name of the shop's own, and leads customers who come by that name to their page and
+  nowhere else. It hears only this computer: the app takes customers in and passes them on to it.
+- **When it comes:** when the owner presses the button for it on the setup page, which says all this first. An app without such a name never
+  fetches it.
+- **Where it comes from:** its makers' own files at GitHub, as they are. The app knows the sum of each and throws anything else away.
+- **Where it is:** in the folder `caddy` beside the app's settings, with its license. It runs only while the app does.
+
+Caddy is a registered trademark of Stack Holdings GmbH, which has nothing to do with this app.
+
+## Packages
+
+| Package | Version | License |
+|:--|:--|:--|
+| @emnapi/runtime | 1.11.3 | MIT |
+| @img/colour | 1.1.0 | MIT |
+| @img/sharp-libvips-… | 1.3.5 | LGPL-3.0-or-later |
+| @img/sharp-… | 0.35.6 | Apache-2.0 AND LGPL-3.0-or-later AND MIT |
+| @img/sharp-… | 0.35.6 | Apache-2.0 AND LGPL-3.0-or-later |
+| @img/sharp-… | 0.35.6 | Apache-2.0 |
+| ansi-regex | 5.0.1 | MIT |
+| ansi-styles | 4.3.0 | MIT |
+| camelcase | 5.3.1 | MIT |
+| cliui | 6.0.0 | ISC |
+| color-convert | 2.0.1 | MIT |
+| color-name | 1.1.4 | MIT |
+| decamelize | 1.2.0 | MIT |
+| detect-libc | 2.1.2 | Apache-2.0 |
+| dijkstrajs | 1.0.3 | MIT |
+| emoji-regex | 8.0.0 | MIT |
+| find-up | 4.1.0 | MIT |
+| get-caller-file | 2.0.5 | ISC |
+| is-fullwidth-code-point | 3.0.0 | MIT |
+| locate-path | 5.0.0 | MIT |
+| p-limit | 2.3.0 | MIT |
+| p-locate | 4.1.0 | MIT |
+| p-try | 2.2.0 | MIT |
+| path-exists | 4.0.0 | MIT |
+| pngjs | 5.0.0 | MIT |
+| qrcode | 1.5.4 | MIT |
+| require-directory | 2.1.1 | MIT |
+| require-main-filename | 2.0.0 | ISC |
+| semver | 7.8.6 | ISC |
+| set-blocking | 2.0.0 | ISC |
+| sharp | 0.35.6 | Apache-2.0 |
+| string-width | 4.2.3 | MIT |
+| strip-ansi | 6.0.1 | MIT |
+| tslib | 2.9.1 | 0BSD |
+| undici | 7.30.5 | MIT |
+| which-module | 2.0.1 | ISC |
+| wrap-ansi | 6.2.0 | MIT |
+| y18n | 4.0.3 | ISC |
+| yargs | 15.4.1 | MIT |
+| yargs-parser | 18.1.3 | ISC |
+
+`sharp` brings one package for the kind of computer it is on, and with it [libvips](https://github.com/libvips/libvips), the library that reads
+and makes the pictures. That one is under the LGPL, and it is a file of its own that can be replaced with another.
+
+The app's own tests also use this one, which `npm install --omit=dev` leaves out:
+
+| Package | Version | License |
+|:--|:--|:--|
+| playwright-core | 1.61.1 | Apache-2.0 |
+
+## What you bring yourself
+
+[Recued](https://recued.com) and [Node.js](https://nodejs.org) have to be on the computer before the app is. [Tailscale](https://tailscale.com) and
+[Cloudflare](https://www.cloudflare.com) are services of others with terms of their own. The app uses them only when you choose to.

@@ -32,6 +32,9 @@ export const writePrivately = (file, text) => {
   renameSync(next, file);
 };
 
+/** Changes some of the settings. They are written first and used then, so the app never goes by something that is in no file. */
+export const saver = (settings, file = configFile()) => (more) => { writeConfig({ ...settings.current, ...more }, file); Object.assign(settings.current, more); };
+
 /** A secret is made once and kept: a new one would close every link the shop has sent, and sign out every phone. */
 export const writeConfig = (config, file = configFile()) => {
   const whole = { secret: randomBytes(32).toString('base64url'), ...config };

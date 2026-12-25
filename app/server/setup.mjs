@@ -6,7 +6,7 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import QRCode from 'qrcode';
-import { DEFAULTS, configFile, writeConfig } from './config.mjs';
+import { DEFAULTS, configFile, saver, writeConfig } from './config.mjs';
 import { Refused, isPrivate, isThisComputer, json, jsonOf, makeLimit } from './http.mjs';
 import { install, letOut, letRun, makeKey, newKey, prepare, stopRun, turnOff, unlessEnded } from './install.mjs';
 import { addressHere } from './network.mjs';
@@ -26,9 +26,9 @@ const originOf = (typed) => { try { const { protocol, origin } = new URL(exactly
 
 /** `settings.current` is the app's own settings, or null before it is set up. `begin` starts the app with new ones, also in the place of one
  *  that runs, and `end` ends this program. `starter` puts it on the computer's list of what it starts, `by_itself` says that it was started by
- *  that, and `said` is the file it then writes to. */
+ *  that, and `said` is the file it then writes to. `named` gives the customers' page a name on the internet. */
 export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = () => null, format = '', ports = { staff: 8790, customer: 8791 }, pictures = join(homedir(), 'Shop pictures'),
-  local = findRecued(), askCode = codeFrom, pair = pairOwner, address = addressHere, get = fetch, now = Date.now, standIns = makeStandIns({ now }), log = () => {}, starter = null, tailscale = null, by_itself = false, said = null, end = () => {} }) => {
+  local = findRecued(), askCode = codeFrom, pair = pairOwner, address = addressHere, get = fetch, now = Date.now, standIns = makeStandIns({ now }), log = () => {}, starter = null, tailscale = null, save = saver(settings, file), named = null, by_itself = false, said = null, end = () => {} }) => {
   const folder = dirname(file), unfinished = makeUnfinished(join(folder, 'unfinished.json'));
   /** The one open page: its token, the line to Recued once there is one, what is under way, and the code last made for a device. */
   let open = null;
@@ -39,7 +39,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
   const lineTo = async (url, code) => { try { return { url, owner: await pair({ url, code }) }; } catch (error) { if (error.device) behind.push({ url, id: error.device }); throw error; } };
   const letGo = async ({ url, owner }) => { if (owner !== null && !(await owner.leave())) behind.push({ url, id: owner.id }); };
   /** A page is over: the code it showed opens nothing any more, and Recued is let go of. */
-  const over = async (was) => { if (was === null) return; hide(was); await letGo(was); };
+  const over = async (was) => { if (was === null) return; hide(was); await named?.settled(); await letGo(was); };
   const leave = async () => { const was = open; open = null; await over(was); if (behind.length > 0) log('Recued did not confirm that the setup is off your devices. Look there, under Settings → Devices, for “Workshop setup”.'); };
   const close = () => { if (open !== null && !open.work?.running && now() - open.seen > OPEN_FOR) void leave(); };
   const idle = setInterval(close, MINUTE); idle.unref();
@@ -52,8 +52,6 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
   const free = () => { if (open?.work?.running) throw new OwnerError('busy'); };
 
   const kitNow = () => kits.find((kit) => kit.id === settings.current?.industry);
-  /** Written first and used then, so the app never goes by something that is in no file. */
-  const save = (more) => { writeConfig({ ...settings.current, ...more }, file); Object.assign(settings.current, more); };
 
   /** What got into the settings is in use. The app can stop between the two, and then it stands on the list as well. */
   const cross = () => { const { contracts = {}, people = [] } = settings.current ?? {}; unfinished.drop([...Object.values(contracts), ...people.map(({ contract_id }) => contract_id)]); };
@@ -187,12 +185,12 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
 
   const canStart = async () => (await starter?.can()) === true;
   /** Whether it starts by itself, whether that worked when it was tried, and what the computer may ask about it. */
-  const startNow = async () => (await canStart() ? { by_itself: { on: starter.isOn(), came: starter.has(), asks: starter.asks(settings.current?.recued) } } : {});
+  const startNow = async () => (await canStart() ? { by_itself: { on: starter.isOn(), came: starter.has(), asks: starter.asks(settings.current?.recued, named?.asksRouter()) } } : {});
   const stateOf = async (one) => {
     const kit = kitNow(), { work } = one, always = { recued: { here: local !== null, connected: one.owner?.open() === true, url: one.url }, work, said, ...await startNow(), ...leftNow(one) };
     if (settings.current === null) { const network = await address(); return { ...always, kits: kits.map(planOf), pictures, network: network === null ? null : `http://${network}:${ports.staff}` }; }
     const { people = [], staff_url, customer_url, staff_listen, customer_listen } = settings.current;
-    return { ...always, device: shownNow(one), installed: true, moved: await movedTo(), moving: one.moving, ...(kit ? { kit: planOf(kit), goes: goes() } : {}), staff_url, customer_url, ports: { staff: staff_listen.port, customer: customer_listen.port },
+    return { ...always, device: shownNow(one), installed: true, moved: await movedTo(), moving: one.moving, ...(kit ? { kit: planOf(kit), goes: goes() } : {}), staff_url, customer_url, named: await named?.now(), ports: { staff: staff_listen.port, customer: customer_listen.port },
       people: people.map(({ name, job, contract_id }) => ({ name, job, contract_id })),
       ...(kit ? { ...await yours.about(), extras: kit.extras.map((extra) => ({ recipe: extra.recipe, name: extra.name, needs: extra.needs, jobs: extra.jobs, ...putBy(kit, extra), on: extrasOn().includes(extra.recipe), half: halfway().includes(extra.recipe) })) } : {}) };
   };
@@ -286,7 +284,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
     /** The code was scanned, or is not wanted any more. */
     'POST /api/setup/hide': async (one) => { hide(one); return {}; },
     'POST /api/setup/close': async () => { await leave(); return { gone: behind.length === 0 }; },
-    ...Object.fromEntries(Object.entries(yours.api).map(([name, does]) => [name, (one, body, url) => { installed(); return does({ owner: () => ownerOf(one), body, url, hide: () => hide(one) }); }])),
+    ...Object.fromEntries(Object.entries({ ...yours.api, ...named?.api }).map(([name, does]) => [name, (one, body, url) => { installed(); return does({ owner: () => ownerOf(one), body, url, hide: () => hide(one) }); }])),
   };
 
   const route = async (req, res, url) => {

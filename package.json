@@ -11,6 +11,7 @@
     "start": "node app/server/main.mjs",
     "stop": "node app/server/main.mjs --stop",
     "packs": "node shared/build.mjs",
+    "caddy": "node shared/caddy.mjs",
     "test": "node --test \"test/*.test.mjs\"",
     "test:packs": "node test/packs/run.mjs",
     "test:shop": "node --test --test-concurrency=3 \"test/shop/*.test.mjs\" \"industries/*/test/*.test.mjs\""

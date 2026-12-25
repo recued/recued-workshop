@@ -14,15 +14,18 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeLog, makeStarter, takeGiven } from './by-itself.mjs';
-import { configFile, readConfig } from './config.mjs';
+import { makeCaddy } from './caddy.mjs';
+import { configFile, readConfig, saver } from './config.mjs';
 import { makeCustomer } from './customer.mjs';
 import { makeDoor } from './door.mjs';
 import { Refused, askedHere, fromOwnPage, handler, json, makeFiles } from './http.mjs';
 import { readKits } from './kits.mjs';
+import { makeNamed } from './named.mjs';
 import { addressHere, isInside, nobodyAt } from './network.mjs';
 import { makeOld } from './old.mjs';
 import { dropPass, leavePass, proofOf } from './pass.mjs';
 import { makePictures } from './pictures.mjs';
+import { makeRouter } from './router.mjs';
 import { sample } from './sample.mjs';
 import { makeSecrets } from './secrets.mjs';
 import { makeSetup } from './setup.mjs';
@@ -164,13 +167,15 @@ export const run = async (args = process.argv.slice(2), given = {}) => {
   };
   /** The end. One in a window leaves the app to the computer, where that is to start it: the shop does not stop because somebody closes a window. */
   const end = (stays) => { over ??= (async () => {
-    await setup.stop(); await Promise.all([app?.stop(), only?.stop()]);
+    // What lets customers in from the internet goes first. Whoever starts the app anew waits for its two doors, and finds the ports free then.
+    await Promise.all([named.stop(), setup.stop()]); await Promise.all([app?.stop(), only?.stop()]);
     if (stays && !by_itself && settings.current !== null && starter.isOn()) console.log(await starter.start(8, false).catch(() => false) ? `The app goes on by itself. ${ALONE}` : 'The app did not start by itself. “npm start” starts it again.');
     process.exit(0);
   })(); };
   // For a computer on several networks, or one the shop knows by a name: WORKSHOP_ADDRESS says what the phones use.
   const chosen = process.env.WORKSHOP_ADDRESS, address = chosen ? async () => chosen : () => addressHere();
-  const standIns = makeStandIns(), setup = makeSetup({ kits: await readKits(), file, settings, begin, shop: () => app?.shop ?? null, format: FORMAT, ports, standIns, log: print, address, starter, tailscale: makeTailscale(), by_itself, said: by_itself ? log : null, end: () => { setTimeout(() => end(false), 50); } });
+  const save = saver(settings, file), named = makeNamed({ settings, save, caddy: makeCaddy({ folder, log: print }), router: makeRouter(), log: print, ...given.named });
+  const standIns = makeStandIns(), setup = makeSetup({ kits: await readKits(), file, settings, begin, shop: () => app?.shop ?? null, format: FORMAT, ports, standIns, log: print, address, starter, tailscale: makeTailscale(), save, named, by_itself, said: by_itself ? log : null, end: () => { setTimeout(() => end(false), 50); } });
   // A closed window ends it as Ctrl+C does. Then nobody is left to read what it says, and that must not end it early.
   for (const out of [process.stdout, process.stderr]) out.on('error', () => undefined);
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, () => end(true));
@@ -183,7 +188,7 @@ export const run = async (args = process.argv.slice(2), given = {}) => {
     if (by_itself && await isOurs(config)) return;
     console.error(by_itself ? `Another program has port ${error.port}. The app tries again in a moment.` : `Port ${error.port} is taken by another program. Close that, or give the app another port in ${file}.`); process.exitCode = 1; return;
   }
-  where(config); const state = app.shop.status().recued;
+  void named.start(); where(config); const state = app.shop.status().recued;
   if (state !== 'ok') console.log(state === 'board_key_off' ? 'The key of the screens was revoked in Recued. “npm run setup” makes a new one.' : `Recued does not answer at ${config.recued} yet. The app keeps trying.`);
   const here = await address(), at = new URL(config.staff_url);
   if (at.protocol === 'http:' && here !== null && here !== at.hostname) console.log(`This computer is now at ${here}, and the phones still look for it at ${at.hostname}. Run “npm run setup”.`);

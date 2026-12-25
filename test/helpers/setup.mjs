@@ -10,6 +10,7 @@ import { OwnerError } from '../../app/server/owner.mjs';
 import { leavePass } from '../../app/server/pass.mjs';
 import { makeSetup } from '../../app/server/setup.mjs';
 import { makeStandIns } from '../../app/server/stand-ins.mjs';
+import { endNames, startNamed } from './named.mjs';
 import { makeOwner } from './owner.mjs';
 import { recipe } from './packs.mjs';
 
@@ -24,7 +25,7 @@ export const FORMS = new Map(KIT.asks.map((ask) => [ask.recipe, { publisher_id: 
 export const NEW = { kit: 'auto-repair' }, ALL_THREE = ['Auto Repair: customers’ page', 'Auto Repair: screens', 'Owner'];
 const running = [];
 /** After each test: the ones that still run. */
-export const endAll = async () => { for (const one of running.splice(0)) await one.end(); };
+export const endAll = async () => { await endNames(); for (const one of running.splice(0)) await one.end(); };
 export const until = async (is) => { for (let i = 0; !is(); i += 1) { if (i > 2000) throw new Error('it never came'); await new Promise((done) => { setTimeout(done, 1); }); } };
 export const passOf = ({ link }) => link.split('#pass=')[1], keyOf = (one) => [...one.keys.values()][0], standInOf = ({ link }) => new URLSearchParams(new URL(link).hash.slice(1)).get('in');
 
@@ -32,11 +33,11 @@ export const passOf = ({ link }) => link.split('#pass=')[1], keyOf = (one) => [.
 export const makeComputer = ({ comes = true, refuses, asks = [] } = {}) => { const at = { on: false, came: false, comes, refuses, tried: 0 }; return Object.assign(at, { starter: { can: async () => true, isOn: () => at.on, has: () => at.came, asks: () => asks,
   on: async () => { at.tried += 1; if (at.refuses) throw new Error(at.refuses); at.on = true; at.came = at.comes; return at.came; }, off: async () => { at.on = false; at.came = false; } } }); };
 /** The setup of an app, and pages that ask it. `config`: what it was set up with before. `folder`: the settings of one that ran before. `begin`
- *  takes the place of starting the app. `more`: what else the setup is made with. */
+ *  takes the place of starting the app. `more`: what else the setup is made with, or what makes that from the app's own settings. */
 export const start = async ({ config, folder = mkdtempSync(join(tmpdir(), 'shop-setup-')), owner = makeOwner({ market: MARKET, recipes: FORMS }), local = '/there/recued', url = HERE, begin, shop, get, address = async () => '192.168.1.5', more = {} } = {}) => {
   const file = join(folder, 'config.json'); if (config) writeConfig({ ...DEFAULTS, ...config }, file);
   const at = { folder, file, owner, settings: { current: readConfig(file) }, paired: [], asked: 0, begun: [], logged: [], time: Date.now(), address, slow: null, breaks: false }, standIns = makeStandIns({ now: () => at.time });
-  const setup = makeSetup({ kits, file, settings: at.settings, format: '# How a layout is written', ports: { staff: 8790, customer: 8791 }, pictures: join(folder, 'pictures'), local, standIns, address: (...all) => at.address(...all), now: () => at.time, log: (line) => at.logged.push(line), ...(shop ? { shop } : {}), ...(get ? { get } : {}), ...more,
+  const setup = makeSetup({ kits, file, settings: at.settings, format: '# How a layout is written', ports: { staff: 8790, customer: 8791 }, pictures: join(folder, 'pictures'), local, standIns, address: (...all) => at.address(...all), now: () => at.time, log: (line) => at.logged.push(line), ...(shop ? { shop } : {}), ...(get ? { get } : {}), ...(typeof more === 'function' ? await more(at) : more),
     begin: async (next) => { at.begun.push(next); await begin?.(next); at.settings.current = next; },
     askCode: async () => { at.asked += 1; return { code: 'FROM-THE-COMMAND', url }; },
     pair: async (one) => { at.paired.push(one); await at.slow?.(); if (one.code === 'wrong') throw new OwnerError('code_wrong', 'invalid_code'); if (at.breaks) throw Object.assign(new OwnerError('silent'), { device: owner.half() }); return owner.line(); } });
@@ -56,6 +57,8 @@ export const start = async ({ config, folder = mkdtempSync(join(tmpdir(), 'shop-
   Object.assign(at, { port: server.port, standIns, names: () => owner.alive().map((one) => one.name).sort(), stop: () => setup.stop(), end: async () => { await setup.stop(); await server.stop(); rmSync(folder, { recursive: true, force: true }); } });
   running.push(at); return at;
 };
+/** The same, with all around it that a name on the internet needs: `its` is what `startNamed` gives, and `around` what that takes. */
+export const startWithName = async ({ around, more, ...given } = {}) => { let its; const at = await start({ ...given, more: async (one) => { its = await startNamed({ within: one, ...around }); return { named: its.named, ports: { staff: 8790, customer: its.door }, ...more }; } }); return Object.assign(at, { its }); };
 /** One of the app's files cannot be written, as on a full disk, until it is `free` again. */
 export const blocked = (at, name) => { const path = join(at.folder, `${name}.${process.pid}.new`); mkdirSync(path); return () => rmSync(path, { recursive: true }); };
 /** Pairing takes until it is let `go`. */

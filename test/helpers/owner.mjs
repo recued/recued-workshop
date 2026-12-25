@@ -6,8 +6,9 @@ import { OwnerError } from '../../app/server/owner.mjs';
 /** `recipes`: what `recipe.get` finds, by id. `market`: the packs its marketplace has, each with its version, who made it and the ones it brings.
  *  `packs`: the ones that are there, each with its version, who made it and what it may do with its records.
  *  `connections`: for a pack that signs in somewhere, `on` its list, `off` those of them that were deleted, the `chosen` one, and what is `free` to be put there.
- *  `leads`: connections by name, and where each leads. */
-export const makeOwner = ({ recipes = new Map(), market = {}, packs = {}, records = {}, connections = {}, leads = {}, old = false, phone } = {}) => {
+ *  `leads`: connections by name, and where each leads. `names`: those it has on the internet, as it lists them. `way`: the `port` it takes visitors in at, whether something of its own is `open` there and why it cannot be (`failure`), whether it asks
+ *  the router (`asks`) and what that `says`, one after the other, its address in the network (`lan`), and what it `uses` a name for. */
+export const makeOwner = ({ recipes = new Map(), market = {}, packs = {}, records = {}, connections = {}, leads = {}, names = [], way = {}, old = false, phone } = {}) => {
   const contracts = new Map(), calls = [], lines = new Set(), devices = new Set(), schedules = [], dishes = []; let n = 0, paired = 0, failAt = null, goes = false, gone = false, left = 0;
   const live = (id) => { const one = contracts.get(id); if (one === undefined || one.off) throw new OwnerError('not_found', 'This contract is not there any more, or it has ended.'); return one; };
   const by = ({ publisher = 'recued-workshop' }) => publisher, printOf = (slug) => createHash('sha256').update(JSON.stringify([slug, market[slug]])).digest('hex');
@@ -47,6 +48,17 @@ export const makeOwner = ({ recipes = new Map(), market = {}, packs = {}, record
     'collection.connection.list': () => ({ connections: Object.entries(leads).map(([name, { base_url }]) => ({ name, kind: 'api', display_name: name, base_url })) }),
     'collection.connection.enroll': ({ name, config: { base_url }, auth, if_name_taken }) => { if (leads[name] !== undefined && if_name_taken === 'refuse') throw new OwnerError('conflict', 'You already have a connection with this name.'); leads[name] = { base_url, auth }; return { connection: { name, base_url } }; },
     'collection.connection.delete': ({ name }) => { const deleted = leads[name] !== undefined; delete leads[name]; return { deleted }; },
+    'collection.hostname.list': () => ({ hostnames: names }),
+    'collection.hostname.get': ({ hostname }) => ({ hostname: names.find((each) => each.hostname === hostname) ?? null }),
+    'collection.hostname.addressUses': () => ({ uses: way.uses ?? [], choices: [], links_now: { app: null, answers: null }, registered_webhooks: 0 }),
+    // That port opens with the first name that leads to a program, and closes with the last.
+    'collection.hostname.setProgram': ({ hostname, port }) => {
+      const one = names.find((each) => each.hostname === hostname); if (one === undefined) throw new OwnerError('not_found', 'That name is not here.'); if (port === null) delete one.program_port; else one.program_port = port;
+      return { hostname: one, public_port: { port: way.port ?? 443, listening: way.failure === undefined && (way.open === true || names.some((each) => each.program_port !== undefined)), ...(way.failure ? { failure: way.failure } : {}) } };
+    },
+    'network.local_urls': () => ({ urls: [{ url: 'http://localhost:7717', kind: 'loopback' }, ...(way.lan ? [{ url: `http://${way.lan}:7717`, kind: 'lan' }] : [])] }),
+    'network.port_mapping': () => ({ enabled: way.asks === true, ...(way.asks ? { support: 'enabled', checked_at: Date.now(), ...((way.says?.length > 1 ? way.says.shift() : way.says?.[0]) ?? { outcome: 'mapped' }) } : { support: 'enabled', outcome: 'idle', checked_at: 1 }), ...(way.cgnat ? { cgnat: true } : {}) }),
+    'server.setConfigField': ({ key, value }) => { if (key !== 'network.auto_port_mapping') throw new OwnerError('bad_request', `Unknown key ${key}`); way.asks = value; return { ok: true }; },
     'pair.revoke': ({ instance_id }) => { if (!devices.delete(instance_id)) throw new OwnerError('not_found', `instance_id ${instance_id} is not paired with this server`); return { ok: true }; },
     'recipe.get': ({ recipe_id }) => { const recipe = recipes.get(recipe_id); return { recipe: recipe === undefined ? null : { recipe_id, publisher_id: recipe.publisher_id, recipe } }; },
     'records.get': ({ owner, entity, id }) => ({ record: records[`${owner.pack_slug}/${entity}/${id}`] ?? null }),
@@ -69,7 +81,7 @@ export const makeOwner = ({ recipes = new Map(), market = {}, packs = {}, record
     const answer = structuredClone(does[method](args)); await one.after?.(method, args); return answer;
   };
   const one = {
-    contracts, calls, records, packs, market, connections, leads, schedules, dishes, onRun: null, before: null, after: null, call: callOver(null),
+    contracts, calls, records, packs, market, connections, leads, names, way, schedules, dishes, onRun: null, before: null, after: null, call: callOver(null),
     alive: () => [...contracts.values()].filter((each) => !each.off), named: (name) => [...contracts.values()].find((each) => each.name === name && !each.off),
     /** The n-th call from now does not get an answer. With `gone`, nothing does any more, and every line is cut, until it is `back`. */
     failOn: (nth, { gone: all = false } = {}) => { failAt = calls.length + nth; goes = all; }, back: () => { gone = false; },

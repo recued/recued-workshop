@@ -9,8 +9,10 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, afterEach, describe, it } from 'node:test';
 import { lastingNode, makeLog, makeStarter, runs, takeGiven } from '../app/server/by-itself.mjs';
-import { DEFAULTS, writeConfig } from '../app/server/config.mjs';
+import { DEFAULTS, readConfig, writeConfig } from '../app/server/config.mjs';
+import { come } from '../app/server/named.mjs';
 import { leavePass, proofOf, takePass } from '../app/server/pass.mjs';
+import { freeOnes, makeCertificate, makeStandInRouter, NAME, US } from './helpers/named.mjs';
 import { isClosed } from './helpers/strangers.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'shop-by-itself-')); after(() => rmSync(root, { recursive: true, force: true }));
@@ -81,9 +83,10 @@ describe('the list a computer keeps of what it starts', () => {
   it('⛔ turned on by the one the computer started, it is not started a second time, and turned off by it, it runs on', async () => {
     const at = computer({ platform: 'darwin', by_itself: true }); await at.starter.on(); assert.deepEqual([at.starter.isOn(), at.starter.has(), at.told], [true, true, []]); await at.starter.off(); assert.deepEqual([at.starter.isOn(), at.told], [false, []]);
   });
-  it('a Mac asks about some folders, and about a Recued on another computer', () => {
-    const asks = (main, recued, more) => computer({ platform: 'darwin', main, home: root, account: root, ...more }).starter.asks(recued), HERE = 'http://127.0.0.1:7717';
+  it('a Mac asks about some folders, about a Recued on another computer, and about the router', () => {
+    const asks = (main, recued, { router, ...more } = {}) => computer({ platform: 'darwin', main, home: root, account: root, ...more }).starter.asks(recued, router), HERE = 'http://127.0.0.1:7717';
     assert.deepEqual(asks(join(root, 'recued-workshop', 'main.mjs'), HERE), ['background']); assert.deepEqual(asks(join(root, 'Documents', 'recued-workshop', 'main.mjs'), HERE), ['background', 'folder']); assert.deepEqual(asks(join(root, 'Documents of mine', 'main.mjs')), ['background']);
+    assert.deepEqual(asks('/there/main.mjs', HERE, { router: true }), ['background', 'router']); assert.deepEqual(asks('/there/main.mjs', 'http://192.168.1.9:7717', { router: true }), ['background', 'network', 'router']); assert.deepEqual(asks('/there/main.mjs', HERE, { router: true, platform: 'linux' }), []);
     assert.deepEqual(asks(join(root, 'Downloads', 'main.mjs'), 'http://192.168.1.9:7717'), ['background', 'folder', 'network']); assert.deepEqual(asks('/Volumes/Stick/main.mjs', 'https://recued.example'), ['background', 'folder', 'network']); assert.deepEqual(asks(join(root, 'Documents', 'main.mjs'), 'http://192.168.1.9:7717', { platform: 'linux' }), []);
   });
   it('⛔ Homebrew clears away the version that runs now, so the entry leads to the link that stays', { skip: process.platform === 'win32' }, () => {
@@ -105,10 +108,10 @@ describe('the program', { skip: process.platform === 'win32' }, () => {
   const isFree = (port) => new Promise((done) => { const server = createServer(); server.once('error', () => done(false)); server.listen(port, '127.0.0.1', () => server.close(() => done(true))); });
   const wait = (ms) => new Promise((done) => { setTimeout(done, ms); }), until = async (is, what) => { for (const end = Date.now() + 90_000; !(await is());) { if (Date.now() > end) throw new Error(`it never came: ${what}`); await wait(40); } };
   const ends = []; afterEach(async () => { for (const end of ends.splice(0)) await end(); });
-  /** An app that is set up, on a computer of its own. Its Recued does not answer, which is no reason not to start. */
-  const setUp = async () => {
-    const home = newHome(), folder = join(home, '.recued-workshop'); let port; do port = 20_000 + 2 * Math.floor(Math.random() * 15_000); while (!(await isFree(port)) || !(await isFree(port + 1)));
-    writeConfig({ ...DEFAULTS, recued: 'http://127.0.0.1:1', industry: 'auto-repair', board_key: 'b', page_key: 'p', people: [], pictures: join(home, 'pictures'), staff_url: `http://127.0.0.1:${port}`, staff_listen: { host: '127.0.0.1', port }, customer_listen: { host: '127.0.0.1', port: port + 1 } }, join(folder, 'config.json'));
+  /** An app that is set up, on a computer of its own. Its Recued does not answer, which is no reason not to start. `more`: what else its settings say, and `around` what is there for a name on the internet. */
+  const setUp = async (more = {}, around) => {
+    const home = newHome(), folder = join(home, '.recued-workshop'); if (around) writeFileSync(join(home, 'around.json'), JSON.stringify(around)); let port; do port = 20_000 + 2 * Math.floor(Math.random() * 15_000); while (!(await isFree(port)) || !(await isFree(port + 1)));
+    writeConfig({ ...DEFAULTS, recued: 'http://127.0.0.1:1', industry: 'auto-repair', board_key: 'b', page_key: 'p', people: [], pictures: join(home, 'pictures'), staff_url: `http://127.0.0.1:${port}`, staff_listen: { host: '127.0.0.1', port }, customer_listen: { host: '127.0.0.1', port: port + 1 }, ...more }, join(folder, 'config.json')); if (around) writeFileSync(join(folder, 'authority.json'), JSON.stringify(around.given));
     const start = (...args) => { const child = spawn(process.execPath, [join(import.meta.dirname, 'helpers', 'program.mjs'), ...args], { env: { HOME: home, PATH: '/usr/bin:/bin' }, stdio: ['ignore', 'pipe', 'pipe'] }); let said = ''; for (const out of [child.stdout, child.stderr]) out.on('data', (text) => { said += text; }); const over = new Promise((done) => { child.once('exit', (code, signal) => done(code ?? signal)); }); return { over, said: () => said, end: (signal) => { child.kill(signal); return over; } }; };
     /** Who has the door: `window`, `by itself` or nobody. */
     const who = async () => { leavePass(folder, port); const said = await fetch(`http://127.0.0.1:${port}/api/setup/here?n=${'a'.repeat(32)}`).then((reply) => reply.json(), () => undefined); return said === undefined ? 'nobody' : said.by_itself ? 'by itself' : 'window'; };
@@ -134,6 +137,13 @@ describe('the program', { skip: process.platform === 'win32' }, () => {
   it('⛔ turned off, it runs on until it is ended, and then as long as a window is open', async () => {
     const at = await setUp(); await at.turn(true); await at.window.end('SIGTERM'); await until(async () => await at.who() === 'by itself', 'the one by itself'); assert.deepEqual(await at.turn(false), { on: false, came: false, asks: ['background'] }); assert.equal(await at.who(), 'by itself'); assert.match((await at.ask('')).said, /app\.log$/);
     const window = at.start(); try { await until(async () => await at.who() === 'window', 'the one in a window'); assert.equal(await window.end('SIGTERM'), 0); assert.doesNotMatch(window.said(), /by itself/); assert.equal(await at.who(), 'nobody'); await at.start('on').over; await wait(300); assert.equal(await at.who(), 'nobody'); } finally { await window.end('SIGKILL'); }
+  });
+  it('⛔ a name on the internet comes up with the app and goes with it, however that ends: nothing is left that lets anybody in', async () => {
+    const router = await makeStandInRouter(), [https, http] = await freeOnes(2), given = makeCertificate(NAME); ends.push(() => router.end()); const at = await setUp({ named: { by: 'caddy', name: NAME, led: US }, customer_url: `https://${NAME}` }, { router: { url: router.url }, ports: { https, http }, given });
+    const { secret } = readConfig(join(at.folder, 'config.json')), opens = async () => (await come({ name: NAME, port: https, secret, trusts: [given.cert] })).ours === true, caddy = () => JSON.parse(readFileSync(join(at.folder, 'caddy', 'data', 'around.json'), 'utf8')).pid, lives = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    await until(opens, 'the page'); const first = caddy(); assert.deepEqual(router.leads(), [`443 ${US}:${https} Recued Workshop`, `80 ${US}:${http} Recued Workshop`]); assert.equal(await at.window.end('SIGTERM'), 0); assert.deepEqual([lives(first), router.leads()], [false, []]);
+    // Killed, it can tell nobody. The Caddy ends all the same, and the router forgets it within the hour.
+    const again = at.start(); ends.push(() => again.end('SIGKILL')); await until(opens, 'the page again'); const second = caddy(); assert.notEqual(second, first); await again.end('SIGKILL'); await until(() => !lives(second), 'the end of the Caddy');
   });
   it('⛔ another program at its port is no app of ours: it says so in its file, and that it breaks off makes the computer try again', async () => {
     const at = await setUp(); await at.turn(true); const stop = at.start('--stop'); await stop.over; const other = createServer((socket) => socket.destroy()); await new Promise((done) => { other.listen(at.port, '127.0.0.1', done); });
