@@ -246,7 +246,8 @@ describe('a message to a customer', () => {
   const linksOf = async (app, key = ANNA) => (await app.ask(app.staff, '/api/offer', { method: 'POST', cookie: await app.signIn(key), body: { layout: 'auto-repair', screen: 'message', does: 'link', args: { id: 'v-1' } } }));
   const may = (...more) => { recued.keys.get(ANNA).push('see-message', 'note-contact', ...more); };
   it('gets the link of what it is about, and the page where anybody books', async () => {
-    may(); const app = await start(), { body } = await linksOf(app); assert.equal(body.book, 'http://localhost:2/book'); assert.match(body.url, /^http:\/\/localhost:2\/q\/[\w-]{43}$/); assert.equal(body.url.split('/q/')[1], await linkOf(app, await app.signIn()));
+    may(); const app = await start(), address = 'https://shop.example:8443/reception/shop-2'; app.config.customer_url = address;
+    const { body } = await linksOf(app); assert.equal(body.book, `${address}/book`); assert.equal(body.url, `${address}/q/${await linkOf(app, await app.signIn())}`);
   });
   it('⛔ has no link to give for whoever cannot see such messages, nor to a page that has no address', async () => {
     const app = await start(); assert.equal((await linksOf(app)).status, 404); may(); app.app.shop.recheck?.(); await app.stop();
@@ -291,7 +292,7 @@ describe('the customer’s page', () => {
     assert.equal((await app.ask(app.customer, `/q/${link}/answer`, { method: 'POST', body: {}, headers: { origin: 'https://elsewhere.example', 'sec-fetch-site': 'cross-site' } })).status, 403);
   });
   it('⛔ shows only the pictures in the version that was sent', async () => { const app = await start(), link = await linkOf(app, await app.signIn()); const reply = await app.ask(app.customer, `/q/${link}/p/picture-0002`); assert.equal(reply.status, 404); assert.deepEqual(reply.body, { why: 'gone' }); });
-  it('⛔ answers one address only so many times a minute', async () => { const app = await start(), link = await linkOf(app, await app.signIn()); let status = 200, count = 0; while (status === 200 && count < 100) { status = (await app.ask(app.customer, `/q/${link}/offer`)).status; count += 1; } assert.equal(status, 429); assert.ok(count > 50); });
+  it('⛔ answers one link only so many times a minute', async () => { const app = await start(), link = await linkOf(app, await app.signIn()); let status = 200, count = 0; while (status === 200 && count < 100) { status = (await app.ask(app.customer, `/q/${link}/offer`)).status; count += 1; } assert.deepEqual([status, count], [429, 61]); });
   it('⛔ does not tell a customer that a key was turned off, or the ref of a run that waits', async () => {
     const app = await start(), link = await linkOf(app, await app.signIn());
     recued.answers['answer-quotation'] = () => ({ outcome: { ok: false, asked: true, ref: 'secret-ref' } }); assert.deepEqual((await app.ask(app.customer, `/q/${link}/answer`, { method: 'POST', body: {} })).body, { ok: false, asked: true });

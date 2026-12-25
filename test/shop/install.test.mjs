@@ -12,6 +12,7 @@ import { readKits } from '../../app/server/kits.mjs';
 import { hands } from '../../industries/auto-repair/test/hands.mjs';
 import { QUICKBOOKS, connectionTo } from '../../industries/auto-repair/test/made-up-books.ts';
 import { codeOn, fits as fitsIn, makeDevice, makeNetwork, says, untilTrue } from '../helpers/browser.mjs';
+import { reception } from '../helpers/reception.mjs';
 import { startFloor } from '../helpers/shop.mjs';
 import { isClosed } from '../helpers/strangers.mjs';
 
@@ -107,7 +108,7 @@ it('customers have a page once it has an address, and until then the phone says 
   const form = await fold('A page for your customers'); await fits('the address'); await page.fill('#address-customer', 'http://offers.invalid'); await form.locator('text=Save').click(); await says(page, 'https://', '.note.danger');
   await page.fill('#address-customer', 'https://offers.invalid'); await form.locator('text=Save').click(); await page.click('text=Keep it all the same'); await says(page, 'At https://offers.invalid', '.fold');
   await anna.quotation(car); await anna.page.locator('.with-customer button', { hasText: 'link' }).first().click(); await anna.page.waitForSelector('.share .link'); const link = new URL(await anna.page.textContent('.share .link')); assert.equal(link.origin, 'https://offers.invalid');
-  const theirs = makeDevice(); try { const sees = await theirs.open(`${shop.customers}${link.pathname}`); await sees.waitForSelector('.offer-lines'); assert.match(await sees.textContent('body'), /Taller Rueda[\s\S]*Fit front pads/); assert.deepEqual(theirs.problems, []); } finally { await theirs.end(); }
+  const front = await reception(Number(new URL(shop.customers).port)), theirs = makeDevice(); try { const sees = await theirs.open(front.url + link.pathname); await sees.waitForSelector('.offer-lines'); assert.match(await sees.textContent('body'), /Taller Rueda[\s\S]*Fit front pads/); assert.deepEqual(theirs.problems, []); } finally { await theirs.end(); await front.stop(); }
   await anna.page.click('dialog.sheet [aria-label="Close"]');
 });
 

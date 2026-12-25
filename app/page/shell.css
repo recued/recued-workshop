@@ -95,7 +95,7 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .sheet.wide { width: min(64rem, 100vw); }
 .notes { position: fixed; inset: auto 0 calc(4.5rem + env(safe-area-inset-bottom)); z-index: 5; display: grid; justify-items: center; padding: 0 var(--gap); pointer-events: none; }
 dialog .notes { position: sticky; inset: auto 0 .75rem; }
-.note { max-width: 34rem; padding: .7rem 1rem; border-radius: var(--border-radius-md); background: var(--color-background-inverse); color: var(--color-text-inverse); font-weight: 500; box-shadow: 0 6px 24px rgb(0 0 0 / .25); }
+.note { max-width: 34rem; overflow-wrap: anywhere; padding: .7rem 1rem; border-radius: var(--border-radius-md); background: var(--color-background-inverse); color: var(--color-text-inverse); font-weight: 500; box-shadow: 0 6px 24px rgb(0 0 0 / .25); }
 .note.danger { background: var(--color-text-danger); color: var(--color-background-primary); }
 
 /* ── The board ── */
@@ -385,7 +385,7 @@ label.offer-line { cursor: pointer; }
 .steps .now { color: inherit; font-weight: 600; }
 .steps .done .icon { color: var(--color-text-success); }
 .steps .failed { color: var(--color-text-danger); font-weight: 600; }
-.fold { border: 1px solid var(--color-border-secondary); border-radius: var(--border-radius-md); background: var(--color-background-primary); }
+.fold { overflow-wrap: anywhere; border: 1px solid var(--color-border-secondary); border-radius: var(--border-radius-md); background: var(--color-background-primary); }
 .fold summary { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); min-height: 3.25rem; padding: .7rem var(--gap); cursor: pointer; list-style: none; }
 .fold summary::-webkit-details-marker { display: none; }
 .fold[open] summary .icon { transform: rotate(90deg); }

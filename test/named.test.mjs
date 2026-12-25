@@ -16,9 +16,9 @@ const URN = (kind, says) => `HTTP 400 urn:ietf:params:acme:error:${kind} - ${say
 /** The page as a customer opens it, and what comes back. */
 const opened = (at) => come({ name: NAME, port: at.ports.https, secret: at.settings.current.secret, trusts: [at.given.cert] });
 /** An app beside a Recued that has names. `names` and `way`: as in the made-up Recued, and `apart` when it does not find the app. */
-const withRecued = async ({ names, way = {}, apart = false, ...more } = {}) => {
-  const { names: all, front } = await makeNames(names, { apart });
-  const owner = makeOwner({ names: all, way: { port: front.port, lan: ME, ...way } }), at = await startNamed({ recued: { owner, cert: front.cert }, ...more, config: { recued: 'http://127.0.0.1:7717', ...more.config } }); return Object.assign(at, { owner, front, changes: () => owner.calls.filter(([method]) => /set/.test(method)).map(([, args]) => args) });
+const withRecued = async ({ names, way = {}, apart = false, old = false, ...more } = {}) => {
+  const { names: all, front, way: state } = await makeNames(names, { apart, way });
+  const owner = makeOwner({ names: all, way: state, old }), at = await startNamed({ recued: { owner, cert: front.cert }, ...more, config: { recued: 'http://127.0.0.1:7717', ...more.config } }); return Object.assign(at, { owner, front, changes: () => owner.calls.filter(([method]) => /set|remove/.test(method)).map(([, args]) => args) });
 };
 
 describe('a name', () => {
@@ -42,10 +42,18 @@ describe('⛔ what would be done is said first, and asking changes nothing', { c
       [{ router: { gone: true }, names: ['198.51.100.4'] }, [{ why: 'router_silent' }]], [{ router: { outside: '100.64.0.9' }, names: [] }, [{ why: 'no_own_address' }]], [{ router: { outside: '192.168.0.2' } }, [{ why: 'router_behind' }]], [{ router: { outside: undefined } }, []]]) assert.deepEqual((await warns(is)).map((one) => ({ ...one, ...(one.say === undefined ? {} : { say: one.say }) })), all, JSON.stringify(is));
     untouched(at);
   });
-  it('for a name of Recued’s: what it is used for now, and whether Recued has to ask the router', async () => {
-    const at = await withRecued({ way: { uses: [{ use: 'webhooks', source: 'automatic', base_url: `https://${PRO}` }, { use: 'reception', source: 'none', base_url: null }, { use: 'customer_access', source: 'owner', hostname: PRO, base_url: null }] } }), { plan } = await at.ask('', { name: PRO }); assert.deepEqual(plan, { by: 'recued', name: PRO, opens: undefined, uses: ['webhooks', 'customer_access'], asks: true, warns: [] });
-    at.owner.names[0].program_port = 3000; at.owner.way.asks = true; at.owner.way.cgnat = true; at.names = []; const again = (await at.ask('', { name: PRO })).plan; assert.deepEqual([again.opens, again.asks, again.warns.map((one) => one.why)], [3000, false, ['no_own_address']], 'there is nothing the name could lead to'); at.owner.way.cgnat = false; assert.deepEqual((await at.ask('', { name: PRO })).plan.warns.map((one) => one.why), ['leads_nowhere']); at.owner.names[0].program_port = at.door; assert.equal((await at.ask('', { name: PRO })).plan.opens, undefined, 'this app is no other program'); delete at.owner.names[0].program_port; untouched(at);
-    assert.deepEqual((await at.ask()).names, [PRO]); assert.equal((await at.ask('', { name: NAME })).plan.by, 'caddy', 'a name it does not have');
+  it('for a name of Recued’s: the address, and whether to open Reception or ask the router', async () => {
+    const at = await withRecued({ way: { port: 443 } }), { plan } = await at.ask('', { name: PRO });
+    assert.deepEqual(plan, { by: 'recued', name: PRO, word: 'shop', port: 443, url: `https://${PRO}/reception/shop`, opens: true, asks: true, warns: [] });
+    Object.assign(at.owner.way, { asks: true, open: true, cgnat: true }); at.names = []; const again = (await at.ask('', { name: PRO })).plan;
+    assert.deepEqual([again.opens, again.asks, again.warns.map((one) => one.why)], [false, false, ['no_own_address']]); at.owner.way.cgnat = false; assert.deepEqual((await at.ask('', { name: PRO })).plan.warns.map((one) => one.why), ['leads_nowhere']);
+    assert.deepEqual((await at.ask()).names, [PRO]); assert.equal((await at.ask('', { name: NAME })).plan.by, 'caddy', 'a name it does not have'); untouched(at);
+  });
+  it('keeps a name that leads to another program, and tells the owner when Recued does not know paths', async () => {
+    const at = await withRecued(); await at.ask('', { name: PRO }); at.owner.names[0].program_port = 3000;
+    assert.equal((await at.ask('', { name: PRO }))[0], 'name_program'); assert.equal((await at.ask('/on', { name: PRO }))[0], 'other'); assert.deepEqual((await at.ask()).names, [], 'nobody is offered what cannot be'); untouched(at);
+    const old = await withRecued({ old: true }); assert.equal((await old.ask('', { name: PRO }))[0], 'update_recued'); untouched(old);
+    const full = await withRecued({ way: { programs: Array.from({ length: 20 }, (_, i) => ({ word: `another-${i}`, port: 3000, enabled: false })) } }); assert.equal((await full.ask('', { name: PRO }))[0], 'paths_full'); untouched(full);
   });
   it('a name of Recued’s without its certificate has to wait; one that Recued cannot lead here is not offered', async () => {
     for (const is of [{ cert_fingerprint: undefined }, { ownership_status: 'pending' }, { enabled: false }]) { const at = await withRecued({ names: [{ hostname: PRO, ...is }] }); assert.deepEqual((await at.ask()).names, []); assert.equal((await at.ask('', { name: PRO }))[0], 'name_waits', JSON.stringify(is)); assert.equal((await withRecued({ names: [{ hostname: PRO, cert_source: 'manual_upload', ...is }] }).then((one) => one.ask('', { name: PRO }))).plan.by, 'caddy'); }
@@ -54,7 +62,7 @@ describe('⛔ what would be done is said first, and asking changes nothing', { c
     // An older one says less, and one that does not answer says so.
     const silent = await withRecued(); silent.owner.failOn(1, { gone: true }); assert.equal((await silent.ask('', { name: PRO }))[0], 'silent'); assert.deepEqual((await silent.ask()).names, [], 'somebody can still type a name');
   });
-  it('⛔ a name that leads to the staff or to Recued itself is not given to customers, and nothing goes on without a plan', async () => {
+  it('⛔ Caddy cannot take a name from the staff or Recued, and nothing goes on without a plan', async () => {
     const at = await startNamed({ config: { staff_url: `https://${NAME}`, recued: 'https://recued.example.com' } }); for (const [name, why] of [[NAME, 'name_in_use'], ['recued.example.com', 'name_in_use'], ['shop', 'not_a_name'], ['', 'not_a_name']]) assert.equal((await at.ask('', { name }))[0], why, name); assert.equal((await at.ask('/on', { name: 'other.example.com' }))[0], 'other');
     await at.ask('', { name: 'other.example.com' }); assert.equal((await at.ask('/on', { name: 'more.example.com' }))[0], 'other', 'not the one that was read'); at.taken = new OwnerError('port_busy', '443'); assert.deepEqual(await at.ask('', { name: 'other.example.com' }), ['port_busy', '443']); untouched(at);
   });
@@ -118,24 +126,57 @@ describe('from then on', { concurrency: 4 }, () => {
 });
 
 describe('through Recued', { concurrency: 4 }, () => {
-  const LEADS = (at) => ({ hostname: PRO, port: at.door }), BACK = { hostname: PRO, port: null }, ASKS = { key: 'network.auto_port_mapping', value: true }, STOPS = { ...ASKS, value: false };
-  it('⛔ one press: the name leads to this app, Recued asks the router, and both are given back when it is turned off', async () => {
-    const at = await withRecued({ way: { says: [{ outcome: 'idle' }, { outcome: 'mapped' }] } }), { on, work } = await at.on(PRO), url = `https://${PRO}:${at.front.port}`; assert.deepEqual([work.done, work.steps, work.router, on], [true, ['recued', 'router', 'look'], undefined, { by: 'recued', name: PRO, url }]); assert.deepEqual(at.changes(), [LEADS(at), ASKS]);
-    assert.deepEqual([at.settings.current.customer_url, at.settings.current.named], [url, { by: 'recued', name: PRO, port: at.front.port, asked: true }]); assert.deepEqual([at.makers.asked, at.router.told], [[], []], 'the app itself fetches and asks nothing'); assert.equal((await at.ask()).on.trouble, undefined);
-    await at.ask('/off', {}); assert.deepEqual(at.changes().slice(2), [BACK, STOPS]); assert.deepEqual([at.settings.current.customer_url, at.settings.current.named, at.owner.names[0].program_port], ['', undefined, undefined]);
+  const LEADS = (at, word = 'shop') => ({ word, port: at.door, enabled: true }), BACK = { word: 'shop' }, ASKS = { key: 'network.auto_port_mapping', value: true }, STOPS = { ...ASKS, value: false };
+  const OPEN = { path: 'reception', resolution: { lan: true, public: true } }, CLOSED = { path: 'reception', resolution: { lan: true, public: false } };
+  it('⛔ one press opens Reception, leads a path here and asks the router. Turning it off takes back just the path', async () => {
+    const at = await withRecued({ way: { inside: true, says: [{ outcome: 'idle' }, { outcome: 'mapped' }] } }); at.comesBack = true;
+    const { on, work } = await at.on(PRO), url = `https://${PRO}:${at.front.port}/reception/shop`; assert.deepEqual([work.done, work.steps, work.router, work.answers, on], [true, ['recued', 'router', 'look'], undefined, true, { by: 'recued', name: PRO, url, opened: true }]); assert.deepEqual(at.changes(), [OPEN, LEADS(at), ASKS]);
+    assert.deepEqual([at.settings.current.customer_url, at.settings.current.named], [url, { by: 'recued', name: PRO, word: 'shop', port: at.front.port, opened: true }]); assert.deepEqual([at.makers.asked, at.router.told], [[], []], 'the app itself fetches and asks nothing'); assert.equal((await at.ask()).on.trouble, undefined);
+    await at.ask('/off', {}); assert.deepEqual(at.changes().slice(3), [BACK]); assert.deepEqual([at.settings.current.customer_url, at.settings.current.named, at.owner.way.programs, at.owner.way.open, at.owner.way.asks], ['', undefined, [], true, true]);
   });
-  it('⛔ what the owner had set there before stays theirs', async () => {
-    const at = await withRecued({ way: { asks: true } }); await at.on(PRO); assert.deepEqual(at.changes(), [LEADS(at)]); assert.equal(at.settings.current.named.asked, undefined); await at.ask('/off', {}); assert.deepEqual(at.changes(), [LEADS(at), BACK]);
-    // Recued itself is open to the internet since, so its router is still needed.
-    const open = await withRecued(); await open.on(PRO); open.owner.way.open = true; await open.ask('/off', {}); assert.deepEqual(open.changes(), [LEADS(open), ASKS, BACK]);
-    // Customers go to another address since.
-    const other = await withRecued(); await other.on(PRO); other.settings.current.customer_url = 'https://offers.example'; await other.ask('/off', {}); assert.equal(other.settings.current.customer_url, 'https://offers.example');
-    // Somebody has led it elsewhere since.
-    const moved = await withRecued(); await moved.on(PRO); moved.owner.names[0].program_port = 3000; await moved.ask('/off', {}); assert.equal(moved.owner.names[0].program_port, 3000); assert.equal(moved.settings.current.named, undefined); const gone = await withRecued(); await gone.on(PRO); gone.owner.names.length = 0; await gone.ask('/off', {}); assert.equal(gone.settings.current.named, undefined, 'the name was taken out of Recued');
+  it('leaves other programs their words and keeps a link that works, also when a shorter one is free again', async () => {
+    const programs = [{ word: 'shop', port: 3000, enabled: true }, { word: 'shop-2', port: 3001, enabled: false }], at = await withRecued({ way: { open: true, asks: true, programs }, config: { staff_url: `https://${PRO}` } });
+    const { on } = await at.on(PRO); assert.equal(on.url, `https://${PRO}:${at.front.port}/reception/shop-3`); assert.equal(on.opened, undefined); assert.deepEqual(at.changes(), [LEADS(at, 'shop-3')]);
+    programs.shift(); programs[1].enabled = false; assert.equal((await at.on(PRO)).on.url, on.url); assert.deepEqual(programs[1], LEADS(at, 'shop-3'));
+    await at.ask('/off', {}); assert.deepEqual(programs, [{ word: 'shop-2', port: 3001, enabled: false }]); assert.equal(at.owner.way.open, true);
   });
-  it('⛔ where it does not work, the name goes back to what it opened before', async () => {
-    for (const [is, why] of [[{ way: { failure: 'port_in_use' } }, 'port_busy'], [{ way: { failure: 'permission_denied' } }, 'port_denied'], [{ way: { failure: 'tls_load_failed' } }, 'recued_port'], [{ apart: true }, 'recued_apart']]) { const at = await withRecued({ names: [{ hostname: PRO, program_port: 3000 }], ...is }), { on, work } = await at.on(PRO); assert.deepEqual([work.failed?.why, on, at.owner.names[0].program_port, at.settings.current.customer_url], [why, undefined, 3000, ''], why); assert.notEqual(at.owner.way.asks, true); }
-    const cut = await withRecued(); cut.owner.after = (method) => { if (method === 'server.setConfigField') cut.owner.failOn(1); }; const { work } = await cut.on(PRO); assert.equal(work.failed.why, 'silent'); assert.deepEqual(cut.changes(), [LEADS(cut), ASKS, BACK, STOPS]);
+  it('⛔ what the owner changed since stays theirs', async () => {
+    const at = await withRecued(); await at.on(PRO); at.settings.current.customer_url = 'https://offers.example'; at.owner.way.programs[0].port = 3000;
+    await at.ask('/off', {}); assert.equal(at.settings.current.customer_url, 'https://offers.example'); assert.equal(at.owner.way.programs[0].port, 3000); assert.equal(at.settings.current.named, undefined);
+    const gone = await withRecued(); await gone.on(PRO); gone.owner.names.length = 0; await gone.ask('/off', {}); assert.deepEqual(gone.owner.way.programs, [], 'the path holds at other names too');
+  });
+  it('⛔ a press cannot open Reception without warning or take a path, a port or a name that was another when the owner read the plan', async () => {
+    for (const [change, why] of [[(one) => { one.way.open = false; }, 'plan_changed'], [(one) => { one.way.port = 8443; }, 'plan_changed'], [(one) => one.way.programs.push({ word: 'shop', port: 3000, enabled: true }), 'plan_changed'], [(one) => { one.names[0].program_port = 3000; }, 'name_program']]) {
+      const at = await withRecued({ way: { open: true } }); await at.ask('', { name: PRO }); change(at.owner); await at.ask('/on', { name: PRO }); assert.equal((await at.done()).work.failed.why, why); assert.deepEqual(at.changes(), []);
+    }
+    const at = await withRecued({ way: { open: true, asks: true } }); await at.ask('', { name: PRO }); at.owner.way.asks = false; await at.ask('/on', { name: PRO }); assert.equal((await at.done()).work.failed.why, 'plan_changed', 'the router’s switch'); assert.deepEqual([at.owner.way.programs, at.owner.way.asks], [[], false]);
+  });
+  it('⛔ an app that ends while the router is asked leaves no path behind', async () => {
+    const at = await withRecued({ way: { open: true, asks: true, says: [{ outcome: 'idle' }] } }); await at.ask('', { name: PRO }); await at.ask('/on', { name: PRO }); await until(async () => (await at.ask('', undefined, true)).work.at === 'router'); await at.named.stop(); assert.deepEqual([at.owner.way.programs, at.settings.current.named], [[], undefined]);
+  });
+  it('a word taken while Reception opens stays with whoever took it, and a change to the shop’s own network stays too', async () => {
+    const at = await withRecued({ way: { inside: true } }), theirs = { word: 'shop', port: 3000, enabled: true };
+    at.owner.after = (method) => { if (method === 'exposure.set_path_resolution') { at.owner.after = null; at.owner.way.programs.push(theirs); at.owner.way.inside = false; } };
+    assert.equal((await at.on(PRO)).work.failed.why, 'plan_changed'); assert.deepEqual(at.owner.way.programs, [theirs]); assert.deepEqual(at.changes(), [OPEN, { path: 'reception', resolution: { lan: false, public: false } }]);
+  });
+  it('⛔ where it does not work, the path and the switches go back to what they were', async () => {
+    for (const [is, why] of [[{ way: { failure: 'port_in_use' } }, 'port_busy'], [{ way: { failure: 'permission_denied' } }, 'port_denied'], [{ way: { failure: 'tls_load_failed' } }, 'recued_port'], [{ apart: true }, 'recued_apart']]) {
+      const at = await withRecued(is), { on, work } = await at.on(PRO); assert.deepEqual([work.failed?.why, on, at.owner.way.programs, at.owner.way.open, at.owner.way.inside, at.settings.current.customer_url], [why, undefined, [], false, false, ''], why); assert.notEqual(at.owner.way.asks, true);
+    }
+    const cut = await withRecued({ way: { inside: true } }); cut.owner.after = (method) => { if (method === 'server.setConfigField') cut.owner.failOn(1); }; const { work } = await cut.on(PRO); assert.equal(work.failed.why, 'silent'); assert.deepEqual(cut.changes(), [OPEN, LEADS(cut), ASKS, BACK, CLOSED, STOPS]);
+    const before = await withRecued({ way: { open: true, asks: true }, apart: true }), off = { ...LEADS(before, 'shop-2'), enabled: false }; before.owner.way.programs.push({ ...off });
+    assert.equal((await before.on(PRO)).work.failed.why, 'recued_apart'); assert.deepEqual(before.changes(), [LEADS(before, 'shop-2'), off]); assert.deepEqual(before.owner.way.programs, [off]);
+  });
+  it('takes back even a change whose answer was lost, and a change it could not save', async () => {
+    for (const lost of ['reception.program.set', 'exposure.set_path_resolution', 'save']) {
+      const at = await withRecued({ more: lost === 'save' ? { save: () => { throw new OwnerError('other'); } } : {} });
+      at.owner.after = (method) => { if (method === lost) { at.owner.after = null; throw new OwnerError('silent'); } };
+      const { work } = await at.on(PRO); assert.equal(work.failed.why, lost === 'save' ? 'other' : 'silent'); assert.deepEqual(at.owner.way.programs, []); assert.equal(at.owner.way.open, false); assert.notEqual(at.owner.way.asks, true);
+    }
+  });
+  it('if taking a path back fails, it still closes Reception and tells the owner to check', async () => {
+    const at = await withRecued({ apart: true }); at.owner.before = (method) => { if (method === 'reception.program.remove') throw new OwnerError('silent'); };
+    assert.equal((await at.on(PRO)).work.failed.why, 'check_reception'); assert.equal(at.owner.way.open, false); assert.deepEqual(at.owner.way.programs, [LEADS(at)]);
   });
   it('a router that does not do it is told, with where it has to lead, and is no end', async () => {
     for (const [says, router] of [[{ outcome: 'unavailable' }, { why: 'router_silent' }], [{ outcome: 'failed', detail: 'no' }, { why: 'router_refuses', say: 'no' }], [{ outcome: 'conflict', held_by: '192.168.1.77' }, { why: 'router_taken', say: '192.168.1.77' }], [{ outcome: 'foreign_conflict' }, { why: 'router_taken' }], [{ unavailable: 'no_gateway' }, { why: 'router_silent' }], [{ outcome: 'mapped', cgnat: true }, { why: 'no_own_address' }], [{ outcome: 'foreign_ok' }, undefined]]) {
@@ -145,11 +186,11 @@ describe('through Recued', { concurrency: 4 }, () => {
     const at = await withRecued({ way: { says: [{ outcome: 'unavailable', unavailable: 'no_gateway', checked_at: 1 }, { outcome: 'unavailable', unavailable: 'no_gateway', checked_at: 1 }, { outcome: 'mapped' }] } }); assert.deepEqual([(await at.on(PRO)).work.router, at.settings.current.named.by_hand], [undefined, undefined]);
   });
   it('⛔ says when Recued does not open it any more, and a line to Recued that is let go of stays until the work is through', async () => {
-    const at = await withRecued(); await at.on(PRO); delete at.owner.names[0].program_port; assert.deepEqual((await at.ask()).on.trouble, { why: 'recued_apart' }); assert.deepEqual(at.logged, [`Recued does not open the customers’ page at “${PRO}” any more.`]); assert.equal((await at.on(PRO)).work.done, true); assert.equal((await at.ask()).on.trouble, undefined); assert.equal(at.settings.current.named.asked, true, 'it was the app that had it asked');
+    const at = await withRecued(); await at.on(PRO); at.owner.way.programs.length = 0; assert.deepEqual((await at.ask()).on.trouble, { why: 'recued_apart' }); assert.deepEqual(at.logged, [`Recued does not open the customers’ page at “${at.settings.current.customer_url}” any more.`]); assert.equal((await at.on(PRO)).work.done, true); assert.equal((await at.ask()).on.trouble, undefined); assert.equal(at.settings.current.named.opened, true, 'it was the app that opened Reception');
     const slow = await withRecued({ way: { says: [{ outcome: 'idle' }, { outcome: 'idle' }, { outcome: 'mapped' }] } }); await slow.ask('', { name: PRO }); await slow.ask('/on', { name: PRO }); assert.equal(slow.settings.current.named, undefined); await slow.named.settled(); assert.equal(slow.settings.current.named.name, PRO); await slow.named.settled();
   });
   it('⛔ a name can go from Caddy to Recued, which needs the same port, and the other way round', async () => {
-    const at = await withRecued({ names: [{ hostname: NAME, enabled: false, cert_source: 'manual_upload' }] }); assert.equal((await at.on()).work.by, 'caddy'); assert.ok(at.runs()); at.owner.names[0] = { ...at.owner.names[0], enabled: true }; at.owner.before = (method) => { if (method === 'collection.hostname.setProgram') at.ran = at.runs(); }; at.owner.way.failure = 'port_in_use';
+    const at = await withRecued({ names: [{ hostname: NAME, enabled: false, cert_source: 'manual_upload' }] }); assert.equal((await at.on()).work.by, 'caddy'); assert.ok(at.runs()); at.owner.names[0] = { ...at.owner.names[0], enabled: true }; at.owner.before = (method) => { if (method === 'reception.program.set') at.ran = at.runs(); }; at.owner.way.failure = 'port_in_use';
     const no = await at.on(); assert.deepEqual([no.work.by, no.work.failed.why, at.ran], ['recued', 'port_busy', false]); await until(async () => (await opened(at)).ours === true); assert.equal(at.settings.current.named.by, 'caddy', 'what was on goes on');
   });
 });

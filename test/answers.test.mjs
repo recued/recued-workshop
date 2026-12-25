@@ -13,7 +13,7 @@ describe('two looks at the same time', () => {
 describe('a booking', () => {
   /** An app that books by tap, as the real one does, and a network that loses what it is told to. `kept` is the tab's history: it outlives the page. */
   const world = () => {
-    const made = new Map(), sent = [], opened = [], kept = { state: null, replaceState: (state) => { kept.state = structuredClone(state); } }; let taps = 0, lose = () => false;
+    const made = new Map(), sent = [], opened = [], kept = { read: () => kept.tap, write: (tap) => { kept.tap = tap; } }; let taps = 0, lose = () => false;
     const answer = (path, { tap, args }) => { if (path === 'sent') return { ok: true, ...(made.has(tap) ? { url: `/q/${tap}` } : {}) }; if (args.no) return { ok: true, answer: { done: false, why: 'full' } }; if (!made.has(tap)) made.set(tap, args); return { ok: true, answer: { done: true }, url: `/q/${tap}` }; };
     const ask = async (path, body) => { sent.push([path || 'book', body.tap]); if (lose(path, 'going')) return { ok: false, why: 'offline' }; const got = answer(path, body); return lose(path, 'coming') ? { ok: false, why: 'offline' } : got; };
     return { made, sent, opened, kept, lose: (when) => { lose = when; }, page: () => makeBooker({ ask, open: (url) => opened.push(url), newTap: () => `tap-${taps += 1}`, kept }) };
@@ -22,11 +22,11 @@ describe('a booking', () => {
 
   it('goes to its own page once it is made, and the next one from this page is another', async () => {
     const one = world(), page = one.page(); assert.equal(await page.found(), false); assert.deepEqual(one.sent, [], 'a page nobody sent anything from has nothing to look up');
-    await page.send({ car: 'A' }); await page.send({ car: 'B' }); assert.deepEqual(one.opened, ['/q/tap-1', '/q/tap-2']); assert.equal(one.made.size, 2); assert.equal(one.kept.state, null);
+    await page.send({ item: 'A' }); await page.send({ item: 'B' }); assert.deepEqual(one.opened, ['/q/tap-1', '/q/tap-2']); assert.equal(one.made.size, 2); assert.equal(one.kept.tap, undefined);
   });
   it('⛔ whose answer was lost: a page that was loaded anew goes to it, and it is made once', async () => {
     const one = world(); one.lose(coming); assert.equal((await one.page().send({ car: 'A' })).why, 'offline'); assert.deepEqual(one.opened, []);
-    const again = one.page(); assert.equal(await again.found(), false, 'still no network'); one.lose(none); assert.equal(await one.page().found(), true); assert.deepEqual(one.opened, ['/q/tap-1']); assert.equal(one.made.size, 1); assert.equal(one.kept.state, null);
+    const again = one.page(); assert.equal(await again.found(), false, 'still no network'); one.lose(none); assert.equal(await one.page().found(), true); assert.deepEqual(one.opened, ['/q/tap-1']); assert.equal(one.made.size, 1); assert.equal(one.kept.tap, undefined);
   });
   it('⛔ whose answer was lost, and the button is pressed once more: it is made once, also from a page that was loaded anew', async () => {
     for (const anew of [false, true]) {
@@ -38,5 +38,5 @@ describe('a booking', () => {
     const one = world(); one.lose((_path, way) => way === 'going'); await one.page().send({ car: 'A' }); one.lose(none); const page = one.page(); assert.equal(await page.found(), false); await page.send({ car: 'A' });
     assert.deepEqual(one.sent.map(([path]) => path), ['book', 'sent', 'sent', 'book']); assert.deepEqual([...new Set(one.sent.map(([, tap]) => tap))], ['tap-1']); assert.equal(one.made.size, 1);
   });
-  it('that was refused leaves nothing to look up', async () => { const one = world(), did = await one.page().send({ no: true }); assert.equal(did.answer.why, 'full'); assert.equal(one.kept.state, null); assert.equal(await one.page().found(), false); assert.equal(one.sent.length, 1); });
+  it('that was refused leaves nothing to look up', async () => { const one = world(), did = await one.page().send({ no: true }); assert.equal(did.answer.why, 'full'); assert.equal(one.kept.tap, undefined); assert.equal(await one.page().found(), false); assert.equal(one.sent.length, 1); });
 });

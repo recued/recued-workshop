@@ -136,23 +136,30 @@ There are three ways to put the customers' door on the internet. The setup page 
 
 | | You need | Your router | Who could read what passes |
 |:--|:--|:--|:--|
-| A name | one from Recued Pro, or one of your own | has to let customers in. The app asks it to | nobody |
+| A name | one from Recued Pro, or one of your own | has to let customers in. Recued or the app asks it to | nobody |
 | [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel) | an account there. Its free plan is not meant for a business | nothing | nobody |
 | [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/get-started/) | a name of your own that is managed at Cloudflare | nothing | Cloudflare |
 
 - **With a name, customers come straight to this computer.** Choose one that your Recued has, or write one of your own. The page says what one
   press does and what is in the way, and then the app does all of it, or takes all of it back:
-  - *A name that Recued has on this computer:* Recued opens the page itself, with the certificate it has. From then on that name opens your
-    customers' page and no longer Recued.
-  - *Any other name:* the app fetches [Caddy](https://caddyserver.com), a program of others ([THIRD-PARTY.md](THIRD-PARTY.md)), asks the router to
+  - **A name that opens Recued on this computer** can also open your customers' page. For example, you can keep using
+    `https://shop.example.com` for Recued and give customers `https://shop.example.com/reception/shop`. If `shop` is taken, the app
+    tries `shop-2`, `shop-3` and so on. It keeps a path that already leads here. A name that opens another program has no such paths.
+  - Recued keeps the certificate up to date and asks your router for its public port, usually 443. The setup page shows the whole
+    address, including the port if it is another one. The path works at every name that opens Recued.
+  - **Reception has to be open to the internet.** If it is closed, the page tells you before you press. Opening it also opens whatever
+    else you have switched on there. What you chose for your own network stays as it was. “Turn it off” removes the path if it
+    still leads to the app. It leaves Reception and the router setting as they are.
+  - If Recued does not know paths yet, update it first.
+  - **For a name of your own that Recued does not have**, the app fetches [Caddy](https://caddyserver.com), a program of others ([THIRD-PARTY.md](THIRD-PARTY.md)), asks the router to
     lead the ports 443 and 80 to this computer, and has Caddy get a certificate from Let's Encrypt. Customers come to the app, which passes
     them on to Caddy as they are: only that opens what they send. It starts and ends with the app. The name has to lead to the internet
     address of your shop, also after your provider gave you another. A name from Recued Pro follows it by itself.
   - Some internet providers give a shop no address of its own. Then nobody can come in this way, so take one of the other two.
   - Many routers do what the app asks only when “UPnP” is on in their settings. Where yours does not, the page says what to set by hand.
-  - While that Caddy runs, Recued itself cannot be open to the internet from this computer, because both need port 443. To have both, add
-    the name in Recued, under Settings → Server → Hostnames, and choose it here again.
-  - On Linux, an ordinary account may not open the ports 443 and 80. There the app takes 8443 and 8080, and the router leads to those.
+  - Caddy and Recued cannot share port 443. To have both pages on that port, add the name in Recued under Settings → Server → Hostnames,
+    then choose it on the setup page. Recued can open both on its own.
+  - On Linux, where an ordinary account cannot open ports 443 and 80, the app takes 8443 and 8080 for Caddy and the router leads to those.
 - **Tailscale needs no name, and nothing in your router.** Install it on this computer, sign in, and press “Get an address” on the setup
   page. The app has it lead visitors to the customers' door and to nothing else. The first time, Tailscale wants you to allow Funnel, and
   the page has the link. The address ends in `.ts.net` and stays the same. It works while Tailscale runs, so let that start with the
@@ -160,7 +167,8 @@ There are three ways to put the customers' door on the internet. The setup page 
 - **Cloudflare:** in its dashboard, under Networking → Tunnels, create a tunnel, and run the command it shows on this computer. Then add a
   route of the kind “Published application”, with the name customers are to open and `http://127.0.0.1:8791` as its Service URL.
 
-The page tries an address when you save it. Open it once on a phone with its Wi-Fi off, too: that is how your customers come.
+You can also write an https address in the field yourself. Include the path, if there is one, up to where the app opens.
+The page tries the address when you save it. Open it once on a phone with its Wi-Fi off, too. That is how your customers come.
 
 ### https for the shop's phones
 
@@ -177,8 +185,11 @@ staff.example.com {
 Caddy gets the certificate over the ports 80 and 443, so they have to lead to this computer for this name too. Whoever comes from outside
 gets no answer all the same. That is also so when a tunnel leads to this door by mistake: the app looks at whom a request was made for.
 
-It cannot run on this computer beside the Caddy that the app brings, or beside a Recued that opens your customers' page: they need the same
-ports. But one Caddy can have both doors. Turn the name off on the setup page, give yours this as well, and write the address on the page:
+Only one program can have each port on this computer. If Recued has port 443, use another port or another computer for the staff's
+Caddy. Turning off the customers' path in the app leaves Reception open if it was open.
+
+If the app's own Caddy has the ports, you can use one Caddy for both doors instead. Turn the name off on the setup page, add the
+following to your Caddy's settings and write the customers' address on the page.
 
 ```
 offers.example.com {
@@ -186,7 +197,7 @@ offers.example.com {
 }
 ```
 
-Nothing here needs Recued's own door open to the internet. Where Recued opens the customers' page, that name leads there and nowhere else.
+With Caddy, Tailscale or Cloudflare, Reception can stay closed to the internet. The staff's door stays private whichever way you choose.
 
 ## Pictures
 

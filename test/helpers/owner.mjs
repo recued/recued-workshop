@@ -6,12 +6,14 @@ import { OwnerError } from '../../app/server/owner.mjs';
 /** `recipes`: what `recipe.get` finds, by id. `market`: the packs its marketplace has, each with its version, who made it and the ones it brings.
  *  `packs`: the ones that are there, each with its version, who made it and what it may do with its records.
  *  `connections`: for a pack that signs in somewhere, `on` its list, `off` those of them that were deleted, the `chosen` one, and what is `free` to be put there.
- *  `leads`: connections by name, and where each leads. `names`: those it has on the internet, as it lists them. `way`: the `port` it takes visitors in at, whether something of its own is `open` there and why it cannot be (`failure`), whether it asks
- *  the router (`asks`) and what that `says`, one after the other, its address in the network (`lan`), and what it `uses` a name for. */
+ *  `leads`: connections by name, and where each leads. `names`: those it has on the internet, as it lists them. `way`: its public `port`, whether Reception is `open` there and why it cannot be (`failure`), whether it asks
+ *  the router (`asks`) and what that `says`, one after the other, its address in the network (`lan`), and Reception's switch there (`inside`) and list of paths (`programs`). */
 export const makeOwner = ({ recipes = new Map(), market = {}, packs = {}, records = {}, connections = {}, leads = {}, names = [], way = {}, old = false, phone } = {}) => {
   const contracts = new Map(), calls = [], lines = new Set(), devices = new Set(), schedules = [], dishes = []; let n = 0, paired = 0, failAt = null, goes = false, gone = false, left = 0;
   const live = (id) => { const one = contracts.get(id); if (one === undefined || one.off) throw new OwnerError('not_found', 'This contract is not there any more, or it has ended.'); return one; };
   const by = ({ publisher = 'recued-workshop' }) => publisher, printOf = (slug) => createHash('sha256').update(JSON.stringify([slug, market[slug]])).digest('hex');
+  const programs = way.programs ?? [], portNow = () => ({ reception_public: way.open === true, public_port: { port: way.port ?? 443, listening: way.open === true && way.failure === undefined, ...(way.failure ? { failure: way.failure } : {}) } });
+  const exposure = () => ({ state: { resolution: { reception: { lan: way.inside === true, public: way.open === true } } } });
   const does = {
     'collection.contract.allowAhead': ({ contract_id, recipes: which }) => {
       if (old) throw new OwnerError('unknown_method', 'Unknown method'); if (!Array.isArray(which) || which.length === 0) throw new OwnerError('bad_request', 'contract_id and the recipes read are required');
@@ -50,11 +52,17 @@ export const makeOwner = ({ recipes = new Map(), market = {}, packs = {}, record
     'collection.connection.delete': ({ name }) => { const deleted = leads[name] !== undefined; delete leads[name]; return { deleted }; },
     'collection.hostname.list': () => ({ hostnames: names }),
     'collection.hostname.get': ({ hostname }) => ({ hostname: names.find((each) => each.hostname === hostname) ?? null }),
-    'collection.hostname.addressUses': () => ({ uses: way.uses ?? [], choices: [], links_now: { app: null, answers: null }, registered_webhooks: 0 }),
-    // That port opens with the first name that leads to a program, and closes with the last.
-    'collection.hostname.setProgram': ({ hostname, port }) => {
-      const one = names.find((each) => each.hostname === hostname); if (one === undefined) throw new OwnerError('not_found', 'That name is not here.'); if (port === null) delete one.program_port; else one.program_port = port;
-      return { hostname: one, public_port: { port: way.port ?? 443, listening: way.failure === undefined && (way.open === true || names.some((each) => each.program_port !== undefined)), ...(way.failure ? { failure: way.failure } : {}) } };
+    'reception.program.list': () => { if (old) throw new OwnerError('unknown_method'); return { programs, ...portNow() }; },
+    'reception.program.set': ({ word, port, enabled }) => {
+      let program = programs.find((one) => one.word === word);
+      if (!program) { if (programs.length >= 20) throw new OwnerError('too_many'); program = { word, enabled: true }; programs.push(program); }
+      Object.assign(program, { port, enabled: enabled ?? program.enabled }); return { program, ...portNow() };
+    },
+    'reception.program.remove': ({ word }) => { const i = programs.findIndex((one) => one.word === word); if (i >= 0) programs.splice(i, 1); return { removed: i >= 0 }; },
+    'exposure.get': exposure,
+    'exposure.set_path_resolution': ({ path, resolution }) => {
+      if (path !== 'reception' || typeof resolution.lan !== 'boolean' || typeof resolution.public !== 'boolean') throw new OwnerError('bad_request');
+      way.inside = resolution.lan; way.open = resolution.public; return exposure();
     },
     'network.local_urls': () => ({ urls: [{ url: 'http://localhost:7717', kind: 'loopback' }, ...(way.lan ? [{ url: `http://${way.lan}:7717`, kind: 'lan' }] : [])] }),
     'network.port_mapping': () => ({ enabled: way.asks === true, ...(way.asks ? { support: 'enabled', checked_at: Date.now(), ...((way.says?.length > 1 ? way.says.shift() : way.says?.[0]) ?? { outcome: 'mapped' }) } : { support: 'enabled', outcome: 'idle', checked_at: 1 }), ...(way.cgnat ? { cgnat: true } : {}) }),

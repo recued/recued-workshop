@@ -37,10 +37,10 @@ export const makeCertificate = (name, { from = Date.now() - HOUR, to = from + 90
 };
 /** Takes in whoever comes to a name over https, and passes them on: to the port that `to()` says, or nobody. `given()` is the certificate, once there is one, and `who` says where somebody comes from who was passed on already. */
 const front = (name, given, to, who = (socket) => socket.remoteAddress) => { const server = createFront({ SNICallback: (asked, done) => { const one = asked === name ? given() : undefined; done(null, one && createSecureContext(one)); } }, (req, res) => {
-  const { 'x-forwarded-for': _said, ...headers } = req.headers, port = to(), nobody = () => { if (!res.headersSent) res.writeHead(502); res.end(); }; if (port === undefined) { res.end('another program'); return; }
+  const { 'x-forwarded-for': _said, ...headers } = req.headers, port = to(req), nobody = () => { if (!res.headersSent) res.writeHead(502); res.end(); }; if (port === undefined) { res.end('another program'); return; }
   const on = request({ host: '127.0.0.1', port, path: req.url, method: req.method, headers: { ...headers, 'x-forwarded-for': who(req.socket).replace('::ffff:', '') } }, (reply) => { res.writeHead(reply.statusCode, reply.headers); reply.pipe(res); }); on.once('error', nobody); req.pipe(on); server.busy += 1; res.once('close', () => { server.busy -= 1; });
 }); server.busy = 0; return server; };
-/** Recued's own public port, at which a name leads to a program. */
+/** The public port at a name, with a certificate the app can check. */
 export const makeFront = async (name, to, given = makeCertificate(name)) => { const server = front(name, () => given, to), port = await listen(server); return { port, cert: given.cert, end: () => end(server) }; };
 
 /** Reads the line in which somebody is announced (the PROXY protocol), and has `server` go on with what they say themselves. Who comes without one is nobody it knows. */
@@ -123,15 +123,22 @@ export const portsOf = () => ({ free: async () => (await freeOnes(1))[0], entran
 
 const running = []; export const endNames = async () => { for (const one of running.splice(0)) await one.end(); };
 export const NAME = 'shop.example.com', PRO = 'ada.recued.net', US = '192.168.1.5';
-/** Names as Recued lists them, each with its certificate, and Recued's public port, which opens the first of them as soon as that leads to a program. With `apart` it does not find that program. */
-export const makeNames = async (names = [{ hostname: PRO }], { apart = false } = {}) => { const all = names.map((one) => ({ enabled: true, ownership_status: 'verified', cert_source: 'recued_acme_tls_alpn', cert_fingerprint: 'f', ...one })), front = await makeFront(all[0].hostname, () => (apart ? undefined : all[0].program_port)); running.push(front); return { names: all, front }; };
+/** Recued keeps the root for itself. Only a check of the right path can find the app on this port. */
+export const makeNames = async (names = [{ hostname: PRO }], { apart = false, way = {} } = {}) => {
+  const all = names.map((one) => ({ enabled: true, ownership_status: 'verified', cert_source: 'recued_acme_tls_alpn', cert_fingerprint: 'f', ...one })), state = { lan: US, programs: [], ...way };
+  const front = await makeFront(all[0].hostname, (req) => {
+    const path = /^\/reception\/([^/]+)\//.exec(req.url); if (apart || !state.open || !path || all[0]?.program_port !== undefined) return undefined;
+    req.url = req.url.slice(path[0].length - 1); return state.programs.find((one) => one.word === path[1] && one.enabled)?.port;
+  });
+  state.port ??= front.port; running.push(front); return { names: all, front, way: state };
+};
 /** What the app gets in place of the makers of Caddy, the authority, the router, the list of names and the internet. `at` says how all of those are, and can change while it runs. */
 export const inPlace = (at, log) => ({
   caddy: makeCaddy({ folder: at.folder, caddy: { ...at.its.caddy, authority: pathToFileURL(join(at.folder, 'authority.json')).href }, get: (...all) => at.makers.get(...all), ...portsOf(), pauses: [20, 40], log, command: [process.execPath, ME] }), log,
   router: makeRouter({ address: async () => at.router.here ?? US, search: async () => (at.router.gone ? [] : [at.router.url]), isInside: (host) => host === '127.0.0.1' }), address: async () => at.router.here ?? US, addresses: () => ['127.0.0.1', US],
   leadsTo: async () => at.names, ports: async () => { if (at.taken) throw at.taken; if (!await nobodyAt(at.ports.https)) throw new OwnerError('port_busy', String(at.ports.https)); return at.ports; }, again: 30, trusts: [at.given.cert, ...(at.recued?.cert ? [at.recued.cert] : [])],
   // Nothing asks the internet for a name here. One that comes back in through the router finds the same page, and one that does not finds nobody.
-  open: (one) => come({ ...one, ...(one.host === undefined ? {} : { host: '127.0.0.1', port: at.comesBack ? at.ports.https : 1 }) }),
+  open: (one) => come({ ...one, ...(one.host === undefined ? {} : { host: '127.0.0.1', port: at.comesBack ? (one.word ? one.port : at.ports.https) : 1 }) }),
 });
 /** The way with a name, whole: the app's customers' door, and around it the Caddy, the router and the authority of this file. `config`: what the settings say. `more`: what else it is made with. `is` is what the router is, and `cert` how long the certificate is good. `within`: the setup whose page it stands on. Then the settings are those of that one. */
 export const startNamed = async ({ within, config = {}, folder = within?.folder ?? mkdtempSync(join(tmpdir(), 'shop-named-')), is = {}, cert = {}, version = '2.0.0', recued, more = {} } = {}) => {

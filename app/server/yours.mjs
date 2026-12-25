@@ -89,7 +89,7 @@ export const makeYours = ({ settings, kitNow, shop, format, folder, save, tailsc
   };
   /** This computer's Tailscale, and the door it is asked about: never another one. */
   const funnel = () => { if (tailscale === null) throw new OwnerError('no_tailscale'); const { port } = settings.current.customer_listen; return { port, look: () => tailscale.look(port), on: () => tailscale.on(port), off: () => tailscale.off(port) }; };
-  const addressOf = (typed) => { try { const { protocol, origin } = new URL(typed); return protocol === 'https:' ? origin : null; } catch { return null; } };
+  const addressOf = (typed, door) => { try { const { protocol, origin, pathname } = new URL(typed); return protocol === 'https:' ? origin + (door === 'customer' ? pathname.replace(/\/+$/, '') : '') : null; } catch { return null; } };
 
   const api = {
     /** A form for one of the recipes the shop fills in: its fields as the recipe has them, with what is saved now. Where it is for several of a
@@ -166,7 +166,7 @@ export const makeYours = ({ settings, kitNow, shop, format, folder, save, tailsc
     'POST /api/setup/address': async ({ body: { door, url: typed, sure }, hide }) => {
       if (door !== 'staff' && door !== 'customer') throw new OwnerError('other');
       if (door === 'customer' && String(typed ?? '').trim() === '') { save({ customer_url: '' }); return {}; }
-      const origin = addressOf(typed); if (origin === null) throw new OwnerError('not_https');
+      const origin = addressOf(typed, door); if (origin === null) throw new OwnerError('not_https');
       if (sure !== true) { const said = await reaches(origin, door); if (said !== 'yes') throw new OwnerError(said === 'other' ? 'other_door' : 'unreached'); }
       save({ [`${door}_url`]: origin });
       // The code on the screen leads to the old address.

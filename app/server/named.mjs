@@ -1,7 +1,7 @@
 /** An address with a name for the customers' page: a name from Recued, or one of the shop's own. Customers then come straight to this computer. Nobody stands on the way who
  *  could read what passes, and the router has to let them in.
  *
- *  Where Recued runs on this computer and holds the name, it opens the page there itself: it has the certificate already. For any other name the app brings Caddy
+ *  Where Recued runs on this computer and holds the name, it opens the page under a path and keeps its own pages. For any other name the app brings Caddy
  *  (`caddy.mjs`) and asks the router itself (`router.mjs`). One press does all of it, and what does not work is taken back, so nothing stands half open. */
 import { randomBytes } from 'node:crypto';
 import { Resolver } from 'node:dns/promises';
@@ -32,21 +32,33 @@ export const portsHere = async ({ platform = process.platform, uid = process.get
   let first = 0; if (platform === 'linux' && uid !== 0) try { first = Number(readFileSync('/proc/sys/net/ipv4/ip_unprivileged_port_start', 'utf8')); } catch { first = 1024; }
   const [https, http] = first <= 80 ? [443, 80] : [8443, 8080]; if (!await free(https)) throw new OwnerError('port_busy', String(https)); return { https, http: await free(http) ? http : null };
 };
+const pathOf = (word) => word ? `/reception/${word}` : '';
 /** Opens the customers' page under its name, over https: at this computer itself, where neither the router nor the list of names is on the way, or out there as a phone does. Says
  *  whether the page is this app's, and whether the certificate is `good`, or `old`: some are good for months and some for days, and all are renewed with a third of that left. */
-export const come = ({ name, port, host = '127.0.0.1', secret, trusts, ms = 5000 }) => new Promise((done) => {
-  const n = randomBytes(12).toString('hex'), said = {}, asked = request({ host, port, servername: name, path: `/here?n=${n}`, headers: { host: name }, agent: false, timeout: ms, ...(trusts ? { ca: trusts } : {}) }, (reply) => {
+export const come = ({ name, port, word, host = '127.0.0.1', secret, trusts, ms = 5000 }) => new Promise((done) => {
+  const n = randomBytes(12).toString('hex'), said = {}, asked = request({ host, port, servername: name, path: `${pathOf(word)}/here?n=${n}`, headers: { host: name }, agent: false, timeout: ms, ...(trusts ? { ca: trusts } : {}) }, (reply) => {
     const [from, to] = ['valid_from', 'valid_to'].map((is) => Date.parse(reply.socket.getPeerCertificate()[is])); said.certificate = (to - Date.now()) * 6 < to - from ? 'old' : 'good'; let text = ''; reply.setEncoding('utf8'); reply.on('data', (part) => { text += part; if (text.length > 1000) reply.destroy(); });
     reply.once('error', () => undefined); reply.once('close', () => { try { said.ours = JSON.parse(text).here === makeSecrets(secret).here('customer', n); } catch { /* another page */ } done(said); });
   });
   asked.once('timeout', () => asked.destroy()); asked.on('error', () => done(said)); asked.end();
 });
 const addressesHere = () => Object.values(networkInterfaces()).flat().map(({ address }) => address);
-const urlOf = ({ name, port = 443 }) => `https://${name}${port === 443 ? '' : `:${port}`}`;
+const urlOf = ({ name, port = 443, word }) => `https://${name}${port === 443 ? '' : `:${port}`}${pathOf(word)}`;
+
+/** Keep an address that already leads here, even if a shorter one is free again. Leave every other program its word, also when it is off. */
+const wordFor = (programs, port) => {
+  const mine = programs.find((one) => one.port === port && /^shop(?:-(?:[2-9]|[1-9]\d+))?$/.test(one.word)); if (mine) return mine.word;
+  if (programs.length >= 20) throw new OwnerError('paths_full');
+  const taken = new Set(programs.map(({ word }) => word)); let word = 'shop'; for (let n = 2; taken.has(word); n += 1) word = `shop-${n}`; return word;
+};
+const call = (line, method, args = {}) => line.call(method, args).catch((error) => { throw error.why === 'unknown_method' ? new OwnerError('update_recued') : error; });
+const paths = (line) => call(line, 'reception.program.list');
+const reception = async (line) => (await call(line, 'exposure.get')).state.resolution.reception;
+const setReception = (line, lan, on) => call(line, 'exposure.set_path_resolution', { path: 'reception', resolution: { lan, public: on } });
 
 /** `save` keeps a change of the settings. What comes after `log` takes the place of this computer, its network and the internet in a test. */
 export const makeNamed = ({ settings, save, caddy, router, log = () => {}, address = addressHere, addresses = addressesHere, leadsTo = addressesOf, ports = portsHere, trusts, open = come, system = process.platform, every = 10 * MINUTE, again = MINUTE }) => {
-  const now = () => settings.current?.named, door = () => settings.current.customer_listen.port, at = (name, port, host) => open({ name, port, host, secret: settings.current.secret, trusts });
+  const now = () => settings.current?.named, door = () => settings.current.customer_listen.port, at = (name, port, host, word) => open({ name, port, host, word, secret: settings.current.secret, trusts });
   const leads = ({ https, http }) => [[443, https], ...(http === null ? [] : [[80, http]])];
   const ends = new AbortController(), over = () => ends.signal.aborted;
   /** The work under way, for the page. The last plan, which the owner has read. The ports Caddy has, or null. What is wrong since, and how the certificate was last. */
@@ -59,7 +71,7 @@ export const makeNamed = ({ settings, save, caddy, router, log = () => {}, addre
     if (!isThisComputer(new URL(settings.current.recued).hostname)) return undefined;
     const line = await owner(), ask = (method) => line.call(method).catch((error) => { if (error.why === 'silent') throw error; return {}; });
     const { urls = [] } = await ask('network.local_urls'), its = urls.filter(({ kind }) => kind === 'lan').map(({ url }) => new URL(url).hostname.replace(/^\[|\]$/g, '')); if (its.length > 0 && !its.some((one) => addresses().includes(one))) return undefined;
-    return { ask, rows: (await ask('collection.hostname.list')).hostnames ?? [] };
+    return { line, ask, rows: (await ask('collection.hostname.list')).hostnames ?? [] };
   };
   const isGood = ({ enabled, ownership_status, cert_fingerprint }) => enabled && ownership_status === 'verified' && cert_fingerprint !== undefined;
   /** What is in the way before anything is done, as far as this computer can tell. The list of names may be an hour behind here, so it is the owner's word whether to go on. */
@@ -69,13 +81,16 @@ export const makeNamed = ({ settings, save, caddy, router, log = () => {}, addre
   };
   /** What would be done for a name, and what is in the way. Nothing is changed by asking. */
   const plan = async (owner, typed) => {
-    const name = nameOf(typed), { staff_url, recued } = settings.current; if (name === null) throw new OwnerError('not_a_name');
-    if ([staff_url, recued].some((url) => new URL(url).hostname === name)) throw new OwnerError('name_in_use');
+    planned = null; const name = nameOf(typed), { staff_url, recued } = settings.current; if (name === null) throw new OwnerError('not_a_name');
     const its = await recuedHere(owner), row = its?.rows.find(({ hostname }) => hostname === name);
+    if (row?.program_port !== undefined) throw new OwnerError('name_program');
     if (row && isGood(row)) {
-      const [{ uses = [] }, says] = [await its.ask('collection.hostname.addressUses'), await its.ask('network.port_mapping')], opens = row.program_port !== undefined && row.program_port !== door() ? row.program_port : undefined;
-      planned = { by: 'recued', name }; return { ...planned, opens, uses: uses.filter(({ hostname, base_url }) => hostname === name || (base_url && new URL(base_url).hostname === name)).map(({ use }) => use), asks: says.enabled !== true, warns: says.cgnat ? [{ why: 'no_own_address' }] : await inTheWay(name) };
+      const { programs, reception_public, public_port } = await paths(its.line), word = wordFor(programs, door()), says = await its.ask('network.port_mapping');
+      const warns = says.cgnat ? [{ why: 'no_own_address' }] : await inTheWay(name);
+      planned = { by: 'recued', name, word, port: public_port.port, opens: !reception_public, asks: says.enabled !== true };
+      return { ...planned, url: urlOf(planned), warns };
     }
+    if ([staff_url, recued].some((url) => new URL(url).hostname === name)) throw new OwnerError('name_in_use');
     if (row && /^recued_acme/.test(row.cert_source)) throw new OwnerError('name_waits'); if (!caddy.can) throw new OwnerError('no_caddy');
     const [to, its_router] = await Promise.all([runs ?? ports(), router.look().catch(() => undefined)]), { stands, outside } = its_router ?? {};
     planned = { by: 'caddy', name }; return { ...planned, caddy: { ...caddy.about, here: caddy.isNewest() }, system, to: { address: its_router?.from ?? await address(), ...to },
@@ -91,19 +106,53 @@ export const makeNamed = ({ settings, save, caddy, router, log = () => {}, addre
       if (no || i >= 40 || over()) return outcome === 'failed' && support === 'enabled' ? new OwnerError('router_refuses', detail) : new OwnerError('router_silent'); await wait(500);
     }
   };
-  /** Recued opens the page under a name of its own. */
-  const throughRecued = async (line, name, step) => {
+  /** Restore a path only while it still leads here. Somebody may have changed it since, even during the check. */
+  const takeBack = async (line, word, before) => {
+    const one = (await paths(line)).programs.find((row) => row.word === word); if (one?.port !== door()) return;
+    if (!before) await call(line, 'reception.program.remove', { word });
+    else if (!before.enabled && one.enabled) await call(line, 'reception.program.set', { word, port: before.port, enabled: false });
+  };
+  const keepAddress = (named) => { save({ named, customer_url: urlOf(named) }); return named; };
+  /** One path at Recued's own name. The owner has agreed to the address and switches on the page they read. */
+  const throughRecued = async (line, { name, word, port, opens, asks }, step) => {
+    step('recued'); const was = now(), { hostname } = await call(line, 'collection.hostname.get', { hostname: name });
+    if (hostname?.program_port !== undefined) throw new OwnerError('name_program');
+    if (!hostname || !isGood(hostname)) throw new OwnerError('name_waits');
+    const agreed = ({ programs, reception_public, public_port }, mayOpen) => {
+      if (port !== public_port.port || word !== wordFor(programs, door()) || (!reception_public && !mayOpen)) throw new OwnerError('plan_changed');
+      return programs.find((one) => one.word === word);
+    };
+    const current = await paths(line), switching = was?.by === 'caddy'; let before = agreed(current, opens), opened = false, sent = false, asked = 0;
     // Caddy had the port that Recued needs now.
-    step('recued'); const was = now(); if (was?.by === 'caddy') await shut();
-    const lead = (port) => line.call('collection.hostname.setProgram', { hostname: name, port }), { hostname: { program_port: before = null } = {} } = await line.call('collection.hostname.get', { hostname: name }), { public_port } = await lead(door()); let asked = 0;
+    if (switching) await shut();
     try {
-      const { listening, port, failure } = public_port; if (!listening) throw { port_in_use: new OwnerError('port_busy', String(port)), permission_denied: new OwnerError('port_denied', String(port)) }[failure] ?? new OwnerError('recued_port', String(port));
-      // Straight to that door on this computer: this is whether Recued finds the app, and nothing else.
-      if (!(await at(name, port)).ours) throw new OwnerError('recued_apart');
-      step('router'); if (!(await line.call('network.port_mapping')).enabled) { asked = Date.now(); await line.call('server.setConfigField', { key: ROUTER, value: true }); }
+      if (!current.reception_public) {
+        const switches = await reception(line);
+        if (!switches.public) { opened = true; await setReception(line, switches.lan, true); }
+      }
+      // While the port was changing hands somebody could have taken the word.
+      if (switching || !current.reception_public) before = agreed(await paths(line), false);
+      sent = true;
+      const result = await call(line, 'reception.program.set', { word, port: door(), enabled: true }), { listening, failure } = result.public_port;
+      if (!result.reception_public || result.public_port.port !== port) throw new OwnerError('plan_changed');
+      if (!listening) throw { port_in_use: new OwnerError('port_busy', String(port)), permission_denied: new OwnerError('port_denied', String(port)) }[failure] ?? new OwnerError('recued_port', String(port));
+      // Straight to that path on this computer, without the router on the way.
+      if (!(await at(name, port, undefined, word)).ours) throw new OwnerError('recued_apart');
+      step('router'); if (!(await line.call('network.port_mapping')).enabled) {
+        if (!asks) throw new OwnerError('plan_changed');
+        asked = Date.now(); await line.call('server.setConfigField', { key: ROUTER, value: true });
+      }
       const closed = await routerSays(line, asked); work.to = { address: await address(), outside: port, https: port, http: null }; if (closed) work.router = whyOf(closed); failed = undefined;
-      return { by: 'recued', name, ...(port === 443 ? {} : { port }), ...(asked || was?.asked ? { asked: true } : {}), ...(closed ? { by_hand: work.to.address } : {}) };
-    } catch (error) { await lead(before).catch(() => undefined); if (asked) await line.call('server.setConfigField', { key: ROUTER, value: false }).catch(() => undefined); throw error; }
+      if (over()) throw new OwnerError('stopped');
+      return keepAddress({ by: 'recued', name, word, ...(port === 443 ? {} : { port }), ...(opened || was?.opened ? { opened: true } : {}), ...(closed ? { by_hand: work.to.address } : {}) });
+    } catch (error) {
+      // A change may have reached Recued even when its answer did not reach us. Try each part even if another fails.
+      let left = false; const undo = async (back) => { try { await back(); } catch { left = true; } };
+      if (sent) await undo(() => takeBack(line, word, before));
+      if (opened) await undo(async () => { const switches = await reception(line); if (switches.public) await setReception(line, switches.lan, false); });
+      if (asked) await undo(() => line.call('server.setConfigField', { key: ROUTER, value: false }));
+      if (left) throw new OwnerError('check_reception'); throw error;
+    }
   };
   /** Caddy opens it under any other name. Let's Encrypt comes to the name from the internet before it gives a certificate, so with one it is certain that customers get in. */
   const throughCaddy = async (name, step) => {
@@ -120,34 +169,30 @@ export const makeNamed = ({ settings, save, caddy, router, log = () => {}, addre
   const STEPS = { recued: ['recued', 'router', 'look'], caddy: ['bring', 'router', 'start', 'certificate', 'look'] };
   /** Does what the owner has read, in the background: to fetch something can take minutes. */
   const begin = async (owner, typed) => {
-    if (work?.running) return; const { by, name } = planned ?? {}, was = now(); if (name === undefined || name !== nameOf(typed) || (was && was.name !== name)) throw new OwnerError('other');
-    const line = by === 'recued' ? await owner() : undefined; work = { running: true, by, name, steps: STEPS[by], at: STEPS[by][0], part: 0 };
+    if (work?.running) return; const plan = planned, { by, name } = plan ?? {}, was = now(); if (name === undefined || name !== nameOf(typed) || (was && was.name !== name)) throw new OwnerError('other');
+    const line = by === 'recued' ? await owner() : undefined; if (work?.running) return; work = { running: true, by, name, steps: STEPS[by], at: STEPS[by][0], part: 0 };
     const step = (id) => { if (over()) throw new OwnerError('stopped'); work.at = id; };
     work.going = (async () => {
       try {
-        const named = await (by === 'recued' ? throughRecued(line, name, step) : throughCaddy(name, step)); save({ named, customer_url: urlOf(named) }); keep();
+        const named = by === 'recued' ? await throughRecued(line, plan, step) : keepAddress(await throughCaddy(name, step)); keep();
         // Many routers do not let a computer inside come in by its own name. So a no here is no last word.
-        step('look'); work.answers = (await at(name, named.port ?? 443, name)).ours === true; work.done = true;
+        step('look'); work.answers = (await at(name, named.port ?? 443, name, named.word)).ours === true; work.done = true;
       } catch (error) { if (!(error instanceof OwnerError)) log(`${name}: ${error?.stack ?? error}`); work.failed = whyOf(error); } finally { work.running = false; }
       // It was on before, and was only tried once more. Then it goes on as it was.
       if (work.failed && was && !over()) void start();
     })();
   };
-  /** Takes it off the internet, and gives back what it had: the name to Recued, or the ports to the router. */
+  /** Reception and its port may still serve other pages. Only the app's path goes. */
   const off = async (owner) => {
     const one = now(); if (one === undefined || work?.running) return;
-    if (one.by === 'recued') {
-      const line = await owner(), { hostname } = await line.call('collection.hostname.get', { hostname: one.name });
-      // Somebody may have led it elsewhere since. That is not the app's to undo.
-      if (hostname?.program_port === door()) { const { public_port } = await line.call('collection.hostname.setProgram', { hostname: one.name, port: null }); if (one.asked && !public_port.listening) await line.call('server.setConfigField', { key: ROUTER, value: false }); }
-    } else await shut();
+    if (one.by === 'recued') await takeBack(await owner(), one.word); else await shut();
     clearInterval(timer); failed = undefined; unled = undefined; certificate = undefined; work = null; save({ named: undefined, ...(settings.current.customer_url === urlOf(one) ? { customer_url: '' } : {}) });
   };
 
   /** Opens the page the way a customer's browser does, as far as this computer can, and sees how its certificate is. */
   const look = async () => {
-    const one = now(); if (one === undefined || work?.running) return; const said = await at(one.name, one.by === 'recued' ? one.port : runs?.https); ({ certificate } = said);
-    if (one.by === 'recued') { if (!said.ours && !failed) log(`Recued does not open the customers’ page at “${one.name}” any more.`); failed = said.ours ? undefined : new OwnerError('recued_apart'); }
+    const one = now(); if (one === undefined || work?.running) return; const said = await at(one.name, one.by === 'recued' ? one.port : runs?.https, undefined, one.word); ({ certificate } = said);
+    if (one.by === 'recued') { if (!said.ours && !failed) log(`Recued does not open the customers’ page at “${urlOf(one)}” any more.`); failed = said.ours ? undefined : new OwnerError('recued_apart'); }
   };
   /** Asks the router for another hour, wherever this computer is now. */
   const ask = async () => {
@@ -179,7 +224,7 @@ export const makeNamed = ({ settings, save, caddy, router, log = () => {}, addre
   const trouble = async () => failed ?? caddy.trouble() ?? (now().led ? unled : await moved()) ?? (certificate === 'old' ? new OwnerError('certificate_old') : undefined);
   const about = async () => {
     const one = now(); if (one === undefined) return undefined; const wrong = work?.running ? undefined : await trouble();
-    return { by: one.by, name: one.name, url: urlOf(one), ...(wrong ? { trouble: whyOf(wrong), to: { address: await address(), ...(runs ?? { outside: one.port, https: one.port ?? 443, http: null }) } } : {}) };
+    return { by: one.by, name: one.name, url: urlOf(one), ...(one.opened ? { opened: true } : {}), ...(wrong ? { trouble: whyOf(wrong), to: { address: await address(), ...(runs ?? { outside: one.port, https: one.port ?? 443, http: null }) } } : {}) };
   };
   const shown = () => { if (work === null) return undefined; const { going, ...rest } = work; return rest; };
   /** What needs the owner's line to Recued may be under way when the page is closed. The line stays until it is through. */
@@ -192,10 +237,10 @@ export const makeNamed = ({ settings, save, caddy, router, log = () => {}, addre
     asksRouter: () => now()?.by === 'caddy',
     stop: async () => { ends.abort(); clearInterval(timer); await caddy.stop(); await Promise.race([work?.going, wait(8000)]); await Promise.all([caddy.stop(), router.leave()]); },
     api: {
-      /** What is on, how far the work is, and Recued's names to choose from. Without Recued there are none to show, and somebody can still type one. */
+      /** What is on, how far the work is, and Recued's names to choose from. One that opens another program has no paths. Without Recued there are none to show, and somebody can still type one. */
       'GET /api/setup/name': async ({ owner, url }) => {
         if (url.searchParams.has('by_itself')) return { on: await about(), work: shown() };
-        const [names] = await Promise.all([now() ? [] : recuedHere(owner).then((its) => (its?.rows ?? []).filter(isGood).map(({ hostname }) => hostname), () => []), ask().then(look)]); return { on: await about(), work: shown(), names };
+        const [names] = await Promise.all([now() ? [] : recuedHere(owner).then((its) => (its?.rows ?? []).filter((row) => isGood(row) && row.program_port === undefined).map(({ hostname }) => hostname), () => []), ask().then(look)]); return { on: await about(), work: shown(), names };
       },
       'POST /api/setup/name': async ({ owner, body: { name } }) => ({ plan: await plan(owner, name) }),
       'POST /api/setup/name/on': async ({ owner, body: { name } }) => { await begin(owner, name); return {}; },

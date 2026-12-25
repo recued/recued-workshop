@@ -38,7 +38,7 @@ for (const [engine, plate] of [['chromium', '1111 HTP'], ['webkit', '2222 HTP']]
   it('⛔ the customer’s link can be copied', async () => {
     await at.line(id, 'Work', { what: 'Fit front pads', hours: '1' }); const link = await at.send(id); await page.locator('.with-customer button', { hasText: 'link' }).first().click(); await page.waitForSelector('.share .link'); await page.click('.share >> text="Copy"'); await page.locator('.note.success', { hasText: 'Copied' }).waitFor();
     // Pasted where a person would: this page may not read what was copied.
-    await page.click('dialog.sheet [aria-label="Close"]'); await page.goto(`${base}/#/auto-repair/receive`); await page.click('.form-pane #field-wrong'); await page.keyboard.press('ControlOrMeta+V'); const pasted = new URL(await page.inputValue('.form-pane #field-wrong')); assert.deepEqual([pasted.origin, pasted.pathname.slice(0, 3)], [new URL(link).origin, '/q/']);
+    await page.click('dialog.sheet [aria-label="Close"]'); await page.goto(`${base}/#/auto-repair/receive`); await page.click('.form-pane #field-wrong'); await page.keyboard.press('ControlOrMeta+V'); const pasted = await page.inputValue('.form-pane #field-wrong'); assert.ok(pasted.startsWith(new URL('.', link).href), pasted);
   });
   it('⛔ closed and opened again, it is still signed in, and nothing went wrong in the page', async () => { await phone.close(); page = await phone.open(base); await page.waitForSelector('.pane'); await hands(page, base).board(); await page.locator('.card', { hasText: plate }).waitFor(); assert.deepEqual(phone.problems, []); });
 });

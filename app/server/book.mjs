@@ -81,10 +81,13 @@ export const makeBook = ({ shop, door, secrets, config, files, screenIn, refusal
     /** Something was moved or given back on another page, so the times are others now. */
     changed: (id) => { free.delete(id); },
     here: () => layout() !== undefined,
-    route: async (req, res, what) => {
-      const [id, one] = layout() ?? []; if (id === undefined) throw new Refused(404, { why: 'page' });
+    route: async (req, res, part) => {
+      const what = part || undefined, [id, one] = layout() ?? []; if (id === undefined) throw new Refused(404, { why: 'page' });
       // Whoever is sent this address in a message sees its name there before they open it.
-      if (what === undefined && req.method !== 'POST') { files.send(req, res, '/customer.html', (html) => html.replace(/(?<=<title>)[^<]*/, one.layout.name.replace(/[&<>"]/g, (letter) => LETTERS[letter]))); return; }
+      if (what === undefined && req.method !== 'POST') {
+        // The files are one step up from /q/… and /book/, and right beside /book.
+        files.send(req, res, '/customer.html', (html) => (part === '' ? html : html.replaceAll('="../', '="./')).replace(/(?<=<title>)[^<]*/, () => one.layout.name.replace(/[&<>"]/g, (letter) => LETTERS[letter]))); return;
+      }
       if (!may(req)) throw new Refused(429, refusal('busy', one.layout));
       const page = await screenIn(id, 'book'); if (page.why) { json(res, 200, refusal(page.why, page.layout)); return; }
       if (what === undefined) { await book(req, res, page); return; }

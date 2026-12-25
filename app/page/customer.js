@@ -1,5 +1,4 @@
-/** The pages customers see: the one where anybody books a time, and the one behind their own link. Neither knows more than its own address, and
- *  neither keeps anything on the device. */
+/** The pages customers see: the one where anybody books a time, and the one behind their own link. Each finds its way from where it was opened. */
 import { makeBooker, makeTurns } from './answers.js';
 import { book } from './blocks/book.js';
 import { offer } from './blocks/offer.js';
@@ -9,10 +8,11 @@ import { makeSteady } from './steady.js';
 import { button, h, logo, wear } from './ui.js';
 import { makeSay } from './words.js';
 
-const steady = makeSteady(), root = document.querySelector('#app'), here = location.pathname.replace(/\/+$/, ''), books = here === '/book';
+const steady = makeSteady(), root = document.querySelector('#app'), here = location.pathname.replace(/\/+$/, ''), base = new URL('.', import.meta.url).pathname.replace(/\/$/, ''), books = here === `${base}/book`;
 const ask = async (path, body, at = here) => {
   try {
     const reply = await fetch(path === '' ? at : `${at}/${path}`, { signal: AbortSignal.timeout(60_000), ...(body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}) });
+    if (reply.status === 502 || reply.status === 503) return { ok: false, why: 'offline' };
     return await reply.json();
   } catch { return { ok: false, why: 'offline' }; }
 };
@@ -52,7 +52,9 @@ const cameOf = ({ of, do: what, done, ...rest }) => {
   return done ? what === 'move' && [say('booking_moved'), 'success'] : [settled({ ok: true, answer: { done, ...rest } }).say, 'warning'];
 };
 
-const booker = makeBooker({ ask, open: (url) => location.assign(url), newTap, kept: history }), turns = makeTurns();
+// Inside Recued the browser forgets history.state on a reload. The part after # survives, and stays out of requests for the page.
+const kept = { read: () => /^#t=([0-9a-f]{24})$/.exec(location.hash)?.[1], write: (tap) => history.replaceState(null, '', tap ? `#t=${tap}` : location.pathname + location.search) };
+const booker = makeBooker({ ask, open: (url) => location.assign(base + url), newTap, kept }), turns = makeTurns();
 /** The free times now, or nothing when they cannot be read. They wait until no finger is on the page. */
 const timesNow = async () => { const now = await ask('times'); await new Promise((free) => { steady(free); }); if (!now.ok) return null; read = Date.now(); return now.times; };
 /** The first time, and when somebody comes back to it. A booking whose answer was lost is looked for before the times are: its own would be taken by now. */
@@ -78,7 +80,7 @@ const loadVisit = async ({ keep_told = false } = {}) => {
   const { name, look } = got.layout; dress(got.layout);
   if (block === null) {
     block = offer({
-      say, fmt: makeFormat(say), name, asks: got.asks, signs: got.signs, src: (id) => `${here}/p/${id}`, calendar: `${here}/booking.ics`, again: got.books ? '/book' : undefined,
+      say, fmt: makeFormat(say), name, asks: got.asks, signs: got.signs, src: (id) => `${here}/p/${id}`, calendar: `${here}/booking.ics`, again: got.books ? `${base}/book` : undefined,
       answer: async (given) => {
         const did = await ask('answer', given);
         // Held until the owner says yes: the answer is with the shop, and this page shows it once it counts. It looks right after it has said so, because nobody

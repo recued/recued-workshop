@@ -87,7 +87,7 @@ export const wear = (look, say) => {
   wear.stop = put; dark.addEventListener('change', put); put();
   if (say) { document.documentElement.lang = say('lang') || 'en'; document.body.dataset.close = say('close'); }
 };
-export const logo = (look) => (look?.logo ? h('img', { class: 'logo', src: '/logo', alt: '', onerror: (event) => event.target.remove() }) : null);
+export const logo = (look) => (look?.logo ? h('img', { class: 'logo', src: new URL('logo', import.meta.url).pathname, alt: '', onerror: (event) => event.target.remove() }) : null);
 
 /** What a picture is called, and what stands in its place where there is no small one of it. */
 const KINDS = { photo: 'picture', video: 'video', pdf: 'paper' }, kindOf = (kind) => (Object.hasOwn(KINDS, kind) ? kind : 'photo');

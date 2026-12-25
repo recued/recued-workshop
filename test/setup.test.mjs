@@ -219,8 +219,8 @@ describe('a name for the customers’ page', () => {
     const again = await at.open(); assert.deepEqual(await again.ask('/name/off', {}), { ok: true }); const after = await again.ask(''); assert.deepEqual([after.named, after.customer_url, at.its.runs(), at.its.router.leads()], [{}, '', false, []]);
   });
   it('⛔ a page that is closed in the middle does not cut off what Recued is asked for a name of its own', async () => {
-    const { names, front } = await makeNames(), owner = makeOwner({ market: MARKET, recipes: FORMS, names, way: { port: front.port, lan: US, says: [{ outcome: 'idle' }, { outcome: 'idle' }, { outcome: 'mapped' }] } }), at = await startWithName({ owner, around: { recued: { cert: front.cert } } }), { page } = await at.installed();
-    assert.deepEqual((await page.ask('/name')).names, [PRO]); assert.equal((await page.ask('/name', { name: PRO })).plan.by, 'recued'); assert.deepEqual(await page.ask('/name/on', { name: PRO }), { ok: true }); assert.equal(readConfig(at.file).named, undefined); assert.deepEqual(await page.ask('/close', {}), { ok: true, gone: true }); assert.equal(readConfig(at.file).named?.name, PRO); assert.equal(names[0].program_port, at.its.door);
+    const { names, front, way } = await makeNames(undefined, { way: { says: [{ outcome: 'idle' }, { outcome: 'idle' }, { outcome: 'mapped' }] } }), owner = makeOwner({ market: MARKET, recipes: FORMS, names, way }), at = await startWithName({ owner, around: { recued: { cert: front.cert } } }), { page } = await at.installed();
+    assert.deepEqual((await page.ask('/name')).names, [PRO]); assert.equal((await page.ask('/name', { name: PRO })).plan.by, 'recued'); assert.deepEqual(await page.ask('/name/on', { name: PRO }), { ok: true }); assert.equal(readConfig(at.file).named, undefined); assert.deepEqual(await page.ask('/close', {}), { ok: true, gone: true }); assert.equal(readConfig(at.file).named?.name, PRO); assert.deepEqual(way.programs, [{ word: 'shop', port: at.its.door, enabled: true }]);
   });
 });
 
@@ -478,12 +478,12 @@ describe('making it yours', () => {
     assert.ok((await page.ask('/layout', { changes: JSON.stringify({ screens: [{ id: 'mail', name: 'Mail', block: 'board', from: 'read-all-my-mail' }] }) })).problems.length > 0, 'a recipe nobody here has');
   });
   it('an address on the internet is taken when it leads to the right door, or when the owner says so', async () => {
-    let doors = {}; const get = async (url) => { const { host, searchParams } = new URL(url); if (doors[host] === undefined) throw new Error('nobody'); return { json: async () => doors[host](searchParams.get('n')) }; };
+    let doors = {}; const get = async (url) => { const { host, pathname, searchParams } = new URL(url); if (host === 'offers.example' && pathname !== '/some/page/here') throw new Error('wrong path'); if (doors[host] === undefined) throw new Error('nobody'); return { json: async () => doors[host](searchParams.get('n')) }; };
     const { at, page } = await whole({ get }), { here } = makeSecrets(at.settings.current.secret), now = () => { const { staff_url, customer_url } = readConfig(at.file); return [staff_url, customer_url]; }, STAFF = 'http://192.168.1.5:8790';
     doors = { 'staff.example': (n) => ({ here: here('staff', n) }), 'offers.example': (n) => ({ here: here('customer', n) }), 'blog.example': () => ({ hello: true }) };
     for (const url of ['http://offers.example', 'offers.example', 'javascript:alert(1)', '']) assert.equal((await page.ask('/address', { door: 'staff', url })).why, 'not_https', url); assert.equal((await page.ask('/address', { door: 'customer', url: 'https://nobody.example' })).why, 'unreached');
     for (const url of ['https://staff.example', 'https://blog.example']) assert.equal((await page.ask('/address', { door: 'customer', url })).why, 'other_door', url); assert.deepEqual(now(), [STAFF, '']);
-    assert.equal((await page.ask('/address', { door: 'customer', url: 'https://offers.example/some/page' })).ok, true); assert.deepEqual(now(), [STAFF, 'https://offers.example']); assert.equal((await page.ask('/address', { door: 'staff', url: 'https://nobody.example', sure: true })).ok, true); assert.deepEqual(now(), ['https://nobody.example', 'https://offers.example']);
+    assert.equal((await page.ask('/address', { door: 'customer', url: 'https://offers.example/some/page/?now#here' })).ok, true); assert.deepEqual(now(), [STAFF, 'https://offers.example/some/page']); assert.equal((await page.ask('/address', { door: 'staff', url: 'https://nobody.example/a/path', sure: true })).ok, true); assert.deepEqual(now(), ['https://nobody.example', 'https://offers.example/some/page']);
     assert.equal((await page.ask('/address', { door: 'customer', url: '' })).ok, true); assert.equal(now()[1], '');
   });
   it('⛔ an address from Tailscale is saved as soon as it is on, says whether it answers yet, and goes when it is turned off', { skip: process.platform === 'win32' }, async () => {

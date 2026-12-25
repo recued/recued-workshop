@@ -239,7 +239,7 @@ describe('a key that is turned off', () => {
     await cara.board(); await cara.page.locator('.card', { hasText: '7777 OFF' }).waitFor(); const from = Date.now(); await shop.floor.owner('chat.inbound_token.revoke', { token_id: shop.floor.people.Cara.token_id });
     await cara.page.waitForSelector('text=This device is signed out', { timeout: 60_000 }); const { text, kept } = await nothingLeft(cara.page); assert.ok(!/7777/.test(text)); assert.equal(kept, 0); assert.ok(Date.now() - from < 60_000);
   });
-  it('the others work on', async () => { await desk.board(); await desk.page.locator('.card', { hasText: '7777 OFF' }).waitFor(); const page = await fetch(`${shop.customer}/`); assert.deepEqual([page.status, new URL(page.url).pathname], [200, '/book']); });
+  it('the others work on', async () => { await desk.board(); await desk.page.locator('.card', { hasText: '7777 OFF' }).waitFor(); const page = await fetch(`${shop.customer}/`); assert.deepEqual([page.status, page.url], [200, `${shop.customer}/book`]); });
 });
 
 it('nothing went wrong in any of the pages', () => assert.deepEqual(Object.entries(devices).flatMap(([name, one]) => one.problems.map((problem) => `${name}: ${problem}`)), []));

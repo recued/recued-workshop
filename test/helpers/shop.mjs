@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { DEFAULTS } from '../../app/server/config.mjs';
 import { startApp } from '../../app/server/main.mjs';
+import { reception } from './reception.mjs';
 import { RECUED, needRecued, runner } from './recued.mjs';
 
 export const REPAIR_SHOP = {
@@ -69,7 +70,7 @@ export const startShop = async (plan = REPAIR_SHOP, { keys = { board: 'Board', p
     staff_url: 'http://localhost:1', customer_url: 'http://localhost:2', staff_listen: { host: '127.0.0.1', port: 0 }, customer_listen: { host: '127.0.0.1', port: 0 } };
   const app = await startApp(config, { log, folder, ...(seconds ? { seconds } : {}) });
   // Known only once it listens; the app reads them for every link it makes.
-  config.staff_url = `http://localhost:${app.ports.staff}`; config.customer_url = `http://localhost:${app.ports.customer}`;
+  const front = await reception(app.ports.customer); config.staff_url = `http://localhost:${app.ports.staff}`; config.customer_url = front.url;
   return { floor, app, config, folder, staff: config.staff_url, customer: config.customer_url, linkFor: (name, as = 'phone') => `${config.staff_url}/#in=${encodeURIComponent(floor.people[name].key)}&as=${as}`,
-    stop: async () => { await app.stop(); await floor.stop(); rmSync(folder, { recursive: true, force: true }); } };
+    stop: async () => { await front.stop(); await app.stop(); await floor.stop(); rmSync(folder, { recursive: true, force: true }); } };
 };

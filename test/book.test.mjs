@@ -28,7 +28,7 @@ const linkIn = (reply) => reply.body.url.split('/q/')[1];
 describe('the page where anybody books', () => {
   it('is what the shop’s own address shows, by the shop’s name, and may be found', async () => {
     recued.layouts = [{ id: 'auto-repair', changes: JSON.stringify({ name: 'Ruiz & <Hijos>' }) }];
-    const app = await start(), first = await app.ask(app.customer, '/'); assert.deepEqual([first.status, first.headers.get('location')], [302, '/book']);
+    const app = await start(), first = await app.ask(app.customer, '/'); assert.deepEqual([first.status, first.headers.get('location')], [302, 'book']);
     const page = await app.ask(app.customer, '/book'); assert.equal(page.status, 200); assert.match(page.text, /<title>Ruiz &amp; &lt;Hijos&gt;<\/title>/); assert.equal(page.headers.get('x-robots-tag'), null); assert.doesNotMatch(page.text, /noindex/);
   });
   it('is not there for a shop whose layout has none', async () => {
@@ -130,6 +130,7 @@ describe('what a booking’s link does', () => {
   it('⛔ and not without end', async () => { const { change } = await opened(); let status = 200, count = 0; while (status === 200 && count < 50) { ({ status } = await change({ do: 'move', when: '2026-12-29 08:30' })); count += 1; } assert.deepEqual([status, count], [429, 21]); });
   it('gives it to a calendar, as long as it stands', async () => {
     const { ask, link } = await opened(), file = await ask('booking.ics'); assert.equal(file.headers.get('content-type'), 'text/calendar; charset=utf-8'); assert.equal(file.headers.get('x-robots-tag'), 'noindex, nofollow'); assert.match(file.text, /SUMMARY:Take the car to Taller Rueda\r\n/); assert.match(file.text, /DTSTART:20261229T150000Z\r\n/); assert.ok(file.text.replaceAll('\r\n ', '').includes(`URL:http://localhost:2/q/${link}`));
+    it_is.config.customer_url = 'https://shop.example/reception/shop'; assert.ok((await ask('booking.ics')).text.replaceAll('\r\n ', '').includes(`URL:${it_is.config.customer_url}/q/${link}`));
     for (const booking of [null, { ...BOOKED.booking, open: false }]) { recued.answers['see-my-visit'] = () => ({ ...BOOKED, booking }); assert.equal((await ask('booking.ics')).status, 404); }
   });
 });

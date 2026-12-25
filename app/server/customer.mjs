@@ -27,12 +27,22 @@ const QUESTION = 500;
 /** What is kept of something that waits for the owner: what the page shows of it. */
 const KEEPS = { answer: ({ offer, yes, chosen }) => ({ offer, yes, chosen }), change: ({ do: what, when }) => ({ do: what, when }), ask: () => ({}) };
 
+/** A shop full of people on one network has one address. Give each real link its own turns, with a higher limit for the whole shop.
+ *  What is refused on one count takes nothing from the other. */
+const limits = (each, together, now) => {
+  const one = makeLimit(each, now), all = makeLimit(together, now);
+  return (who, link) => { if (link === undefined) return all(who); if (!one(link)) return false; if (all(who)) return true; one.back(link); return false; };
+};
+const local = (req) => /^(::1$|127\.|::ffff:127\.)/.test(req.socket.remoteAddress ?? '');
+/** A page under Recued's path has no origin of its own in the browser. Only a proxy on this computer can say it came that way. */
+const fromPath = (req) => local(req) && req.headers.origin === 'null' && [undefined, 'cross-site'].includes(req.headers['sec-fetch-site']) && /^\/reception\/[a-z][a-z0-9-]{0,39}$/.test(req.headers['x-forwarded-prefix']);
+
 export const makeCustomer = ({ shop, door, pictures, secrets, config, files, waiting, now = Date.now }) => {
   /** What each link showed last, so its pictures need no further question to Recued. */
   const opened = new Map();
-  const calls = makeLimit(60, now), pictureCalls = makeLimit(400, now), changes = makeLimit(20, now, 3_600_000);
+  const calls = limits(60, 600, now), pictureCalls = limits(400, 4000, now), guesses = makeLimit(60, now), changes = makeLimit(20, now, 3_600_000);
   /** Behind a proxy on this computer every request comes from here, and the proxy says who really asked. */
-  const from = (req) => { const near = req.socket.remoteAddress ?? ''; const named = String(req.headers['x-forwarded-for'] ?? '').split(',').at(-1).trim(); return oneOf(/^(::1|127\.|::ffff:127\.)/.test(near) && named ? named : near); };
+  const from = (req) => { const near = req.socket.remoteAddress ?? ''; const named = String(req.headers['x-forwarded-for'] ?? '').split(',').at(-1).trim(); return oneOf(local(req) && named ? named : near); };
   const may = (req) => calls(from(req));
 
   /** A refusal is in the shop's words too, and looks like the rest of the shop. */
@@ -48,12 +58,7 @@ export const makeCustomer = ({ shop, door, pictures, secrets, config, files, wai
   };
   const waits = makeWaits({ file: waiting, follow: (ref) => door.follow(config.page_key, ref, OPENED), over: (of, one) => { if (of === 'book' || of === 'change') book.changed(one.layout); shop.refresh(); } });
   const book = makeBook({ shop, door, secrets, config, files, screenIn, refusal, told, from, may, waits, now });
-  /** The layout a link belongs to. A guessed link ends here, unasked. */
-  const pageOf = async (link) => {
-    const id = secrets.layoutOf(link, [...shop.layouts().keys()]);
-    if (id === undefined) throw new Refused(404, refusal('link'));
-    return { ...await screenIn(id, 'offer'), link, hash: hashOf(link) };
-  };
+  const pageOf = async (link, id) => ({ ...await screenIn(id, 'offer'), link, hash: hashOf(link) });
   const read = (page, recipe, args = {}) => door.run(config.page_key, page.tools.get(recipe), { ...args, link: page.hash }, OPENED);
 
   const show = async (page) => {
@@ -107,9 +112,9 @@ export const makeCustomer = ({ shop, door, pictures, secrets, config, files, wai
 
   return async (req, res, url) => {
     const [, area, link, what, id, size] = url.pathname.split('/');
-    if (req.method === 'POST' && !fromOwnPage(req)) throw new Refused(403, { why: 'page' });
-    if (area === 'book' && what === undefined) { await book.route(req, res, link || undefined); return; }
-    if (area === '' && req.method === 'GET' && book.here()) { res.writeHead(302, { location: '/book' }); res.end(); return; }
+    if (req.method === 'POST' && !fromOwnPage(req) && !fromPath(req)) throw new Refused(403, { why: 'page' });
+    if (area === 'book' && what === undefined) { await book.route(req, res, link); return; }
+    if (area === '' && req.method === 'GET' && book.here()) { res.writeHead(302, { location: 'book' }); res.end(); return; }
     if (area !== 'q') {
       if (req.method !== 'GET' && req.method !== 'HEAD') throw new Refused(404, { why: 'page' });
       if (files.send(req, res, url.pathname)) return;
@@ -117,11 +122,14 @@ export const makeCustomer = ({ shop, door, pictures, secrets, config, files, wai
     }
     if (what === undefined && req.method === 'GET') { res.setHeader('x-robots-tag', PRIVATE['x-robots-tag']); files.send(req, res, '/customer.html'); return; }
 
+    // Nothing is kept for a guessed link, and no question about it reaches Recued.
+    const who = from(req), layout = secrets.layoutOf(link, [...shop.layouts().keys()]);
+    if (layout === undefined) throw guesses(who) ? new Refused(404, refusal('link')) : new Refused(429, refusal('busy'));
     if (what === 'p' && isId(id) && req.method === 'GET') {
-      if (!pictureCalls(from(req))) throw new Refused(429, { ok: false, why: 'busy' });
+      if (!pictureCalls(who, link)) throw new Refused(429, { ok: false, why: 'busy' });
       let seen = opened.get(hashOf(link));
       // The shop may have taken a page of a paper back a moment ago.
-      if (seen === undefined || now() - seen.at > (seen.pages.has(id) ? 15_000 : 600_000)) { const page = await pageOf(link); if (page.why || !(await show(page)).ok) throw new Refused(404, { why: 'link' }); seen = opened.get(page.hash); }
+      if (seen === undefined || now() - seen.at > (seen.pages.has(id) ? 15_000 : 600_000)) { const page = await pageOf(link, layout); if (page.why || !(await show(page)).ok) throw new Refused(404, { why: 'link' }); seen = opened.get(page.hash); }
       // A customer sees only the pictures in the version they were sent, and the papers that are theirs.
       if (!seen?.pictures.has(id) && !seen?.pages.has(id)) throw new Refused(404, { why: 'gone' });
       const file = size === 'small' ? await pictures.small(seen.layout, id) : await pictures.find(seen.layout, id);
@@ -129,8 +137,8 @@ export const makeCustomer = ({ shop, door, pictures, secrets, config, files, wai
       return sendFile(req, res, file, { ...PRIVATE, ...(file.type === 'application/pdf' && seen.pages.get(id) ? named(`${seen.pages.get(id)}.pdf`) : {}) });
     }
 
-    if (!may(req)) throw new Refused(429, refusal('busy'));
-    const page = await pageOf(link);
+    if (!calls(who, link)) throw new Refused(429, refusal('busy'));
+    const page = await pageOf(link, layout);
     if (page.why) return json(res, 200, refusal(page.why, page.layout), PRIVATE);
     if (what === 'offer' && req.method === 'GET') {
       // What is said once was said when the reply is out, and not when the phone went to sleep meanwhile.
