@@ -54,9 +54,9 @@ const WHY = {
 };
 const reason = ({ why, say, pack }) => { const text = WHY[why]; return typeof text === 'function' ? text(say, pack) : why === 'said' || why === 'layout' ? say : text === undefined ? say ?? WHY.app() : say ? `${text} It says: ${say}` : text; };
 const STEPS = { connect: 'Connecting to Recued', recued: 'Checking that Recued is new enough', packs: 'Installing the packs', screens: 'Making the key for the screens', customers: 'Making the key for customers’ pages', you: 'Making your key', first: 'Preparing the first day', app: 'Starting the app', by_itself: 'Making it start by itself' };
-/** What a Mac says or asks about a program without a window. It knows this one only as “node”. */
+/** What a Mac says or asks about a program without a window. It names this one after who made Node.js, or only “node”. */
 const ASKS = {
-  background: 'Your Mac tells you that “node” can run in the background: that is this app.',
+  background: 'Your Mac tells you that software from “Node.js Foundation”, or “node”, can run in the background: that is this app.',
   folder: 'It may ask whether “node” may open the folder the app is in. Allow that, or move that folder out of Documents, Desktop or Downloads.',
   network: 'Recued is on another computer, so it may ask whether “node” may find devices on your network. Allow that: otherwise the app does not reach Recued.',
 };
@@ -378,7 +378,7 @@ const startForm = () => {
   const { on, came, asks } = state.by_itself, says = state.said ? ` What it has to say is in ${state.said}.` : '';
   const turn = (to, label, kind) => { const press = button(label, () => does(press, '/by-itself', { on: to }, async () => { stays = START; await load(); if (!to || state.by_itself.came) note(to ? 'Turned on' : 'Turned off', 'success'); }), { kind }); return press; };
   return h('div', { class: 'form' },
-    on && !came && h('p', { class: 'banner warning' }, icon('warn'), h('span', {}, `The app is to start by itself, but it did not when this was tried.${asks.length > 0 ? ' Look in System Settings, under General → Login Items & Extensions, whether “node” may run in the background, and whether your Mac still asks something.' : ''} Then try again.`)),
+    on && !came && h('p', { class: 'banner warning' }, icon('warn'), h('span', {}, `The app is to start by itself, but it did not when this was tried.${asks.length > 0 ? ' Look in System Settings, under General → Login Items & Extensions, whether “Node.js Foundation” or “node” may run in the background, and whether your Mac still asks something.' : ''} Then try again.`)),
     h('p', {}, on ? `The app starts as soon as you sign in to this computer, also after the computer was off, and needs no window. In its folder, “npm stop” ends it, and “npm start” starts it again, also after an update.${says}`
       : state.said ? `The app still runs, until “npm stop” or until this computer is turned off. After that it runs as long as a window with “npm start” is open.${says}` : 'The app runs as long as its window is open. After the computer was off, somebody has to start it again with “npm start”.'),
     asks.length > 0 && h('p', { class: 'help' }, asks.map((one) => ASKS[one]).join(' ')),

@@ -101,7 +101,7 @@ The computer starts the app as soon as you sign in to the account you installed 
 
 | | |
 |:--|:--|
-| **A Mac** | tells you that “node” can run in the background: that is this app. It may also ask whether “node” may open the app's folder, if that is in Documents, Desktop or Downloads, and whether it may find devices on your network, if Recued is on another computer. Allow both, or the app does not start, or does not reach Recued |
+| **A Mac** | tells you that software from “Node.js Foundation”, or “node”, can run in the background: that is this app. It may also ask whether “node” may open the app's folder, if that is in Documents, Desktop or Downloads, and whether it may find devices on your network, if Recued is on another computer. Allow both, or the app does not start, or does not reach Recued |
 | **Windows** | has it in its Startup folder, as “Recued Workshop” |
 | **Linux** | has it as a service of your account: `systemctl --user status recued-workshop`. On a computer that nobody signs in to, `sudo loginctl enable-linger $USER` starts it with the computer. Without systemd the app runs as long as its window is open |
 
