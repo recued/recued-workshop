@@ -6,6 +6,7 @@ import { makeThings, nameOf } from '../app/page/things.js';
 
 const NAME = nameOf('l', 'see', 't'), mark = (point, revision, more = {}) => ({ checklist: 'c', point, mark: 'ok', revision, ...more });
 const made = [], make = (read, more = {}) => { let time = 1000; const drawn = [], things = makeThings({ store: inMemory(), read, open: () => [NAME], changed: (name) => drawn.push(name), now: () => (time += 1), soon_ms: 5, ...more }); made.push(things); return { drawn, things }; };
+const until = async (is) => { for (let i = 0; i < 1000 && !is(); i += 1) await new Promise((done) => setTimeout(done, 1)); assert.ok(is(), 'it did not come'); };
 // What could not be read is tried again for as long as the thing is open.
 afterEach(() => { for (const things of made.splice(0)) things.clear(); });
 
@@ -30,6 +31,12 @@ describe('what was just confirmed', () => {
     open.length = 0; things.forget('l', 'another'); things.forget('l', undefined); assert.equal(things.answer(NAME).revision, 1);
     things.forget('l', 't'); assert.equal(things.answer(NAME), null);
   });
+  it('stays over a reading that began before it, also while another one follows', async () => {
+    const waiting = [], { things } = make(() => new Promise((done) => waiting.push(done))), all = things.ask(NAME);
+    things.lay('l', 't', 'marks', mark('a', 1, { mark: 'now' })); void things.again('l', 't');
+    waiting[0]({ ok: true, answer: { marks: [] } }); await until(() => waiting.length === 2); assert.deepEqual(things.answer(NAME).marks.map((m) => m.mark), ['now']);
+    waiting[1]({ ok: true, answer: { marks: [mark('a', 2, { mark: 'ok' })] } }); await all; assert.deepEqual(things.answer(NAME).marks.map((m) => m.mark), ['ok']);
+  });
   it('never covers a newer mark of someone else', async () => {
     let answer; const { things } = make(() => new Promise((done) => { answer = done; })); const reading = things.ask(NAME);
     things.lay('l', 't', 'marks', mark('a', 1, { mark: 'ok' }));
@@ -45,6 +52,19 @@ describe('reading', () => {
     waiting[0]({ ok: true, answer: { n: 1 } }); while (waiting.length < 2) await new Promise((done) => setTimeout(done, 1));
     waiting[1]({ ok: true, answer: { n: 2 } }); await Promise.all([first, after]);
     assert.equal(things.answer(NAME).n, 2);
+  });
+  it('⛔ shows what came in while another reading follows: it does not stand still for as long as changes keep coming', async () => {
+    const waiting = [], { things, drawn } = make(() => new Promise((done) => waiting.push(done))), all = things.ask(NAME);
+    for (const n of [1, 2, 3]) {
+      void things.again('l', 't'); const before = drawn.length; waiting.at(-1)({ ok: true, answer: { n } }); await until(() => waiting.length === n + 1);
+      assert.equal(things.answer(NAME).n, n); assert.ok(drawn.length > before, 'the page is told');
+    }
+    waiting.at(-1)({ ok: true, answer: { n: 4 } }); await all; assert.equal(things.answer(NAME).n, 4); assert.equal(waiting.length, 4, 'and then it rests');
+  });
+  it('⛔ what comes in after signing out is kept nowhere on the device', async () => {
+    let answer; const store = inMemory(), { things } = make(() => new Promise((done) => { answer = done; }), { store }), late = things.ask(NAME);
+    things.clear(); await store.clear(); answer({ ok: true, answer: { title: '1234 KEY' } }); await late;
+    assert.equal(await store.get('kept', 'thing'), undefined); assert.equal(things.answer(NAME), null);
   });
   it('many changes by others are one reading', async () => {
     let reads = 0; const { things } = make(async () => ({ ok: true, answer: { n: (reads += 1) } }));

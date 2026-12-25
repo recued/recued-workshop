@@ -67,7 +67,7 @@ it('people work with all of it: the renamed point, the new one, the word and the
   const theirs = makeDevice({ engine: 'webkit' });
   try { const page = await theirs.open(url); await page.waitForSelector('.offer-lines'); await page.fill('#signed', 'Lola'); await page.click('.offer-answer .main'); await page.locator('.told', { hasText: 'Thank you' }).waitFor({ timeout: 45_000 }); assert.equal(await accent(page), await accent(desk.page)); } finally { await theirs.end(); }
   // The shop's own stage comes after the driver's yes, and follows its rule.
-  await desk.action(id, 'Move to another stage', { stage: 'washing' }); assert.equal((await anna.see(id)).stage, 'washing'); await desk.board(); await desk.page.locator('.column[data-stage="washing"] .card', { hasText: '1234 LAY' }).waitFor();
+  await desk.open(id); await desk.page.locator('.thing-top .chip.success').waitFor(); await desk.action(id, 'Move to another stage', { stage: 'washing' }); assert.equal((await anna.see(id)).stage, 'washing'); await desk.board(); await desk.page.locator('.column[data-stage="washing"] .card', { hasText: '1234 LAY' }).waitFor();
 });
 
 it('the pages where nobody is signed in, and a link that opens nothing, are the shop’s too', async () => {

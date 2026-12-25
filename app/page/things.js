@@ -19,18 +19,22 @@ export const makeThings = ({ read, store, open, changed, now = Date.now, soon_ms
     }
     one.answer = answer;
   };
-  /** One reading at a time. One that was asked for because of a change may not be older than that change, so another follows. */
+  /** One reading at a time. One that was asked for because of a change may not be older than that change, so another follows. What
+   *  came in by then is shown all the same: in a busy shop a change can come during every reading, and the page would stand still. */
   const ask = (name, { again = false } = {}) => {
     const one = at(name);
     if (one.asking) { one.again ||= again; return one.asking; }
     const [layout, recipe, id] = name.split('|');
     one.asking = (async () => {
-      let reply, began;
-      const slow = setTimeout(() => { one.slow = true; changed(name); }, slow_ms);
-      do { one.again = false; began = now(); reply = await read({ layout, recipe, args: { id }, reads: true }); } while (one.again && reply.ok);
-      clearTimeout(slow); one.slow = false;
-      if (reply.ok) { one.read = reply.answer; one.began = began; one.problem = null; one.failed = 0; lay(one); void store.put('kept', { name, answer: one.answer, at: began }, 'thing').catch(() => undefined); }
-      else {
+      let reply;
+      do {
+        one.again = false; const began = now(), slow = setTimeout(() => { one.slow = true; changed(name); }, slow_ms);
+        reply = await read({ layout, recipe, args: { id }, reads: true }); clearTimeout(slow); one.slow = false;
+        // The person signed out meanwhile, or it was changed from another screen: this answer is nobody's any more.
+        if (things.get(name) !== one) return reply;
+        if (reply.ok) { one.read = reply.answer; one.began = began; one.problem = null; one.failed = 0; lay(one); void store.put('kept', { name, answer: one.answer, at: began }, 'thing').catch(() => undefined); if (one.again) changed(name); }
+      } while (one.again && reply.ok);
+      if (!reply.ok) {
         const kept = one.answer === null ? await store.get('kept', 'thing').catch(() => null) : null;
         if (kept?.name === name) { one.read = kept.answer; one.began = kept.at ?? 0; lay(one); }
         one.problem = reply;
