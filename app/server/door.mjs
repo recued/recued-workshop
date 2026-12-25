@@ -3,31 +3,48 @@
 import { fetch } from 'undici';
 import { Withheld, exactly, makeWay } from './listener.mjs';
 
-/** The door lets one address make 20 calls at once and then 2 a second. Everything this app asks goes through one line, a
- *  person's tap first, so a busy shop waits a moment instead of being refused. After a tap comes a page someone opened, then a
- *  board that somebody's change is to show on, and last what the app reads by itself now and then. */
+/** How many calls (`q`) over how many seconds (`w`) Recued's door allows, where it does not say: 20 at once, and then 2 a second. */
+const UNTOLD = { q: 20, w: 10 };
+/** The limit to keep to. From 26.12.15 on Recued names its limits with every answer, in the header `RateLimit-Policy`, and a program on its own
+ *  computer may ask far more often. One for the `address` counts all of this app's keys together. Without it each key has a limit of its own,
+ *  and the whole app keeps to what one of them may, which is plenty. */
+export const limitIn = (header) => {
+  const all = [...(header ?? '').matchAll(/"(\w+)";q=(\d+);w=(\d+)/g)].map(([, counted, q, w]) => ({ counted, q: Number(q), w: Number(w) })).filter(({ q, w }) => q > 0 && w > 0);
+  return all.find(({ counted }) => counted === 'address') ?? all.find(({ counted }) => counted === 'key') ?? UNTOLD;
+};
+/** So many calls of one key may be under way at the same time. Each key is made with that number, and Recued refuses the next. */
+export const OF_ONE_KEY = 5;
+
+/** Everything this app asks goes through one line, a person's tap first, so a busy shop waits a moment instead of being refused. After a tap
+ *  comes a page someone opened, then a board that somebody's change is to show on, and last what the app reads by itself now and then. */
 export const TAP = 0, OPENED = 1, CHANGED = 2, OWN = 3;
-export const makeLine = ({ burst = 18, per_second = 1.9, at_once = 8, kept_for_taps = 4 } = {}) => {
-  const waiting = [[], [], [], []];
-  let left = burst, last = performance.now(), running = 0, timer = null;
+export const makeLine = ({ limit = UNTOLD, at_once = 8, kept_for_taps = 4 } = {}) => {
+  const waiting = [[], [], [], []], under_way = new Map();
+  // A little under the limit, and never many in one moment, however many are allowed: Recued's owner is at work in it too.
+  const paceOf = ({ q, w }) => ({ burst: Math.max(1, Math.min(18, Math.floor(q * 0.9))), per_second: q / w * 0.95 });
+  let { burst, per_second } = paceOf(limit), left = burst, last = performance.now(), running = 0, timer = null;
   const refill = () => { const now = performance.now(); left = Math.min(burst, left + (now - last) / 1000 * per_second); last = now; };
-  const needs = (rank) => (rank === OWN ? kept_for_taps : 1);
+  const needs = (rank) => (rank === OWN ? Math.min(kept_for_taps, burst) : 1);
+  /** Who goes next. One whose key has enough under way lets the others by. */
+  const next = () => { for (const [rank, calls] of waiting.entries()) { const at = calls.findIndex(({ key }) => (under_way.get(key) ?? 0) < OF_ONE_KEY); if (at !== -1) return { rank, at }; } return null; };
   const pump = () => {
     refill();
     for (;;) {
-      const rank = waiting.findIndex((calls) => calls.length > 0);
-      if (rank === -1 || running >= at_once) return;
-      if (left < needs(rank)) {
+      const found = running < at_once ? next() : null;
+      if (found === null) return;
+      if (left < needs(found.rank)) {
         // Set anew each time: whoever is first now may need fewer calls than the one it was set for.
-        clearTimeout(timer); timer = setTimeout(pump, Math.ceil((needs(rank) - left) / per_second * 1000) + 5);
+        clearTimeout(timer); timer = setTimeout(pump, Math.ceil((needs(found.rank) - left) / per_second * 1000) + 5);
         return;
       }
-      left -= 1; running += 1;
-      void waiting[rank].shift()().finally(() => { running -= 1; pump(); });
+      const [{ go, key }] = waiting[found.rank].splice(found.at, 1); left -= 1; running += 1; under_way.set(key, (under_way.get(key) ?? 0) + 1);
+      void go().finally(() => { running -= 1; if (under_way.get(key) === 1) under_way.delete(key); else under_way.set(key, under_way.get(key) - 1); pump(); });
     }
   };
   return {
-    run: (task, rank = OPENED) => new Promise((done, fail) => { waiting[rank].push(() => task().then(done, fail)); pump(); }),
+    run: (task, rank = OPENED, key = '') => new Promise((done, fail) => { waiting[rank].push({ key, go: () => task().then(done, fail) }); pump(); }),
+    /** What the door said it allows. */
+    keepTo: (told) => { const pace = paceOf(told); if (pace.burst === burst && pace.per_second === per_second) return; refill(); ({ burst, per_second } = pace); pump(); },
     /** The door said "not yet": nobody goes before that moment. */
     hold: (ms) => { refill(); left = Math.min(left, 1 - ms / 1000 * per_second); },
     waiting: () => waiting.reduce((n, calls) => n + calls.length, 0),
@@ -127,14 +144,15 @@ export const makeDoor = ({ url, line = makeLine(), patience = 4, log = () => {},
       tell(); const text = await reply.text();
       const data = text.startsWith('{') ? text : text.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5)).at(-1);
       let body = null; try { body = JSON.parse(data); } catch { /* not an answer */ }
-      return { status: reply.status, body, later: Number(body?.retry_after_ms) || Number(reply.headers.get('retry-after')) * 1000 || 0 };
+      return { status: reply.status, body, limit: limitIn(reply.headers.get('ratelimit-policy')), later: Number(body?.retry_after_ms) || Number(reply.headers.get('retry-after')) * 1000 || 0 };
     } catch (error) { tell(error.cause instanceof Withheld ? error.cause : undefined); return { status: 0, body: null, later: 0 }; }
   };
   /** Refused at the door, before anything ran, a call may simply be made again. One that got no answer is not repeated here:
    *  it may have been done. */
   const ask = async (key, method, params, rank, seconds) => {
     for (let tries = 1; ; tries += 1) {
-      const reply = await line.run(() => once(key, method, params, seconds), rank);
+      const reply = await line.run(() => once(key, method, params, seconds), rank, key);
+      if (reply.limit !== undefined) line.keepTo(reply.limit);
       if ((reply.status !== 429 && reply.status !== 503) || tries >= patience) return reply;
       line.hold(reply.later || 1000);
       await wait(reply.later || 1000);

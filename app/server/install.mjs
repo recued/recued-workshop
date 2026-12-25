@@ -1,7 +1,7 @@
 /** What the setup page does in Recued, as its owner: puts an industry's packs there, and makes a contract and a key for each screen and
  *  person. Whoever pressed the button has read what each key may do, so Recued is told "Always" for exactly that, and the first tap of
  *  the day waits for nobody. */
-import { APP, ofService } from './door.mjs';
+import { APP, OF_ONE_KEY, ofService } from './door.mjs';
 import { OwnerError } from './owner.mjs';
 
 const MINUTES = 60;
@@ -29,7 +29,7 @@ export const makeKey = async (owner, { name, recipes, also, publisher }, made) =
   // The key comes last, so there is none to hand out before everything is in place.
   return { contract_id, key: await issue(owner, { contract_id, name }) };
 };
-const issue = async (owner, { contract_id, name }) => (await owner.call('chat.inbound_token.issue', { label: name, contract_id, grants: {}, concurrency_tier: 5, chat_mode: null })).bearer_plaintext;
+const issue = async (owner, { contract_id, name }) => (await owner.call('chat.inbound_token.issue', { label: name, contract_id, grants: {}, concurrency_tier: OF_ONE_KEY, chat_mode: null })).bearer_plaintext;
 /** Recued shows a key once. For another phone, or a lost one, the old key goes and the same contract gets a new one. Which key it has is looked
  *  up: an earlier try may have made one that nobody was told of, and a contract takes no second. */
 export const newKey = async (owner, { contract_id, name }) => {

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { describe, it } from 'node:test';
 import { WORDS } from '../app/page/words.js';
-import { CHANGED, OPENED, OWN, TAP, makeDoor, makeLine, outcomeOf } from '../app/server/door.mjs';
+import { CHANGED, OF_ONE_KEY, OPENED, OWN, TAP, limitIn, makeDoor, makeLine, outcomeOf } from '../app/server/door.mjs';
 import { makeWay } from '../app/server/listener.mjs';
 import { REPAIR_SHOP } from './helpers/shop.mjs';
 import { asStrangers } from './helpers/strangers.mjs';
@@ -30,7 +30,26 @@ describe('the line all calls go through', () => {
   it('says whether one of the app’s own would go now: not when few are left, and not while somebody waits', async (t) => {
     const { line, ask, pass, empty } = lineOn(t); assert.equal(line.room(), true); assert.equal(makeDoor({ url: 'http://127.0.0.1:1', line }).room(), true); await empty(); assert.equal(line.room(), false); await pass(1500); assert.equal(line.room(), false); await pass(700); assert.equal(line.room(), true);
     line.hold(5000); ask('tap', TAP); await pass(4000); assert.deepEqual([line.waiting(), line.room()], [1, false]); await pass(9000); assert.deepEqual([line.waiting(), line.room()], [0, true]);
-    const ends = []; for (let n = 0; n < 8; n += 1) void line.run(() => new Promise((done) => { ends.push(done); }), TAP); assert.equal(line.room(), false, 'eight are under way'); for (const end of ends) end(); await pass(10); assert.equal(line.room(), true);
+    const ends = []; for (let n = 0; n < 8; n += 1) void line.run(() => new Promise((done) => { ends.push(done); }), TAP, `key ${n}`); assert.equal(line.room(), false, 'eight are under way'); for (const end of ends) end(); await pass(10); assert.equal(line.room(), true);
+  });
+  it('goes at the pace that Recued’s door says it allows, and at the old one again when it does not say', async (t) => {
+    const { line, sent, ask, pass, empty } = lineOn(t); await empty(); for (let n = 0; n < 60; n += 1) ask('page', OPENED);
+    const in_2_s = async () => { const before = sent.length; await pass(2000); return sent.length - before; };
+    assert.equal(await in_2_s(), 3, 'nobody said anything'); line.keepTo(limitIn('"key";q=600;w=60')); const fast = await in_2_s(); assert.ok(fast === 18 || fast === 19, `${fast}`);
+    line.keepTo(limitIn(null)); const slow = await in_2_s(); assert.ok(slow === 3 || slow === 4, `${slow}`);
+    // However many it allows, there are never many in one moment.
+    line.keepTo(limitIn('"key";q=600;w=60')); await pass(20_000); sent.length = 0; for (let n = 0; n < 60; n += 1) ask('page', OPENED); await pass(10); assert.equal(sent.length, 18);
+  });
+  it('⛔ keeps to the limit of its address when the door names one, for that counts all of its keys together', () => {
+    const untold = { q: 20, w: 10 }, of = (header) => { const { q, w } = limitIn(header); return { q, w }; };
+    assert.deepEqual(['"key";q=600;w=60', '"address";q=20;w=10, "key";q=60;w=60', '"key";q=60;w=60, "address";q=30;w=5'].map(of), [{ q: 600, w: 60 }, { q: 20, w: 10 }, { q: 30, w: 5 }]);
+    for (const said of [null, undefined, '', 'nonsense', '"key";q=0;w=60', '"key";q=600;w=0', '"key";q=600', '"other";q=9;w=1']) assert.deepEqual(of(said), untold, `${said}`);
+  });
+  it('a door that allows very little still lets the app’s own calls go', async (t) => { const { line, ask, at, pass } = lineOn(t); line.keepTo({ q: 1, w: 1 }); ask('tap', TAP); ask('own', OWN); await pass(3000); assert.ok(at('own') > 900, `${at('own')} ms`); });
+  it('⛔ five calls of one key at most are under way, since Recued refuses the sixth, and whoever has another key goes by', async (t) => {
+    const { line, pass } = lineOn(t), went = [], ends = [], hang = (key, rank) => void line.run(() => { went.push(key); return new Promise((done) => { ends.push(done); }); }, rank, key);
+    for (let n = 0; n < 7; n += 1) hang('customers', OPENED); hang('board', CHANGED); await pass(10); assert.deepEqual(went, [...Array(OF_ONE_KEY).fill('customers'), 'board']); assert.equal(line.waiting(), 2);
+    ends[0](); await pass(10); assert.equal(went.length, 7); assert.equal(line.waiting(), 1); for (const end of ends) end(); await pass(10); assert.equal(line.waiting(), 0);
   });
 });
 describe('what a call came to', () => {
@@ -58,7 +77,7 @@ describe('what a call came to', () => {
 describe('the connection to Recued', () => {
   /** A Recued that gives these answers, by the method it is asked with, or by what it is asked. `asked`: the methods, in order. */
   const saying = async (said, task) => {
-    const asked = [], recued = createServer((req, res) => { let text = ''; req.on('data', (part) => { text += part; }); req.on('end', () => { const { method, params } = JSON.parse(text), { status, body } = typeof said[method] === 'function' ? said[method](params) : said[method]; asked.push(method); res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); }); });
+    const asked = [], recued = createServer((req, res) => { let text = ''; req.on('data', (part) => { text += part; }); req.on('end', () => { const { method, params } = JSON.parse(text), { status, body, headers } = typeof said[method] === 'function' ? said[method](params) : said[method]; asked.push(method); res.writeHead(status, { 'content-type': 'application/json', ...headers }); res.end(JSON.stringify(body)); }); });
     await new Promise((done) => { recued.listen(0, '127.0.0.1', done); }); try { return await task(makeDoor({ url: `http://127.0.0.1:${recued.address().port}` }), asked); } finally { recued.closeAllConnections(); recued.close(); }
   };
   it('⛔ it says whose program it is: an AI app is listed other names, and this app would find no recipe by those', async () => {
@@ -66,6 +85,13 @@ describe('the connection to Recued', () => {
     assert.deepEqual([names(answers.list), names(answers.list_for_ai)], [ids.map((id) => `recued-workshop/${id}`), ids.map((id) => `recued-workshop_${id}`)]);
     // Who gets which is Recued's own rule, by the name the caller gives itself.
     await saying({ 'tools/list': ({ _meta }) => (/^recued-/.test(_meta?.['io.modelcontextprotocol/clientInfo']?.name) ? answers.list : answers.list_for_ai) }, async (door) => assert.deepEqual([...(await door.tools('key')).tools.keys()].sort(), ids));
+  });
+  it('hears from each answer how often it may ask', async () => {
+    await saying({ 'tools/call': { ...answers.done, headers: { 'ratelimit-policy': '"key";q=600;w=60' } } }, async (door, asked) => {
+      const tool = { name: 'p/see-cars', fields: {} }, began = performance.now(); await Promise.all(Array.from({ length: 26 }, (_, n) => door.run(`key ${n % 4}`, tool, {})));
+      // The first 18 go at once. The other eight would take over four seconds at the pace of a door that does not say.
+      const ms = performance.now() - began; assert.equal(asked.length, 26); assert.ok(ms > 700 && ms < 3000, `${Math.round(ms)} ms`);
+    });
   });
   it('⛔ a key whose contract was ended is off, though its list is only empty; one with nothing turned on is not', async () => {
     assert.ok(answers.ended_list.body.result.tools.every((tool) => !tool.name.includes('/')), 'no recipes, and no word of why');
