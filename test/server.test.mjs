@@ -105,6 +105,11 @@ describe('a picture that Recued or the owner refuses', () => {
 });
 
 describe('behind a proxy', () => {
+  it('⛔ the staff’s door gives nobody from the internet an answer, whatever somebody has led there, and the customers’ door does', async () => {
+    const app = await start(), asks = (base, named, path = '/') => app.ask(base, path, { headers: named ? { 'x-forwarded-for': named } : {} }).then(({ status }) => status, () => 'no answer');
+    for (const path of ['/', '/api/me', '/setup', '/api/setup', '/here?n=0123456789abcdef']) assert.equal(await asks(app.staff, '203.0.113.7', path), 'no answer', path); assert.equal(await asks(app.staff, '192.168.1.9, 203.0.113.7'), 'no answer');
+    for (const named of [undefined, '192.168.1.9', '100.100.20.3']) assert.equal(await asks(app.staff, named), 200, named); assert.equal(await asks(app.customer, '203.0.113.7', '/customer.js'), 200);
+  });
   it('⛔ both doors keep a connection longer than the proxy does, so none is ended with a tap on it', async () => {
     const app = await start(), kept = async (base, path) => Number(/timeout=(\d+)/.exec((await app.ask(base, path)).headers.get('keep-alive') ?? '')?.[1] ?? 0);
     assert.ok(await kept(app.staff, '/') > 120); assert.ok(await kept(app.customer, '/customer.js') > 120); // Caddy lets go of one after two minutes

@@ -1,28 +1,34 @@
 /** Starts the app: one listener for the shop's own network, and one that serves only the customers' pages. Until the app is set up, there
  *  is the setup page and nothing else, for this computer alone.
  *
- *    npm start            starts the app; the first time it opens the setup page
- *    npm run setup        opens the setup page of an app that runs, or starts it first */
+ *    npm start            starts the app, also in the place of one that runs by itself; the first time it opens the setup page
+ *    npm run setup        opens the setup page of an app that runs, or starts it first
+ *    npm stop             ends it
+ *
+ *  Once it is set up, the computer starts it by itself (`by-itself.mjs`), and then it has no window. There is never more than one with the
+ *  same settings: a window that is closed leaves the app to the computer. */
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { makeLog, makeStarter, takeGiven } from './by-itself.mjs';
 import { configFile, readConfig } from './config.mjs';
 import { makeCustomer } from './customer.mjs';
 import { makeDoor } from './door.mjs';
 import { Refused, askedHere, fromOwnPage, handler, json, makeFiles } from './http.mjs';
 import { readKits } from './kits.mjs';
-import { addressHere, isNear, nobodyAt } from './network.mjs';
+import { addressHere, isInside, nobodyAt } from './network.mjs';
 import { makeOld } from './old.mjs';
-import { leavePass, proofOf } from './pass.mjs';
+import { dropPass, leavePass, proofOf } from './pass.mjs';
 import { makePictures } from './pictures.mjs';
 import { sample } from './sample.mjs';
 import { makeSecrets } from './secrets.mjs';
 import { makeSetup } from './setup.mjs';
 import { makeShop } from './shop.mjs';
 import { makeStaff } from './staff.mjs';
+import { makeTailscale } from './tailscale.mjs';
 import { makeStandIns } from './stand-ins.mjs';
 import { logoIn } from './yours.mjs';
 
@@ -38,6 +44,7 @@ const FORMAT = readFileSync(resolve(PAGE, '../LAYOUT.md'), 'utf8');
  *  this end closes in the moment a tap comes over it answers nothing. */
 const KEPT = { keepAliveTimeout: 150_000 };
 const print = (line) => console.log(`${new Date().toISOString()} ${line}`);
+const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
 const listen = (server, { host, port }) => new Promise((done, fail) => { server.once('error', fail); server.listen(port, host, () => done(server.address().port)); });
 const end = (server) => new Promise((done) => { server.closeAllConnections(); server.close(done); });
 
@@ -55,7 +62,7 @@ export const startApp = async (config, { log = print, folder = dirname(configFil
     res.end(readFileSync(logo)); return undefined;
   };
   /** Staff are in the shop. Whoever knocks from further away gets no answer at all, also on a computer that is open to the internet. */
-  const near = (route) => (req, res, url) => { if (!isNear(req.socket.remoteAddress)) { req.socket.destroy(); return undefined; } return route(req, res, url); };
+  const near = (route) => (req, res, url) => { if (!isInside(req)) { req.socket.destroy(); return undefined; } return route(req, res, url); };
   const staff = createServer(KEPT, handler(near(both('staff', makeStaff({ shop, door, pictures, secrets, config, files: makeFiles(PAGE, STAFF), old, sample, format: FORMAT, setup, standIns }))), log));
   const customer = createServer(KEPT, handler(both('customer', makeCustomer({ shop, door, pictures, secrets, config, files: makeFiles(PAGE, CUSTOMER), waiting: join(folder, 'waiting.json') })), log));
   const ports = { staff: await listen(staff, config.staff_listen) };
@@ -84,10 +91,19 @@ export const startSetup = async ({ setup, port, log = print }) => {
 /** The ports the app can take for the shop, each with the next one for customers: the usual ones, unless another program has them. */
 const portsFrom = (first) => Array.from({ length: 20 }, (_, i) => first + 2 * i);
 const freePorts = async (first) => { for (const port of portsFrom(first)) if ((await Promise.all([port, port + 1].map(nobodyAt))).every(Boolean)) return { staff: port, customer: port + 1 }; throw new Error(`Nothing is free between port ${first} and ${first + 40}.`); };
-/** Whether what answers there is this app, with these settings: only then it can read the pass that was just left for it. */
-export const isThisApp = async (port, folder) => {
-  const n = randomBytes(16).toString('hex'), said = await fetch(`http://127.0.0.1:${port}/api/setup/here?n=${n}`, { redirect: 'manual', signal: AbortSignal.timeout(2500) }).then((reply) => reply.json()).catch(() => undefined);
-  return typeof said?.here === 'string' && said.here === proofOf(folder, port, n);
+/** The app that answers there, if it is one with these settings: only then it can read the pass that was just left for it. It also says whether the
+ *  computer started it. Somebody else may leave another pass between its look and ours, so one wrong answer is not the last word. */
+export const appAt = async (port, folder) => {
+  for (let i = 0; i < 4; i += 1) {
+    const n = randomBytes(16).toString('hex'), said = await fetch(`http://127.0.0.1:${port}/api/setup/here?n=${n}`, { redirect: 'manual', signal: AbortSignal.timeout(2500) }).then((reply) => reply.json()).catch(() => undefined);
+    if (typeof said?.here !== 'string') return undefined; if (said.here === proofOf(folder, port, n)) return { port, by_itself: said.by_itself === true };
+  }
+  return undefined;
+};
+/** Whether the app has this door already, with these same settings. Asking takes no pass, which somebody may be about to use. */
+const isOurs = async ({ secret, staff_listen: { port } }) => {
+  const n = randomBytes(16).toString('hex'), said = await fetch(`http://127.0.0.1:${port}/here?n=${n}`, { redirect: 'manual', signal: AbortSignal.timeout(2500) }).then((reply) => reply.json()).catch(() => undefined);
+  return said?.here === makeSecrets(secret).here('staff', n);
 };
 /** Opens the page in the browser of whoever sits here, by the file with the pass. Without a terminal, nobody does. */
 const openPage = (file) => {
@@ -95,41 +111,83 @@ const openPage = (file) => {
   const [command, ...args] = { darwin: ['open', file], win32: ['rundll32', 'url.dll,FileProtocolHandler', file] }[process.platform] ?? ['xdg-open', file];
   const child = spawn(command, args, { stdio: 'ignore', detached: true }); child.once('error', () => undefined); child.unref();
 };
+const show = ({ link, file }) => { openPage(file); console.log(`This page sets it up. If it does not open by itself, or shows an error, open it here, on this computer:\n\n  ${link}\n\nThe link is for you alone: it works once, for ten minutes.`); };
+const ALONE = 'It needs no window, so you can close this one. “npm stop” ends it.';
 
-const run = async () => {
-  const file = configFile(), folder = dirname(file), settings = { current: readConfig(file) }, first = Number(process.env.WORKSHOP_PORT) || 8790, setsUp = settings.current === null || process.argv.includes('--setup');
-  const show = ({ link, file: door }) => { openPage(door); console.log(`This page sets it up. If it does not open by itself, or shows an error, open it here, on this computer:\n\n  ${link}\n\nThe link is for you alone: it works once, for ten minutes.`); };
-  // It may run already, perhaps since the computer started. Then only its page is wanted, and never a second one beside it with the same settings.
-  if (setsUp) {
-    const could = settings.current === null ? portsFrom(first) : [settings.current.staff_listen.port]; leavePass(folder, could[0]);
-    const at = (await Promise.all(could.map((port) => isThisApp(port, folder)))).indexOf(true); if (at !== -1) { show(leavePass(folder, could[at])); return; }
+/** `given`: what stands in for the computer's own list, in a test. */
+export const run = async (args = process.argv.slice(2), given = {}) => {
+  const by_itself = args.includes('--by-itself'); if (by_itself) takeGiven(args);
+  const file = configFile(), folder = dirname(file), log = join(folder, 'app.log'), starter = makeStarter({ folder, by_itself, ...given });
+  if (args.includes('--unseen')) { starter.unseen(); return; }
+  if (by_itself) {
+    // Nobody sees what it says, so that goes to a file, together with whatever may end it.
+    const write = makeLog(log); console.log = write; console.error = write; process.on('uncaughtExceptionMonitor', (error) => write(String(error?.stack ?? error)));
+    process.once('exit', (code) => { if (code !== 0) starter.again(); }); if (args.includes('--again')) await wait(10_000); starter.came();
+  }
+  const settings = { current: readConfig(file) }, first = Number(process.env.WORKSHOP_PORT) || 8790, setsUp = args.includes('--setup') || settings.current === null;
+  // Somebody took the settings away, and the app with them.
+  if (by_itself && settings.current === null) return;
+
+  const could = settings.current === null ? portsFrom(first) : [settings.current.staff_listen.port];
+  const running = async () => { leavePass(folder, could[0]); return (await Promise.all(could.map((port) => appAt(port, folder)))).find((one) => one !== undefined); };
+  /** Ends the one that runs, and waits until its doors are free. With a pass that somebody else has taken the place of, it is asked again. */
+  const ended = async ({ port }) => {
+    for (let i = 0, why = 'pass'; i < 20 && why === 'pass'; i += 1) ({ why } = await fetch(`http://127.0.0.1:${port}/api/setup/end`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pass: leavePass(folder, port).pass }), signal: AbortSignal.timeout(5000) }).then((reply) => reply.json()).catch(() => ({})));
+    const doors = [port, settings.current?.customer_listen.port ?? port];
+    for (let i = 0; i < 150; i += 1) { if ((await Promise.all(doors.map(nobodyAt))).every(Boolean)) return; await wait(100); }
+    throw new Error(`The app at port ${port} does not end.`);
+  };
+  const where = ({ staff_url, customer_url, staff_listen, customer_listen }) => { console.log(`For the shop: ${staff_url} (this computer: port ${staff_listen.port}).`); console.log(customer_url ? `For customers: ${customer_url} (this computer: port ${customer_listen.port}).` : `Customers have no address yet (this computer: port ${customer_listen.port}).`); };
+
+  if (!by_itself) {
+    const one = await running();
+    if (args.includes('--stop')) {
+      if (one === undefined) { dropPass(folder); console.log('The app does not run.'); return; }
+      await ended(one); console.log(starter.isOn() ? 'The app has stopped. It starts again when you sign in to this computer, or with “npm start”.' : 'The app has stopped.'); return;
+    }
+    // It may run already. Then only its page is wanted, and never a second one beside it with the same settings.
+    if (setsUp && one !== undefined) { show(leavePass(folder, one.port)); return; }
+    if (one?.by_itself === false) { dropPass(folder); console.error('The app runs already, in another window. “npm run setup” opens its page, “npm stop” ends it.'); process.exitCode = 1; return; }
+    if (one !== undefined) await ended(one); else dropPass(folder);
+    if (settings.current !== null && starter.isOn()) {
+      const { staff_listen: { port } } = settings.current; let up = await starter.start().catch((error) => { console.log(error.message); return false; }); for (let i = 0; up && !(await isOurs(settings.current)); i += 1) { await wait(100); if (i > 150) up = false; }
+      if (up) { where(settings.current); console.log(`The app runs. ${ALONE}`); if (setsUp) show(leavePass(folder, port)); else console.log('To add people or change something: npm run setup'); return; }
+      console.log(`The app did not start by itself, so it runs in this window now. If it got that far, ${log} says why.`);
+    }
   }
 
-  let app = null, only = null;
+  let app = null, only = null, over = null;
   const ports = settings.current === null ? await freePorts(first) : { staff: settings.current.staff_listen.port, customer: settings.current.customer_listen.port };
   const begin = async (config) => {
     await Promise.all([only?.stop(), app?.stop()]); only = null; app = null;
     try { app = await startApp(config, { folder, setup, standIns }); settings.current = config; } catch (error) { only = await startSetup({ setup, port: ports.staff }); throw error; }
   };
+  /** The end. One in a window leaves the app to the computer, where that is to start it: the shop does not stop because somebody closes a window. */
+  const end = (stays) => { over ??= (async () => {
+    await setup.stop(); await Promise.all([app?.stop(), only?.stop()]);
+    if (stays && !by_itself && settings.current !== null && starter.isOn()) console.log(await starter.start(8, false).catch(() => false) ? `The app goes on by itself. ${ALONE}` : 'The app did not start by itself. “npm start” starts it again.');
+    process.exit(0);
+  })(); };
   // For a computer on several networks, or one the shop knows by a name: WORKSHOP_ADDRESS says what the phones use.
   const chosen = process.env.WORKSHOP_ADDRESS, address = chosen ? async () => chosen : () => addressHere();
-  const standIns = makeStandIns(), setup = makeSetup({ kits: await readKits(), file, settings, begin, shop: () => app?.shop ?? null, format: FORMAT, ports, standIns, log: print, address });
+  const standIns = makeStandIns(), setup = makeSetup({ kits: await readKits(), file, settings, begin, shop: () => app?.shop ?? null, format: FORMAT, ports, standIns, log: print, address, starter, tailscale: makeTailscale(), by_itself, said: by_itself ? log : null, end: () => { setTimeout(() => end(false), 50); } });
   // A closed window ends it as Ctrl+C does. Then nobody is left to read what it says, and that must not end it early.
   for (const out of [process.stdout, process.stderr]) out.on('error', () => undefined);
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, () => void setup.stop().then(() => Promise.all([app?.stop(), only?.stop()])).then(() => process.exit(0)));
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, () => end(true));
 
   if (settings.current === null) { only = await startSetup({ setup, port: ports.staff }); show(leavePass(folder, only.port)); return; }
   const config = settings.current;
   try { app = await startApp(config, { folder, setup, standIns }); } catch (error) {
     if (error.code !== 'EADDRINUSE') throw error;
-    console.error(`Port ${error.port} is taken. If the app runs already, “npm run setup” opens its page. If another program has the port, give the app another one in ${file}.`); process.exitCode = 1; return;
+    // The one in a window has the doors, and leaves them to this one when it is closed.
+    if (by_itself && await isOurs(config)) return;
+    console.error(by_itself ? `Another program has port ${error.port}. The app tries again in a moment.` : `Port ${error.port} is taken by another program. Close that, or give the app another port in ${file}.`); process.exitCode = 1; return;
   }
-  console.log(`For the shop: ${config.staff_url} (this computer: port ${app.ports.staff}).`);
-  console.log(config.customer_url ? `For customers: ${config.customer_url} (this computer: port ${app.ports.customer}).` : `Customers have no address yet (this computer: port ${app.ports.customer}).`);
-  const state = app.shop.status().recued;
+  where(config); const state = app.shop.status().recued;
   if (state !== 'ok') console.log(state === 'board_key_off' ? 'The key of the screens was revoked in Recued. “npm run setup” makes a new one.' : `Recued does not answer at ${config.recued} yet. The app keeps trying.`);
   const here = await address(), at = new URL(config.staff_url);
   if (at.protocol === 'http:' && here !== null && here !== at.hostname) console.log(`This computer is now at ${here}, and the phones still look for it at ${at.hostname}. Run “npm run setup”.`);
+  if (by_itself) return;
   if (setsUp) show(leavePass(folder, app.ports.staff)); else console.log('To add people or change something: npm run setup');
 };
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await run();

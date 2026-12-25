@@ -15,6 +15,9 @@ const plain = makeSay({}), ask = async (path, body, method = body === undefined 
 /** Whether nobody on the way can read what is typed here: the page is open on the app's own computer, or came over https. */
 const isPrivate = location.protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 
+let state = null, chosen = null;
+/** Where the app writes what it has to say. It has a window only while somebody started it in one. */
+const saysWhat = () => (state === null ? 'Its window says what, or its file “app.log” when it has none.' : state.said ? `The file ${state.said} says what.` : 'Its window says what.');
 /** Why something did not work, and what to do about it. */
 const WHY = {
   silent: 'Recued did not answer. Start it, then try again.',
@@ -43,12 +46,21 @@ const WHY = {
   number: (label) => plain('not_a_number', { what: label }), not_https: 'Write the whole address. It has to start with https://', unreached: 'This computer cannot reach that address.', other_door: 'Something answers there, but it is not this door of the app. Check which port the address leads to.',
   port: (port) => `Another program on this computer has port ${port} on your network, so the app could not open there. Close that program, then try again.`,
   draft_waits: 'A draft of the layout waits. Publish it or throw it away first, under “Words, stages and lists”.', not_json: 'There is no JSON object in this. Ask the AI for the changes as one JSON object, and paste all of it.', logo: 'Choose an SVG, PNG or JPG of at most 400 KB.',
-  offline: 'The app does not answer. Is its window still open?', app: 'Something went wrong in the app. Its window says what.',
+  offline: 'The app does not answer. “npm start”, in its folder, starts it again.', app: () => `Something went wrong in the app. ${saysWhat()}`, no_list: 'This computer did not let the app do that.',
+  no_tailscale: 'There is no Tailscale on this computer yet. Install it and sign in.', tailscale_out: 'Tailscale is on this computer, but it is turned off or nobody is signed in there. Open it, and sign in.',
+  tailscale_silent: 'Tailscale does not answer on this computer. Open it, then look again.', tailscale_full: 'Tailscale has three ports for the internet, 443, 8443 and 10000, and something is on each of them. Take one off there first.',
+  funnel_allow: 'Tailscale wants you to allow Funnel first, once. Do that on its page. Then press again.', funnel: 'Tailscale did not do it.',
+  funnel_denied: 'Tailscale does not let your account on this computer do that. On a Mac or on Windows, use an account that manages the computer. On Linux, “sudo tailscale set --operator=$USER” lets this one.',
 };
-const reason = ({ why, say, pack }) => { const text = WHY[why]; return typeof text === 'function' ? text(say, pack) : why === 'said' || why === 'layout' ? say : text === undefined ? say ?? WHY.app : say ? `${text} It says: ${say}` : text; };
-const STEPS = { connect: 'Connecting to Recued', recued: 'Checking that Recued is new enough', packs: 'Installing the packs', screens: 'Making the key for the screens', customers: 'Making the key for customers’ pages', you: 'Making your key', first: 'Preparing the first day', app: 'Starting the app' };
+const reason = ({ why, say, pack }) => { const text = WHY[why]; return typeof text === 'function' ? text(say, pack) : why === 'said' || why === 'layout' ? say : text === undefined ? say ?? WHY.app() : say ? `${text} It says: ${say}` : text; };
+const STEPS = { connect: 'Connecting to Recued', recued: 'Checking that Recued is new enough', packs: 'Installing the packs', screens: 'Making the key for the screens', customers: 'Making the key for customers’ pages', you: 'Making your key', first: 'Preparing the first day', app: 'Starting the app', by_itself: 'Making it start by itself' };
+/** What a Mac says or asks about a program without a window. It knows this one only as “node”. */
+const ASKS = {
+  background: 'Your Mac tells you that “node” can run in the background: that is this app.',
+  folder: 'It may ask whether “node” may open the folder the app is in. Allow that, or move that folder out of Documents, Desktop or Downloads.',
+  network: 'Recued is on another computer, so it may ask whether “node” may find devices on your network. Allow that: otherwise the app does not reach Recued.',
+};
 
-let state = null, chosen = null;
 /** `left`: the person closed the question for a code, and knows that nothing happened. What did not work may have left something on in Recued:
  *  that has its own place on the page, so the rest is not drawn anew. Somebody may have typed there. */
 const refuse = (got) => {
@@ -153,6 +165,7 @@ const choose = () => {
       item('Answers “Always” for these, so the first tap waits for nobody.', h('span', { class: 'help' }, 'Each recipe above runs for its own key without asking you. In Recued you can take that back at any time.')),
       state.network ? item('Opens the app to phones on this network.', h('span', { class: 'help' }, `At ${state.network}, which is not https. Anyone on the same network can read what passes and pass for one of your people, so use a network that customers are not on. A safe address can come later. Your computer may ask whether to allow this.`)) : item('Starts the app on this computer.', h('span', { class: 'help' }, 'It is on no network now, so phones cannot reach it yet.')),
       kit.starts ? item('Prepares the first day.', h('span', { class: 'help' }, kit.starts)) : '',
+      state.by_itself ? item('Starts the app whenever you sign in to this computer.', h('span', { class: 'help' }, ['It then needs no window. You can turn that off later.', ...state.by_itself.asks.map((one) => ASKS[one])].join(' '))) : '',
       item('Keeps photos and videos on this computer.', h('span', { class: 'help' }, `In ${state.pictures}. Recued’s backup does not have them, so put this folder in yours.`)));
   };
   const cards = kits.map((kit) => { const input = h('input', { type: 'radio', name: 'kit', value: kit.id, checked: kit.id === chosen, onchange: () => { chosen = kit.id; draw(); } }); return h('label', { class: 'pick-kit' }, input, h('span', {}, h('strong', {}, kit.name), h('span', { class: 'help' }, kit.for))); });
@@ -288,7 +301,8 @@ const layoutForm = async () => {
 
 /** The names on the internet: one for customers, one for the shop's own phones. */
 const caddy = (name, port, inside) => `${name} {\n${inside ? '\t@outside not remote_ip private_ranges 100.64.0.0/10\n\tabort @outside\n' : ''}\treverse_proxy 127.0.0.1:${port}\n}`;
-const addressForm = (door, now, port, label, help) => {
+const caddyText = (door, port) => h('pre', { class: 'command' }, caddy(door === 'customer' ? 'offers.example.com' : 'staff.example.com', port, door === 'staff'));
+const addressForm = (door, now, label, help, more) => {
   const url = h('input', { type: 'text', inputmode: 'url', placeholder: door === 'customer' ? 'https://offers.example.com' : 'https://staff.example.com', value: /^https:/.test(now) ? now : '', autocomplete: 'off', spellcheck: 'false' });
   const save = button('Save', () => void working(save, async () => {
     const send = (sure) => ask('/address', { door, url: url.value.trim(), sure }); let got = await send(false);
@@ -297,8 +311,40 @@ const addressForm = (door, now, port, label, help) => {
     if (!got.ok) { refuse(got); return; }
     note('Saved', 'success'); await load();
   }), { kind: 'main' });
-  return h('div', { class: 'form' }, h('p', {}, help), field(`address-${door}`, label, url), h('p', { class: 'help' }, 'It needs a name of yours and a certificate. With Caddy on this computer, this does both:'), h('pre', { class: 'command' }, caddy(door === 'customer' ? 'offers.example.com' : 'staff.example.com', port, door === 'staff')), h('div', { class: 'row' }, save));
+  return h('div', { class: 'form' }, h('p', {}, help), field(`address-${door}`, label, url, more), h('div', { class: 'row' }, save));
 };
+
+const away = (href, label, kind) => h('a', { class: kind && `button ${kind}`, href, target: '_blank', rel: 'noreferrer' }, label);
+const steps = (...each) => h('ol', { class: 'does' }, each.map((one) => h('li', {}, one)));
+/** The one way that needs nothing of the shop's own. What is next depends on what this computer's Tailscale says now. */
+const byTailscale = () => {
+  const box = h('div', { class: 'form' }), look = async () => draw(await ask('/tailscale'));
+  const again = (label) => { const el = button(label, () => void working(el, look), { kind: 'main' }); return el; };
+  const get = (label) => { const el = button(label, () => void working(el, async () => {
+    const got = await ask('/tailscale', { on: true }); if (!got.ok) { draw(got); return; }
+    await load(); note(got.answers ? `Your customers’ page is at ${got.url}` : 'It is on. It can take ten minutes until it answers.', 'success');
+  }), { kind: 'main' }); return el; };
+  const off = button('Turn it off', () => void working(off, async () => {
+    if (await sheet('Turn this address off?', (close) => [h('p', {}, 'The links your customers have stop working.'), h('div', { class: 'row end' }, button('Cancel', () => close(false)), button('Turn it off', () => close(true), { kind: 'main' }))]) !== true) return;
+    const got = await ask('/tailscale', { on: false }); if (!got.ok) { draw(got); return; } await load(); note('Turned off', 'success');
+  }));
+  const draw = (got) => {
+    if (got.why === 'closed') { refuse(got); return; }
+    const allow = got.why === 'funnel_allow', says = !got.ok && (allow ? WHY.funnel_allow : reason(got));
+    box.replaceChildren(...[says && h('p', { class: 'banner info' }, says),
+      got.ok && got.url && h('p', {}, `It is on, at ${got.url}. It works while Tailscale runs on this computer, so let that start with the computer, too.`), got.ok && !got.url && h('p', {}, 'Tailscale is on this computer, and turned on.'),
+      h('div', { class: 'row' }, allow ? [away(got.say, 'Open its page', 'plain'), get('Try again')] : !got.ok ? [got.why === 'no_tailscale' && away('https://tailscale.com/download', 'Get Tailscale', 'plain'), again('Look again')] : got.url ? [got.url !== state.customer_url && get('Use this address'), off] : get('Get an address'))].filter(Boolean));
+  };
+  return async () => { await look(); return [h('p', {}, 'Tailscale is a program of another company. Its “Funnel” gives this page an address that ends in .ts.net and stays the same. It cannot read what passes. Its free plan is not meant for a business, so look at its prices first.'), box]; };
+};
+const customerWays = (port) => h('div', { class: 'form' }, h('h3', {}, 'Ways to get an address'),
+  fold('With Tailscale', 'You need no name of your own, and change nothing in your router.', byTailscale()),
+  fold('With Cloudflare', 'For a name of your own. You change nothing in your router.', () => [h('p', {}, 'Your name has to be managed at Cloudflare. What passes goes through their computers, where they could read it.'),
+    steps(['In ', away('https://dash.cloudflare.com', 'Cloudflare’s dashboard'), ', under Networking → Tunnels, create a tunnel. It shows a command: run that on this computer.'],
+      ['In that tunnel, add a route of the kind “Published application”. Choose the name customers are to open, and give it this Service URL:', h('pre', { class: 'command' }, `http://127.0.0.1:${port}`)], 'Write the name in the field above, with https:// before it, and save.')]),
+  fold('With Caddy', 'For a name of your own. Your router has to let your customers in.', () => [h('p', {}, 'Nobody else is on the way. Some internet providers give a shop no address of its own: then this way does not work.'),
+    steps('Where you got your name, lead it to the internet address of your shop.', 'In your router, lead the ports 80 and 443 to this computer.',
+      ['Install ', away('https://caddyserver.com/docs/install', 'Caddy'), ' on this computer, and give it this, with your name. It gets the certificate by itself.', caddyText('customer', port)], 'Write the name in the field above, with https:// before it, and save.')]));
 
 /** Where anybody can book. Until it has an address it can be looked at here, on the app's own computer. */
 const bookingPage = ({ url, svg }, port) => {
@@ -316,15 +362,32 @@ const movedAway = () => {
   // Installed while it was on no network, it had none for phones to know.
   const before = new URL(state.staff_url).hostname, first = before === '127.0.0.1';
   const use = button(first ? 'Let phones in' : 'Use the new address', () => does(use, '/moved', {}, async ({ restarts }) => { if (!restarts || await reopened() === undefined) note('Now make everyone a new code', 'success'); await load(); }), { kind: 'main' });
-  return h('section', { class: 'part device' }, h('h2', {}, first ? 'This computer is on a network now' : 'This computer has another address now'), h('p', {}, first ? `Phones can reach the app at ${state.moved}, once you press the button.` : `The shop’s phones look for it at ${before}, and it is at ${state.moved}.`), state.moving?.why && h('p', { class: 'banner danger', role: 'alert' }, icon('warn'), h('span', {}, `${reason(state.moving)} ${state.moving.stuck ? 'It could not go back to how it was either. Close its window, and start it again with “npm start”.' : 'All is as it was.'}`)), h('p', { class: 'help' }, `${first ? 'Let' : 'If this keeps happening, let'} your router always give this computer the same address. Then ${first ? 'phones always find it' : 'set it here once more, and it stays'}.`), h('div', { class: 'row' }, use));
+  return h('section', { class: 'part device' }, h('h2', {}, first ? 'This computer is on a network now' : 'This computer has another address now'), h('p', {}, first ? `Phones can reach the app at ${state.moved}, once you press the button.` : `The shop’s phones look for it at ${before}, and it is at ${state.moved}.`), state.moving?.why && h('p', { class: 'banner danger', role: 'alert' }, icon('warn'), h('span', {}, `${reason(state.moving)} ${state.moving.stuck ? `It could not go back to how it was either. ${state.said ? 'Start' : 'Close its window, and start'} it again with “npm start”.` : 'All is as it was.'}`)), h('p', { class: 'help' }, `${first ? 'Let' : 'If this keeps happening, let'} your router always give this computer the same address. Then ${first ? 'phones always find it' : 'set it here once more, and it stays'}.`), h('div', { class: 'row' }, use));
 };
 /** Why the app itself gets nothing from Recued. It goes on trying, and so does this page. */
 const GOES = {
   starting: 'The app is still asking Recued for what its screens show.', no_layout: 'Recued answers, but the app does not have what its screens look like yet. It tries again every half minute.',
   silent: 'Recued does not answer the app, so its screens show nothing new. Is it running? The app tries again by itself.', paused: 'Recued is paused. Nothing works in the app until you start it again there.',
-  refused: (kit) => `Recued refuses what the screens ask for. Look there, under Contracts, whether every recipe of “${kit.name}: screens” is on. The app’s window may say more.`,
+  refused: (kit) => `Recued refuses what the screens ask for. Look there, under Contracts, whether every recipe of “${kit.name}: screens” is on. ${state.said ? `The file ${state.said}` : 'The app’s window'} may say more.`,
   board_key_off: (kit) => `“${kit.name}: screens” was revoked in Recued, so the app can show nothing.`,
-  stopped: 'The app itself is not running. Its window says why.',
+  stopped: () => `The app itself is not running. ${saysWhat()}`,
+};
+
+/** Whether this computer starts the app when somebody signs in. */
+const startForm = () => {
+  const { on, came, asks } = state.by_itself, says = state.said ? ` What it has to say is in ${state.said}.` : '';
+  const turn = (to, label, kind) => { const press = button(label, () => does(press, '/by-itself', { on: to }, async () => { stays = START; await load(); if (!to || state.by_itself.came) note(to ? 'Turned on' : 'Turned off', 'success'); }), { kind }); return press; };
+  return h('div', { class: 'form' },
+    on && !came && h('p', { class: 'banner warning' }, icon('warn'), h('span', {}, `The app is to start by itself, but it did not when this was tried.${asks.length > 0 ? ' Look in System Settings, under General → Login Items & Extensions, whether “node” may run in the background, and whether your Mac still asks something.' : ''} Then try again.`)),
+    h('p', {}, on ? `The app starts as soon as you sign in to this computer, also after the computer was off, and needs no window. In its folder, “npm stop” ends it, and “npm start” starts it again, also after an update.${says}`
+      : state.said ? `The app still runs, until “npm stop” or until this computer is turned off. After that it runs as long as a window with “npm start” is open.${says}` : 'The app runs as long as its window is open. After the computer was off, somebody has to start it again with “npm start”.'),
+    asks.length > 0 && h('p', { class: 'help' }, asks.map((one) => ASKS[one]).join(' ')),
+    h('div', { class: 'row' }, on && !came && turn(true, 'Try again', 'main'), turn(!on, on ? 'Turn it off' : 'Turn it on', on ? 'plain' : 'main')));
+};
+/** What is not as the person was told has its place open, and so has what they changed just now. */
+const START = 'by_itself', startFold = (fresh) => {
+  const { on, came } = state.by_itself, el = fold('Starts by itself', !on ? 'Off' : came ? 'On: whenever you sign in to this computer' : 'It did not start when this was tried', () => startForm());
+  if (stays === START || (on ? !came : fresh)) { stays = null; el.open = true; } return el;
 };
 /** Once it runs: the last code, and everything that can be made one's own, each opened only when it is wanted. */
 const manage = () => {
@@ -340,6 +403,7 @@ const manage = () => {
   };
   tell(state.goes);
   show(title, h('p', { class: 'lead' }, look.name && look.name.toLowerCase() !== kit.name.toLowerCase() ? `${look.name}, with ${kit.name}` : kit.for),
+    fresh && state.by_itself?.came && h('p', { class: 'help' }, 'It runs by itself from now on, also after the computer was off. You can close the window you started it in.'),
     status, state.moved && movedAway(), leftOn(),
     one && device(one),
     firsts.length > 0 && part(`Before ${asks.find(({ before }) => before).before}`, ...firsts),
@@ -349,8 +413,11 @@ const manage = () => {
       extras.map((extra) => { const el = fold(extra.name, extra.half ? 'Not finished' : extra.on ? 'On' : 'Off', () => extraForm(extra)); if (extra.recipe === stays) { stays = null; el.open = true; } return el; }),
       fold('Name, colour and logo', 'What people see at the top of every page.', () => lookForm()),
       fold('Words, stages and lists', 'What things are called, the steps work goes through, and what is checked. An AI writes it from a few words of yours.', () => layoutForm()),
-      kit.customers.length > 0 && fold('A page for your customers', customer_url ? `At ${customer_url}` : book ? 'They have none yet, so you book for them and write down their answers. With an address on the internet, they do both by themselves.' : 'They have none yet, so you write down their answers. With an address on the internet, they answer by themselves.', () => [book && bookingPage(book, ports.customer), addressForm('customer', customer_url, ports.customer, 'The address customers open', `${book ? 'Anybody can book there. ' : ''}Customers open a link from you, look at the pictures and answer line by line. That page has a door of its own, and only that door goes on the internet.`)].filter(Boolean)),
-      fold('A safe address for the shop’s phones', staff_url.startsWith('https:') ? `At ${staff_url}` : `Now ${staff_url}, which is not https. With https nobody can read along or pass for somebody else, and the camera opens inside the app.`, () => [addressForm('staff', staff_url, ports.staff, 'The address the shop’s phones open', 'Keep this door inside: only for the shop’s own network, or a private one such as Tailscale.'), h('p', { class: 'help' }, 'Phones know the old address, so make everyone a new code afterwards.')])),
+      kit.customers.length > 0 && fold('A page for your customers', customer_url ? `At ${customer_url}` : book ? 'They have none yet, so you book for them and write down their answers. With an address on the internet, they do both by themselves.' : 'They have none yet, so you write down their answers. With an address on the internet, they answer by themselves.', () => [book && bookingPage(book, ports.customer), addressForm('customer', customer_url, 'The address customers open', `${book ? 'Anybody can book there. ' : ''}Customers open a link from you, look at the pictures and answer line by line. That page has a door of its own, and only that door goes on the internet.`,
+        customer_url ? 'Open it once on a phone with its Wi-Fi off: that is how your customers come. With a new address, the links you sent before still lead to the old one.' : 'You have none yet? Below are three ways to get one.'), customerWays(ports.customer)].filter(Boolean)),
+      fold('A safe address for the shop’s phones', staff_url.startsWith('https:') ? `At ${staff_url}` : `Now ${staff_url}, which is not https. With https nobody can read along or pass for somebody else, and the camera opens inside the app.`, () => [addressForm('staff', staff_url, 'The address the shop’s phones open', 'Keep this door inside: only for the shop’s own network, or a private one such as Tailscale.', 'Phones know the old address, so make everyone a new code afterwards.'),
+        h('p', { class: 'help' }, 'It needs a name of yours and a certificate. With Caddy on this computer, this does both:'), caddyText('staff', ports.staff)]),
+      state.by_itself && startFold(fresh)),
     h('div', { class: 'row end' }, button('Close the setup', async (event) => { await does(event.currentTarget, '/close', {}, ({ gone }) => { show(h('h1', {}, 'The setup is closed'), h('p', { class: 'lead' }, gone ? 'It is no longer among the devices in your Recued. The app goes on running.' : 'The app goes on running.'),
       !gone && h('p', { class: 'banner warning', role: 'alert' }, icon('warn'), h('span', {}, 'Recued did not confirm that the setup is off your devices. Look there, under Settings → Devices, and revoke “Workshop setup” if it is still in the list.')), h('p', {}, 'To open it again, run “npm run setup”.'), h('div', { class: 'row' }, h('a', { class: 'button main', href: '/' }, 'Open the app'))); }); })));
   // While the app gets nothing, the page looks again, and changes only what says so. That does not keep the page open.

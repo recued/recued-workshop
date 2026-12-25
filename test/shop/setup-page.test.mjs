@@ -1,12 +1,14 @@
 /** What the setup page says when something does not work, in a browser, with a made-up Recued that does as it is told. Nobody may read there that
  *  something is over, off or ready when it is not. `install.test.mjs` goes the way where all works, with a real one. */
 import assert from 'node:assert/strict';
-import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, afterEach, it } from 'node:test';
 import { OwnerError } from '../../app/server/owner.mjs';
 import { codeOn, fits, makeDevice, says as saysSoon } from '../helpers/browser.mjs';
-import { HERE, KIT, THERE, endAll, standInOf, start } from '../helpers/setup.mjs';
+import { HERE, KIT, THERE, endAll, makeComputer, standInOf, start } from '../helpers/setup.mjs';
+import { makeStandInTailscale } from '../helpers/tailscale.mjs';
 
 const desk = makeDevice({ size: 'desk' });
 /** This Recued answers at once, so nothing here takes long. */
@@ -62,6 +64,24 @@ it('⛔ a first day that was half filled in is not called nothing', async () => 
 it('⛔ with a damaged list it does not say that all it had made is off again', async () => {
   const { at, page } = await opened(); writeFileSync(join(at.folder, 'unfinished.json'), '[{"recued":'); at.owner.onRun = () => ({ success: false, errors: [{ message: 'No counter today.' }] }); await page.click('.pick-kit >> text=Queue Desk'); await page.click('.go .button');
   await says(page, 'No counter today.', '.banner'); await says(page, 'lost track', '.device'); await none(page, 'are turned off again'); await fits(page, 'a failed try with a damaged list');
+});
+it('⛔ starting by itself is listed before the press, and what did not work when it was tried is open afterwards, and says so', async () => {
+  const computer = makeComputer({ comes: false, asks: ['background', 'folder', 'network'] }), { at, page } = await opened({ more: { starter: computer.starter, by_itself: true, said: '/there/app.log' } }), own = page.locator('.fold', { hasText: 'Starts by itself' }); await says(page, 'Starts the app whenever you sign in to this computer.', '.does'); await says(page, 'Allow that, or move that folder', '.does'); await fits(page, 'before the press');
+  await page.click('.go .button'); await page.locator('.code').waitFor(); assert.equal(await own.getAttribute('open'), ''); await says(page, 'It did not start when this was tried', '.fold summary'); await says(page, 'Login Items & Extensions', '.fold .banner'); await none(page, 'You can close the window'); await fits(page, 'it did not start');
+  computer.comes = true; await press(page, 'Try again', '.fold'); await says(page, 'Turned on'); await says(page, 'On: whenever you sign in to this computer', '.fold summary'); assert.equal(await own.getAttribute('open'), ''); await says(page, 'What it has to say is in /there/app.log.', '.fold'); await fits(page, 'it starts by itself');
+  await press(page, 'Turn it off', '.fold'); await says(page, 'Turned off'); await says(page, 'The app still runs, until “npm stop”', '.fold'); computer.refuses = 'Unit is masked.'; await press(page, 'Turn it on', '.fold'); await says(page, 'This computer did not let the app do that. It says: Unit is masked.'); assert.equal(computer.on, false);
+  // One that works needs no word more than that.
+  const good = makeComputer(), other = await start({ shop: () => running(), more: { starter: good.starter } }); await page.goto(other.link()); await page.click('.go .button'); await page.locator('.code').waitFor(); await says(page, 'You can close the window you started it in.', '.help'); assert.equal(await own.getAttribute('open'), null); assert.ok(at.logged.length >= 0);
+});
+it('⛔ an address for customers: the page goes the way with whoever has no name of their own, and says what is on only when it is', async (t) => {
+  if (process.platform === 'win32') { t.skip('its stand-in is a script'); return; }
+  const folder = mkdtempSync(join(tmpdir(), 'shop-setup-')), funnel = makeStandInTailscale(folder, { gone: true }), { at, page } = await installed({ folder, more: { tailscale: funnel.tailscale } }), url = () => at.settings.current.customer_url, { port } = at.settings.current.customer_listen;
+  const open = async (title) => { await fold(page, 'A page for your customers'); await page.locator('.fold .fold', { hasText: title }).locator('summary').click(); }, way = page.locator('.fold .fold', { hasText: 'With Tailscale' }).locator('.fold-body'), tap = (name) => way.locator('button', { hasText: name }).click();
+  await open('With Tailscale'); await says(page, 'There is no Tailscale on this computer yet.', '.banner'); assert.equal(await way.locator('a').getAttribute('href'), 'https://tailscale.com/download'); await fits(page, 'no Tailscale'); funnel.set({ gone: false, state: 'NeedsLogin' }); await tap('Look again'); await says(page, 'nobody is signed in there', '.banner');
+  funnel.set({ state: 'Running', allowed: false }); await tap('Look again'); await tap('Get an address'); await says(page, 'allow Funnel first', '.banner'); assert.equal(await way.locator('a', { hasText: 'Open its page' }).getAttribute('href'), funnel.link); assert.equal(url(), ''); await fits(page, 'Funnel has to be allowed'); funnel.set({ allowed: true });
+  await tap('Try again'); await says(page, `At ${funnel.url}`, '.fold summary'); assert.equal(url(), funnel.url); await open('With Tailscale'); await says(page, `It is on, at ${funnel.url}.`, '.fold .fold'); await says(page, 'Wi-Fi off', '.fold'); await fits(page, 'it is on');
+  await tap('Turn it off'); await says(page, 'stop working', 'dialog'); await press(page, 'Cancel', 'dialog'); assert.equal(url(), funnel.url); await tap('Turn it off'); await press(page, 'Turn it off', 'dialog'); await says(page, 'Turned off'); assert.equal(url(), '');
+  await open('With Cloudflare'); assert.equal(await page.locator('.fold .fold', { hasText: 'With Cloudflare' }).locator('.command').textContent(), `http://127.0.0.1:${port}`); await page.locator('.fold .fold', { hasText: 'With Caddy' }).locator('summary').click(); await says(page, 'lead the ports 80 and 443 to this computer', '.does'); await says(page, `reverse_proxy 127.0.0.1:${port}`, '.command'); await fits(page, 'the ways with a name of one’s own');
 });
 it('⛔ closed, it says that it is off the owner’s devices only when Recued confirmed that', async () => {
   const { at, page } = await installed(); at.owner.failOn(1, { gone: true }); await press(page, 'Close the setup'); await says(page, 'The setup is closed', 'h1'); await says(page, 'did not confirm', '.banner'); await none(page, 'no longer among the devices'); await fits(page, 'closed, and not confirmed'); at.owner.back();

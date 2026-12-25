@@ -46,13 +46,15 @@ for you alone. **Choose your industry and press Install.** The page says beforeh
 - It makes a key for the screens, one for customers' pages if the industry has them, and yours. It lists what each can run, and nothing
   else is on. Those run without asking you first.
 - It opens the app to phones on the shop's own network.
+- It has this computer start the app by itself from then on. The page has a switch to turn that off.
 
 If it stops halfway, press again. The keys it had made are turned off, at once or as soon as Recued answers, and the page names any that is
 still on. The packs stay, with anything the install had filled in for the first day. That does no harm: the next press goes on with them.
 
 Then scan the code with your phone. That is all: there is nothing else to fill in before the first car, or the first number.
 
-The app runs as long as its window is open. After the computer was off, start it again with `npm start`: every phone is still signed in.
+**From then on the app starts by itself,** as soon as you sign in to this computer, and needs no window: you can close the one you started
+it in. Every phone stays signed in. In the app's folder, `npm stop` ends it, and `npm start` starts it again.
 
 ## Make it yours
 
@@ -67,6 +69,7 @@ The app runs as long as its window is open. After the computer was off, start it
 | **Words, stages and lists** | You say what should be different, any AI chat writes it, and you look at it before anyone else does |
 | **A page for your customers** | An address on the internet, so that customers book and answer by themselves. Without one you do both for them |
 | **A safe address for the shop's phones** | https, so that nobody on the network can read along and the camera opens inside the app |
+| **Starts by itself** | Whether this computer starts the app when you sign in, and whether that worked when it was tried |
 
 **Never let two people share a code.** It is what says who did something. A tablet that several people use is one person, such as
 "Counter".
@@ -92,6 +95,21 @@ itself can never do more than they can.
 The settings are in `~/.recued-workshop/config.json`, which only you can read. `WORKSHOP_CONFIG` names another place. Its `secret` closes
 the staff's cookies and makes the customers' links. Keep it: a new one ends every link that was sent and signs out every phone.
 
+## Starting by itself
+
+The computer starts the app as soon as you sign in to the account you installed it in, as it does with Recued.
+
+| | |
+|:--|:--|
+| **A Mac** | tells you that “node” can run in the background: that is this app. It may also ask whether “node” may open the app's folder, if that is in Documents, Desktop or Downloads, and whether it may find devices on your network, if Recued is on another computer. Allow both, or the app does not start, or does not reach Recued |
+| **Windows** | has it in its Startup folder, as “Recued Workshop” |
+| **Linux** | has it as a service of your account: `systemctl --user status recued-workshop`. On a computer that nobody signs in to, `sudo loginctl enable-linger $USER` starts it with the computer. Without systemd the app runs as long as its window is open |
+
+- **After an update of the app,** run `npm install` and `npm start` in its folder. The new one takes the place of the one that runs.
+- **After you moved its folder, or changed to another Node.js,** run `npm start` there once. Before you delete the folder, turn this off on
+  the setup page.
+- Without a window, the app writes what it has to say to `app.log`, beside its settings.
+
 ## Who can reach it
 
 The app has two doors, and only one of them is for the internet:
@@ -99,7 +117,7 @@ The app has two doors, and only one of them is for the internet:
 | Door | Port | For |
 |:--|:--|:--|
 | Staff | 8790 | the shop's own network, or a private one such as Tailscale. It refuses everyone else |
-| Customers | 8791 | this computer only, until you put it on the internet. It has the customers' pages and nothing else |
+| Customers | 8791 | this computer only, until you give it an address on the internet. It has the customers' pages and nothing else |
 
 If another program has one of these ports when you install, the app takes the next two that are free.
 
@@ -107,19 +125,46 @@ If another program has one of these ports when you install, the app takes the ne
 network. ⚠ Anyone on that network can read what passes and pass for one of your people. So use a network that customers are not on, and get
 https when you can.
 
-**For https,** each door needs a name of yours and a certificate. With [Caddy](https://caddyserver.com), this does both. The setup page
-shows it with your ports, and tries the address when you save it:
+### An address for your customers
+
+There are three ways to put the customers' door on the internet. The setup page goes them with you, under “A page for your customers”:
+
+| | You need | In your router | Who could read what passes |
+|:--|:--|:--|:--|
+| [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel) | an account there. Its free plan is not meant for a business | nothing | nobody |
+| [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/get-started/) | a name of your own that is managed at Cloudflare | nothing | Cloudflare |
+| [Caddy](https://caddyserver.com) | a name of your own | the ports 80 and 443 have to lead to this computer | nobody |
+
+- **Tailscale is the shortest.** Install it on this computer, sign in, and press “Get an address” on the setup page. The app has it lead
+  visitors to the customers' door and to nothing else. The first time, Tailscale wants you to allow Funnel, and the page has the link. The
+  address ends in `.ts.net` and stays the same. It works while Tailscale runs, so let that start with the computer, too.
+- **Cloudflare:** in its dashboard, under Networking → Tunnels, create a tunnel, and run the command it shows on this computer. Then add a
+  route of the kind “Published application”, with the name customers are to open and `http://127.0.0.1:8791` as its Service URL.
+- **Caddy:** where you got your name, lead it to the internet address of your shop. In your router, lead the ports 80 and 443 to this
+  computer. Some internet providers give a shop no address of its own: then this way does not work. Caddy gets the certificate by itself:
 
 ```
 offers.example.com {
 	reverse_proxy 127.0.0.1:8791
 }
+```
+
+The page tries an address when you save it. Open it once on a phone with its Wi-Fi off, too: that is how your customers come.
+
+### https for the shop's phones
+
+The staff door needs a name of yours and a certificate as well. With Caddy, this does both:
+
+```
 staff.example.com {
 	@outside not remote_ip private_ranges 100.64.0.0/10
 	abort @outside
 	reverse_proxy 127.0.0.1:8790
 }
 ```
+
+Caddy gets the certificate over the ports 80 and 443, so they have to lead to this computer for this name too. Whoever comes from outside
+gets no answer all the same. That is also so when a tunnel leads to this door by mistake: the app looks at whom a request was made for.
 
 Recued's own door stays closed to the internet. Nothing here needs it open.
 

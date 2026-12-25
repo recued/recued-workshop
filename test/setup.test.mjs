@@ -9,12 +9,13 @@ import { afterEach, describe, it } from 'node:test';
 import { readConfig } from '../app/server/config.mjs';
 import { turnOff } from '../app/server/install.mjs';
 import { mergeLayout } from '../app/server/layout.mjs';
-import { isThisApp } from '../app/server/main.mjs';
+import { appAt } from '../app/server/main.mjs';
 import { OwnerError } from '../app/server/owner.mjs';
 import { leavePass } from '../app/server/pass.mjs';
 import { makeSecrets } from '../app/server/secrets.mjs';
 import { makeOwner } from './helpers/owner.mjs';
-import { ALL_THREE, blocked, endAll, FORMS, HERE, keyOf, KIT, MARKET, MINUTE, NEW, passOf, slowly, standInOf, start, THERE, until } from './helpers/setup.mjs';
+import { makeStandInTailscale } from './helpers/tailscale.mjs';
+import { ALL_THREE, blocked, endAll, FORMS, HERE, keyOf, KIT, makeComputer, MARKET, MINUTE, NEW, passOf, slowly, standInOf, start, THERE, until } from './helpers/setup.mjs';
 import { PRICES, RATES } from '../industries/auto-repair/usual.mjs';
 import { isClosed } from './helpers/strangers.mjs';
 
@@ -25,7 +26,7 @@ describe('who the page opens for', () => {
   it('⛔ whoever has not shown that they are the owner learns nothing and can do nothing', async () => {
     const at = await start({ config: BEN }), page = at.page(), only = { ok: false, why: 'closed', installed: true };
     assert.deepEqual(await page.ask(''), only); await at.open(); for (const token of ['', 'made-up', 'é'.repeat(32)]) { page.token = encodeURIComponent(token); for (const path of ['', '/ask?i=0', '/layout']) assert.deepEqual(await page.ask(path), only, path); }
-    for (const path of ['/recued', '/install', '/tidy', '/person', '/code', '/off', '/moved', '/hide', '/extra', '/ask', '/look', '/logo', '/layout', '/layout/do', '/layout/allow', '/address', '/screens', '/looked', '/close']) assert.deepEqual(await page.ask(path, { contract_id: 'c1', kit: 'auto-repair' }), only, path);
+    for (const path of ['/recued', '/install', '/tidy', '/person', '/code', '/off', '/moved', '/hide', '/by-itself', '/tailscale', '/extra', '/ask', '/look', '/logo', '/layout', '/layout/do', '/layout/allow', '/address', '/screens', '/looked', '/close']) assert.deepEqual(await page.ask(path, { contract_id: 'c1', kit: 'auto-repair' }), only, path);
     assert.deepEqual([at.paired, at.asked, at.owner.calls], [[], 0, []]);
   });
   it('⛔ before the install no code opens it: anybody’s Recued could give one', async () => {
@@ -51,8 +52,8 @@ describe('who the page opens for', () => {
   it('⛔ a program that only says it is this app is not believed, nor one that passes the question on', async () => {
     const at = await start(), other = mkdtempSync(join(tmpdir(), 'shop-other-')), relay = createServer((req, res) => { void (async () => { const reply = await fetch(`http://127.0.0.1:${at.port}${req.url}`); res.end(await reply.text()); })(); }); await new Promise((done) => { relay.listen(0, '127.0.0.1', done); });
     try {
-      at.pass(); assert.equal(await isThisApp(at.port, at.folder), true); assert.equal(await isThisApp(relay.address().port, at.folder), false, 'passed on'); assert.equal(await isThisApp(1, at.folder), false, 'nobody there');
-      leavePass(other, at.port); assert.equal(await isThisApp(at.port, other), false, 'another one’s settings'); await at.open(); assert.equal(await isThisApp(at.port, at.folder), false, 'nothing lies there');
+      at.pass(); assert.deepEqual(await appAt(at.port, at.folder), { port: at.port, by_itself: false }); assert.equal(await appAt(relay.address().port, at.folder), undefined, 'passed on'); assert.equal(await appAt(1, at.folder), undefined, 'nobody there');
+      leavePass(other, at.port); assert.equal(await appAt(at.port, other), undefined, 'another one’s settings'); await at.open(); assert.equal(await appAt(at.port, at.folder), undefined, 'nothing lies there');
     } finally { relay.closeAllConnections(); relay.close(); rmSync(other, { recursive: true, force: true }); }
   });
   it('⛔ later a code from its own Recued opens it too: on this computer or over https, never where somebody could read along', async () => {
@@ -205,6 +206,27 @@ it('every reason it can give has words on the page', () => {
   // The look at who answers gives two more. Three bring words of their own along, and `page` answers what no page of the app asks.
   for (const why of ['stranger', 'unknown']) given.add(why);
   for (const own of ['other', 'said', 'layout', 'page']) given.delete(own); assert.ok(given.size > 30 && given.has('sent_on') && given.has('port'), [...given].join()); assert.deepEqual([...given].filter((why) => !new RegExp(`\\b${why}: `).test(words)), []);
+});
+
+describe('starting by itself', () => {
+  const on = (computer, more = {}) => start({ more: { starter: computer.starter, ...more } }), LAST = ['app', 'by_itself'];
+  it('⛔ the page says so before the press, and the press tries it once the app runs', async () => {
+    const computer = makeComputer({ asks: ['background'] }), at = await on(computer), page = await at.open(); assert.deepEqual((await page.ask('')).by_itself, { on: false, came: false, asks: ['background'] }); assert.equal(computer.tried, 0);
+    const { work, by_itself, said } = await at.press(page); assert.deepEqual([work.done, work.at, work.steps.slice(-2)], [true, 'by_itself', LAST]); assert.deepEqual(by_itself, { on: true, came: true, asks: ['background'] }); assert.equal(said, null, 'it has a window'); assert.equal(at.begun.length, 1);
+  });
+  it('⛔ a computer that does not do it undoes nothing of the install, and the page does not say that it works', async () => {
+    for (const [how, is] of [[{ refuses: 'EACCES: permission denied' }, { on: false, came: false, asks: [] }], [{ comes: false }, { on: true, came: false, asks: [] }]]) {
+      const at = await on(makeComputer(how)), { work, by_itself, device } = await at.press(await at.open()); assert.equal(work.done, true); assert.deepEqual(by_itself, is); assert.equal(device.name, 'Owner'); assert.deepEqual(at.names(), ALL_THREE); assert.equal(at.logged.some((line) => line.includes('EACCES')), 'refuses' in how);
+    }
+  });
+  it('⛔ a failed install puts nothing on the computer’s list', async () => { const computer = makeComputer(), at = await on(computer), page = await at.open(); at.owner.failOn(6, { gone: true }); assert.equal((await at.press(page)).work.done, undefined); assert.equal(computer.tried, 0); });
+  it('it is turned off and on again on the page, which hears the computer’s own words when that fails', async () => {
+    const computer = makeComputer(), at = await on(computer, { by_itself: true, said: '/there/app.log' }), { page, said } = await at.installed(); assert.equal(said.said, '/there/app.log'); assert.deepEqual(await page.ask('/by-itself', { on: false }), { ok: true }); assert.equal((await page.ask('')).by_itself.on, false);
+    computer.refuses = 'Unit is masked.'; assert.deepEqual(await page.ask('/by-itself', { on: true }), { ok: false, why: 'no_list', say: 'Unit is masked.', unfinished: [] }); computer.refuses = undefined; assert.equal((await page.ask('/by-itself', { on: true })).ok, true); assert.deepEqual((await page.ask('')).by_itself, { on: true, came: true, asks: [] });
+  });
+  it('a computer that keeps no such list is not spoken of', async () => {
+    for (const more of [{}, { starter: { can: async () => false } }]) { const at = await start({ more }), { page, said } = await at.installed(); assert.ok(!('by_itself' in said)); assert.equal(said.work.at, 'app'); assert.ok(!said.work.steps.includes('by_itself')); assert.equal((await page.ask('/by-itself', { on: true })).why, 'other'); }
+  });
 });
 
 describe('people and screens', () => {
@@ -447,6 +469,16 @@ describe('making it yours', () => {
     for (const url of ['https://staff.example', 'https://blog.example']) assert.equal((await page.ask('/address', { door: 'customer', url })).why, 'other_door', url); assert.deepEqual(now(), [STAFF, '']);
     assert.equal((await page.ask('/address', { door: 'customer', url: 'https://offers.example/some/page' })).ok, true); assert.deepEqual(now(), [STAFF, 'https://offers.example']); assert.equal((await page.ask('/address', { door: 'staff', url: 'https://nobody.example', sure: true })).ok, true); assert.deepEqual(now(), ['https://nobody.example', 'https://offers.example']);
     assert.equal((await page.ask('/address', { door: 'customer', url: '' })).ok, true); assert.equal(now()[1], '');
+  });
+  it('⛔ an address from Tailscale is saved as soon as it is on, says whether it answers yet, and goes when it is turned off', { skip: process.platform === 'win32' }, async () => {
+    let answers = true; const folder = mkdtempSync(join(tmpdir(), 'shop-setup-')), funnel = makeStandInTailscale(folder), at = await start({ folder, get: async (url) => { const { origin, searchParams } = new URL(url); if (!answers || origin !== funnel.url) throw new Error('nobody'); return { json: async () => ({ here: makeSecrets(at.settings.current.secret).here('customer', searchParams.get('n')) }) }; }, more: { tailscale: funnel.tailscale } }), { page } = await at.installed(), now = () => readConfig(at.file).customer_url, { port } = at.settings.current.customer_listen;
+    assert.deepEqual(await page.ask('/tailscale'), { ok: true, url: null, port }); assert.deepEqual(await page.ask('/tailscale', { on: true }), { ok: true, url: funnel.url, answers: true }); assert.equal(now(), funnel.url); assert.deepEqual(funnel.told(), [`funnel --bg --yes --https=443 http://127.0.0.1:${port}`], 'the customers’ door, and no other');
+    assert.equal((await page.ask('/tailscale')).url, funnel.url); assert.deepEqual(await page.ask('/tailscale', { on: false }), { ok: true }); assert.deepEqual([now(), (await page.ask('/tailscale')).url], ['', null]);
+    answers = false; assert.deepEqual(await page.ask('/tailscale', { on: true }), { ok: true, url: funnel.url, answers: false }); assert.equal(now(), funnel.url, 'its name takes some minutes to be known');
+    // An address of the shop's own stays when this one is turned off.
+    await page.ask('/address', { door: 'customer', url: 'https://offers.example', sure: true }); await page.ask('/tailscale', { on: false }); assert.equal(now(), 'https://offers.example');
+    funnel.set({ allowed: false }); assert.deepEqual(await page.ask('/tailscale', { on: true }), { ok: false, why: 'funnel_allow', say: funnel.link, unfinished: [] }); assert.equal(now(), 'https://offers.example', 'nothing was turned on, so nothing is saved'); funnel.set({ gone: true }); assert.equal((await page.ask('/tailscale')).why, 'no_tailscale');
+    const without = await start(), { page: other } = await without.installed(); for (const body of [undefined, { on: true }, { on: false }]) assert.equal((await other.ask('/tailscale', body)).why, 'no_tailscale');
   });
   it('a computer that got another address says so, and the phones’ codes lead there once the owner agrees', async () => {
     const { at, page } = await whole(), now = () => { const { staff_url, staff_listen } = readConfig(at.file); return [staff_url, staff_listen]; }; assert.equal((await page.ask('')).moved, undefined); assert.equal((await page.ask('/moved', {})).ok, true); assert.equal(now()[0], 'http://192.168.1.5:8790');

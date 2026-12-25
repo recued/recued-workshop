@@ -377,6 +377,7 @@ label.offer-line { cursor: pointer; }
 .pick-kit input { flex: none; width: 1.2rem; height: 1.2rem; margin: .15rem 0 0; accent-color: var(--accent); }
 .does { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; overflow-wrap: anywhere; padding-left: 1.4rem; list-style: decimal; }
 .does .help { display: block; }
+.does a { color: var(--accent-text); }
 /* The press stays in view, however long the list of what it does is. */
 .go { position: sticky; bottom: calc(var(--gap) * -5); z-index: 1; display: grid; justify-items: start; gap: .5rem; padding: 1rem 0; background: linear-gradient(transparent, var(--color-background-secondary) 1rem); }
 .steps { display: grid; gap: .7rem; }

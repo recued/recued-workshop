@@ -25,9 +25,10 @@ const MINUTE = 60_000, OPEN_FOR = 15 * MINUTE;
 const originOf = (typed) => { try { const { protocol, origin } = new URL(exactly(/^https?:\/\//i.test(typed) ? typed : `http://${typed}`)); return /^https?:$/.test(protocol) ? origin : null; } catch { return null; } };
 
 /** `settings.current` is the app's own settings, or null before it is set up. `begin` starts the app with new ones, also in the place of one
- *  that runs. */
+ *  that runs, and `end` ends this program. `starter` puts it on the computer's list of what it starts, `by_itself` says that it was started by
+ *  that, and `said` is the file it then writes to. */
 export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = () => null, format = '', ports = { staff: 8790, customer: 8791 }, pictures = join(homedir(), 'Shop pictures'),
-  local = findRecued(), askCode = codeFrom, pair = pairOwner, address = addressHere, get = fetch, now = Date.now, standIns = makeStandIns({ now }), log = () => {} }) => {
+  local = findRecued(), askCode = codeFrom, pair = pairOwner, address = addressHere, get = fetch, now = Date.now, standIns = makeStandIns({ now }), log = () => {}, starter = null, tailscale = null, by_itself = false, said = null, end = () => {} }) => {
   const folder = dirname(file), unfinished = makeUnfinished(join(folder, 'unfinished.json'));
   /** The one open page: its token, the line to Recued once there is one, what is under way, and the code last made for a device. */
   let open = null;
@@ -154,6 +155,8 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
         // It is installed now, whatever is left of an earlier try.
         await tidy(one).catch(() => undefined); await codeFor(one, you.key, 'Owner', 'phone');
       });
+      // The app runs. Whether it also starts by itself undoes nothing: the page says so when it does not.
+      if (work.steps.includes('by_itself')) { work.at = 'by_itself'; await starter.on().catch((error) => log(`It could not be put on this computer’s list: ${error.message}`)); }
       work.done = true;
     } catch (error) {
       if (!(error instanceof OwnerError)) log(`The install stopped: ${error?.stack ?? error}`);
@@ -180,10 +183,13 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
   };
   /** What the app gets from Recued now. It goes on trying by itself, and it can show something once it has the industry's layout. */
   const goes = () => { const now = shop(); if (now === null) return 'stopped'; const { recued } = now.status(); return recued === 'ok' && !now.layouts().has(kitNow().layout) ? 'no_layout' : recued; };
-  const yours = makeYours({ settings, kitNow, shop, format, folder, get, save });
+  const yours = makeYours({ settings, kitNow, shop, format, folder, get, save, tailscale });
 
+  const canStart = async () => (await starter?.can()) === true;
+  /** Whether it starts by itself, whether that worked when it was tried, and what the computer may ask about it. */
+  const startNow = async () => (await canStart() ? { by_itself: { on: starter.isOn(), came: starter.has(), asks: starter.asks(settings.current?.recued) } } : {});
   const stateOf = async (one) => {
-    const kit = kitNow(), { work } = one, always = { recued: { here: local !== null, connected: one.owner?.open() === true, url: one.url }, work, ...leftNow(one) };
+    const kit = kitNow(), { work } = one, always = { recued: { here: local !== null, connected: one.owner?.open() === true, url: one.url }, work, said, ...await startNow(), ...leftNow(one) };
     if (settings.current === null) { const network = await address(); return { ...always, kits: kits.map(planOf), pictures, network: network === null ? null : `http://${network}:${ports.staff}` }; }
     const { people = [], staff_url, customer_url, staff_listen, customer_listen } = settings.current;
     return { ...always, device: shownNow(one), installed: true, moved: await movedTo(), moving: one.moving, ...(kit ? { kit: planOf(kit), goes: goes() } : {}), staff_url, customer_url, ports: { staff: staff_listen.port, customer: customer_listen.port },
@@ -197,7 +203,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
       const kit = kits.find((each) => each.id === id);
       if (settings.current !== null) throw new OwnerError('already');
       if (kit === undefined) throw new OwnerError('industry');
-      one.work = { running: true, kit: id, at: 'connect', steps: ['connect', 'recued', 'packs', 'screens', ...(kit.keys.customers.length > 0 ? ['customers'] : []), 'you', ...(kit.first.length > 0 ? ['first'] : []), 'app'] };
+      one.work = { running: true, kit: id, at: 'connect', steps: ['connect', 'recued', 'packs', 'screens', ...(kit.keys.customers.length > 0 ? ['customers'] : []), 'you', ...(kit.first.length > 0 ? ['first'] : []), 'app', ...(await canStart() ? ['by_itself'] : [])] };
       one.running = run(one, kit); return {};
     },
     /** Turns off what something that stopped halfway left on. A line to Recued does that by itself, as soon as there is one. */
@@ -271,6 +277,12 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
       if (on !== true && fetches !== undefined) await letOut(owner);
       save({ extras: [...others, ...(on === true ? [recipe] : [])], halfway: half }); return {};
     },
+    /** Whether this computer starts the app when somebody signs in. What runs now goes on either way. */
+    'POST /api/setup/by-itself': async (_one, { on }) => {
+      installed(); if (!await canStart()) throw new OwnerError('other');
+      try { await (on === true ? starter.on() : starter.off()); } catch (error) { throw new OwnerError('no_list', error.message); }
+      return {};
+    },
     /** The code was scanned, or is not wanted any more. */
     'POST /api/setup/hide': async (one) => { hide(one); return {}; },
     'POST /api/setup/close': async () => { await leave(); return { gone: behind.length === 0 }; },
@@ -280,10 +292,12 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
   const route = async (req, res, url) => {
     const name = `${req.method} ${url.pathname}`;
     // `npm run setup` asks this before it sends a browser here.
-    if (name === 'GET /api/setup/here') return json(res, 200, { here: proofOf(folder, req.socket.localPort, url.searchParams.get('n'), now) });
+    if (name === 'GET /api/setup/here') { const here = proofOf(folder, req.socket.localPort, url.searchParams.get('n'), now); return json(res, 200, here === undefined ? {} : { here, by_itself }); }
     const body = req.method === 'POST' ? await jsonOf(req, 600_000) : {}; let one = null;
     try {
       if (name === 'POST /api/setup/open') return await enter(req, res, body);
+      // `npm stop`, and `npm start` before it starts the app anew: whoever can read the pass is this account.
+      if (name === 'POST /api/setup/end') { if (!takePass(folder, body.pass, now)) throw new OwnerError('pass'); json(res, 200, { ok: true }); end(); return undefined; }
       one = mine(req, url.searchParams.has('by_itself'));
       if (one === null) return json(res, 200, { ok: false, why: 'closed', installed: settings.current !== null });
       if (name === 'GET /api/setup') return json(res, 200, { ok: true, ...(await stateOf(one)) });

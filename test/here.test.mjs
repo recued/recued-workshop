@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
-import { addressHere, isNear } from '../app/server/network.mjs';
+import { addressHere, isInside, isNear } from '../app/server/network.mjs';
 import { pairOwner } from '../app/server/owner.mjs';
 import { codeFrom, findRecued } from '../app/server/recued.mjs';
 import { asStrangers } from './helpers/strangers.mjs';
@@ -17,6 +17,11 @@ describe('the shop’s network', () => {
   it('⛔ takes this computer and private networks for the shop, and nothing else', () => {
     for (const near of ['127.0.0.1', '::1', '::ffff:127.0.0.1', '10.1.2.3', '172.16.0.9', '172.31.255.1', '192.168.1.44', '::ffff:192.168.1.44', '169.254.3.4', '100.100.20.3', 'fe80::1c2:3ff%en0', 'fd12:3456::1']) assert.equal(isNear(near), true, near);
     for (const far of ['8.8.8.8', '172.32.0.1', '192.169.0.1', '100.128.0.1', '11.0.0.1', '::ffff:8.8.8.8', '2001:db8::1', '', undefined, 'nonsense']) assert.equal(isNear(far), false, String(far));
+  });
+  it('⛔ what passes on a request from far away does not make it near', () => {
+    const asks = (remoteAddress, named) => isInside({ socket: { remoteAddress }, headers: named === undefined ? {} : { 'x-forwarded-for': named } });
+    for (const [from, named] of [['127.0.0.1'], ['127.0.0.1', ''], ['127.0.0.1', '192.168.1.9'], ['::ffff:127.0.0.1', '100.100.20.3'], ['192.168.1.2', 'fd12:3456::1, 10.0.0.4']]) assert.equal(asks(from, named), true, `${from} for ${named}`);
+    for (const [from, named] of [['203.0.113.7'], ['203.0.113.7', '192.168.1.9'], ['127.0.0.1', '203.0.113.7'], ['127.0.0.1', '192.168.1.9, 203.0.113.7'], ['192.168.1.2', '203.0.113.7,192.168.1.3'], ['127.0.0.1', 'unknown'], ['127.0.0.1', '2001:db8::1'], [undefined, '10.0.0.4'], [undefined]]) assert.equal(asks(from, named), false, `${from} for ${named}`);
   });
   const on = (address, more = {}) => ({ address, family: 'IPv4', internal: false, ...more });
   it('finds the address phones can use, and passes over what programs made for themselves', async () => {

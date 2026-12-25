@@ -26,7 +26,7 @@ const HOURS = ['06:00', '06:30', '07:00', '07:30', '08:00', '08:30', '09:00', '0
 /** The time of day a schedule in Recued has, where it has one: the owner can give it any there. */
 const timeOf = (cron) => { const [minute, hour] = cron.split(' '); return /^\d+$/.test(minute) && /^\d+$/.test(hour) ? `${hour.padStart(2, '0')}:${minute.padStart(2, '0')}` : undefined; };
 
-export const makeYours = ({ settings, kitNow, shop, format, folder, save, get = fetch }) => {
+export const makeYours = ({ settings, kitNow, shop, format, folder, save, tailscale, get = fetch }) => {
   const layoutNow = () => shop()?.layouts().get(kitNow().layout)?.layout ?? kitNow().pack.layout;
   const rowOf = (line) => savedNow(line, kitNow(), { pack: 'shop-app', entity: 'layout', id: kitNow().layout });
   const change = (line, action, more = {}) => runAsOwner(line, kitNow(), 'change-shop-layout', { layout: kitNow().layout, action, ...more });
@@ -83,10 +83,12 @@ export const makeYours = ({ settings, kitNow, shop, format, folder, save, get = 
   const shown = (found) => found.map(({ who, name }) => ({ who, name }));
 
   /** Whether an address leads to the door it should. Each door proves itself with the app's secret, so nothing else can pass for it. */
-  const reaches = async (origin, door) => {
+  const reaches = async (origin, door, ms = 8000) => {
     const n = randomBytes(12).toString('hex');
-    try { const said = await (await get(`${origin}/here?n=${n}`, { redirect: 'manual', signal: AbortSignal.timeout(8000) })).json(); return said.here === makeSecrets(settings.current.secret).here(door, n) ? 'yes' : 'other'; } catch { return 'no'; }
+    try { const said = await (await get(`${origin}/here?n=${n}`, { redirect: 'manual', signal: AbortSignal.timeout(ms) })).json(); return said.here === makeSecrets(settings.current.secret).here(door, n) ? 'yes' : 'other'; } catch { return 'no'; }
   };
+  /** This computer's Tailscale, and the door it is asked about: never another one. */
+  const funnel = () => { if (tailscale === null) throw new OwnerError('no_tailscale'); const { port } = settings.current.customer_listen; return { port, look: () => tailscale.look(port), on: () => tailscale.on(port), off: () => tailscale.off(port) }; };
   const addressOf = (typed) => { try { const { protocol, origin } = new URL(typed); return protocol === 'https:' ? origin : null; } catch { return null; } };
 
   const api = {
@@ -169,6 +171,13 @@ export const makeYours = ({ settings, kitNow, shop, format, folder, save, get = 
       save({ [`${door}_url`]: origin });
       // The code on the screen leads to the old address.
       if (door === 'staff') hide(); return {};
+    },
+    /** The address that Tailscale has for the customers' door, or none: whether it is on is Tailscale's to say, whatever address was saved here. */
+    'GET /api/setup/tailscale': async () => { const { look, port } = funnel(); return { url: await look() ?? null, port }; },
+    'POST /api/setup/tailscale': async ({ body: { on } }) => {
+      const its = funnel(); if (on !== true) { const was = await its.look(); await its.off(); if (was === settings.current.customer_url) save({ customer_url: '' }); return {}; }
+      // It is on now, so it is the address, also before it answers: Tailscale gets its certificate when the first one asks, and its name takes some minutes to be known.
+      const url = await its.on(); save({ customer_url: url }); return { url, answers: await reaches(url, 'customer', 20_000) === 'yes' };
     },
   };
   /** Where the layout has a page on which anybody can book, its address is the customers' own, and the code is there to be printed. */

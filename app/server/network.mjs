@@ -11,6 +11,9 @@ NEAR.addAddress('::1', 'ipv6'); NEAR.addSubnet('fe80::', 10, 'ipv6'); NEAR.addSu
 
 /** Whether a request comes from this computer or its own network. */
 export const isNear = (address = '') => { const plain = address.replace(/^::ffff:/i, '').replace(/%.*$/, ''); return plain !== '' && NEAR.check(plain, isIPv4(plain) ? 'ipv4' : 'ipv6'); };
+/** Whether it was made there too. What passes requests on, on this computer or in its network, says for whom: whatever somebody has led here from the
+ *  internet, by mistake or not, comes from near and was made far away. */
+export const isInside = ({ socket, headers }) => [socket.remoteAddress ?? '', ...String(headers['x-forwarded-for'] ?? '').split(',').map((one) => one.trim()).filter(Boolean)].every((one) => isNear(one));
 
 /** Whether a port of this computer is free: nothing answers there. */
 export const nobodyAt = (port) => new Promise((done) => { const socket = connect({ port, host: '127.0.0.1', timeout: 1500 }), say = (free) => () => { socket.destroy(); done(free); }; socket.once('connect', say(false)); socket.once('timeout', say(false)); socket.once('error', say(true)); });
