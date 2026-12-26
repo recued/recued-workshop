@@ -44,6 +44,9 @@ describe('the line all calls go through', () => {
     const untold = { q: 20, w: 10 }, of = (header) => { const { q, w } = limitIn(header); return { q, w }; };
     assert.deepEqual(['"key";q=600;w=60', '"address";q=20;w=10, "key";q=60;w=60', '"key";q=60;w=60, "address";q=30;w=5'].map(of), [{ q: 600, w: 60 }, { q: 20, w: 10 }, { q: 30, w: 5 }]);
     for (const said of [null, undefined, '', 'nonsense', '"key";q=0;w=60', '"key";q=600;w=0', '"key";q=600', '"other";q=9;w=1']) assert.deepEqual(of(said), untold, `${said}`);
+    // Where the owner allows a key less than the old door allowed the whole app, the app, with its many keys, is no slower than it was.
+    for (const said of ['"key";q=60;w=60', '"key";q=120;w=60', '"key";q=1;w=60']) assert.deepEqual(of(said), untold, said);
+    assert.deepEqual(of('"key";q=121;w=60'), { q: 121, w: 60 });
   });
   it('a door that allows very little still lets the app’s own calls go', async (t) => { const { line, ask, at, pass } = lineOn(t); line.keepTo({ q: 1, w: 1 }); ask('tap', TAP); ask('own', OWN); await pass(3000); assert.ok(at('own') > 900, `${at('own')} ms`); });
   it('⛔ five calls of one key at most are under way, since Recued refuses the sixth, and whoever has another key goes by', async (t) => {

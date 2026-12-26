@@ -5,12 +5,13 @@ import { Withheld, exactly, makeWay } from './listener.mjs';
 
 /** How many calls (`q`) over how many seconds (`w`) Recued's door allows, where it does not say: 20 at once, and then 2 a second. */
 const UNTOLD = { q: 20, w: 10 };
-/** The limit to keep to. From 26.12.15 on Recued names its limits with every answer, in the header `RateLimit-Policy`, and a program on its own
- *  computer may ask far more often. One for the `address` counts all of this app's keys together. Without it each key has a limit of its own,
- *  and the whole app keeps to what one of them may, which is plenty. */
+/** The limit to keep to. From 26.12.15 on Recued names its limits with every answer, in the header `RateLimit-Policy`. One for the `address` counts
+ *  all of this app's keys together. Without it each key has a limit of its own, and the whole app keeps to what one of them may, which is
+ *  plenty. Its owner can make that a small number: then the app, which has many keys, goes at the old pace and no slower. */
 export const limitIn = (header) => {
   const all = [...(header ?? '').matchAll(/"(\w+)";q=(\d+);w=(\d+)/g)].map(([, counted, q, w]) => ({ counted, q: Number(q), w: Number(w) })).filter(({ q, w }) => q > 0 && w > 0);
-  return all.find(({ counted }) => counted === 'address') ?? all.find(({ counted }) => counted === 'key') ?? UNTOLD;
+  const told = (counted) => all.find((one) => one.counted === counted), key = told('key');
+  return told('address') ?? (key !== undefined && key.q / key.w > UNTOLD.q / UNTOLD.w ? key : UNTOLD);
 };
 /** So many calls of one key may be under way at the same time. Each key is made with that number, and Recued refuses the next. */
 export const OF_ONE_KEY = 5;
