@@ -29,7 +29,7 @@ one, and the shop changes what it likes.
 A computer in the shop that stays on, with [Node.js](https://nodejs.org) 22 or newer and Recued on it. Recued has to be
 26.12.26 or newer, and its owner has to have opened it once.
 
-⚠ The packs are not on Recued's marketplace yet. Until they are, the install stops there and says so.
+The setup page takes the packs from [Recued's marketplace](https://recued.com/publishers/recued-workshop) by itself.
 
 ## Set it up
 
