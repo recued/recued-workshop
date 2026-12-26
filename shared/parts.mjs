@@ -9,10 +9,10 @@ export const PUBLISHER = 'recued-workshop';
 export const SHOP = `${PUBLISHER}.shop-app`;
 /** Who publishes Recued's own packs, such as Queue Desk. */
 export const RECUED = 'recued-core';
-/** The oldest Recued the packs work on: whichever comes after 26.12.14. That one would install them and take a car in, and then refuse every
+/** The oldest Recued the packs work on, which has to be one that came out. 26.12.14 would install them and take a car in, and then refuse every
  *  change a member of staff makes to it, once the owner has said "Always" (tried 2026-12-23). With this in the pack it says at the install
  *  that it is too old. */
-export const OLDEST_RECUED = '26.12.15';
+export const OLDEST_RECUED = '26.12.26';
 
 /** Word for word what Recued demands before it gives a recipe over a pack's records to anyone but the owner. It must be in the
  *  first step, and that step may only transform. */

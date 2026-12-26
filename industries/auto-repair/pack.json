@@ -1,6 +1,6 @@
 {
   "manifest_version": 2,
-  "min_recued_version": "26.12.15",
+  "min_recued_version": "26.12.26",
   "slug": "auto-repair",
   "publisher": "recued-workshop",
   "name": "Auto Repair",

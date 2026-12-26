@@ -5,7 +5,7 @@ import { Withheld, exactly, makeWay } from './listener.mjs';
 
 /** How many calls (`q`) over how many seconds (`w`) Recued's door allows, where it does not say: 20 at once, and then 2 a second. */
 const UNTOLD = { q: 20, w: 10 };
-/** The limit to keep to. From 26.12.15 on Recued names its limits with every answer, in the header `RateLimit-Policy`. One for the `address` counts
+/** The limit to keep to. From 26.12.26 on Recued names its limits with every answer, in the header `RateLimit-Policy`. One for the `address` counts
  *  all of this app's keys together. Without it each key has a limit of its own, and the whole app keeps to what one of them may, which is
  *  plenty. Its owner can make that a small number: then the app, which has many keys, goes at the old pace and no slower. */
 export const limitIn = (header) => {

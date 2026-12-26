@@ -26,8 +26,8 @@ one, and the shop changes what it likes.
 
 ## What it needs
 
-A computer in the shop that stays on, with [Node.js](https://nodejs.org) 22 or newer and Recued on it. Recued has to be newer than
-26.12.14, and its owner has to have opened it once.
+A computer in the shop that stays on, with [Node.js](https://nodejs.org) 22 or newer and Recued on it. Recued has to be
+26.12.26 or newer, and its owner has to have opened it once.
 
 ⚠ The packs are not on Recued's marketplace yet. Until they are, the install stops there and says so.
 
@@ -264,7 +264,6 @@ a block that every industry can use.
 - **The app and the packs go together.** The app sends what a recipe asks for, so a recipe that asks for something new needs the
   app that sends it.
 - **Each pack names the oldest Recued it works on** (`OLDEST_RECUED` in `shared/parts.mjs`), and an older one refuses to install it.
-  26.12.15 stands for whichever comes after 26.12.14.
 - ⚠ **They go to the marketplace under the name `recued-workshop`,** and that has to stay: a shop's records are kept under the
   publisher's name.
 
