@@ -183,7 +183,7 @@
       "skip_when": "{{step.already}} equal true",
       "args": {
         "id": "{{step.ticket.record.id}}",
-        "expected_version": 5,
+        "expected_version": 6,
         "expected_revision": "{{step.ticket.record._record.revision}}",
         "set": {
           "status": "waiting"

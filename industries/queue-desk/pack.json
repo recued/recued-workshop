@@ -28,7 +28,7 @@
     {
       "type": "pack",
       "slug": "queue-desk",
-      "min_version": 5
+      "min_version": 6
     },
     {
       "type": "pack",

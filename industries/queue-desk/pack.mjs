@@ -14,7 +14,7 @@ const SLUG = 'queue-desk-staff';
 const INDUSTRY = 'queue-desk';
 const DESK = `${RECUED}.${INDUSTRY}`;
 /** The version of Queue Desk whose rows these recipes were written for: each change names it. */
-const WRITTEN_FOR = 5;
+const WRITTEN_FOR = 6;
 const DEPENDS = [DESK, SHOP];
 const Q = (op) => `${DESK}.${op}`;
 const OWNER_INSTEAD = 'In Recued, use “The line for one service type” and “Call the next number”.';

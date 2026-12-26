@@ -258,6 +258,9 @@ a block that every industry can use.
   [`email`](industries/auto-repair/email) does, `fetches` names the recipe that asks whether Recued gets through, and the setup makes the connection.
 - **A release** raises the pack's `VERSION`, and the `version` of each recipe that is not as it was in the last one. For Shop App
   and Auto Repair those are all that change a record, because each names the version of the pack.
+- ⚠ **Queue Desk for Staff changes the records of Recued's own Queue Desk,** and each change names the version of that pack
+  (`WRITTEN_FOR` in its `pack.mjs`). A Recued that has just installed Queue Desk takes only the newest version. So when a release of
+  Recued raises it, raise it here the same day, or nobody can call a number in a new shop. `npm run test:packs` finds it.
 - **The app and the packs go together.** The app sends what a recipe asks for, so a recipe that asks for something new needs the
   app that sends it.
 - **Each pack names the oldest Recued it works on** (`OLDEST_RECUED` in `shared/parts.mjs`), and an older one refuses to install it.

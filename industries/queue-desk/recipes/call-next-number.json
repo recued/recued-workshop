@@ -244,7 +244,7 @@
       "op": "recued-core.queue-desk.ticket.update",
       "args": {
         "id": "{{step.head.records.0.id}}",
-        "expected_version": 5,
+        "expected_version": 6,
         "expected_revision": "{{step.head.records.0._record.revision}}",
         "set": "{{step.set}}",
         "unset": []
