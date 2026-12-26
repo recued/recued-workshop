@@ -31,13 +31,13 @@ describe('the shop’s own invoice', () => {
     expect(invoiceOf('a')).toMatchObject({ made: true, number: '2026-17', total: '168.9200', agreed: '168.9200', currency: 'EUR', changed_by: 'Anna' }); expect(invoiceOf('a')!.made_in ?? null).toBeNull(); expect(invoiceOf('a')!.asked_at ?? null).toBeNull();
     expect([await factOf('a'), await factOf('a', 'invoice_total'), await factOf('a', 'invoice_tax')]).toEqual(['2026-17', '168.9200', null]);
     const after = await see('a'); expect(after.values).toMatchObject({ invoice_total: 168.92, invoice_number: '2026-17' }); expect(after.has).toEqual({ own_invoice: true, invoice_file: false });
-    expect(after.story[0]).toMatchObject({ who: 'Anna', what: 'Added invoice 2026-17. It comes to 168.92 EUR.' }); expect(visitOf('a')!.last_change).toBe('Added invoice 2026-17. It comes to 168.92 EUR.');
+    expect(after.story[0]).toMatchObject({ who: 'Anna', what: 'Added invoice 2026-17. It comes to €168.92.' }); expect(visitOf('a')!.last_change).toBe('Added invoice 2026-17. It comes to €168.92.');
     // Two cents are what rounding makes of three lines. More is another amount.
     expect((await save('a', { invoice_total: 168.9 })).answer.say).toBe('Invoice 2026-17 is saved.');
-    expect((await save('a', { invoice_total: 170 })).answer.say).toBe('Invoice 2026-17 is saved. It comes to 170.00 EUR, and 168.92 EUR was agreed to.');
-    expect((await see('a')).story[0].what).toBe('Changed invoice 2026-17. It comes to 170.00 EUR, and 168.92 EUR was agreed to.');
+    expect((await save('a', { invoice_total: 170 })).answer.say).toBe('Invoice 2026-17 is saved. It comes to €170.00, and €168.92 was agreed to.');
+    expect((await see('a')).story[0].what).toBe('Changed invoice 2026-17. It comes to €170.00, and €168.92 was agreed to.');
     // Only what was emptied goes. The rest stays without being said again.
-    expect((await save('a', { clear: ['invoice_number'] })).answer.say).toBe('The invoice is saved. It comes to 170.00 EUR, and 168.92 EUR was agreed to.'); expect(await factOf('a')).toBe('without a number'); expect(invoiceOf('a')).toMatchObject({ total: '170.0000' });
+    expect((await save('a', { clear: ['invoice_number'] })).answer.say).toBe('The invoice is saved. It comes to €170.00, and €168.92 was agreed to.'); expect(await factOf('a')).toBe('without a number'); expect(invoiceOf('a')).toMatchObject({ total: '170.0000' });
     const again = await save('a', { invoice_total: 170 }); expect(again.errors).toEqual([]); expect(again.answer).toMatchObject({ done: true, already: true });
   });
 
@@ -47,7 +47,7 @@ describe('the shop’s own invoice', () => {
     for (const invoice_total of [-1, 1.234]) expect((await save('b', { invoice_total })).errors.join(), String(invoice_total)).toContain('such as 168.90');
     expect(invoiceOf('b')).toBeNull();
     const old = seen('b'); expect((await save('b', { invoice_total: 100, invoice_number: '7' })).answer).toMatchObject({ done: true });
-    expect((await save('b', { seen: old, invoice_total: 90 })).answer).toMatchObject({ done: false, why: 'first', who: 'Anna', what: 'Added invoice 7. It comes to 100.00 EUR, and 168.92 EUR was agreed to.' });
+    expect((await save('b', { seen: old, invoice_total: 90 })).answer).toMatchObject({ done: false, why: 'first', who: 'Anna', what: 'Added invoice 7. It comes to €100.00, and €168.92 was agreed to.' });
     // The same tap sent once more finds it done, whatever its screen was.
     expect((await save('b', { seen: old, invoice_total: 100, invoice_number: '7' })).answer).toMatchObject({ done: true, already: true });
     // A mechanic’s key has no such recipe.

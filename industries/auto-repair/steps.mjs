@@ -46,7 +46,7 @@ export const linkOp = (thing) => ({ entity: 'link', action: 'create', args: { id
 export const is = (id, left, right) => ({ id, transform: 'compare', left, operator: 'equal', right });
 export const known = (id, value) => ({ id, transform: 'compare', left: value, operator: 'is_not_empty' });
 export const count = (id, input) => ({ id, transform: 'count', input });
-/** The currency of the shop's prices, for an amount on a card. */
+/** The currency of the shop's prices, for an amount on a card, or for all that a recipe writes with `:currency`. */
 export const OURS = { currency: '{{step.rates.record.currency}}' };
 /** The rows of a list with these amounts as the owner reads them, "€96.80", each as `<name>_read`. What has no amount has none there either. `money` says the currency. */
 export const amountsRead = (id, array, names, money = OURS) => names.map((name, i) => ({ id: i === names.length - 1 ? id : `${id}_${name}`, transform: 'map', array: i === 0 ? array : `{{step.${id}_${names[i - 1]}}}`,

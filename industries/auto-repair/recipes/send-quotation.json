@@ -15,7 +15,8 @@
       "shop",
       "quotation"
     ],
-    "budget_ms": 30000
+    "budget_ms": 30000,
+    "currency": "{{step.rates.record.currency}}"
   },
   "depends_on": [
     "recued-workshop.auto-repair",
@@ -595,7 +596,7 @@
                 "waiting": true,
                 "changed_by": "{{step.person.record.name}}",
                 "changed_by_id": "{{step.person.record.id}}",
-                "last_change": "{{step.place.words}}: {{step.total}} {{step.rates.record.currency}}"
+                "last_change": "{{step.place.words}}: {{step.total:currency}}"
               },
               "unset": []
             }
@@ -686,7 +687,7 @@
           "id": "{{step.after.id}}",
           "revision": "{{step.after._record.revision}}",
           "stage": "{{step.after.stage}}",
-          "say": "{{step.place.words}}: {{step.total}} {{step.rates.record.currency}}. Now give the driver the link.",
+          "say": "{{step.place.words}}: {{step.total:currency}}. Now give the driver the link.",
           "offer": "q-{{config.tap}}"
         }
       ]

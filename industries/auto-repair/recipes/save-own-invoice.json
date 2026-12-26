@@ -15,7 +15,8 @@
       "shop",
       "invoice"
     ],
-    "budget_ms": 30000
+    "budget_ms": 30000,
+    "currency": "{{step.rates.record.currency}}"
   },
   "depends_on": [
     "recued-workshop.auto-repair",
@@ -410,8 +411,8 @@
         "short": {
           "$ternary": {
             "if": "{{step.differs}}",
-            "then": "{{step.sums.total}} {{step.rates.record.currency}}, and {{step.agreed}} {{step.rates.record.currency}} was agreed to.",
-            "else": "{{step.sums.total}} {{step.rates.record.currency}}."
+            "then": "{{step.sums.total:currency}}, and {{step.agreed:currency}} was agreed to.",
+            "else": "{{step.sums.total:currency}}."
           }
         }
       }

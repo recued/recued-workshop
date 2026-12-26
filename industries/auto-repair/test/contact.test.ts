@@ -92,8 +92,8 @@ describe('a quotation', () => {
     const { anna, list, message, note, page, receive, rowOf, seen, send, shop, waiting } = day;
     on('2027-02-01', '17:00'); await receive('open'); await anna.tap('save-line', { id: 'open', tap: 'open-a', kind: 'part', what: 'Battery', price: 100, quantity: 1 }); await send('open', 'open-1', linkOf('open'));
     on('2027-02-02', '18:00'); expect(await list('open')).toEqual([]);
-    on('2027-02-03', '08:00'); expect(await list('open')).toMatchObject([{ id: 'quotation.open.q-open-1', stage: 'quotation', title: 'OPEN-1', customer: 'Lola', phone: '600', what: '121.00 EUR', todo: true }]);
-    expect((await shop.owner('list-who-to-contact')).answer.rows.find((row: { id: string }) => row.id === 'quotation.open.q-open-1')).toMatchObject({ why: 'No answer yet', title: 'OPEN-1', customer: 'Lola', phone: '600', what: '121.00 EUR' });
+    on('2027-02-03', '08:00'); expect(await list('open')).toMatchObject([{ id: 'quotation.open.q-open-1', stage: 'quotation', title: 'OPEN-1', customer: 'Lola', phone: '600', what: '€121.00', todo: true }]);
+    expect((await shop.owner('list-who-to-contact')).answer.rows.find((row: { id: string }) => row.id === 'quotation.open.q-open-1')).toMatchObject({ why: 'No answer yet', title: 'OPEN-1', customer: 'Lola', phone: '600', what: '€121.00' });
     expect(await message('quotation.open.q-open-1')).toMatchObject({ about: { screen: 'car', id: 'open' }, values: { total: '121.0000' } });
     await note(anna, 'quotation.open.q-open-1', 'call'); expect(await list('open')).toMatchObject([{ id: 'quotation.open.q-open-1', stage: 'done' }]);
     // A new version waits for an answer of its own.

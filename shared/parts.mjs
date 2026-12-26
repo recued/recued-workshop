@@ -111,7 +111,7 @@ const checked = (id, steps) => {
   return steps;
 };
 /** `prefetch`: reads that come before the steps. Only one of those may be `optional`: when it fails, it gives nothing, and the run goes on. */
-export const recipe = ({ id, version = 1, pack, name, description, tags, variables = {}, prefetch = [], steps, output, depends_on, requires = [], chat_exposed = true, readme, budget_ms = 30000 }) => ({
+export const recipe = ({ id, version = 1, pack, name, description, tags, variables = {}, prefetch = [], steps, output, depends_on, requires = [], chat_exposed = true, readme, budget_ms = 30000, currency }) => ({
   recipe_id: id,
   chat_exposed,
   version,
@@ -124,6 +124,7 @@ export const recipe = ({ id, version = 1, pack, name, description, tags, variabl
     recipe_bundle: `${PUBLISHER}/${pack}`,
     tags: [`pack:${pack}`, ...tags],
     budget_ms,
+    ...(currency ? { currency } : {}),
     ...(readme ? { readme } : {}),
   },
   depends_on: depends_on ?? [`${PUBLISHER}.${pack}`],

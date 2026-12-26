@@ -99,9 +99,9 @@ const whoNow = [now, today, ...messages,
     map('tomorrow', 'by_time', card('tomorrow.{{item.id}}.{{item.day}}', 'tomorrow', { what: joined(['{{item.time}}', '{{item.service}}'], ' · '), day: '{{item.day}}' })),
     map('refs', 'cars.records', { ref: 'visit/{{item.id}}', about: '{{item.id}}', ...OF_DRIVER('item') }),
     { id: 'quoted', transform: 'enrich_by', array: '{{step.sent.records}}', with: '{{step.refs}}', key: 'visit_ref', with_key: 'ref', fields: { about: 'about', plate: 'plate', car: 'car', customer_name: 'customer_name', customer_phone: 'customer_phone', customer_email: 'customer_email' } },
-    // The store writes 121 euros as "121.0000". It is read as text, so nothing is rounded.
-    { id: 'halved', transform: 'map', array: '{{step.quoted}}', apply: 'split', field: 'total', delimiter: '.', output_field: 'amount' }, { id: 'priced', transform: 'map', array: '{{step.halved}}', apply: 'truncate', field: 'amount.1', max_length: 2, suffix: '', output_field: 'hundredths' },
-    map('quotes', 'priced', card('quotation.{{item.about}}.{{item.id}}', 'quotation', { what: '{{item.amount.0}}.{{item.hundredths}} {{item.currency}}', since: '{{item._record.created_at}}', sent_ms: '{{item._record.created_at | date_ms}}' })),
+    // Each is in the currency it was sent in.
+    { id: 'priced', transform: 'map', array: '{{step.quoted}}', apply: 'amount_text', amount_field: 'total', currency_field: 'currency', output_field: 'total_read' },
+    map('quotes', 'priced', card('quotation.{{item.about}}.{{item.id}}', 'quotation', { what: '{{item.total_read}}', since: '{{item._record.created_at}}', sent_ms: '{{item._record.created_at | date_ms}}' })),
     { id: 'two_days', transform: 'math', expression: `{{step.midnight}} - ${DAY_MS}` }, { id: 'unanswered', transform: 'filter', array: '{{step.quotes}}', field: 'sent_ms', operator: 'less', value: '{{step.two_days}}' },
     // What was written down when a visit ended, and who was contacted already.
     { ...fresh('rows', C('contact.search'), { filters: { from: { op: 'lte', value: '{{step.today}}' }, until: { op: 'gte', value: '{{step.today}}' } }, sort: 'from', limit: 200 }), pages: 'all' },

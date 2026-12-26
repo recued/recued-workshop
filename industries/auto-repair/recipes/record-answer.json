@@ -15,7 +15,8 @@
       "shop",
       "quotation"
     ],
-    "budget_ms": 30000
+    "budget_ms": 30000,
+    "currency": "{{step.quotation.record.currency}}"
   },
   "depends_on": [
     "recued-workshop.auto-repair",
@@ -451,7 +452,7 @@
       "id": "said",
       "transform": "ternary",
       "if": "{{config.yes}}",
-      "then": "The driver said yes {{config.how}} to {{step.chosen_count}} of {{step.line_count}} lines, {{step.chosen_total}} {{step.quotation.record.currency}}",
+      "then": "The driver said yes {{config.how}} to {{step.chosen_count}} of {{step.line_count}} lines, {{step.chosen_total:currency}}",
       "else": "The driver said no {{config.how}}"
     },
     {

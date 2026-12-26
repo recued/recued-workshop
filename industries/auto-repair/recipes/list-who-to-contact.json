@@ -458,23 +458,13 @@
       }
     },
     {
-      "id": "halved",
-      "transform": "map",
-      "array": "{{step.quoted}}",
-      "apply": "split",
-      "field": "total",
-      "delimiter": ".",
-      "output_field": "amount"
-    },
-    {
       "id": "priced",
       "transform": "map",
-      "array": "{{step.halved}}",
-      "apply": "truncate",
-      "field": "amount.1",
-      "max_length": 2,
-      "suffix": "",
-      "output_field": "hundredths"
+      "array": "{{step.quoted}}",
+      "apply": "amount_text",
+      "amount_field": "total",
+      "currency_field": "currency",
+      "output_field": "total_read"
     },
     {
       "id": "quotes",
@@ -496,7 +486,7 @@
         "customer": "{{item.customer_name}}",
         "phone": "{{item.customer_phone}}",
         "email": "{{item.customer_email}}",
-        "what": "{{item.amount.0}}.{{item.hundredths}} {{item.currency}}",
+        "what": "{{item.total_read}}",
         "day": null,
         "since": "{{item._record.created_at}}",
         "sent_ms": "{{item._record.created_at | date_ms}}"

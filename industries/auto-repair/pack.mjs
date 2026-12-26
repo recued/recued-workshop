@@ -494,9 +494,9 @@ const customerWords = recipe({
 /* ── The quotation and the answer ─────────────────────────────────────────────────────────────────────────────────── */
 
 const SENT = { skip_when: '{{step.already}} equal true' };
-const MONEY = '{{step.total}} {{step.rates.record.currency}}';
+const MONEY = '{{step.total:currency}}';
 const sendQuotation = recipe({
-  id: 'send-quotation', pack: SLUG, name: 'Send the quotation', tags: ['staff', 'shop', 'quotation'], depends_on: DEPENDS,
+  id: 'send-quotation', ...OURS, pack: SLUG, name: 'Send the quotation', tags: ['staff', 'shop', 'quotation'], depends_on: DEPENDS,
   description: 'Only for the shop app: it keeps the undecided work and parts, with their prices and the pictures chosen, as one version the driver can open and answer, and moves the car to “With the driver”. A later change is a new version at the same link.',
   variables: {
     id: ID, seen: SEEN, lines_seen: { label: 'The list on the screen', type: 'number', help: 'The version of all lines together, as “See a car” gives it. The app sends it, so no line goes out that this person has not seen.' }, tap: TAP, link: LINK,
@@ -591,15 +591,17 @@ const decide = ({ who, how, words, where = '', say }) => [
   any('goes_ahead', '{{step.extra}} equal false', '{{step.back_to_work}} equal true'), all('moves', '{{config.yes}} equal true', '{{step.goes_ahead}} equal true'),
   either('place', '{{step.moves}}', { stage: 'approved', counts_as: 'approved' }, { stage: '{{step.visit.record.stage}}', counts_as: '{{step.visit.record.counts_as}}' }),
   either('agreed_before', '{{step.extra}}', '{{step.visit.record.agreed_total}}', '0'), { id: 'agreed_total', transform: 'decimal_math', left: '{{step.agreed_before}}', operator: 'add', right: '{{step.chosen_total}}', decimal_places: 4 },
-  either('said', '{{config.yes}}', `${words} yes${where} to {{step.chosen_count}} of {{step.line_count}} lines, {{step.chosen_total}} {{step.quotation.record.currency}}`, `${words} no${where}`),
+  either('said', '{{config.yes}}', `${words} yes${where} to {{step.chosen_count}} of {{step.line_count}} lines, {{step.chosen_total:currency}}`, `${words} no${where}`),
   ops('line', 'yes_ops', '{{step.split.matched}}', { state: 'accepted', decided_at: '{{step.now}}', ...who }), ops('line', 'no_ops', '{{step.split.unmatched}}', { state: 'declined', decided_at: '{{step.now}}', ...who }), title,
   { id: 'main_ops', transform: 'flatten', array: [[visitOp({ stage: '{{step.place.stage}}', counts_as: '{{step.place.counts_as}}', waiting: false, agreed: '{{step.agreed}}', agreed_total: '{{step.agreed_total}}', answered_at: '{{step.now}}', ...who, last_change: '{{step.said}}' })],
     [{ entity: 'quotation', action: 'update', args: { id: '{{step.quotation.record.id}}', expected_version: VERSION, expected_revision: '{{step.quotation.record._record.revision}}', set: { state: '{{step.wanted}}', chosen: '{{step.chosen_text}}', chosen_total: '{{step.chosen_total}}', answered_by: who.changed_by, how, answered_at: '{{step.now}}' } } }]] },
   ...settleTogether(['yes_ops', 'no_ops'], say),
 ];
+/** An answer is in the currency its quotation was sent in. */
+const QUOTED = { currency: '{{step.quotation.record.currency}}' };
 const CHOSEN = { label: 'Lines', type: 'array', default: [], help: 'The ids of the lines that were left in, as the quotation shows them.' };
 const recordAnswer = recipe({
-  id: 'record-answer', pack: SLUG, name: 'Record an answer given in person', tags: ['staff', 'shop', 'quotation'], depends_on: DEPENDS,
+  id: 'record-answer', ...QUOTED, pack: SLUG, name: 'Record an answer given in person', tags: ['staff', 'shop', 'quotation'], depends_on: DEPENDS,
   description: 'Only for the shop app: it keeps a driver’s answer to a quotation given at the counter or by phone, with who took it. It follows the same rules as an answer on the driver’s own page: an old price is refused, and the car moves on with the yes.',
   variables: { id: ID, offer: { label: 'Quotation', type: 'string' }, yes: { label: 'The driver said yes', type: 'boolean' }, chosen: CHOSEN, total: { label: 'The total on the screen', type: 'string', default: '0' },
     how: { label: 'How they said it', type: 'enum', options: ['at the counter', 'by phone'], default: 'at the counter' } },
@@ -613,7 +615,7 @@ const recordAnswer = recipe({
 const thePageVisit = [pageOnly, ...theDoor, fresh('visit', C('visit.get'), { id: THING }), orElse('driver', '{{step.visit.record.customer_name}}', 'The driver')];
 const DRIVER = { changed_by: '{{step.driver}}', changed_by_id: '' };
 const answerQuotation = recipe({
-  id: 'answer-quotation', pack: SLUG, name: 'Answer a quotation', tags: ['customer', 'shop', 'quotation'], depends_on: DEPENDS,
+  id: 'answer-quotation', ...QUOTED, pack: SLUG, name: 'Answer a quotation', tags: ['customer', 'shop', 'quotation'], depends_on: DEPENDS,
   description: 'Only for the shop app’s customer page: it takes the driver’s answer to the quotation they opened: the lines they chose, yes or no, and the name they typed under it. It checks the total against the stored lines, so an old price is refused, and moves the car on with the yes.',
   variables: { link: LINK, offer: { label: 'Quotation', type: 'string' }, yes: { label: 'Yes', type: 'boolean' }, chosen: CHOSEN, total: { label: 'The total on the page', type: 'string', default: '0' },
     name: { label: 'Their name', type: 'string', default: '', help: 'As they typed it. A yes needs one.' } },
@@ -741,7 +743,7 @@ const OWN = { number: '{{step.number_now}}', total: '{{step.next.invoice_total}}
  *  One that is in a service is changed in that service, never here. One that a service was asked for, and never said it made, gives way: the person is told to look there, or the
  *  driver may get two. */
 const saveInvoice = recipe({
-  id: 'save-own-invoice', pack: SLUG, name: 'Add your own invoice', tags: ['staff', 'shop', 'invoice'], depends_on: DEPENDS,
+  id: 'save-own-invoice', ...OURS, pack: SLUG, name: 'Add your own invoice', tags: ['staff', 'shop', 'invoice'], depends_on: DEPENDS,
   description: 'Only for the shop app: it keeps the number and the total of an invoice the shop wrote itself, on paper or in its own program, with the car it is for. It says so where the total is not what the driver agreed to. It also changes such an invoice, or takes it off with its pages, and works for a car that has left.',
   variables: {
     id: ID, seen: SEEN, invoice_total: { label: 'Invoice total', type: 'number', optional: true, help: 'What the driver pays, with tax. Leave it out to keep what was there.' }, invoice_number: { label: 'Invoice number', type: 'string', default: '', help: 'As it stands on the invoice. One without a number is fine.' },
@@ -763,7 +765,7 @@ const saveInvoice = recipe({
     rates, fresh('lines_found', C('line.search'), { filters: { visit_ref: VISIT_REF }, sort: '_record.created_at', limit: 200 }), agreedLines, ...sumOf('agreed', '{{step.agreed_lines}}'),
     { id: 'sums', transform: 'project', object: { total: '{{step.total_now}}' }, expression: { total: amount('{{item.total}}'), beyond: beyond('{{item.total}}') } }, all('differs', '{{step.agreed_lines}} is_not_empty', '{{step.sums.beyond}} greater 0'),
     known('numbered', '{{step.number_now}}'), either('called', '{{step.numbered}}', { first: 'Invoice {{step.number_now}}', then: 'invoice {{step.number_now}}' }, { first: 'The invoice', then: 'the invoice' }),
-    { id: 'comes_to', transform: 'project', object: '{{step.sums}}', expression: { short: when('{{step.differs}}', '{{step.sums.total}} {{step.rates.record.currency}}, and {{step.agreed}} {{step.rates.record.currency}} was agreed to.', '{{step.sums.total}} {{step.rates.record.currency}}.') } },
+    { id: 'comes_to', transform: 'project', object: '{{step.sums}}', expression: { short: when('{{step.differs}}', '{{step.sums.total:currency}}, and {{step.agreed:currency}} was agreed to.', '{{step.sums.total:currency}}.') } },
     { id: 'words', transform: 'project', object: '{{step.called}}', expression: {
       say: when(OFF, '{{step.called.first}} is taken off.', sentence('{{step.called.first}} is saved.', when('{{step.differs}}', 'It comes to {{step.comes_to.short}}'), when('{{step.of_service}}', 'One was also asked for in {{step.invoice.record.made_in}}, which never said that it is there. Look there, or the driver may get two.'))),
       what: when(OFF, 'Took {{step.called.then}} off', sentence(when('{{step.invoice.record.made}}', 'Changed {{step.called.then}}.', 'Added {{step.called.then}}.'), 'It comes to {{step.comes_to.short}}')) } },

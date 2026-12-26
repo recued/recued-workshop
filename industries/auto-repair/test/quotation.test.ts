@@ -40,7 +40,7 @@ describe('no repair before a yes, and no yes to an old price', () => {
     expect(unsigned.errors.join()).toContain('Type your name');
     const answered = await page.tap('answer-quotation', { link, offer, yes: true, name: ' Lola Ruiz ', chosen, total: '205.70' });
     expect(answered.answer).toMatchObject({ done: true, stage: 'approved' });
-    expect(visitOf(id)).toMatchObject({ stage: 'approved', counts_as: 'approved', agreed: true, waiting: false, agreed_total: '205.7000', last_change: 'Said yes to 2 of 3 lines, 205.70 EUR' });
+    expect(visitOf(id)).toMatchObject({ stage: 'approved', counts_as: 'approved', agreed: true, waiting: false, agreed_total: '205.7000', last_change: 'Said yes to 2 of 3 lines, €205.70' });
     // The answer keeps the name they typed, and when.
     expect((await anna.call('see-car', { id })).answer.offers[0]).toMatchObject({ state: 'accepted', answered_by: 'Lola Ruiz', how: 'on the page', chosen_total: '205.7000' });
     expect((await lines(id)).map((line) => line.state)).toEqual(['accepted', 'accepted', 'declined']);
@@ -132,7 +132,7 @@ describe('no repair before a yes, and no yes to an old price', () => {
     const { offer, lines: shown } = (await page.call('see-my-visit', { link })).answer;
     const taken = await anna.tap('record-answer', { id, offer, yes: true, chosen: [shown[0].id], total: '108.90', how: 'by phone' });
     expect(taken.answer).toMatchObject({ done: true, stage: 'approved' });
-    expect(visitOf(id)).toMatchObject({ changed_by: 'Anna', last_change: 'The driver said yes by phone to 1 of 3 lines, 108.90 EUR' });
+    expect(visitOf(id)).toMatchObject({ changed_by: 'Anna', last_change: 'The driver said yes by phone to 1 of 3 lines, €108.90' });
   });
 
   it('⛔ a cancelled visit says what became of the deposit and of each ordered part', async () => {
