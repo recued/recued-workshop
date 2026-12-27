@@ -126,7 +126,8 @@ describe('a driver books online', () => {
     // Too soon is a day the shop does take cars in: today, and on a weekend the Monday after it.
     const next = [0, 1, 2].find((n) => ![0, 6].includes(new Date(midday + n * DAY).getDay()))!, before = async (days_before: number) => expect((await shop.owner('set-booking-times', { days_before })).errors).toEqual([]);
     await before(next + 1); await refused('soon', `${inDays(next)} 08:30`); await before(1);
-    await refused('past', `${inDays(-1)} 08:30`); await refused('late', `${inDays(55)} 08:30`); await refused('time', `${day} 07:00`); await refused('time', `${sunday} 08:30`); await refused('until', `${day} 10:00`, { service: 'brakes' });
+    // Check the horizon on an open weekday. A weekend would fail the time check first.
+    await refused('past', `${inDays(-1)} 08:30`); await refused('late', `${inDays(next + 56)} 08:30`); await refused('time', `${day} 07:00`); await refused('time', `${sunday} 08:30`); await refused('until', `${day} 10:00`, { service: 'brakes' });
     await refused('missing', `${day} 08:30`, { customer_phone: ' ', plate: '', car: '' });
     for (const when of ['', 'tomorrow', `${day}`, `${day} 8:30`, '2027-02-30 08:30']) expect((await online('no-when', when)).errors.join(), when).toContain('Choose a day and a time');
     expect((await online('no-long', `${day} 08:30`, { wrong: 'x'.repeat(4000) })).errors.join()).toContain('That is too long'); expect((await page.tap('book-online', { tap: 'no-link', link: 'short', ...lola, when: `${day} 08:30` })).errors.join()).toContain('This link does not open anything');
