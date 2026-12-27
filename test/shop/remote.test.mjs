@@ -20,7 +20,7 @@ const source = join(RECUED, 'packages/server-tls/src/staff-program.ts');
 const skip = existsSync(source) ? false : 'Recued source predates staff paths';
 const host = 'workshop.example.test';
 
-it('pairs one remote phone, uses the same staff app after restart and revokes that phone', { skip, timeout: 120_000 }, async () => {
+it('pairs a named employee’s phones, uses the same staff app after restart and revokes one phone', { skip, timeout: 120_000 }, async () => {
   const { tsImport } = await import(createRequire(join(RECUED, 'package.json')).resolve('tsx/esm/api'));
   const { withStaffPrograms } = await tsImport(source, { parentURL: import.meta.url, tsconfig: join(RECUED, 'tsconfig.base.json') });
   const cert = makeCertificate(host), recued = makeRecued(), errors = [];
@@ -81,10 +81,15 @@ it('pairs one remote phone, uses the same staff app after restart and revokes th
     assert.equal((await second.goto(base)).status(), 404);
     assert.equal(await owner.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await owner.locator('summary').filter({ hasText: 'People and screens' }).click();
-    await press('New code');
+    await owner.fill('#person-name', 'Anna');
+    await press('Make their code');
+    await press('Done');
+    await owner.getByRole('button', { name: 'Make a remote code' }).waitFor({ state: 'hidden' });
+    await owner.locator('summary').filter({ hasText: 'People and screens' }).click();
+    await owner.locator('li').filter({ hasText: 'Anna' }).getByRole('button', { name: 'New code' }).click();
     await press('Replace code');
     await owner.getByRole('button', { name: 'Make a remote code' }).waitFor();
-    const staffKey = keyOf(at.owner.named('Owner'));
+    const staffKey = keyOf(at.owner.named('Anna'));
     recued.keys.set(staffKey, recued.keys.get(ANNA));
     const issue = async (label) => {
       const reply = owner.waitForResponse((res) => res.url().endsWith('/api/setup/remote/code'));

@@ -46,7 +46,9 @@ const pairingPage = (res) => {
     fetch(target, {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({proof})})
       .then(r => r.json()).then(result => {
         if (!result.ok) throw Error();
-        location.replace('./' + (result.name ? '#name=' + encodeURIComponent(result.name) : ''));
+        // Changing only the name fragment leaves this pairing page in place.
+        history.replaceState(null, '', location.pathname + (result.name ? '#name=' + encodeURIComponent(result.name) : ''));
+        location.reload();
       }).catch(() => document.querySelector('p').textContent = 'This code did not work. Ask for a new remote code.');
     </script></html>`);
 };
