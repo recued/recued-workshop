@@ -10,6 +10,49 @@ photos, identify the fictional guest and choose which photos to approve. The pre
 without Python, and closes without saving any records or sending anything. Use **Check again** in setup to test
 the actual scanner.
 
+## Use existing headshots
+
+Choose **Use existing profile photos** in setup. Install and turn on [local face matching](#local-face-matching)
+on the Workshop computer. Sign in with an **Organiser** code, create or open an event and choose
+**People → People Library**. You can do this before anyone arrives. Guests with a profile can skip the selfie.
+
+| What you already have | Choose | What to prepare |
+| --- | --- | --- |
+| A folder of headshots | **Photo folder** | One photo per member. `001 - Sam Rivera.jpg` gives ID `001` and name Sam Rivera. A plain filename uses its stem as both. |
+| A guest list and photos | **Spreadsheet + photos** | First Excel sheet, CSV or TSV. Use columns `ID`, `Name`, optional `Email` and optional `Photo`. Enter IDs as **text** to keep leading zeros. A CSV example is available in the app. |
+| A Photo Attribution roster | **Recued roster** | The owner turns on **Import Recued roster** in setup under **All settings**. Select the folder of reference photos. Only organisers get access to the active roster. Select the people to copy. |
+| Just one picture | **One profile** | Enter a name, optional ID and email, then choose a headshot. Workshop generates an ID if you leave it blank. |
+
+1. Choose the folder with the headshots, separate from the event exports. JPEG, PNG and WebP up to 25 MB
+   each work. Workshop includes subfolders. For a spreadsheet or roster, `001.jpg` and `001 - Sam Rivera.jpg`
+   both match ID `001`. A `Photo` cell such as `portrait42.jpg` specifies an exact filename. Recued's exported
+   `key,name,email,full name` columns also work. Names alone never link two records.
+2. **Preview import** shows pairings, missing pictures, duplicate IDs, conflicting photos and existing profiles.
+   Use **View** to inspect a headshot or **Add photo** to fill a missing one. Only select people who gave permission to check and keep a reusable reference.
+   Confirm permission, then **Check selected photos**. The local scanner flags blurred, badly framed or poorly lit
+   pictures and photos with no face or several faces. Duplicate checks compare IDs and matching image contents.
+   A different photo of the same person can pass those checks. Verify identity yourself.
+3. **Save selected profiles** stores the approved list in Recued and a stripped JPEG and preview in the
+   Workshop pictures folder under `event-photos/_profiles` and `event-photos/_profiles-previews`. Back up both
+   with your Workshop settings. The spreadsheet stays on the device. Original photos are unchanged.
+   For a stopped batch, check the saved list, then import the remaining people. Saved IDs are skipped.
+4. In each open event, choose the people who agreed to that event, press **Check in selected**, review the
+   list and confirm. Nothing is preselected for check-in. Check for people who already joined another way.
+   This makes event copies of their references and contacts. Staff see the same references as for selfie
+   check-in. Only organisers see the library and email addresses. Other profiles stay out of the event scan.
+5. **Import and scan** the camera folder or choose **Scan for faces** to include photos already awaiting review.
+   The scanner runs locally. Every suggestion still needs human review before delivery.
+
+### Replace or withdraw
+
+Under **Manage**, **Replace photo** updates a profile for future check-ins. It leaves existing event copies,
+approvals and links alone. **Withdraw from this event** removes the event reference, stops matching and closes
+the guest's link. The library keeps the profile for other events. **Remove from library** deletes the library
+headshot, preview and current contact fields and retires the ID. It cannot be silently re-imported from an old list.
+To stop both uses, withdraw from each relevant event and remove the library profile. **Delivery → Preview →
+Edit details** also works for event withdrawals. Event cleanup leaves the library intact. Original folders,
+separate Photo Attribution records, Recued history, backups and downloaded copies are independent.
+
 ## Run from a camera and a laptop
 
 Choose **Photographer** in setup. Prepare Recued, the packs and the local scanner before leaving for the venue.
@@ -17,7 +60,7 @@ With Recued on the same laptop, this workflow needs no public page, guest phone,
 during the event. The **Live event** preset uses QR check-in and links. **In-house** starts with staff phones and
 manual guest selection. Each preset fills in answers you can adjust. It leaves existing permissions in place.
 
-1. Sign in as **Organiser**, create an event and **Add person** for each guest who agreed to matching.
+1. Sign in as **Organiser**, create an event and use the [People Library](#use-existing-headshots) or **Add person** for each guest who agreed to matching.
    You can also add someone after import, while check-in is open. A guest email is optional.
 2. Use **Import folder** for exported JPEGs or [watch a folder](#watch-an-export-folder).
 3. Choose **Group faces**. Confirm you have permission to process everyone in these photos. Leave this off
@@ -152,7 +195,7 @@ to earlier results, run a new scan with the Workshop environment.
 
 Recognition runs locally using Python's `face_recognition` with a match tolerance of 0.45 and one worker.
 It makes no calls to a hosted AI service, language model or caption generator. Matching uses active guests with a
-selfie or a confirmed face from this event. Grouping requires the full local Python scanner. Similar faces are compared
+selfie, a checked-in profile photo or a confirmed face from this event. Grouping requires the full local Python scanner. Similar faces are compared
 to the first face of each group at distance 0.40 or below. Two faces in one picture never share a group.
 The scanner checks every photo awaiting review in the selected event. It leaves approved and held
 photos alone. A reference with zero or multiple detected faces gets **Check selfie**. Choose names manually if needed.

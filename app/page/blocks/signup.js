@@ -2,7 +2,7 @@
 import { newTap } from '../fields.js';
 import { button, h, icon, working } from '../ui.js';
 
-const pictureOf = async (file) => {
+export const pictureOf = async (file) => {
   if (!file || file.size > 25_000_000 || !/^image\/(jpeg|png|webp|heic|heif)$/.test(file.type)) return null;
   const url = URL.createObjectURL(file);
   try {

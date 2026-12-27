@@ -39,6 +39,92 @@
             "slug": "event-photos-records",
             "kind": "storage",
             "entities": {
+              "profile": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "profile.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "code",
+                    "field_path": "s1",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "profile.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "name",
+                    "field_path": "s2",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "profile.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "email",
+                    "field_path": "s3",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "profile.get",
+                    "pii": "email"
+                  },
+                  {
+                    "maps_to": "photo",
+                    "field_path": "s4",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "profile.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "digest",
+                    "field_path": "s5",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "profile.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "active",
+                    "field_path": "b1",
+                    "type": "boolean",
+                    "source_operation": "profile.get"
+                  },
+                  {
+                    "maps_to": "consented",
+                    "field_path": "dt1",
+                    "type": "datetime",
+                    "date_granularity": "datetime",
+                    "source_operation": "profile.get"
+                  },
+                  {
+                    "maps_to": "changed_by",
+                    "field_path": "s8",
+                    "type": "string",
+                    "source_operation": "profile.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "changed_by_id",
+                    "field_path": "s9",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "profile.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "last_tap",
+                    "field_path": "s10",
+                    "type": "string",
+                    "source_operation": "profile.get",
+                    "pii": "external_id"
+                  }
+                ]
+              },
               "occasion": {
                 "fields": [
                   {
@@ -350,6 +436,124 @@
           }
         ],
         "operations": [
+          {
+            "op": "profile.get",
+            "ingredient": "event-photos-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read one profile by its id.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "profile"
+            }
+          },
+          {
+            "op": "profile.create",
+            "ingredient": "event-photos-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Keep a new profile in Event Photos.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string"
+              },
+              {
+                "key": "values",
+                "type": "object",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "create",
+              "entity": "profile"
+            }
+          },
+          {
+            "op": "profile.update",
+            "ingredient": "event-photos-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Change one profile only if the version on the screen is still current.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              },
+              {
+                "key": "expected_version",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "expected_revision",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "set",
+                "type": "object"
+              },
+              {
+                "key": "unset",
+                "type": "array"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "update",
+              "entity": "profile"
+            }
+          },
+          {
+            "op": "profile.search",
+            "ingredient": "event-photos-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Find the profile records for one event or one link.",
+            "args": [
+              {
+                "key": "filters",
+                "type": "object"
+              },
+              {
+                "key": "sort",
+                "type": "string"
+              },
+              {
+                "key": "cursor",
+                "type": "string"
+              },
+              {
+                "key": "limit",
+                "type": "number"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "search",
+              "entity": "profile",
+              "filter_fields": [
+                "active",
+                "digest"
+              ],
+              "sort_fields": [
+                "_record.created_at"
+              ]
+            }
+          },
           {
             "op": "occasion.get",
             "ingredient": "event-photos-records",
@@ -918,6 +1122,42 @@
     {
       "type": "recipe",
       "slug": "email-event-photos",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "list-photo-profiles",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "read-photo-profile",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "add-photo-profile",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "replace-photo-profile",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "retire-photo-profile",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "enrol-photo-profile",
       "version": 1,
       "visible": true
     }

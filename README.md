@@ -82,6 +82,8 @@ For **Event Photos**, you can select **Try a practice event** before installing 
 After installation, choose **Photographer** for camera imports, local face grouping and a ZIP per guest,
 **Live event** for selfie check-in, or **In-house** for staff phones. Adjust the answers and press **Check my setup**. Follow the
 [event checklist](industries/event-photos/README.md#event-checklist) on the computer running Workshop.
+If you have headshots, select **Use existing profile photos**. The organiser's [People Library](industries/event-photos/README.md#use-existing-headshots)
+can pair them with Excel, CSV or a Recued roster and check in just the guests who agreed to this event.
 Then scan the staff code with your phone.
 
 **From then on the app starts by itself** as soon as you sign in to this computer. When the page says so, you can close the window you

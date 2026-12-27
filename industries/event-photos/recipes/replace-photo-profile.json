@@ -1,0 +1,235 @@
+{
+  "recipe_id": "replace-photo-profile",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Replace a profile photo",
+    "description": "Use “Replace a profile photo” in Recued. Only for organisers. Keep a checked picture and contact for future events with permission. Each event still needs a separate agreement.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/event-photos",
+    "tags": [
+      "pack:event-photos",
+      "shop",
+      "event",
+      "photos"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.event-photos",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "id": {
+      "type": "string",
+      "label": "Record id"
+    },
+    "tap": {
+      "type": "string",
+      "label": "This tap"
+    },
+    "seen": {
+      "type": "number",
+      "label": "Version on the screen"
+    },
+    "consent": {
+      "type": "boolean",
+      "label": "Permission confirmed"
+    },
+    "code": {
+      "type": "string",
+      "label": "Member ID"
+    },
+    "name": {
+      "type": "string",
+      "label": "Name"
+    },
+    "email": {
+      "type": "string",
+      "label": "Email",
+      "default": ""
+    },
+    "photo": {
+      "type": "string",
+      "label": "Picture id"
+    },
+    "digest": {
+      "type": "string",
+      "label": "Fingerprint"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Open Event Photos with your own key."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "permission",
+      "guard": "{{config.consent}} not_equal true",
+      "fail_reason": "Confirm permission for this use first."
+    },
+    {
+      "id": "needs_id",
+      "guard": "{{config.id}} is_empty",
+      "fail_reason": "Choose a profile."
+    },
+    {
+      "id": "needs_name",
+      "guard": "{{config.name}} is_empty",
+      "fail_reason": "Enter a name."
+    },
+    {
+      "id": "needs_code",
+      "guard": "{{config.code}} is_empty",
+      "fail_reason": "Enter a member ID."
+    },
+    {
+      "id": "needs_photo",
+      "guard": "{{config.photo}} is_empty",
+      "fail_reason": "Select a headshot."
+    },
+    {
+      "id": "needs_digest",
+      "guard": "{{config.digest}} is_empty",
+      "fail_reason": "Check this headshot first."
+    },
+    {
+      "id": "before",
+      "op": "recued-workshop.event-photos.profile.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "available",
+      "guard": "{{step.before.record.active}} not_equal true",
+      "fail_reason": "This profile is no longer available."
+    },
+    {
+      "id": "revision",
+      "guard": "{{step.before.record._record.revision}} not_equal {{config.seen}}",
+      "fail_reason": "This profile changed. Reopen the library to review it."
+    },
+    {
+      "id": "same_code",
+      "guard": "{{step.before.record.code}} not_equal {{config.code}}",
+      "fail_reason": "Use the original member ID."
+    },
+    {
+      "id": "same",
+      "op": "recued-workshop.event-photos.profile.search",
+      "args": {
+        "filters": {
+          "active": true,
+          "digest": "{{config.digest}}"
+        },
+        "limit": 1
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "duplicate",
+      "transform": "all",
+      "conditions": [
+        "{{step.same.records.0.id}} is_not_empty",
+        "{{step.same.records.0.id}} not_equal {{config.id}}"
+      ],
+      "fail_on": "{{step.duplicate}} equal true",
+      "fail_reason": "Another profile already uses this photo."
+    },
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "details",
+      "transform": "merge",
+      "sources": [
+        {
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}",
+          "last_tap": "{{config.tap}}",
+          "code": "{{config.code}}",
+          "name": "{{config.name}}",
+          "email": "{{config.email}}",
+          "photo": "{{config.photo}}",
+          "digest": "{{config.digest}}",
+          "active": true,
+          "consented": "{{step.now}}"
+        }
+      ]
+    },
+    {
+      "id": "saved",
+      "op": "recued-workshop.event-photos.profile.update",
+      "args": {
+        "id": "{{config.id}}",
+        "expected_version": 1,
+        "expected_revision": "{{config.seen}}",
+        "set": "{{step.details}}"
+      }
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "event-photos-profile-{{step.saved.record.id}}-r{{step.saved.record._record.revision}}",
+        "values": {
+          "who": "{{step.saved.record.changed_by}}",
+          "person_id": "{{step.saved.record.changed_by_id}}",
+          "industry": "event-photos",
+          "thing": "{{step.saved.record.id}}",
+          "title": "Event Photos",
+          "what": "Replaced a profile photo"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "id": "{{step.saved.record.id}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

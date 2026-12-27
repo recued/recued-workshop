@@ -66,6 +66,13 @@ Caddy is a registered trademark of Stack Holdings GmbH, which has nothing to do 
 | detect-libc | 2.1.2 | Apache-2.0 |
 | dijkstrajs | 1.0.3 | MIT |
 | emoji-regex | 8.0.0 | MIT |
+| fflate | 0.8.4 | MIT |
+| graceful-fs | 4.2.12 | BlueOak-1.0.0 |
+| node-int64 | 0.4.0 | MIT |
+| read-excel-file | 9.3.32 | MIT |
+| saxen | 12.1.0 | MIT |
+| unzipper-esm | 0.13.3 | MIT |
+| worker-f | 0.1.27 | MIT |
 | find-up | 4.1.0 | MIT |
 | get-caller-file | 2.0.5 | ISC |
 | is-fullwidth-code-point | 3.0.0 | MIT |

@@ -41,7 +41,7 @@ export const albumSetup = ({ state, ask, asked, refuse, load, address, people, p
     section.replaceChildren(h('h2', {}, 'How will you run the event?'), help('Choose a starting point, then adjust any answer.'),
       h('div', { class: 'row plans' }, preset('Photographer', 'camera', 'group', 'zip'), preset('Live event', 'both', 'selfie', 'link'), preset('In-house', 'phone', 'staff', 'later')),
       field('capture', 'How will you take photos?', [['camera', 'Professional camera'], ['phone', 'Staff phones'], ['both', 'Both']]),
-      field('signup', 'How will you identify guests?', [['group', 'Name faces in photos'], ['selfie', 'Guests with a QR code and selfie'], ['staff', 'Staff by name']]),
+      field('signup', 'How will you identify guests?', [['library', 'Use existing profile photos'], ['group', 'Name faces in photos'], ['selfie', 'Guests with a QR code and selfie'], ['staff', 'Staff by name']]),
       field('delivery', 'How will guests get their photos?', [['zip', 'ZIP per guest'], ['link', 'Private link'], ['email', 'Email a private link'], ['later', 'Decide later']]),
       help('You’ll approve downloads, guest access and email separately. Your existing settings stay in place.'),
       h('div', { class: 'row' }, next, button('Try a practice event', practice), choices && button('Cancel', () => void load(), { kind: 'quiet' })));
@@ -60,7 +60,7 @@ export const albumSetup = ({ state, ask, asked, refuse, load, address, people, p
   }, 'quiet');
   const title = h('div', { class: 'plan-title' }, h('h2', {}, 'Event checklist'), button('Change answers', choose, { kind: 'quiet' }));
   const summary = [({ camera: 'Camera', phone: 'Staff phones', both: 'Camera and phones' })[capture],
-    ({ group: 'Name faces', selfie: 'Selfie check-in', staff: 'Staff check-in' })[signup], ({ zip: 'Guest ZIPs', link: 'Private links', email: 'Email links', later: 'Delivery later' })[delivery]];
+    ({ library: 'Existing profiles', group: 'Name faces', selfie: 'Selfie check-in', staff: 'Staff check-in' })[signup], ({ zip: 'Guest ZIPs', link: 'Private links', email: 'Email links', later: 'Delivery later' })[delivery]];
   section.replaceChildren(title, help(summary.join(' · ')), rows, h('div', { class: 'plan-title' }, headline, again));
   let status, faces = guide.faces, sender, waitingForScan = false;
   const enable = async (option) => {
@@ -136,6 +136,7 @@ export const albumSetup = ({ state, ask, asked, refuse, load, address, people, p
       }
     } else row('Staff check-in', 'ok', 'Use Add person to register a consenting guest and choose names by hand.');
     if (signup === 'group') row('Identify guests', 'ok', 'On People, add consenting guests, import photos, then choose Group faces. Review suggestions before sharing.');
+    if (signup === 'library') row('People Library', 'ok', 'As organiser, start an event and open People Library. Check your headshots, then choose who agreed to this event. To use Photo Attribution, turn on Import Recued roster under All settings.');
     if (delivery === 'zip') row('Guest ZIPs', 'ok', 'Open Delivery and preview one guest’s approved photos. You can export without a guest address.');
     if (needsLink) {
       const ok = status?.guest === 'yes' && !state.named?.on?.trouble;

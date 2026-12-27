@@ -72,6 +72,13 @@
               "records": "add-event-photo",
               "closes": "close-photo-check-in",
               "suggests": "match-event-pictures",
+              "library": "list-photo-profiles",
+              "profile": "read-photo-profile",
+              "addsProfile": "add-photo-profile",
+              "replacesProfile": "replace-photo-profile",
+              "retiresProfile": "retire-photo-profile",
+              "enrols": "enrol-photo-profile",
+              "roster": "read-attribution-roster",
               "scans": "scan-event-photos",
               "savesScan": "save-event-scan"
             },

@@ -214,7 +214,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
     // permission, address and download separately, through the existing setup session.
     'POST /api/setup/guide': async (_one, { capture, signup, delivery }) => {
       guided();
-      if (!['camera', 'phone', 'both'].includes(capture) || !['selfie', 'staff', 'group'].includes(signup) ||
+      if (!['camera', 'phone', 'both'].includes(capture) || !['selfie', 'staff', 'group', 'library'].includes(signup) ||
           !['link', 'email', 'later', 'zip'].includes(delivery)) throw new OwnerError('other');
       save({ photo_setup: { capture, signup, delivery } });
       return {};

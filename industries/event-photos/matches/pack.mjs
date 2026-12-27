@@ -1,5 +1,5 @@
-/** The owner runs Photo Attribution on two folders prepared for this event. File names are opaque
- *  Workshop ids. Never match by display name or import people from the owner's general address book. */
+/** Suggestions use event-specific ids. Only the separately granted organiser
+ *  recipe can read an active roster. Never hand folder paths to staff. */
 import { PUBLISHER, RECUED, SHOP, fresh, notGone, object, orElse, pack, recipe, staffOnly, sure } from '../../../shared/parts.mjs';
 
 const SLUG = 'event-photos-matches', HOME = `${PUBLISHER}.event-photos`, CORE = `${RECUED}.photo-attribution`;
@@ -28,6 +28,14 @@ export const recipes = [recipe({
     { id: 'known', transform: 'filter', array: '{{step.joined}}', field: 'person', operator: 'is_not_empty' },
     map('matches', '{{step.known}}', { ref: '{{item.photo_ref}}', person: '{{item.person}}' }),
     object('answer', { photos: '{{step.photos}}', matches: '{{step.matches}}' })],
+  output: [{ type: 'json', source: 'step.answer' }],
+}), recipe({
+  id: 'read-attribution-roster', pack: SLUG, name: 'Choose people from Photo Attribution', tags: ['staff', 'shop', 'event', 'photos'], chat_exposed: false, depends_on: [HOME, SHOP, CORE],
+  description: 'Only for organisers given roster access. List active IDs, names and addresses to pair with a folder of headshots. Selecting people for an event is a separate step.',
+  steps: [staffOnly('Open the People Library.'), ...notGone,
+    rows('active', `${CORE}.face_profile`, { status: 'active' }),
+    map('roster', '{{step.active.records}}', { code: '{{item.roster_key}}', name: '{{item.friendly_name}}', full: '{{item.real_name}}', email: '{{item.contact_email}}', stem: '{{item.reference_stem}}' }),
+    object('answer', { roster: '{{step.roster}}' })],
   output: [{ type: 'json', source: 'step.answer' }],
 })];
 export const manifest = pack({

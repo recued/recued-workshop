@@ -224,6 +224,11 @@ it('installs Event Photos and can turn on the optional scan reader without givin
     await press('Check my setup');
     await guide.getByText('Guest ZIPs', { exact: true }).waitFor();
     assert.deepEqual(booth.kept().photo_setup, { capture: 'camera', signup: 'group', delivery: 'zip' });
+    await press('Change answers');
+    await guide.getByLabel('Use existing profile photos').check();
+    await press('Check my setup');
+    await guide.getByText('People Library', { exact: true }).waitFor();
+    assert.equal(booth.kept().photo_setup.signup, 'library');
     assert.equal(await guide.getByText(/Guest access|Email delivery/).count(), 0);
     assert.deepEqual(booth.kept().extras ?? [], []);
     await press('Change answers');
@@ -272,9 +277,14 @@ it('installs Event Photos and can turn on the optional scan reader without givin
     const option = await fold('Use Photo Attribution suggestions', on);
     await option.locator('text="Turn it on"').click();
     await option.locator('summary').getByText('On', { exact: true }).waitFor({ timeout: 90_000 });
-    const { grants } = await floor.owner('contract.grant.read', { contract_id: booth.kept().people[0].contract_id });
+    const grantsOf = async () => (await floor.owner('contract.grant.read', { contract_id: booth.kept().people[0].contract_id })).grants;
+    assert.ok(!(await grantsOf()).some((one) => one.granted && one.entry_key.endsWith('/read-attribution-roster')));
+    const roster = await fold('Import Recued roster', on);
+    await roster.locator('text="Turn it on"').click();
+    await roster.locator('summary').getByText('On', { exact: true }).waitFor({ timeout: 90_000 });
+    const grants = await grantsOf();
     const has = (name) => grants.some((one) => one.granted && one.entry_key.endsWith('/' + name));
-    for (const recipe of ['scan-event-photos', 'save-event-scan', 'match-event-pictures']) assert.ok(has(recipe), recipe);
+    for (const recipe of ['scan-event-photos', 'save-event-scan', 'match-event-pictures', 'list-photo-profiles', 'read-attribution-roster']) assert.ok(has(recipe), recipe);
     assert.ok(!has('scan-folder') && !has('send-to-person') && !has('email-event-photos'));
     const start = await scan(staff, await codeNow(on));
     await start.fill('#your-name', 'Ari'); await start.click('text=Start');

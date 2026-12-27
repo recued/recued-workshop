@@ -64,6 +64,46 @@ it('checks a group, publishes only this event and these revisions, and honours w
   expect((await page.tap('join-photo-event', { ...join, tap: 'late-0001' })).ok).toBe(false);
 }, 240_000);
 
+it('keeps library and event consent separate and never changes earlier deliveries or reopens withdrawn guests', async () => {
+  const floor = await shopFloor(['shop-app', 'event-photos'].map(shippedPack));
+  const desk = await floor.member('Library', ['set-up-shop-phone', 'start-photo-event', 'close-photo-check-in', 'see-event-deliveries', 'change-event-contact',
+    'add-photo-profile', 'replace-photo-profile', 'list-photo-profiles', 'read-photo-profile', 'enrol-photo-profile', 'retire-photo-profile']);
+  const run = async (recipe: string, args: Record<string, unknown>) => {
+    const got = await desk.tap(recipe, args);
+    expect(got.ok, recipe + ' ' + JSON.stringify(got.errors) + got.raw.slice(-600)).toBe(true);
+    return got.answer;
+  };
+  await run('set-up-shop-phone', { name: 'Lou' });
+  const album = 'autumn-event', other = 'spring-event', id = 'member-0001';
+  for (const tap of [album, other]) await run('start-photo-event', { tap, title: tap, source: '/events/' + tap, link: tap });
+  const add = { id, tap: 'first-tap', seen: 0, code: '001', name: 'Sam', email: 'first@example.org', photo: 'portrait-01', digest: 'headshot', consent: true };
+  expect((await desk.tap('add-photo-profile', { ...add, consent: false })).ok).toBe(false);
+  await run('add-photo-profile', add);
+  expect((await desk.tap('add-photo-profile', { ...add, id: 'member-0002', code: '002' })).ok).toBe(false);
+  const first = await run('list-photo-profiles', { album });
+  expect(first.guests).toEqual([]);
+  expect(first.profiles).toMatchObject([{ id, code: '001', name: 'Sam' }]);
+  const guest = { id, album, tap: 'guest-one', seen: first.profiles[0].seen, consent: true };
+  expect((await desk.tap('enrol-photo-profile', { ...guest, consent: false })).ok).toBe(false);
+  await run('enrol-photo-profile', guest);
+  const next = { ...add, tap: 'new-photo', photo: 'portrait-02', digest: 'different', email: 'next@example.org', seen: guest.seen };
+  await run('replace-photo-profile', next);
+  expect((await desk.tap('enrol-photo-profile', { ...guest, album: other, tap: 'guest-two' })).ok).toBe(false);
+  const state = await run('read-photo-profile', { album, id, guest: guest.tap });
+  expect(state).toMatchObject({ photo: next.photo, joined: guest.tap, active: true });
+  const original = (await run('see-event-deliveries', { album })).people[0];
+  expect(original).toMatchObject({ email: add.email, reference: true });
+  await run('change-event-contact', { album, id: original.id, tap: 'withdraw-tap', seen: original.seen, withdraw: true });
+  expect((await desk.tap('enrol-photo-profile', { ...guest, seen: state.seen })).ok).toBe(false);
+  const second = { ...guest, album: other, tap: 'guest-two', seen: state.seen };
+  await run('enrol-photo-profile', second);
+  await run('retire-photo-profile', { id, seen: state.seen, tap: 'retire-it', consent: true });
+  expect(await run('list-photo-profiles', { album })).toMatchObject({ profiles: [], removed: [id] });
+  expect((await desk.tap('add-photo-profile', add)).ok).toBe(false);
+  expect((await desk.tap('enrol-photo-profile', { ...second, tap: 'new-guest' })).ok).toBe(false);
+  expect((await run('see-event-deliveries', { album: other })).people[0].email).toBe(next.email);
+}, 240_000);
+
 it('reads only matching event files and opted-in roster keys from Photo Attribution', async () => {
   const floor = await shopFloor(['shop-app', 'event-photos', 'face-recognition', 'photo-derive', 'photo-attribution', 'event-photos-matches'].map(shippedPack));
   const person = await floor.member('Reviewer', ['set-up-shop-phone', 'start-photo-event', 'check-in-person', 'add-event-photo', 'match-event-pictures']);
@@ -85,6 +125,12 @@ it('reads only matching event files and opted-in roster keys from Photo Attribut
   };
   const known = await create('face_profile', { roster_key: tap, status: 'active' });
   const other = await create('face_profile', { roster_key: 'not-here', status: 'active' });
+  await create('face_profile', { roster_key: 'former', status: 'retired' });
+  const organiser = await floor.member('Organiser', ['set-up-shop-phone', 'read-attribution-roster']);
+  await organiser.tap('set-up-shop-phone', { name: 'Ari' });
+  const resultList = await organiser.tap('read-attribution-roster', {});
+  expect(resultList.answer.roster.map((p: { code: string }) => p.code).sort()).toEqual([tap, 'not-here']);
+  expect((await person.tap('read-attribution-roster', {})).ok).toBe(false);
   const photo = (event_key: string, filename: string) => create('photo', { source_path: event_key + '/' + filename, event_key, filename, status: 'scanned', sentence: 'Out in the sun' });
   const shot = await photo(source, file + '.jpg');
   for (const photo_ref of [shot, await photo('/shop/two/photos', file + '.jpg'), await photo(source, 'unknown.jpg')]) {

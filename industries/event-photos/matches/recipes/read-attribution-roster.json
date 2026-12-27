@@ -1,0 +1,94 @@
+{
+  "recipe_id": "read-attribution-roster",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Choose people from Photo Attribution",
+    "description": "Use “Choose people from Photo Attribution” in Recued. Only for organisers given roster access. List active IDs, names and addresses to pair with a folder of headshots. Selecting people for an event is a separate step.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/event-photos-matches",
+    "tags": [
+      "pack:event-photos-matches",
+      "staff",
+      "shop",
+      "event",
+      "photos"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.event-photos",
+    "recued-workshop.shop-app",
+    "recued-core.photo-attribution"
+  ],
+  "variables": {},
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Open the People Library."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} equal gone",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "active",
+      "op": "recued-core.photo-attribution.face_profile.search",
+      "args": {
+        "filters": {
+          "status": "active"
+        },
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all",
+      "fail_on": "{{step.active.next_cursor}} is_not_empty",
+      "fail_reason": "Too many results to show all the matches. Check the scan in Recued."
+    },
+    {
+      "id": "roster",
+      "transform": "map",
+      "array": "{{step.active.records}}",
+      "expression": {
+        "code": "{{item.roster_key}}",
+        "name": "{{item.friendly_name}}",
+        "full": "{{item.real_name}}",
+        "email": "{{item.contact_email}}",
+        "stem": "{{item.reference_stem}}"
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "roster": "{{step.roster}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

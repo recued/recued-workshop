@@ -5,6 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import QRCode from 'qrcode';
 import { makeExports } from './album-export.mjs';
+import { makeLibrary } from './album-library.mjs';
 import { examples, identify } from './album-matches.mjs';
 import { Refused, bodyOf, json, jsonOf, makeLimit } from './http.mjs';
 import { isId, named, sendFile } from './pictures.mjs';
@@ -45,13 +46,18 @@ const privateFile = async (req, res, pictures, layout, album, part, id, small, h
   if (!file || file.type !== 'image/jpeg') refuse();
   return sendFile(req, res, file, { 'cache-control': 'private, no-store', ...headers });
 };
-export const staffAlbum = (deps) => serveAlbums(deps, makeExports(deps));
-const serveAlbums = ({ config, pictures, scans, matches, secrets, layoutOf, run, reply, after }, exports) => async (req, res, url, person) => {
+export const staffAlbum = (deps) => serveAlbums(deps, makeExports(deps), makeLibrary(deps));
+const serveAlbums = ({ config, pictures, scans, matches, secrets, layoutOf, run, reply, after }, exports, library) => async (req, res, url, person) => {
   const { layout: name, album, file, part, action, id, release, suggestion, camera, index } = Object.fromEntries(url.searchParams);
   const layout = layoutOf(person, name), screens = layout.screens.filter((s) => s.block === 'album');
   if (!screens.length) refuse(403, 'off');
   const dir = folder(name, album, 'photos'), people = folder(name, album, 'people');
   const delivery = screens.find((s) => s.view === 'share' && s.publishes);
+  const organiser = screens.find((s) => s.creates && s.registers && s.closes);
+  if (action?.startsWith('library-')) {
+    if (!delivery || !organiser?.library || !organiser.profile) refuse(403, 'off');
+    return library({ req, res, person, screen: organiser, name, album, people, action, file });
+  }
   if ((action === 'export' && req.method === 'POST') || (action === 'download' && req.method === 'GET')) {
     if (!delivery) refuse(403, 'off');
     const desk = await run(person, delivery.from, { album }, OPENED);
@@ -64,7 +70,6 @@ const serveAlbums = ({ config, pictures, scans, matches, secrets, layoutOf, run,
   if (req.method !== 'POST') refuse();
   const has = (field) => screens.find((s) => s[field])?.[field];
   const screen = screens.find((s) => s.scans && s.savesScan && s.records);
-  const organiser = screens.find((s) => s.creates && s.registers && s.closes);
   const fail = (say) => reply(res, { ok: false, why: 'scan', say });
   if (action === 'cleanup') {
     if (!organiser || !delivery || !matches) refuse(403, 'off');

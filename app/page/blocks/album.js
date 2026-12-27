@@ -6,6 +6,7 @@ import { collection, guestSection } from './collection.js';
 import { guestReview, highlighted, crop } from './guest-review.js';
 import { cleanupPlan, dashboard, groupList, groupPermission, watchOptions } from './album-desk.js';
 import { practice } from '../practice.js';
+import { openLibrary } from './library.js';
 
 const selected = new WeakMap();
 const row = (...children) => h('div', { class: 'row' }, children);
@@ -417,6 +418,11 @@ export const album = (ctx) => {
       return;
     }
     const controls = row(
+      screen.library && screen.profile && screen.creates && deliveryTab?.publishes && !draft && action('People Library', async () => {
+        const event = current;
+        await openLibrary({ ctx, event, deliveryTab, active: () => !left && current?.id === event.id });
+        if (!left) await load(true);
+      }, { icon: 'folder' }),
       screen.registers && current.open && action('Add person', register, { icon: 'plus' }),
       screen.creates && current.open && data.hasAddress !== false && action(words.join, invite, { icon: 'share' }),
       screen.creates && screen.suggests && !data.cleanup?.expired && action('Scan folders', folders),

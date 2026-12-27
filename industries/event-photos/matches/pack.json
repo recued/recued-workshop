@@ -52,6 +52,12 @@
       "slug": "match-event-pictures",
       "version": 1,
       "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "read-attribution-roster",
+      "version": 1,
+      "visible": true
     }
   ]
 }

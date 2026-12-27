@@ -92,7 +92,7 @@ export const makePictures = ({ folder, now = Date.now }) => {
     remove,
     // Album previews live outside the folder a scanner reads. Decode and re-encode everything,
     // including a reference supplied by a customer. Never leave its original in the album.
-    albumPhoto: (dir, id, bytes, { delivery = false } = {}) => inTurn(async () => {
+    albumPhoto: (dir, id, bytes, { delivery = false, checkedJpeg = false } = {}) => inTurn(async () => {
       const preview = `${dir}-previews`, existing = await find(dir, id);
       const full = `${dir}-full`;
       if (existing) return { fresh: false, fingerprint: await fingerprint((delivery && await find(full, id))?.path ?? existing.path) };
@@ -100,7 +100,14 @@ export const makePictures = ({ folder, now = Date.now }) => {
       for (const path of [dir, preview, '.arriving', ...(delivery ? [full] : [])]) await mkdir(join(folder, path), { recursive: true, mode: 0o700 });
       const temp = partsOf(randomUUID()), small = `${temp}.small`, large = `${temp}.full`;
       try {
-        try { await writePhoto(bytes, temp, small, delivery ? large : undefined); } catch { return null; }
+        try {
+          // A library reference has already been decoded, stripped and checked.
+          // Preserve those exact pixels for each event that uses it.
+          if (checkedJpeg) {
+            await writeFile(temp, bytes, { mode: 0o600 });
+            await sharp(bytes).resize({ width: 240, height: 240, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 76 }).toFile(small);
+          } else await writePhoto(bytes, temp, small, delivery ? large : undefined);
+        } catch { return null; }
         await settled(temp);
         if (delivery) await settled(large);
         const print = await fingerprint(delivery ? large : temp);

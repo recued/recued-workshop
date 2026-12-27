@@ -27,8 +27,8 @@ export const makeStaff = ({ shop, door, pictures, scans, matches, secrets, confi
   const asked = new Map();
   /** Which thing a call that waits for the owner is about, so the others hear of it once it is done. */
   const held = new Map();
-  const after = (req, outcome, layout, id, ran, picture) => {
-    if (outcome.asked && typeof id === 'string') { if (held.size > 500) held.delete(held.keys().next().value); held.set(outcome.ref, { layout, id, ran, picture }); }
+  const after = (req, outcome, layout, id, ran, picture, finish) => {
+    if (outcome.asked && typeof id === 'string') { if (held.size > 500) held.delete(held.keys().next().value); held.set(outcome.ref, { layout, id, ran, picture, finish }); }
     if (!outcome.ok) return;
     shop.refresh(ran);
     if (typeof id === 'string') shop.touched(layout, id, req.headers['x-screen']);
@@ -115,7 +115,11 @@ export const makeStaff = ({ shop, door, pictures, scans, matches, secrets, confi
     'POST /api/run': async (req, res) => {
       const me = await whoIs(req, res); if (me === null) return;
       const { layout, recipe, args = {}, reads = false } = await jsonOf(req, 1_000_000);
-      const own = shop.layoutsFor(me.person).find((one) => one.id === layout)?.layout;
+      const layouts = shop.layoutsFor(me.person);
+      // Library writes require the checked file and the server-derived guest id.
+      if (recipe && layouts.some((one) => one.layout.screens.some((s) => s.block === 'album' &&
+        [s.addsProfile, s.replacesProfile, s.retiresProfile, s.enrols].includes(recipe)))) throw new Refused(403, { ok: false, why: 'off' });
+      const own = layouts.find((one) => one.id === layout)?.layout;
       const values = withLink(me.person, layout, recipe, args ?? {});
       const outcome = await run(me.person, recipe, own ? albumArgs(config, secrets, own, layout, recipe, values) : values, reads === true ? OPENED : TAP);
       if (outcome.ok && own?.screens.some((s) => s.block === 'album' && s.from === recipe)) {
@@ -127,9 +131,11 @@ export const makeStaff = ({ shop, door, pictures, scans, matches, secrets, confi
     },
     'POST /api/follow': async (req, res) => {
       const me = await whoIs(req, res); if (me === null) return;
-      const { ref } = await jsonOf(req), outcome = await door.follow(me.person.key, String(ref)), { layout, id, ran, picture } = held.get(ref) ?? {};
+      const { ref } = await jsonOf(req), outcome = await door.follow(me.person.key, String(ref)), { layout, id, ran, picture, finish } = held.get(ref) ?? {};
       if (!outcome.asked) held.delete(ref);
-      after(req, outcome, layout, id, ran, picture); await letGo(me.person, layout, ran, picture, outcome);
+      after(req, outcome, layout, id, ran, picture, finish);
+      if (finish && !outcome.asked) await finish(outcome, me.person.id);
+      await letGo(me.person, layout, ran, picture, outcome);
       reply(res, outcome);
     },
 

@@ -13,6 +13,8 @@ const edit = { album, id, tap, seen: { type: 'number', label: 'Version on the sc
 const now = { id: 'now', transform: 'date_add', date: 'now', amount: 0, unit: 'seconds' };
 const pk = ['id', 'pk', 'pii:external_id'], by = [['changed_by', 's8', 'pii:name'], ['changed_by_id', 's9', 'optional', 'pii:external_id'], ['last_tap', 's10', 'pii:external_id']];
 const entities = {
+  profile: entity('profile', [pk, ['code', 's1', 'optional', 'pii:external_id'], ['name', 's2', 'optional', 'pii:name'], ['email', 's3', 'optional', 'pii:email'],
+    ['photo', 's4', 'optional', 'pii:external_id'], ['digest', 's5', 'optional', 'pii:external_id'], ['active', 'b1'], ['consented', 'dt1'], ...by]),
   occasion: entity('occasion', [pk, ['title', 's1', 'pii:content'], ['invite', 's2', 'pii:external_id'], ['open', 'b1'], ['source', 't1', 'pii:content'],
     ['scan', 't2', 'optional', 'pii:content'], ['scanned', 'dt1', 'optional'], ...by]),
   attendee: entity('attendee', [pk, ['album', 's1', 'pii:external_id'], ['name', 's2', 'pii:name'], ['email', 's3', 'optional', 'pii:email'], ['reference', 'b1'], ['active', 'b2'], ['consented', 'dt1'],
@@ -26,7 +28,7 @@ const operations = Object.keys(entities).flatMap((kind) => [
   operation(SLUG, `${kind}.create`, `Keep a new ${kind} in Event Photos.`),
   operation(SLUG, `${kind}.update`, `Change one ${kind} only if the version on the screen is still current.`),
   ...(kind === 'sender' ? [] : [operation(SLUG, `${kind}.search`, `Find the ${kind} records for one event or one link.`, {
-    filter_fields: { occasion: ['invite', 'open'], attendee: ['album', 'share', 'active'], picture: ['album', 'state'] }[kind], sort_fields: ['_record.created_at'],
+    filter_fields: { profile: ['active', 'digest'], occasion: ['invite', 'open'], attendee: ['album', 'share', 'active'], picture: ['album', 'state'] }[kind], sort_fields: ['_record.created_at'],
   })]),
 ]);
 const get = (step, kind, key) => fresh(step, op(`${kind}.get`), { id: key });
@@ -56,6 +58,45 @@ const change = (kind, set, what, unset = [], more = {}, revision = '{{config.see
 ];
 const changed = { output: [{ type: 'json', source: 'step.repeated' }, ...ANSWER] };
 const done = answer({ done: true, id: '{{step.saved.record.id}}' });
+
+// A library profile is never itself an attendee. Each event gets a separate
+// check-in, contact and picture. Replacing a profile cannot redirect a delivery.
+const library = define('list-photo-profiles', 'Open the People Library', 'Only for organisers. See reusable profiles and which guests have already joined or withdrawn from this event. This does not check anyone in.',
+  { album }, [...staff, event, allRows('library', 'profile', { active: true }), allRows('joined', 'attendee', { album: '{{config.album}}' }),
+    map('profiles', '{{step.library.records}}', { id: '{{item.id}}', code: '{{item.code}}', name: '{{item.name}}', email: '{{item.email}}', photo: '{{item.photo}}', digest: '{{item.digest}}', seen: '{{item._record.revision}}' }),
+    map('guests', '{{step.joined.records}}', { id: '{{item.id}}', active: '{{item.active}}' }),
+    allRows('retired', 'profile', { active: false }),
+    { id: 'removed', transform: 'pluck', array: '{{step.retired.records}}', field: 'id' },
+    answer({ profiles: '{{step.profiles}}', guests: '{{step.guests}}', removed: '{{step.removed}}', open: '{{step.event.record.open}}' })]);
+const profile = get('before', 'profile', '{{config.id}}');
+const inspect = define('read-photo-profile', 'Check a photo profile', 'Only for organisers. Check the current picture and revision before opening, replacing or using a library reference.',
+  { album, id, guest: string('Event guest id') }, [...staff, event, profile, get('guest', 'attendee', '{{config.guest}}'),
+    answer({ open: '{{step.event.record.open}}', active: '{{step.before.record.active}}', photo: '{{step.before.record.photo}}', digest: '{{step.before.record.digest}}',
+      seen: '{{step.before.record._record.revision}}', joined: '{{step.guest.record.id}}' })]);
+const permission = { type: 'boolean', label: 'Permission confirmed' };
+const allowed = guard('permission', '{{config.consent}} not_equal true', 'Confirm permission for this use first.');
+const profileEdit = { id, tap, seen: edit.seen, consent: permission };
+const existing = [profile, guard('available', '{{step.before.record.active}} not_equal true', 'This profile is no longer available.'),
+  guard('revision', '{{step.before.record._record.revision}} not_equal {{config.seen}}', 'This profile changed. Reopen the library to review it.')];
+const saveProfile = (update) => define(update ? 'replace-photo-profile' : 'add-photo-profile', update ? 'Replace a profile photo' : 'Keep a profile photo',
+  'Only for organisers. Keep a checked picture and contact for future events with permission. Each event still needs a separate agreement.',
+  { ...profileEdit, code: string('Member ID'), name: string('Name'), email: string('Email', true), photo: string('Picture id'), digest: string('Fingerprint') },
+  [...staff, allowed, needed('id', 'Choose a profile.'), needed('name', 'Enter a name.'), needed('code', 'Enter a member ID.'), needed('photo', 'Select a headshot.'), needed('digest', 'Check this headshot first.'),
+    ...(update ? [...existing, guard('same_code', '{{step.before.record.code}} not_equal {{config.code}}', 'Use the original member ID.')]
+      : [profile, guard('new_id', '{{step.before.record}} is_not_null', 'This ID is already in use or has been withdrawn. Check the library.')]),
+    fresh('same', op('profile.search'), { filters: { active: true, digest: '{{config.digest}}' }, limit: 1 }),
+    refuse('duplicate', 'Another profile already uses this photo.', '{{step.same.records.0.id}} is_not_empty', '{{step.same.records.0.id}} not_equal {{config.id}}'),
+    now, object('details', { ...who, code: '{{config.code}}', name: '{{config.name}}', email: '{{config.email}}', photo: '{{config.photo}}', digest: '{{config.digest}}', active: true, consented: '{{step.now}}' }),
+    update ? { id: 'saved', op: op('profile.update'), args: { id: '{{config.id}}', expected_version: VERSION, expected_revision: '{{config.seen}}', set: '{{step.details}}' } }
+      : { id: 'saved', op: op('profile.create'), args: { id: '{{config.id}}', values: '{{step.details}}' } },
+    touch('profile', update ? 'Replaced a profile photo' : 'Added a profile to the library'), done]);
+const retire = define('retire-photo-profile', 'Remove a library profile', 'Only for organisers. Stop future use of this profile and remove its library photo and contact. Event copies have their own withdrawal.',
+  profileEdit, [...staff, allowed, ...existing, ...change('profile', { active: false }, 'Removed a library profile', ['code', 'name', 'email', 'photo', 'digest'])]);
+const enrol = define('enrol-photo-profile', 'Check in from the library', 'Only for organisers. With permission for this event, copy one current profile into its guest list. Never reopen a withdrawn check-in or approve any pictures.',
+  { ...profileEdit, album }, [...staff, allowed, ...existing, event, open, needed('tap', 'Choose a check-in id.'),
+    sure(get('prior', 'attendee', '{{config.tap}}'), '{{step.prior.record}} is_not_null', 'This person has already joined or withdrawn. Refresh the event.'),
+    now, create('attendee', { album: '{{config.album}}', name: '{{step.before.record.name}}', email: '{{step.before.record.email}}', active: true, reference: true, consented: '{{step.now}}' }),
+    touch('attendee', 'Checked in from the library'), done]);
 
 const start = define('start-photo-event', 'Start a photo event', 'Only for the organiser in the shop app. Start a guest list and a separate folder of pictures, with a check-in link for this event alone.',
   { tap, title: string('Event name'), link, source: string('Picture folder') }, [...staff, needed('title', 'Give the event a name.'), needed('tap', 'Choose a new event id.'), needed('link', 'This event needs a check-in link.'),
@@ -201,7 +242,8 @@ const email = define('email-event-photos', 'Email a private photo link', 'Only f
 
 export const LAYOUT = JSON.parse(readFileSync(new URL('./layout.json', import.meta.url), 'utf8'));
 const layoutRecipe = define('event-photos-layout', 'Event Photos layout', 'Read the screens, words and colours of Event Photos in the shop app before making your own changes to them.', {}, [answer(LAYOUT)], { depends_on: [HOME] });
-export const recipes = [canary(SLUG), layoutRecipe, start, close, list, wall, openJoin, checkIn(true), checkIn(false), mark, contact, desk(false), desk(true), add, review, dismiss, scan, saveScan, share, gallery, sender, email];
+export const recipes = [canary(SLUG), layoutRecipe, start, close, list, wall, openJoin, checkIn(true), checkIn(false), mark, contact, desk(false), desk(true), add, review, dismiss, scan, saveScan, share, gallery, sender, email,
+  library, inspect, saveProfile(false), saveProfile(true), retire, enrol];
 export const manifest = pack({
   slug: SLUG, name: 'Event Photos', version: VERSION, tags: ['event', 'photography', 'shop', 'staff', 'workflow'],
   description: 'Use Event Photos in Recued with the shop app to check in guests who opt in, see who needs another shot, review names and captions and give each guest a private link to approved pictures. Only organisers can share or email a link.',
