@@ -396,6 +396,30 @@ label.offer-line { cursor: pointer; }
 .command { margin: 0; padding: .7rem; border-radius: var(--border-radius-sm); background: var(--color-background-tertiary); font: .9rem/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
 input[type="color"] { width: 5rem; height: 2.75rem; padding: .2rem; border: 1px solid var(--color-border-primary); border-radius: var(--border-radius-sm); background: var(--color-background-primary); }
 .setup .banner { border-radius: var(--border-radius-sm); }
+.plan { display: grid; grid-template-columns: minmax(0, 1fr); gap: .85rem; padding: 1.25rem; border: 1px solid var(--color-border-secondary); border-radius: var(--border-radius-lg); background: var(--color-background-primary); }
+.plan h2 { font-size: 1.2rem; }
+.plan h2 + .help, .plan-title + .help { margin-top: -.55rem; }
+.plan-field { border: none; margin: 0; padding: 0; min-width: 0; }
+.plan-field legend { padding: 0 0 .45rem; font-size: .95rem; font-weight: 600; }
+.plan-options, .plan-title { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.plan-options label { flex: auto; display: flex; align-items: center; gap: .55rem; padding: .65rem .8rem; min-height: 2.85rem; border: 1px solid var(--color-border-primary); border-radius: var(--border-radius-sm); cursor: pointer; font-size: .95rem; }
+.plan-options label:has(:checked) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
+.plan-options input { margin: 0; accent-color: var(--accent); flex: none; width: 1.1rem; height: 1.1rem; }
+.plan-title { justify-content: space-between; }
+.plan-title .button { padding-inline: .3rem; }
+.plan-line { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) auto; align-items: center; gap: .75rem; padding-block: .95rem; border-block-start: 1px solid var(--color-border-secondary); overflow-wrap: anywhere; }
+.plan-line:last-child { border-block-end: 1px solid var(--color-border-secondary); }
+.plan-line > .icon { align-self: start; margin-top: .14rem; color: var(--color-text-secondary); }
+.plan-line.ok > .icon { color: var(--color-text-success); }
+.plan-line.need > .icon { color: var(--color-text-warning); }
+.plan-line .help { margin: .15rem 0 0; }
+.plan-line .row { justify-content: end; max-width: 14rem; }
+@media (max-width: 38rem) {
+  .plan { padding: .9rem; }
+  .plan-options label { flex-basis: 100%; }
+  .plan-line { grid-template-columns: 1.3rem minmax(0, 1fr); gap: .55rem; }
+  .plan-line .row { grid-column: 2; max-width: none; justify-content: start; }
+}
 /* A place on the page for what comes and goes. */
 .slot { display: grid; gap: var(--gap); }
 .slot:empty { display: none; }

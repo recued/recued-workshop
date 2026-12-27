@@ -35,6 +35,13 @@ The setup page takes the packs from [Recued's marketplace](https://recued.com/pu
 
 ## Set it up
 
+### With a desktop ZIP
+
+Extract the whole **Recued Workshop** folder somewhere it can stay. Open Recued, then double-click **Open Workshop**
+and follow [the steps in the browser](#in-the-browser). The ZIP includes Node.js 24.x and the app's dependencies.
+To change settings later, double-click **Open Workshop** again. **Stop Workshop** takes the pages offline.
+The ZIP is an unsigned preview. It still needs the corresponding packs in Recued or on its marketplace.
+
 ### Windows
 
 Open **Windows PowerShell 5.1** or **PowerShell 7** in the account that will run the shop. Paste this one line.
@@ -71,14 +78,17 @@ for you alone. **Choose your industry and press Install.** The page says beforeh
 If it stops halfway, press again. The keys it had made are turned off, at once or as soon as Recued answers, and the page names any that is
 still on. The packs stay, with anything the install had filled in for the first day. That does no harm: the next press goes on with them.
 
-Then scan the code with your phone. That is all: there is nothing else to fill in before the first car, or the first number.
+For **Event Photos**, answer the three questions and press **Check my setup**. Follow the
+[event checklist](industries/event-photos/README.md#event-checklist) on the computer running Workshop.
+Then scan the staff code with your phone.
 
 **From then on the app starts by itself** as soon as you sign in to this computer. When the page says so, you can close the window you
 started it in. Every phone stays signed in.
 
 ### Open setup again, start or stop
 
-Run these in the app's folder. On Windows, open PowerShell and run `Set-Location -LiteralPath "$env:LOCALAPPDATA\Recued Workshop"` first.
+With a desktop ZIP, use the two launchers above. For a source or PowerShell install, run these in the app's folder.
+After using the Windows installer, open PowerShell and run `Set-Location -LiteralPath "$env:LOCALAPPDATA\Recued Workshop"` first.
 
 | What you want | Windows PowerShell | Mac or Linux |
 |:--|:--|:--|
@@ -275,6 +285,12 @@ yet, the page says what, and turns it on when you agree.
 
 Use Node.js 24.x. In a Windows checkout, `npm.cmd ci` and `npm.cmd start` run the app in place. Use `npm.cmd` for the commands
 below in PowerShell too. To try the installer with this checkout's files, run `.\install.ps1` from it.
+
+Build a portable folder on macOS or Linux with `npm run desktop -- win32-x64 "../Recued Workshop"`. Use a new
+destination for each build. The other targets are `win32-arm64`, `darwin-arm64` and `darwin-x64`. It checks the
+Node archive, installs the target's locked production dependencies and creates double-click launchers. Zip the whole
+folder with executable permissions preserved. For repeat builds, point `WORKSHOP_BUILD_CACHE` at the directory
+holding the unmodified Node archives. The optional scanner downloads on request.
 
 ```sh
 npm test              # the app by itself, and the packs' files. A few seconds

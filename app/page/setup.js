@@ -3,6 +3,7 @@
 import { isDay, makeFormat, typedNumber } from './format.js';
 import { button, copyText, group, h, icon, note, sheet, wear, working } from './ui.js';
 import { WORDS, makeSay } from './words.js';
+import { albumSetup } from './album-setup.js';
 
 const commands = JSON.parse(document.body.dataset.commands);
 const root = document.querySelector('#app'), page = h('main', { class: 'setup' });
@@ -467,26 +468,40 @@ const manage = () => {
   if (state.kit === undefined) { show(h('h1', {}, 'The app’s setup'), h('p', { class: 'lead' }, 'The settings of this app name no industry it knows, so there is nothing to change here.'), ownKeyFold()); return; }
   const { kit, look, device: one, asks, extras, book, staff_url, customer_url, ports, named } = state, fresh = state.work?.done === true;
   /** What has to be filled in before some work can start is open right after the install, and in the list with the rest later. */
-  const askFolds = (wanted) => asks.flatMap(({ name, why, before, several, extra }, i) => { if (extra !== undefined || wanted(before) !== true) return []; const el = fold(name, why, (close) => (several ? listOf(i) : formOf(i, close))); if (fresh && before) el.open = true; return [el]; });
+  const askFolds = (wanted) => asks.flatMap(({ name, why, before, several, extra }, i) => {
+    if (extra !== undefined || wanted(before) !== true) return [];
+    const el = fold(name, why, (close) => (several ? listOf(i) : formOf(i, state.guide?.mailbox === i ? load : close)));
+    if (fresh && before) el.open = true;
+    return [el];
+  });
+  const reveal = (label) => {
+    const target = [...page.querySelectorAll('details.fold')].find((one) => one.querySelector('summary strong').textContent === label);
+    if (target) { target.open = true; target.scrollIntoView({ block: 'start' }); }
+  };
+  const guide = state.guide && albumSetup({
+    state, ask, asked, refuse, load, people: () => reveal('People and screens'), phone: () => reveal('A safe address for the shop’s phones'),
+    mailbox: () => reveal(asks[state.guide.mailbox].name), permission: (recipe) => reveal(extras.find((extra) => extra.recipe === recipe).name),
+    address: () => { if (named && !customer_url) stays = NAMED; reveal('A page for your customers'); },
+  });
   const firsts = fresh ? askFolds((before) => before !== undefined) : [], title = h('h1', {}), status = h('div', { class: 'slot', 'aria-live': 'polite' });
   const tell = (goes) => {
     const why = GOES[goes], anew = goes === 'board_key_off' && button('Make a new key for the screens', () => does(anew, '/screens', {}, () => load()), { kind: 'main' });
-    title.textContent = !fresh ? 'The app’s setup' : why === undefined ? `${kit.name} is ready` : `${kit.name} is installed`;
+    title.textContent = guide ? `Set up ${kit.name}` : !fresh ? 'The app’s setup' : why === undefined ? `${kit.name} is ready` : `${kit.name} is installed`;
     status.replaceChildren(...(why === undefined ? [] : [h('p', { class: 'banner warning' }, icon('warn'), h('span', {}, typeof why === 'function' ? why(kit) : why)), ...(anew ? [h('div', { class: 'row' }, anew)] : [])]));
   };
   tell(state.goes);
-  show(title, h('p', { class: 'lead' }, look.name && look.name.toLowerCase() !== kit.name.toLowerCase() ? `${look.name}, with ${kit.name}` : kit.for),
+  show(title, h('p', { class: 'lead' }, look.name && look.name.toLowerCase() !== kit.name.toLowerCase() ? `${look.name}, with ${kit.name}` : guide ? 'Check guests in, review their photos and share private galleries.' : kit.for),
     fresh && state.by_itself?.came && h('p', { class: 'help' }, 'It runs by itself from now on, also after the computer was off. You can close the window you started it in.'),
-    status, state.moved && movedAway(), leftOn(),
+    status, state.moved && movedAway(), leftOn(), guide,
     one && device(one),
     firsts.length > 0 && part(`Before ${asks.find(({ before }) => before).before}`, ...firsts),
-    part('Make it yours', h('p', { class: 'help' }, `Nothing here is needed to start. Come back with “${commands.setup}” whenever you like.`),
+    part(guide ? 'All settings' : 'Make it yours', !guide && h('p', { class: 'help' }, `Nothing here is needed to start. Come back with “${commands.setup}” whenever you like.`),
       fold('People and screens', state.people.map((person) => person.name).join(', '), () => people()),
       askFolds((before) => !fresh || before === undefined),
       extras.map((extra) => { const el = fold(extra.name, extra.half ? 'Not finished' : extra.on ? 'On' : 'Off', () => extraForm(extra)); if (extra.recipe === stays) { stays = null; el.open = true; } return el; }),
       fold('Name, colour and logo', 'What people see at the top of every page.', () => lookForm()),
       fold('Words, stages and lists', 'What things are called, the steps work goes through, and what is checked. An AI writes it from a few words of yours.', () => layoutForm()),
-      kit.customers.length > 0 && opened(named?.work?.running || named?.on?.trouble || stays === NAMED, fold('A page for your customers', customer_url ? `At ${customer_url}${named?.on?.trouble && named.on.url === customer_url ? '. Something is in the way' : ''}` : book ? 'They have none yet, so you book for them and write down their answers. With an address on the internet, they do both by themselves.' : 'They have none yet, so you write down their answers. With an address on the internet, they answer by themselves.', () => [book && bookingPage(book, ports.customer), addressForm('customer', customer_url, 'The address customers open', `${book ? 'Anybody can book there. ' : ''}Customers open a link from you, look at the pictures and answer line by line. The staff’s door stays inside. If the address includes a path, write that part too.`,
+      kit.customers.length > 0 && opened(named?.work?.running || named?.on?.trouble || stays === NAMED, fold('A page for your customers', customer_url ? `At ${customer_url}${named?.on?.trouble && named.on.url === customer_url ? '. Something is in the way' : ''}` : guide ? 'Set up guest check-in and private galleries.' : book ? 'They have none yet, so you book for them and write down their answers. With an address on the internet, they do both by themselves.' : 'They have none yet, so you write down their answers. With an address on the internet, they answer by themselves.', () => [book && bookingPage(book, ports.customer), addressForm('customer', customer_url, 'The address customers open', guide ? 'Guests use this address for check-in and private galleries. Staff pages stay separate.' : `${book ? 'Anybody can book there. ' : ''}Customers open a link from you, look at the pictures and answer line by line. The staff’s door stays inside. If the address includes a path, write that part too.`,
         customer_url ? 'Open it once on a phone with its Wi-Fi off: that is how your customers come. With a new address, the links you sent before still lead to the old one.' : 'You have none yet? Below are three ways to get one.'), customerWays(ports.customer)].filter(Boolean))),
       fold('A safe address for the shop’s phones', staff_url.startsWith('https:') ? `At ${staff_url}` : `Now ${staff_url}, which is not https. With https nobody can read along or pass for somebody else, and the camera opens inside the app.`, () => [addressForm('staff', staff_url, 'The address the shop’s phones open', 'Keep this door inside: only for the shop’s own network, or a private one such as Tailscale.', 'Phones know the old address, so make everyone a new code afterwards.'),
         h('p', { class: 'help' }, 'It needs a name of yours and a certificate. With Caddy on this computer, this does both:'), caddyText('staff', ports.staff),

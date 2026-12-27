@@ -3,6 +3,22 @@
 A photographer can check who still needs a picture before everyone leaves. A reviewer chooses who may see each
 picture, and the organiser previews each person's selection before giving them a private link.
 
+## Event checklist
+
+Open Workshop on the event computer. Install **Event Photos**, choose how you take pictures, who checks in
+guests and how you will share photos. Press **Check my setup**. The answers tailor the list. They never enable
+access or change existing permissions. **Change answers** and **All settings** remain available.
+
+- For camera photos, use **Import folder** at the event. With selfie matching, you can also use **Choose folder** to attach an export folder now.
+- For staff phones, set up the private HTTPS address and try a staff code on the venue network.
+- For selfie check-in, set up guest access and [local matching](#local-face-matching). To work entirely at the desk,
+  choose **Professional camera**, **Staff by name** and **Decide later**. You can select names by hand.
+- For email, choose the sending mailbox and turn on delivery separately. You still confirm every send.
+
+Press **Check again** after making changes. Workshop can check the folder, run the scanner, check the staff and guest pages
+from this computer and verify the saved mailbox setting. Before guests arrive, test the link from a phone on mobile
+data and try delivery to yourself. The checklist doesn't send a test email.
+
 ## Try it from source
 
 The preview needs the [full Recued development checkout](../../README.md#for-developers) and its dependencies.
@@ -62,8 +78,15 @@ opens the pictures that still need names.
 
 ## Local face matching
 
-Manual capture, review and delivery work without Python. To offer **Scan for faces** to organisers and photographers,
-install the scanner on the computer running Workshop and turn on **Scan for faces** in Workshop setup.
+Choose selfie check-in. In **Local face matching** press **Install and turn on** on the Workshop computer.
+The download includes a private Python and prebuilt packages. Allow 1 GB of free space. Workshop checks the files
+and tests the scanner with a generated image before turning on **Scan for faces** for organisers and photographers.
+The scanner lives in `local-faces` beside Workshop's settings. No restart is needed. If a compatible scanner is already
+there, wait for the test and press **Turn on matching**. Manual capture, review and delivery work without Python.
+
+The guided installer targets Windows x64 (including x64 emulation on Windows ARM), Apple silicon with macOS 14
+or later, Intel Macs, and Linux x64 or ARM64 with glibc 2.28 or later. It needs tar. If an install fails, try again
+or choose **Staff by name**. For a manually managed installation from source, you can also use these steps.
 
 1. If `face_recognition` is already on the Workshop process's PATH, you can use it directly. To specify an executable
    set `WORKSHOP_FACE_RECOGNITION` to its absolute path before starting Workshop.
@@ -71,10 +94,10 @@ install the scanner on the computer running Workshop and turn on **Scan for face
    (`npm.cmd run setup:faces` in Windows PowerShell). It downloads the packages and model files to an isolated
    `.venv-faces` folder and builds dlib. Set `WORKSHOP_PYTHON` if needed to point to your Python 3.12 executable.
    Run setup again after replacing the Workshop folder. The ordinary Windows installer leaves Python setup optional.
-3. Restart Workshop after changing its environment. The explicit executable takes precedence, then the local
-   environment, then the command on PATH.
+3. Restart Workshop after changing its environment. A successful guided install takes precedence, followed by
+   the explicit executable, the local environment and the command on PATH. Turn on **Scan for faces** in setup.
 
-With **Scan for faces** enabled and the Python environment from `npm run setup:faces`, guests get feedback
+With **Scan for faces** enabled and either full Python installation, guests get feedback
 as soon as they choose a selfie and agree to matching. The event computer checks for a single, sufficiently large
 face, framing, lighting and blur. If prompted, press **Retake selfie**. Name and email stay on the phone until
 **Check in**. The server verifies the submitted image and saves a reference only at check-in. The check alone
@@ -100,8 +123,10 @@ The scan record includes suggested ids, face positions and review flags. Face en
 40 MB and 120 megapixels per image. Export RAW files as JPEG first. Keep the tab open through import. You can stop
 and select the same folder again. Identical files already in this event keep their review and are counted once.
 
-**Attached folder** is an optional shortcut for the organiser when the card or export folder is on the Workshop
-computer. Set `WORKSHOP_CAMERA_FOLDER` to the absolute path of a single event's exports before starting Workshop.
+**Attached folder** is a shortcut for the organiser with **Scan for faces** enabled when the card or export folder is on the Workshop
+computer. Use **Choose folder** on that computer. **Disconnect** removes the setting and leaves your files alone.
+Alternatively, set `WORKSHOP_CAMERA_FOLDER` to the absolute path of a single event's exports before starting Workshop.
+This overrides the saved folder while set.
 For example, in PowerShell in the Workshop folder, with the app stopped, use
 
 ```powershell
@@ -112,7 +137,7 @@ npm.cmd start
 Use a dedicated folder outside the Workshop pictures directory. The organiser confirms which event will receive
 the files. **Import and scan** reads the original camera files locally without uploading them through the browser.
 The scanner uses temporary copies checked against the imported bytes. Leave the drive connected until the scan
-finishes. No paths can be supplied from a staff device. Remove the setting and restart when you disconnect the folder.
+finishes. No paths can be supplied from a staff device. If using the environment variable, clear it and restart to disconnect the folder.
 
 Keep the camera originals. Workshop stores a full-resolution, auto-rotated JPEG without embedded metadata for
 each new photo. It re-encodes the image, so the download is a different file. Normal scans use a working JPEG up to

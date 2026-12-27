@@ -1,6 +1,8 @@
-/** Optional export folder attached to the Workshop computer. The operator sets exactly
- *  one directory at startup. The browser can use positions in its snapshot, never paths. */
+/** The owner attaches one export folder in setup or at startup.
+ *  The browser can use positions in its snapshot, never paths. */
 import { randomUUID } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { lstat, open, opendir, realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { Refused } from './http.mjs';
@@ -26,14 +28,45 @@ const collect = async (dir, files, skipped) => {
   }
 };
 
+// The folder picker runs on the computer with the card. It receives no browser input.
+export const pickCameraFolder = async () => {
+  const picker = {
+    darwin: ['/usr/bin/osascript', ['-e', 'POSIX path of (choose folder with prompt "Choose the folder of exported photos for Workshop")']],
+    win32: [join(process.env.SystemRoot || 'C:\\Windows', 'System32/WindowsPowerShell/v1.0/powershell.exe'),
+      ['-NoProfile', '-STA', '-Command', [
+        'Add-Type -AssemblyName System.Windows.Forms',
+        '[Console]::OutputEncoding = [Text.Encoding]::UTF8',
+        '$picker = New-Object System.Windows.Forms.FolderBrowserDialog',
+        '$picker.Description = "Choose the folder of exported photos for Workshop"',
+        'if ($picker.ShowDialog() -eq "OK") { [Console]::WriteLine($picker.SelectedPath) }',
+      ].join('; ')]],
+    linux: ['/usr/bin/zenity', ['--file-selection', '--directory', '--title=Choose exported photos for Workshop']],
+  }[process.platform];
+  if (!picker) throw new Error('picker');
+  try {
+    const { stdout } = await promisify(execFile)(...picker, { windowsHide: true, timeout: 120_000 });
+    return stdout.replace(/\r?\n$/, '');
+  } catch (error) {
+    if (error.stderr?.includes('(-128)') || (process.platform === 'linux' && error.code === 1)) return '';
+    throw error;
+  }
+};
+
+export const checkCameraFolder = async (pictures, source) => {
+  if (!isAbsolute(source)) refuse('Choose a folder on this computer.');
+  const folder = await realpath(source).catch(stale);
+  const store = await realpath(pictures).catch(() => resolve(pictures));
+  if (dirname(folder) === folder || within(store, folder) || within(folder, store)) refuse('Choose a camera folder separate from the Workshop pictures folder.');
+  const handle = await opendir(folder).catch(stale);
+  await handle.close();
+  return folder;
+};
+
 export const makeCameraFolder = (pictures, source = process.env.WORKSHOP_CAMERA_FOLDER) => {
   if (!source) return null;
   const snapshots = new Map();
   const list = async (dir, owner) => {
-    if (!isAbsolute(source)) refuse('Set WORKSHOP_CAMERA_FOLDER to an absolute path on the Workshop computer.');
-    const folder = await realpath(source).catch(stale);
-    const store = await realpath(pictures).catch(() => resolve(pictures));
-    if (dirname(folder) === folder || within(store, folder) || within(folder, store)) refuse('Choose a camera folder separate from the Workshop pictures folder.');
+    const folder = await checkCameraFolder(pictures, source);
     const files = [], skipped = { count: 0 };
     await collect(folder, files, skipped).catch(stale);
     const camera = randomUUID();

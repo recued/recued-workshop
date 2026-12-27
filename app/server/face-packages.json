@@ -1,0 +1,129 @@
+{
+  "common": [
+    {
+      "url": "https://files.pythonhosted.org/packages/1e/95/f6c9330f54ab07bfa032bf3715c12455a381083125d8880c43cbe76bb3d0/face_recognition-1.3.0-py2.py3-none-any.whl",
+      "size": 15508,
+      "sha256": "c543e91c8cfbf24d19db04e511ebbddcb23894bcee510133729ee78e9f4b5e83"
+    },
+    {
+      "url": "https://files.pythonhosted.org/packages/cf/3b/4fd8c534f6c0d1b80ce0973d01331525538045084c73c153ee6df20224cf/face_recognition_models-0.3.0.tar.gz",
+      "size": 100149358,
+      "sha256": "b79bd200a88c87c9a9d446c990ae71c5a626d1f3730174e6d570157ff1d896cf"
+    },
+    {
+      "url": "https://files.pythonhosted.org/packages/94/b8/f1f62a5e3c0ad2ff1d189590bfa4c46b4f3b6e49cef6f26c6ee4e575394d/setuptools-80.10.2-py3-none-any.whl",
+      "size": 1064234,
+      "sha256": "95b30ddfb717250edb492926c92b5221f7ef3fbcc2b07579bcd4a27da21d0173"
+    }
+  ],
+  "darwin-arm64": [
+    {
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-aarch64-apple-darwin-install_only_stripped.tar.gz",
+      "sha256": "608715a9847420a9928bdf8d2fb8138b85fdd688880a5f957c25513160597255",
+      "size": 22754654
+    },
+    {
+      "url": "https://files.pythonhosted.org/packages/75/5b/ca6c8bd14007e5ca171c7c03102d17b4f4e0ceb53957e8c44343a9546dcc/numpy-1.26.4-cp312-cp312-macosx_11_0_arm64.whl",
+      "size": 13685868,
+      "sha256": "03a8c78d01d9781b28a6989f6fa1bb2c4f2d51201cf99d3dd875df6fbd96b23b"
+    },
+    {
+      "url": "https://files.pythonhosted.org/packages/39/4b/f2ed53d83aa44ac19599ac0a54897f867fafb95f406980d1e24083f8cbe3/pillow-13.0.0-cp312-cp312-macosx_11_0_arm64.whl",
+      "size": 4852329,
+      "sha256": "fc481f742ccda20e9ed760b8f978dff50f2a4e9bc253ac167fb0a05b0783ef52"
+    },
+    {
+      "url": "https://files.pythonhosted.org/packages/9a/bd/82b0b5483a6433a55db73791586a95b13d1e9e6732e61a009d9a9ca68bb8/dlib_bin-20.0.1.post1-cp312-cp312-macosx_14_0_arm64.whl",
+      "size": 3051303,
+      "sha256": "494f2e415f33728ac42ef7ff24f9a577ffa11741151e05ea546d16092f5150b3"
+    }
+  ],
+  "darwin-x64": [
+    {
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-x86_64-apple-darwin-install_only_stripped.tar.gz",
+      "sha256": "c6383b7e07bfda82bde259e716b1a66b57e794601bc883c4a60a14d5685fa995",
+      "size": 22298272
+    },
+    {
+      "url": "https://files.pythonhosted.org/packages/95/12/8f2020a8e8b8383ac0177dc9570aad031a3beb12e38847f7129bacd96228/numpy-1.26.4-cp312-cp312-macosx_10_9_x86_64.whl",
+      "size": 20335901,
+      "sha256": "b3ce300f3644fb06443ee2222c2201dd3a89ea6040541412b8fa189341847218"
+    },
+    {
+      "url": "https://files.pythonhosted.org/packages/7a/b8/58d79332229482eb0d27c82973850808c19d37e5bdc14443d3417bd373f5/pillow-13.0.0-cp312-cp312-macosx_10_13_x86_64.whl",
+      "size": 5568643,
+      "sha256": "67c8d44ad89fa7eb88de5d6ef6199b1e03dd24974f85a67639fc8badb801fe79"
+    },
+    {
+      "url": "https://files.pythonhosted.org/packages/5f/4b/20da148b00e6963fa3b05712a4de67818148b1cc293b6bcd47109e42dd89/dlib_bin-19.24.6-cp312-cp312-macosx_10_9_x86_64.whl",
+      "size": 3713996,
+      "sha256": "dbf9ea0974b3606af56fccfd97f00447cbf2248089a0e711f0be6b0b312ff10b"
+    }
+  ],
+  "win32-x64": [
+    {
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
+      "sha256": "51ce1061f62891598a63d3adefd55d4e6381ac82f2d2dbc7fe352511789831da",
+      "size": 22404750
+    },
+    {
+      "url": "https://files.pythonhosted.org/packages/16/2e/86f24451c2d530c88daf997cb8d6ac622c1d40d19f5a031ed68a4b73a374/numpy-1.26.4-cp312-cp312-win_amd64.whl",
+      "size": 15517754,
+      "sha256": "08beddf13648eb95f8d867350f6a018a4be2e5ad54c8d8caed89ebca558b2818"
+    },
+    {
+      "url": "https://files.pythonhosted.org/packages/ff/cd/73a79ecdc822076002eb24b5e1e4a530b0bb5310fcb6d239abbec877110b/pillow-13.0.0-cp312-cp312-win_amd64.whl",
+      "size": 7272166,
+      "sha256": "ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b"
+    },
+    {
+      "url": "https://files.pythonhosted.org/packages/1a/76/d9684a010e1ae2b37f121b31effa2e55ad79a6a2dd7c57217cf85dba8c0d/dlib_bin-20.0.1.post1-cp312-cp312-win_amd64.whl",
+      "size": 2800155,
+      "sha256": "86a3f7e03d348921e5e05b309029c0925a314bd7927587db137873e1e003e029"
+    }
+  ],
+  "linux-x64": [
+    {
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+      "sha256": "482ab7e324d42b0701f9ae88a8a86e9591b84a9a89d69e91d760796474609aad",
+      "size": 31010528
+    },
+    {
+      "url": "https://files.pythonhosted.org/packages/0f/50/de23fde84e45f5c4fda2488c759b69990fd4512387a8632860f3ac9cd225/numpy-1.26.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "size": 17950613,
+      "sha256": "675d61ffbfa78604709862923189bad94014bef562cc35cf61d3a07bba02a7ed"
+    },
+    {
+      "url": "https://files.pythonhosted.org/packages/e6/99/fdf65cc539e266ab93546c261bdf98411fe165c6e4e13f9dbf597097192b/pillow-13.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "size": 7144542,
+      "sha256": "42d63be3af4f9b951b199b0a9d23365d37ab14687e6d77b74940432c8515c4ca"
+    },
+    {
+      "url": "https://files.pythonhosted.org/packages/e4/23/1d2e00901742ca9c7543757da8b2e60941c63a1defafb995f093020d48a6/dlib_bin-20.0.1.post1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "size": 4170780,
+      "sha256": "744b0b8013554ecc3f8604d4d986fca096da8d1b231ad1e99add8140efb1488c"
+    }
+  ],
+  "linux-arm64": [
+    {
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz",
+      "sha256": "377068f63325422b75679c9c1b3f9a73d5630ea545b289cfe4bc6b969dfd1c20",
+      "size": 27197460
+    },
+    {
+      "url": "https://files.pythonhosted.org/packages/79/f8/97f10e6755e2a7d027ca783f63044d5b1bc1ae7acb12afe6a9b4286eac17/numpy-1.26.4-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
+      "size": 13925109,
+      "sha256": "9fad7dcb1aac3c7f0584a5a8133e3a43eeb2fe127f47e3632d43d677c66c102b"
+    },
+    {
+      "url": "https://files.pythonhosted.org/packages/3b/bb/9e30e8ed18c20800ee327a12107d5249ad8dc444867b3adfcc21654e3c71/pillow-13.0.0-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+      "size": 6519309,
+      "sha256": "8bf295fe459343bc6093c8e5e0df60bfa189e0fcb775a22e2c2488fdeccc6c0d"
+    },
+    {
+      "url": "https://files.pythonhosted.org/packages/d3/16/c3ca38901441e9f2a11fffec81103209640556f4c4603c101863c44919e3/dlib_bin-20.0.1.post1-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+      "size": 3553976,
+      "sha256": "f4d604a53fccabd4fe15a01fbe3c489b4f6d2987c750e7fae1ac548f9cdfd8f7"
+    }
+  ]
+}

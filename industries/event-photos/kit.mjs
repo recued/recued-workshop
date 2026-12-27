@@ -4,6 +4,7 @@ const review = [...common, 'review-event-photo', 'dismiss-event-match'];
 
 export default {
   name: 'Event Photos', pack: 'event-photos',
+  guide: { scan: 'scan-event-photos', mail: 'email-event-photos', mailbox: 'event-photo-mailbox' },
   for: 'A photographer and a team making sure everyone at an event gets a good picture and their own private link.',
   jobs: [
     { id: 'organiser', name: 'Organiser', says: 'Starts events, checks people in, verifies contacts and shares approved photos. Can also take and review photos.',
@@ -15,7 +16,7 @@ export default {
   asks: [{ recipe: 'event-photo-mailbox', saved: { entity: 'sender', id: 'shop' }, fields: ['mailbox'], why: 'Choose a sending mailbox already set up in Recued if you want to email links.' }],
   extras: [
     { recipe: 'scan-event-photos', with: ['save-event-scan'], name: 'Scan for faces', jobs: ['organiser', 'photographer'],
-      needs: 'Run npm run setup:faces on the Workshop computer. Check-in selfies are checked locally after consent. Staff can scan unreviewed photos and compare faces by guest. No model service or automatic sharing.' },
+      needs: 'Use the setup guide to install and test local matching on this computer. This switch gives staff permission to scan. Selfies are checked after consent. Sharing always needs your approval.' },
     { recipe: 'email-event-photos', name: 'Email private links', jobs: ['organiser'], also: ['data.mail'],
       needs: 'Choose a sending mailbox in Recued under “Event photo mailbox”. Set a customer address for private links. Each email needs an organiser to review the pictures and press Send.' },
     { recipe: 'match-event-pictures', name: 'Use Photo Attribution suggestions', jobs: ['organiser', 'photographer', 'reviewer'], pack: 'event-photos-matches',

@@ -8,7 +8,8 @@ import { dirname, join } from 'node:path';
 export const configFile = () => process.env.WORKSHOP_CONFIG ?? join(homedir(), '.recued-workshop', 'config.json');
 
 /** The commands belong to the computer that runs the app, even when the setup is open on a phone. */
-export const commands = process.platform === 'win32'
+const desktop = existsSync(join(import.meta.dirname, '../../..', process.platform === 'win32' ? 'Open Workshop.cmd' : 'Open Workshop.command'));
+export const commands = desktop ? { start: 'Open Workshop', setup: 'Open Workshop', stop: 'Stop Workshop' } : process.platform === 'win32'
   ? { start: '.\\workshop.cmd start', setup: '.\\workshop.cmd setup', stop: '.\\workshop.cmd stop' }
   : { start: 'npm start', setup: 'npm run setup', stop: 'npm stop' };
 

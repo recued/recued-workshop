@@ -33,6 +33,7 @@ export const readKits = async (root = ROOT) => {
     const extras = (kit.extras ?? []).map((extra) => ({ ...extra, ...broughtBy(extra), recipes: [extra.recipe, ...(extra.with ?? [])] }));
     kits.push({
       id, name: kit.name, for: kit.for, publisher: pack.publisher, layout: own.id.slice(0, -'-layout'.length), nameOf,
+      ...(kit.guide ? { guide: kit.guide } : {}),
       // What each pack is called, who makes it, and what it asks for beyond its own records. Of ours the version is known too.
       pack: { ...itself, ours: true, layout: own.layout },
       brings: pack.dependencies.map(({ slug }) => (slug === shared.slug ? { slug, name: shared.name, publisher: shared.publisher, version: shared.version, needs: shared.requires, ours: true } : { slug, needs: [], ...kit.brings?.[slug] })),

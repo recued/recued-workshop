@@ -13,6 +13,7 @@
     "start": "node app/server/main.mjs",
     "stop": "node app/server/main.mjs --stop",
     "packs": "node shared/build.mjs",
+    "desktop": "node shared/desktop.mjs",
     "caddy": "node shared/caddy.mjs",
     "test": "node --test \"test/*.test.mjs\"",
     "test:packs": "node test/packs/run.mjs",

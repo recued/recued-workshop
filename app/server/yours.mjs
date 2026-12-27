@@ -186,5 +186,5 @@ export const makeYours = ({ settings, kitNow, shop, format, folder, save, tailsc
     return { asks: kitNow().asks.map(({ recipe, name: called, why, before, list, extra }) => ({ name: called ?? kitNow().nameOf(recipe), why, before, several: list !== undefined, extra })), look: { name, accent: look?.accent, logo: logoIn(folder) !== undefined },
       ...(books ? { book: url ? { url, svg: await QRCode.toString(url, { type: 'svg', margin: 1 }) } : {} } : {}) };
   };
-  return { api, about };
+  return { api, about, reaches };
 };

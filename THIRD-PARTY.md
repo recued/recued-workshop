@@ -9,10 +9,17 @@ Workshop runs on [Node.js](https://nodejs.org) 24.x. The Windows installer uses 
 Otherwise it downloads the official [Node.js 24.24.0 Windows archive](https://nodejs.org/dist/v24.24.0/) for x64 or ARM64
 and checks its SHA-256 digest. It uses npm during installation and keeps `node.exe` with its [MIT license and third-party
 notices](https://github.com/nodejs/node/blob/v24.24.0/LICENSE) in the app's `runtime` folder.
+Desktop ZIPs include the matching official macOS or Windows runtime with its license and the production npm dependencies.
 
 ## Optional local face matching
 
-When you run `npm run setup:faces`, Python's package installer downloads
+The **Local face matching** installer downloads [standalone CPython 3.12.16](https://github.com/astral-sh/python-build-standalone/releases/tag/20261215)
+and binary packages from PyPI. These include the third-party [dlib-bin](https://pypi.org/project/dlib-bin/) 20.0.1.post1
+(19.24.6 on Intel Macs), NumPy 1.26.4, Pillow 13.0.0, setuptools 80.10.2 and the two recognition packages below.
+The [package list](app/server/face-packages.json) records each URL, byte count and SHA-256 digest. The installed files
+and package notices live under `local-faces` beside Workshop's settings.
+
+For the manual install, `npm run setup:faces` downloads
 [face_recognition 1.3.0](https://github.com/ageitgey/face_recognition) (MIT),
 [face_recognition_models 0.3.0](https://github.com/ageitgey/face_recognition_models) (MIT package),
 [dlib 20.0.1](https://github.com/davisking/dlib) (Boost Software License) and their build and runtime dependencies.

@@ -4,10 +4,12 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import QRCode from 'qrcode';
 import { DEFAULTS, configFile, saver, writeConfig } from './config.mjs';
-import { Refused, isPrivate, isThisComputer, json, jsonOf, makeLimit } from './http.mjs';
+import { Refused, askedHere, isPrivate, isThisComputer, json, jsonOf, makeLimit } from './http.mjs';
+import { checkCameraFolder, pickCameraFolder } from './camera-folder.mjs';
+import { makeFaceRuntime } from './face-runtime.mjs';
 import { install, letOut, letRun, makeKey, newKey, prepare, stopRun, turnOff, unlessEnded } from './install.mjs';
 import { addressHere } from './network.mjs';
 import { exactly } from './listener.mjs';
@@ -28,7 +30,8 @@ const originOf = (typed) => { try { const { protocol, origin } = new URL(exactly
  *  that runs, and `end` ends this program. `starter` puts it on the computer's list of what it starts, `by_itself` says that it was started by
  *  that, and `said` is the file it then writes to. `named` gives the customers' page a name on the internet. */
 export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = () => null, format = '', ports = { staff: 8790, customer: 8791 }, pictures = join(homedir(), 'Shop pictures'),
-  local = findRecued(), askCode = codeFrom, pair = pairOwner, address = addressHere, get = fetch, now = Date.now, standIns = makeStandIns({ now }), log = () => {}, starter = null, tailscale = null, save = saver(settings, file), named = null, by_itself = false, said = null, end = () => {} }) => {
+  local = findRecued(), askCode = codeFrom, pair = pairOwner, address = addressHere, get = fetch, now = Date.now, standIns = makeStandIns({ now }), log = () => {}, starter = null, tailscale = null, save = saver(settings, file), named = null, by_itself = false, said = null, end = () => {},
+  faces = makeFaceRuntime({ folder: dirname(file) }), pickFolder = pickCameraFolder, attached = process.env.WORKSHOP_CAMERA_FOLDER }) => {
   const folder = dirname(file), unfinished = makeUnfinished(join(folder, 'unfinished.json'));
   /** The one open page: its token, the line to Recued once there is one, what is under way, and the code last made for a device. */
   let open = null;
@@ -113,7 +116,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
   const enter = async (req, res, { pass, code }) => {
     // Whoever reads along could take the page over, and it can do what the owner can.
     if (!isPrivate(req)) throw new OwnerError('not_private');
-    if (pass !== undefined) return inTurn(() => { free(); if (!takePass(folder, pass, now)) throw new OwnerError('pass'); return begun(res); });
+    if (pass !== undefined) return inTurn(() => { free(); if (!takePass(folder, pass, now)) throw new OwnerError('pass'); return begun(res, { here: askedHere(req) }); });
     // A code says who its Recued belongs to. Until the app has one of its own, anybody's Recued could give one.
     if (settings.current === null) throw new OwnerError('here');
     const got = await typedCode('door', code);
@@ -182,6 +185,17 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
   /** What the app gets from Recued now. It goes on trying by itself, and it can show something once it has the industry's layout. */
   const goes = () => { const now = shop(); if (now === null) return 'stopped'; const { recued } = now.status(); return recued === 'ok' && !now.layouts().has(kitNow().layout) ? 'no_layout' : recued; };
   const yours = makeYours({ settings, kitNow, shop, format, folder, get, save, tailscale });
+  const guided = () => {
+    const kit = installed();
+    if (!kit.guide) throw new OwnerError('industry');
+    return kit;
+  };
+  const guideOf = (one, kit) => {
+    const source = attached || settings.current.camera_folder;
+    return { ...kit.guide, mailbox: kit.asks.findIndex((ask) => ask.recipe === kit.guide.mailbox),
+      here: one.here === true, choices: settings.current.photo_setup, faces: faces.status(),
+      camera: source && basename(source), fixed: Boolean(attached) };
+  };
 
   const canStart = async () => (await starter?.can()) === true;
   /** Whether it starts by itself, whether that worked when it was tried, and what the computer may ask about it. */
@@ -192,9 +206,49 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
     const { people = [], staff_url, customer_url, staff_listen, customer_listen } = settings.current;
     return { ...always, device: shownNow(one), installed: true, moved: await movedTo(), moving: one.moving, ...(kit ? { kit: planOf(kit), goes: goes() } : {}), staff_url, customer_url, named: await named?.now(), ports: { staff: staff_listen.port, customer: customer_listen.port },
       people: people.map(({ name, job, contract_id }) => ({ name, job, contract_id })),
+      ...(kit?.guide ? { guide: guideOf(one, kit) } : {}),
       ...(kit ? { ...await yours.about(), extras: kit.extras.map((extra) => ({ recipe: extra.recipe, name: extra.name, needs: extra.needs, jobs: extra.jobs, ...putBy(kit, extra), on: extrasOn().includes(extra.recipe), half: halfway().includes(extra.recipe) })) } : {}) };
   };
   const api = {
+    // Preferences shape the checklist only. The owner still sees and agrees to each
+    // permission, address and download separately, through the existing setup session.
+    'POST /api/setup/guide': async (_one, { capture, signup, delivery }) => {
+      guided();
+      if (!['camera', 'phone', 'both'].includes(capture) || !['selfie', 'staff'].includes(signup) ||
+          !['link', 'email', 'later'].includes(delivery)) throw new OwnerError('other');
+      save({ photo_setup: { capture, signup, delivery } });
+      return {};
+    },
+    'POST /api/setup/camera': async (one, { action }) => {
+      guided();
+      if (!one.here || attached || !['pick', 'remove'].includes(action)) throw new OwnerError('here');
+      if (action === 'remove') { save({ camera_folder: '' }); return {}; }
+      const path = await pickFolder().catch(() => { throw new OwnerError('said', 'Could not open the folder chooser. You can still use Import folder on the People tab.'); });
+      if (!path) return { cancelled: true };
+      const selected = await checkCameraFolder(settings.current.pictures, path).catch(() => {
+        throw new OwnerError('said', 'Choose a readable photo folder separate from the Workshop pictures folder.'); });
+      save({ camera_folder: selected });
+      return {};
+    },
+    'GET /api/setup/faces': async () => { guided(); return { faces: faces.status() }; },
+    'POST /api/setup/faces': async (one, { action }) => {
+      guided();
+      if (action !== 'install' && action !== 'test') throw new OwnerError('other');
+      if (action === 'install' && !one.here) throw new OwnerError('here');
+      return { faces: faces.start(action === 'install') };
+    },
+    'POST /api/setup/readiness': async () => {
+      guided();
+      const { pictures, camera_folder, staff_url, customer_url, photo_setup: plan } = settings.current, source = attached || camera_folder;
+      const links = plan && (plan.signup === 'selfie' || plan.delivery !== 'later');
+      const phones = plan && plan.capture !== 'camera' && staff_url.startsWith('https:');
+      const [camera, guest, staff] = await Promise.all([
+        source && plan?.capture !== 'phone' ? checkCameraFolder(pictures, source).then(() => true, () => false) : undefined,
+        links && customer_url ? yours.reaches(customer_url.replace(/\/+$/, ''), 'customer') : 'missing',
+        phones ? yours.reaches(staff_url.replace(/\/+$/, ''), 'staff') : 'missing',
+      ]);
+      return { camera, guest, staff, goes: goes() };
+    },
     /** From another computer's Recued: where it is, and a code from it. An install that failed before is over with that. */
     'POST /api/setup/recued': async (one, { code, url }) => { await attach(one, await typedCode('page', code, String(url ?? '').trim() || (one.url ?? DEFAULTS.recued))); if (one.work?.failed) one.work = null; return {}; },
     'POST /api/setup/install': async (one, { kit: id }) => {
@@ -312,7 +366,8 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
   const stop = async () => {
     clearInterval(idle);
     if (open?.work?.running) { open.work.stop = true; log('Turning off what was made so far. One moment.'); await open.running; }
+    await faces.stop();
     await Promise.race([last, new Promise((done) => { setTimeout(done, 5000).unref(); })]); await leave();
   };
-  return { route, stop };
+  return { route, stop, faces };
 };

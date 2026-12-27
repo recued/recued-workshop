@@ -1,0 +1,80 @@
+/** Assemble a portable Workshop folder from this checkout and the lockfile.
+ * Run with npm on a Mac or Linux build host. No personal settings or Python environments. */
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { chmod, copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, join, resolve } from 'node:path';
+
+const version = '24.24.0';
+// nodejs.org/dist/v24.24.0/SHASUMS256.txt
+const digests = {
+  'darwin-arm64': 'a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14',
+  'darwin-x64': '584e8ea7a28ae61bd74d550c23883026b6febf7c0def35588a0ff62128875272',
+  'win32-arm64': 'e182bd1026a6811c5ef22d8380dcc0bbb78006f752ee911f830f9b418e0da22f',
+  'win32-x64': '97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc',
+};
+const [target, destination] = process.argv.slice(2);
+if (!Object.hasOwn(digests, target) || !destination || !process.env.npm_execpath) {
+  throw new Error(`Use npm run desktop -- <${Object.keys(digests).join('|')}> <new folder>`);
+}
+const [os, cpu] = target.split('-'), windows = os === 'win32';
+const root = resolve(import.meta.dirname, '..'), folder = resolve(destination), output = join(folder, 'Workshop files');
+const name = `node-v${version}-${windows ? 'win' : os}-${cpu}`;
+const archive = name + (windows ? '.zip' : '.tar.gz');
+const cache = process.env.WORKSHOP_BUILD_CACHE;
+const download = async () => {
+  const response = await fetch(`https://nodejs.org/dist/v${version}/${archive}`, { signal: AbortSignal.timeout(300_000) });
+  if (!response.ok) throw new Error(`${archive} returned ${response.status}`);
+  return Buffer.from(await response.arrayBuffer());
+};
+const bytes = cache ? await readFile(join(cache, archive)) : await download();
+if (createHash('sha256').update(bytes).digest('hex') !== digests[target]) throw new Error(`Unexpected contents of ${archive}`);
+await mkdir(folder);
+await mkdir(output);
+const scratch = await mkdtemp(join(tmpdir(), 'workshop-desktop-'));
+try {
+  const file = join(scratch, archive), exe = windows ? 'node.exe' : 'bin/node';
+  await writeFile(file, bytes);
+  const members = [name + '/' + exe, name + '/LICENSE'];
+  if (windows) execFileSync('unzip', ['-q', file, ...members, '-d', scratch]);
+  else execFileSync('tar', ['-xzf', file, '-C', scratch, ...members]);
+  await mkdir(join(output, 'runtime'));
+  for (const member of members) await copyFile(join(scratch, member), join(output, 'runtime', basename(member)));
+} finally { await rm(scratch, { recursive: true, force: true }); }
+
+for (const part of ['app', 'industries', 'shared', 'package.json', 'package-lock.json', 'LICENSE', 'THIRD-PARTY.md', 'README.md']) {
+  await cp(join(root, part), join(output, part), {
+    recursive: true, filter: (file) => !['test', '__pycache__', '.DS_Store', 'node_modules'].includes(basename(file)),
+  });
+}
+execFileSync(process.execPath, [process.env.npm_execpath, 'ci', '--omit=dev', '--include=optional', '--no-bin-links',
+  '--ignore-scripts', '--no-audit', '--no-fund', '--os=' + os, '--cpu=' + cpu], { cwd: output, stdio: 'inherit' });
+const nativeFiles = (what) => readdir(join(output, 'node_modules/@img', what + '-' + target, 'lib'));
+const sharp = await nativeFiles('sharp');
+const vips = windows ? sharp : await nativeFiles('sharp-libvips');
+if (!sharp.some((file) => file.endsWith('.node')) || !vips.some((file) => file.includes('vips') && file.endsWith(windows ? '.dll' : '.dylib'))) {
+  throw new Error(`Missing image support for ${target}`);
+}
+if (windows) await copyFile(join(root, 'workshop.cmd'), join(output, 'workshop.cmd'));
+else await chmod(join(output, 'runtime/node'), 0o755);
+for (const [label, option] of [['Open Workshop', '--setup'], ['Stop Workshop', '--stop']]) {
+  const script = windows ? [
+    '@echo off', 'setlocal DisableDelayedExpansion',
+    `"%~dp0Workshop files\\runtime\\node.exe" "%~dp0Workshop files\\app\\server\\main.mjs" ${option}`, 'if errorlevel 1 pause', '',
+  ].join('\r\n') : `#!/bin/sh\ncd "$(dirname "$0")/Workshop files" || exit 1\nexec ./runtime/node app/server/main.mjs ${option}\n`;
+  await writeFile(join(folder, label + (windows ? '.cmd' : '.command')), script, { mode: 0o755 });
+}
+await writeFile(join(folder, 'Start here.txt'), [
+  'Recued Workshop', '',
+  '1. Extract the whole folder. Keep it together in a permanent location.',
+  '2. Open Recued on this computer and leave it running.',
+  '3. Double-click Open Workshop. Leave the window open until setup says you can close it.',
+  '4. In the browser, choose your industry and review what Install will do.', '',
+  'For Event Photos, answer the three questions and press Check my setup.',
+  'Install local matching before the event if you want to match selfies to photos.', '',
+  'To change settings, double-click Open Workshop again.',
+  'Stop Workshop takes all staff and guest pages offline until the app restarts.', '',
+  'More help and licenses are in Workshop files.', '',
+].join(windows ? '\r\n' : '\n'));
+console.log(`Ready to zip: ${folder}`);

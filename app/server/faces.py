@@ -78,7 +78,16 @@ def scan():
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "check":
+    if sys.argv[1] == "test":
+        # Importing loads all four models. Check the detector, encoder and
+        # quality path on synthetic pixels. No guest photos are needed.
+        image = np.array(Image.new("RGB", (128, 128), "white"))
+        if quality(image, faces.face_locations(image)) != "none":
+            raise RuntimeError("Detector failed")
+        vector = faces.face_encodings(image, [(16, 112, 112, 16)])[0]
+        if faces.face_distance([vector], vector)[0] == 0:
+            print("ready")
+    elif sys.argv[1] == "check":
         check_selfies()
     elif sys.argv[1] == "scan":
         scan()

@@ -31,6 +31,7 @@ import { makeSecrets } from './secrets.mjs';
 import { makeSetup } from './setup.mjs';
 import { makeShop } from './shop.mjs';
 import { makeFaceScans } from './face-scan.mjs';
+import { makeFaceRuntime } from './face-runtime.mjs';
 import { makeStaff } from './staff.mjs';
 import { makeTailscale } from './tailscale.mjs';
 import { makeStandIns } from './stand-ins.mjs';
@@ -38,8 +39,8 @@ import { logoIn } from './yours.mjs';
 
 const PAGE = resolve(dirname(fileURLToPath(import.meta.url)), '../page');
 const SHARED = ['shell.css', 'ui.js', 'steady.js', 'words.js', 'look.js', 'format.js', 'fields.js', 'times.js', 'screens.js', 'blocks/offer.js', 'blocks/book.js', 'blocks/signup.js'];
-const SETUP = ['shell.css', 'ui.js', 'words.js', 'look.js', 'format.js', 'setup.html', 'setup.js', 'icon.svg'];
-const STAFF = [...SHARED, 'index.html', 'app.js', 'store.js', 'things.js', 'send.js', 'camera.js', 'pictures.js', 'share.js', 'fill.js', 'setup.html', 'setup.js', 'sw.js', 'icon.svg', 'app.webmanifest',
+const SETUP = ['shell.css', 'ui.js', 'words.js', 'look.js', 'format.js', 'setup.html', 'setup.js', 'album-setup.js', 'icon.svg'];
+const STAFF = [...SHARED, 'index.html', 'app.js', 'store.js', 'things.js', 'send.js', 'camera.js', 'pictures.js', 'share.js', 'fill.js', 'setup.html', 'setup.js', 'album-setup.js', 'sw.js', 'icon.svg', 'app.webmanifest',
   'blocks/album.js', 'blocks/collection.js', 'blocks/guest-review.js', 'blocks/board.js', 'blocks/number.js', 'blocks/page.js', 'blocks/form.js', 'blocks/checklist.js', 'blocks/lines.js', 'blocks/message.js', 'blocks/draft.js'];
 const CUSTOMER = [...SHARED, 'customer.html', 'customer.js', 'answers.js', 'icon.svg'];
 const withSetup = (names) => makeFiles(PAGE, names, { 'setup.html': (html) => html.replace('__COMMANDS__', JSON.stringify(commands)) });
@@ -55,7 +56,8 @@ const end = (server) => new Promise((done) => { server.closeAllConnections(); se
 
 export const startApp = async (config, { log = print, folder = dirname(configFile()), seconds, door = makeDoor({ url: config.recued, log }), setup, standIns = makeStandIns() } = {}) => {
   const secrets = makeSecrets(config.secret), pictures = makePictures({ folder: config.pictures });
-  const scans = makeFaceScans({ root: config.pictures });
+  const attached = process.env.WORKSHOP_CAMERA_FOLDER;
+  const scans = makeFaceScans({ root: config.pictures, runtime: setup?.faces ?? makeFaceRuntime({ folder }), cameraFolder: () => attached || config.camera_folder });
   const shop = makeShop({ door, config, file: join(folder, 'layouts.json'), ...(seconds ? { seconds } : {}), log });
   const old = makeOld({ list: join(folder, 'pictures.txt'), left: join(folder, 'left.json'), shop, pictures, log });
   /** What both doors have besides their own pages: the shop's logo, and the proof that this is the door an address should lead to. */
