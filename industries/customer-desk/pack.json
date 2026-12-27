@@ -5,7 +5,7 @@
   "publisher": "recued-workshop",
   "name": "Customer Desk",
   "description": "Use Customer Desk in Recued with Workshop to keep customer histories, remember follow-ups, track sales and assign service jobs. Staff can update their own jobs on the move.",
-  "version": 2,
+  "version": 3,
   "recipes": [],
   "requires": [
     "install_bulk_pack",
@@ -389,6 +389,38 @@
                     "pii": "content"
                   },
                   {
+                    "maps_to": "event",
+                    "field_path": "s2",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "remark.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "reviewed",
+                    "field_path": "s3",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "remark.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "report",
+                    "field_path": "t2",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "remark.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "occurred",
+                    "field_path": "dt1",
+                    "type": "datetime",
+                    "optional": true,
+                    "date_granularity": "datetime",
+                    "source_operation": "remark.get"
+                  },
+                  {
                     "maps_to": "changed_by",
                     "field_path": "s8",
                     "type": "string",
@@ -407,6 +439,91 @@
                     "field_path": "s10",
                     "type": "string",
                     "source_operation": "remark.get",
+                    "pii": "external_id"
+                  }
+                ]
+              },
+              "portal": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "portal.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "share",
+                    "field_path": "s1",
+                    "type": "string",
+                    "source_operation": "portal.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "client",
+                    "field_path": "s2",
+                    "type": "string",
+                    "source_operation": "portal.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "currency",
+                    "field_path": "s3",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "portal.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "title",
+                    "field_path": "t1",
+                    "type": "string",
+                    "source_operation": "portal.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "expires",
+                    "field_path": "n1",
+                    "type": "number",
+                    "source_operation": "portal.get"
+                  },
+                  {
+                    "maps_to": "price",
+                    "field_path": "n2",
+                    "type": "number",
+                    "source_operation": "portal.get"
+                  },
+                  {
+                    "maps_to": "priced",
+                    "field_path": "b1",
+                    "type": "boolean",
+                    "source_operation": "portal.get"
+                  },
+                  {
+                    "maps_to": "enabled",
+                    "field_path": "b2",
+                    "type": "boolean",
+                    "source_operation": "portal.get"
+                  },
+                  {
+                    "maps_to": "changed_by",
+                    "field_path": "s8",
+                    "type": "string",
+                    "source_operation": "portal.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "changed_by_id",
+                    "field_path": "s9",
+                    "type": "string",
+                    "source_operation": "portal.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "last_tap",
+                    "field_path": "s10",
+                    "type": "string",
+                    "source_operation": "portal.get",
                     "pii": "external_id"
                   }
                 ]
@@ -951,7 +1068,125 @@
               "action": "search",
               "entity": "remark",
               "filter_fields": [
-                "entry"
+                "entry",
+                "event"
+              ],
+              "sort_fields": [
+                "_record.created_at"
+              ]
+            }
+          },
+          {
+            "op": "portal.get",
+            "ingredient": "customer-desk-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read one portal record by its reference.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "portal"
+            }
+          },
+          {
+            "op": "portal.create",
+            "ingredient": "customer-desk-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Store a new portal record with the staff member who added it.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string"
+              },
+              {
+                "key": "values",
+                "type": "object",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "create",
+              "entity": "portal"
+            }
+          },
+          {
+            "op": "portal.update",
+            "ingredient": "customer-desk-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Change a portal record if its revision still matches.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              },
+              {
+                "key": "expected_version",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "expected_revision",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "set",
+                "type": "object"
+              },
+              {
+                "key": "unset",
+                "type": "array"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "update",
+              "entity": "portal"
+            }
+          },
+          {
+            "op": "portal.search",
+            "ingredient": "customer-desk-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read a page of portal records for the staff app.",
+            "args": [
+              {
+                "key": "filters",
+                "type": "object"
+              },
+              {
+                "key": "sort",
+                "type": "string"
+              },
+              {
+                "key": "cursor",
+                "type": "string"
+              },
+              {
+                "key": "limit",
+                "type": "number"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "search",
+              "entity": "portal",
+              "filter_fields": [
+                "share"
               ],
               "sort_fields": [
                 "_record.created_at"
@@ -1066,6 +1301,10 @@
                 {
                   "entity": "remark",
                   "action": "create"
+                },
+                {
+                  "entity": "attachment",
+                  "action": "create"
                 }
               ]
             }
@@ -1082,139 +1321,169 @@
     {
       "type": "recipe",
       "slug": "customer-desk-layout",
-      "version": 2,
+      "version": 3,
       "visible": false
     },
     {
       "type": "recipe",
       "slug": "count-open-desk-jobs",
-      "version": 2,
+      "version": 3,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "daily-desk-briefing",
-      "version": 2,
+      "version": 3,
       "visible": true
     },
     {
       "type": "recipe",
+      "slug": "share-desk-job",
+      "version": 3,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "read-service-visit",
+      "version": 3,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "reply-to-service-visit",
+      "version": 3,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "customer-desk-upgrade-from-1",
+      "version": 1,
+      "visible": false
+    },
+    {
+      "type": "recipe",
+      "slug": "customer-desk-upgrade-from-2",
+      "version": 1,
+      "visible": false
+    },
+    {
+      "type": "recipe",
       "slug": "read-customer-desk",
-      "version": 2,
+      "version": 3,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "read-assigned-jobs",
-      "version": 2,
+      "version": 3,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "open-assigned-job",
-      "version": 2,
+      "version": 3,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "read-desk-history",
-      "version": 2,
+      "version": 3,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "set-desk-fields",
-      "version": 2,
+      "version": 3,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "report-job-progress",
-      "version": 2,
+      "version": 3,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "report-desk-progress",
-      "version": 2,
+      "version": 3,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "merge-desk-contacts",
-      "version": 2,
+      "version": 3,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "add-desk-contact",
-      "version": 2,
+      "version": 3,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "edit-desk-contact",
-      "version": 2,
+      "version": 3,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "attach-desk-file",
-      "version": 2,
+      "version": 3,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "open-desk-file",
-      "version": 2,
+      "version": 3,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "note-desk-entry",
-      "version": 2,
+      "version": 3,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "save-desk-view",
-      "version": 2,
+      "version": 3,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "add-desk-entry",
-      "version": 2,
+      "version": 3,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "edit-desk-entry",
-      "version": 2,
+      "version": 3,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "attach-job-file",
-      "version": 2,
+      "version": 3,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "open-job-file",
-      "version": 2,
+      "version": 3,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "note-assigned-job",
-      "version": 2,
+      "version": 3,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "save-personal-view",
-      "version": 2,
+      "version": 3,
       "visible": true
     }
   ]

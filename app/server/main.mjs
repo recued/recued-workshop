@@ -39,14 +39,14 @@ import { makeStandIns } from './stand-ins.mjs';
 import { logoIn } from './yours.mjs';
 
 const PAGE = resolve(dirname(fileURLToPath(import.meta.url)), '../page');
-const SHARED = ['shell.css', 'ui.js', 'steady.js', 'words.js', 'look.js', 'format.js', 'fields.js', 'times.js', 'screens.js', 'blocks/offer.js', 'blocks/book.js', 'blocks/signup.js'];
+const SHARED = ['shell.css', 'ui.js', 'steady.js', 'words.js', 'look.js', 'format.js', 'fields.js', 'times.js', 'screens.js', 'blocks/offer.js', 'blocks/book.js', 'blocks/signup.js', 'blocks/visit.js', 'blocks/visit-report.js'];
 const GUIDES = ['blocks/roster.js', 'read-excel-file.min.js', 'spreadsheet.js', 'onboarding.js', 'practice.js', 'practice-portrait.jpg', 'practice-wide.jpg'];
 const SETUP = [...GUIDES, 'shell.css', 'ui.js', 'words.js', 'look.js', 'format.js', 'setup.html', 'setup.js', 'album-setup.js', 'icon.svg'];
 const STAFF = [...SHARED, 'index.html', 'app.js', 'store.js', 'things.js', 'send.js', 'camera.js', 'pictures.js', 'share.js', 'fill.js', 'setup.html', 'setup.js', 'album-setup.js', 'sw.js', 'icon.svg', 'app.webmanifest',
-  'register.css', 'blocks/register-clock.js', 'blocks/register-work.js', 'blocks/register-tools.js', 'blocks/register.js', 'blocks/register-model.js', 'blocks/register-editor.js', 'blocks/register-views.js', 'blocks/register-import.js',
+  'register.css', 'blocks/register-clock.js', 'blocks/register-visit.js', 'blocks/register-offline.js', 'blocks/register-work.js', 'blocks/register-tools.js', 'blocks/register.js', 'blocks/register-model.js', 'blocks/register-editor.js', 'blocks/register-views.js', 'blocks/register-import.js',
   'blocks/library.js', 'blocks/library-ui.js', 'blocks/directory.js',
   ...GUIDES, 'blocks/album.js', 'blocks/album-desk.js', 'blocks/collection.js', 'blocks/guest-review.js', 'blocks/board.js', 'blocks/number.js', 'blocks/page.js', 'blocks/form.js', 'blocks/checklist.js', 'blocks/lines.js', 'blocks/message.js', 'blocks/draft.js'];
-const CUSTOMER = [...SHARED, 'customer.html', 'customer.js', 'answers.js', 'icon.svg'];
+const CUSTOMER = [...SHARED, 'customer.html', 'customer.js', 'blocks/service-page.js', 'answers.js', 'icon.svg'];
 const withSetup = (names) => makeFiles(PAGE, names, { 'setup.html': (html) => html.replace('__COMMANDS__', JSON.stringify(commands)) },
   { 'read-excel-file.min.js': new URL('bundle/read-excel-file.min.js', import.meta.resolve('read-excel-file/package.json')) });
 const FORMAT = readFileSync(resolve(PAGE, '../LAYOUT.md'), 'utf8');

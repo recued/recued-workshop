@@ -1,4 +1,5 @@
 /** Customers can book, sign up or follow a personal link to an offer or gallery. The address selects the page. */
+import { servicePage } from './blocks/service-page.js';
 import { makeBooker, makeTurns } from './answers.js';
 import { gallery, signup } from './blocks/signup.js';
 import { book } from './blocks/book.js';
@@ -115,7 +116,22 @@ const loadPictures = async () => {
   show(got.look, got.title, got.title);
   read = Date.now();
 };
-const load = area === 'join' || area === 'gallery' ? loadPictures : books ? loadBook : loadVisit;
+let lastService = '';
+const loadService = async (automatic = false) => {
+  if (block?.editing?.()) return;
+  const got = await ask('open');
+  if (block?.editing?.()) return;
+  if (automatic === true && block && (!got.ok && NOT_NOW.has(got.why))) return;
+  if (!got.ok) { alone(got.why); return; }
+  const current = JSON.stringify(got);
+  if (automatic === true && block && lastService === current) return;
+  lastService = current;
+  dress({ words: {}, look: got.look });
+  block = servicePage(got.visit, ask, () => loadService());
+  show(got.look, got.name, got.visit.title);
+  read = Date.now();
+};
+const load = area === 'service' ? loadService : area === 'join' || area === 'gallery' ? loadPictures : books ? loadBook : loadVisit;
 
 wear({}, say);
 /** Somebody comes back to the page after a while. Until it was read once, the first look is still under way. */
@@ -124,3 +140,6 @@ document.addEventListener('visibilitychange', () => {
   void load({ keep_told: true });
 });
 await load();
+if (area === 'service') setInterval(() => {
+  if (!document.hidden && block) void loadService(true);
+}, 30000);

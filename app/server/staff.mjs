@@ -1,5 +1,6 @@
 /** What a phone, a desk or a wall screen can ask of this app. Every tap runs with the key of the person who made it. */
 import { pipeline } from 'node:stream/promises';
+import { officeLinks, shareArgs } from './service.mjs';
 import { csv, tables, workbook } from './register-export.mjs';
 import QRCode from 'qrcode';
 import { albumArgs, removeReference, staffAlbum } from './albums.mjs';
@@ -144,7 +145,8 @@ export const makeStaff = ({ toolsFor, shop, door, pictures, scans, matches, secr
       if (recipe && layouts.some((one) => one.layout.screens.some((s) => s.block === 'album' &&
         [s.addsProfile, s.replacesProfile, s.retiresProfile, s.enrols, s.addsStaff, s.editsStaff, s.leavesStaff, s.returnsStaff].includes(recipe)))) throw new Refused(403, { ok: false, why: 'off' });
       const own = layouts.find((one) => one.id === layout)?.layout;
-      const values = withLink(me.person, layout, recipe, args ?? {});
+      const sharing = recipe && own?.screens.some((s) => s.block === 'register' && s.shareJob === recipe);
+      const values = sharing ? shareArgs(config, secrets, layout, args) : withLink(me.person, layout, recipe, args ?? {});
       const outcome = await run(me.person, recipe, own ? albumArgs(config, secrets, own, layout, recipe, values) : values, reads === true ? OPENED : TAP);
       if (outcome.ok && own?.screens.some((s) => s.block === 'album' && s.from === recipe)) {
         await matches?.fill(layout, args.album, outcome.answer);
@@ -152,6 +154,7 @@ export const makeStaff = ({ toolsFor, shop, door, pictures, scans, matches, secr
       }
       const register = own?.screens.find((s) => s.block === 'register' && s.from === recipe);
       if (register && outcome.ok && outcome.answer && register.view === 'office') {
+        officeLinks(config, secrets, layout, outcome.answer, register.shareJob);
         outcome.answer.preset = config.startPlan?.preset ?? 'personal';
         outcome.answer.people = (config.people ?? []).filter((p) => p.job !== 'wall').map(({ contract_id, name, job }) => ({ id: contract_id, name, job }));
       }

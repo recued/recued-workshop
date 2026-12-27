@@ -92,8 +92,8 @@ export const makePictures = ({ folder, now = Date.now }) => {
     remove,
     // Album previews live outside the folder a scanner reads. Decode and re-encode everything,
     // including a reference supplied by a customer. Never leave its original in the album.
-    albumPhoto: (dir, id, bytes, { delivery = false, checkedJpeg = false } = {}) => inTurn(async () => {
-      const preview = `${dir}-previews`, existing = await find(dir, id);
+    albumPhoto: (dir, id, bytes, { delivery = false, checkedJpeg = false, inlinePreview = false } = {}) => inTurn(async () => {
+      const preview = inlinePreview ? dir : `${dir}-previews`, existing = await find(dir, id);
       const full = `${dir}-full`;
       if (existing) return { fresh: false, fingerprint: await fingerprint((delivery && await find(full, id))?.path ?? existing.path) };
       if (bytes.length < 12 || kindOf(bytes.subarray(0, HEAD)).kind !== 'photo') return null;

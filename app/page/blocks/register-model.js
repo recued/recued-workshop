@@ -1,3 +1,4 @@
+import { unreviewed, visits } from './visit.js';
 import { day, iso, move } from './register-clock.js';
 export { day, iso, local, move, showDate } from './register-clock.js';
 
@@ -24,6 +25,18 @@ export function prepare(answer) {
   const clients = new Map((answer.clients ?? []).map((item) => [item.id, record(item)]));
   const items = (answer.items ?? []).map((item) => ({ ...record(item), person: clients.get(item.client) }));
   const entries = new Map(items.map((item) => [item.id, item]));
+  const history = new Map();
+  for (const n of answer.notes ?? []) if (n.event || n.reviewed) {
+    if (!history.has(n.entry)) history.set(n.entry, []);
+    history.get(n.entry).push(n);
+  }
+  for (const [id, notes] of history) {
+    const row = entries.get(id);
+    if (!row) continue;
+    row.requests = unreviewed(notes);
+    const { minutes, segments } = visits(notes);
+    if (segments.length) row.onSite = minutes;
+  }
   const settings = parse(answer.preferences?.details);
   const fields = Array.isArray(settings.fields) ? settings.fields.filter((x) => x?.id && x.label) : [];
   for (let i = 1; i <= 10; i++) {

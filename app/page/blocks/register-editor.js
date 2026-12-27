@@ -197,7 +197,7 @@ export function addNote(d, row) {
     const box = h('textarea', { rows: 4, required: true });
     return [field('Work note', box), save('Save note', async () => {
       if (!box.value.trim()) return box.reportValidity();
-      if (await d.write('notes', { id: row.id, tap, message: box.value.trim() }, 'Add work note')) { close(); await d.load(); }
+      if (await d.write('notes', { id: row.id, tap, message: box.value.trim(), occurred: new Date().toISOString() }, 'Add work note')) { close(); await d.load(); }
     })];
   });
 }
@@ -212,12 +212,18 @@ export function attachment(d, row) {
       if (!file.reportValidity()) return;
       const picked = file.files[0], id = newTap(), path = '/api/picture/' + id, size = 1_000_000, parts = Math.ceil(picked.size / size);
       if (picked.size === 0 || picked.size > 20_000_000) return note('Choose a photo or PDF up to 20 MB.', 'danger');
+      const of = picked.type === 'application/pdf' || /\.pdf$/i.test(picked.name) ? 'document' : purpose.value.toLowerCase();
+      if (d.phone?.on) {
+        if (await d.phone.save('file', { id: row.id, tap: id, of, caption: caption.value || picked.name }, d.db.who, picked)) {
+          close(); await d.load();
+        }
+        return;
+      }
       for (let i = 0; i < parts; i++) {
         status.textContent = `Sending part ${i + 1} of ${parts}…`;
         const reply = await app.post(path + '/' + i, await picked.slice(i * size, (i + 1) * size).arrayBuffer(), 'PUT');
         if (!reply.ok) { status.textContent = app.reason(reply.why); return; }
       }
-      const of = picked.type === 'application/pdf' || /\.pdf$/i.test(picked.name) ? 'document' : purpose.value.toLowerCase();
       const result = await d.ctx.settle(await app.post(path, { layout: layoutId, thing: row.id, parts, of, caption: caption.value || picked.name, shown: false }), 'Attach file');
       if (result.done) { close(); await d.load(); } else status.textContent = 'File could not be attached.';
     })];

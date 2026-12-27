@@ -1,5 +1,6 @@
 /** The public side of the app runs with its own key. It handles bookings, signups and
  *  personal links to a single visit or gallery. */
+import { servicePages } from './service.mjs';
 import { customerAlbums } from './albums.mjs';
 import { papersIn } from '../page/screens.js';
 import { makeSay } from '../page/words.js';
@@ -58,6 +59,7 @@ export const makeCustomer = ({ shop, door, pictures, scans, secrets, config, fil
     return screen === undefined ? { why: 'refused', layout } : { id, layout, screen, tools: read.person.tools };
   };
   const waits = makeWaits({ file: waiting, follow: (ref) => door.follow(config.page_key, ref, OPENED), over: (of, one) => { if (of === 'book' || of === 'change') book.changed(one.layout); shop.refresh(); } });
+  const service = servicePages({ shop, door, pictures, secrets, config, files, screenIn, from, calls, guesses, now });
   const albums = customerAlbums({ shop, door, pictures, scans, secrets, config, files, screenIn, from, calls, guesses, now });
   const book = makeBook({ shop, door, secrets, config, files, screenIn, refusal, told, from, may, waits, now });
   const pageOf = async (link, id) => ({ ...await screenIn(id, 'offer'), link, hash: hashOf(link) });
@@ -115,6 +117,7 @@ export const makeCustomer = ({ shop, door, pictures, scans, secrets, config, fil
   return async (req, res, url) => {
     const [, area, link, what, id, size] = url.pathname.split('/');
     if (req.method === 'POST' && !fromOwnPage(req) && !fromPath(req)) throw new Refused(403, { why: 'page' });
+    if (area === 'service') return service(req, res, link, what);
     if (area === 'join' || area === 'gallery') return albums(req, res, url.pathname.split('/').slice(1));
     if (area === 'book' && what === undefined) { await book.route(req, res, link); return; }
     if (area === '' && req.method === 'GET' && book.here()) { res.writeHead(302, { location: 'book' }); res.end(); return; }

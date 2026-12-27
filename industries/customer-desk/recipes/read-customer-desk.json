@@ -1,7 +1,7 @@
 {
   "recipe_id": "read-customer-desk",
   "chat_exposed": false,
-  "version": 2,
+  "version": 3,
   "ttl": 0,
   "metadata": {
     "name": "Open Customer Desk",
@@ -97,6 +97,19 @@
       "fail_reason": "The list is too large to show in full. No partial list was loaded."
     },
     {
+      "id": "links",
+      "op": "recued-workshop.customer-desk.portal.search",
+      "args": {
+        "filters": {},
+        "sort": "-_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all",
+      "fail_on": "{{step.links.next_cursor}} is_not_empty",
+      "fail_reason": "The list is too large to show in full. No partial list was loaded."
+    },
+    {
       "id": "files",
       "op": "recued-workshop.customer-desk.attachment.search",
       "args": {
@@ -145,6 +158,7 @@
           "preferences": "{{step.options.record}}",
           "mine": "{{step.mine.records}}",
           "clients": "{{step.clients.records}}",
+          "links": "{{step.links.records}}",
           "shared": "{{step.shared.records}}",
           "files": "{{step.files.records}}",
           "notes": "{{step.notes.records}}"

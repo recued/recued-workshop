@@ -240,12 +240,14 @@ Local staff access still works.
 | App | Staff address on an example Recued name | Customers |
 | --- | --- | --- |
 | Auto Repair | `https://myshop.recued.net/staff/repair/` | `/reception/repair` for a new Recued address |
-| Customer Desk | `https://myshop.recued.net/staff/customers/` | Staff only |
+| Customer Desk | `https://myshop.recued.net/staff/customers/` | Private visit links under `/reception/customers` |
 | Event Photos | `https://myshop.recued.net/staff/photos/` | `/reception/photos` for a new Recued address |
 | Queue Desk | `https://myshop.recued.net/staff/queue/` | Recued’s own queue form |
 
 Customer pages are optional. Existing customer links keep their addresses.
-Remote staff need a connection to open the app. Setup stays on the private side.
+Remote staff need a connection to open the app. Customer Desk service workers can
+[keep their jobs offline](../industries/customer-desk/README.md#work-without-a-connection) before leaving coverage.
+Setup stays on the private side.
 Only use a Workshop build you trust on the same address as Recued.
 
 **Lost phone?** Open **Remote staff access**, refresh the device list and choose
@@ -259,7 +261,8 @@ old remote address in Workshop before enabling it again.
 ### An address for your customers
 
 Use **A page for your customers** when people need to book, answer or open a guest link from outside your network.
-Only share the customer address. You can enter an existing HTTPS address, including its path, or choose a method below.
+For Customer Desk, give each customer the [link for their own visit](../industries/customer-desk/README.md#send-a-private-visit-link).
+You can enter an existing HTTPS address, including its path, or choose a method below.
 
 | Method | What you need | How customers reach you |
 | --- | --- | --- |

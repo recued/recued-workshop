@@ -1,3 +1,5 @@
+import { finish, manageLink, replyInfo, visitHistory } from './register-visit.js';
+import { when } from './visit.js';
 import { attention, stageName, suggestedNext, waiting } from './register-work.js';
 import { locationEditor } from './register-tools.js';
 import { iso, sourceDate } from './register-clock.js';
@@ -33,6 +35,7 @@ function card(d, row, at, alarm) {
     !row.kind && h('span', { class: 'rg-avatar' }, row.name.slice(0, 1).toUpperCase()),
     h('span', { class: 'rg-stack' }, h('strong', {}, row.subject || row.name), detail && quiet(detail),
       d.page.tab === 'Needs attention' && h('span', { class: 'late' }, join(...attention(row))),
+      row.pending && quiet('Waiting to sync'),
       row.data.action && quiet(row.data.action),
       row.bell && time !== row.bell && !finished(row) && quiet('Follow up · ' + showDate(row.bell)),
       time && h('span', { class: due(row) === time && overdue(row) ? 'late' : 'help' },
@@ -125,11 +128,12 @@ export function work(d, row, source) {
     stack(group(row.subject, line(stage(d, row), activity(row)), !row.archived && line(
       job && ['Pending', 'Scheduled'].includes(row.state) && next('Start job', 'Working'),
       job && waiting.includes(row.state) && next('Resume job', 'Working'),
-      job && row.state === 'Working' && [next('Complete job', 'Completed'),
+      job && row.state === 'Working' && [button('Complete job', () => finish(d, row, notes), { kind: 'main' }),
         button('Pause or return', async () => {
           const state = await sheet('Keep job open', (close) => stack(waiting.map((s) => button(s, () => close(s)))));
           if (state) await d.change(row, { state });
         })],
+      job && !d.field && d.ctx.screen.shareJob && row.state !== 'Cancelled' && small('Customer link', () => manageLink(d, row)),
       !d.field && row.kind === 'sale' && !finished(row) && [next('Mark won', 'Won'), next('Mark lost', 'Lost')],
       !d.field && due(row) && [button('Follow-up done', () => d.change(row, row.kind === 'reminder' ? { state: 'Done' } : { bell: '', data: { ...row.data, action: '', awaiting: false } })),
         small('Tomorrow', () => d.change(row, { bell: iso(move(day(), 1) + 'T09:00') }))],
@@ -143,8 +147,8 @@ export function work(d, row, source) {
       person && group(person.name, reach(person, row), !d.field && line(small('Contact history', () => d.open(person.id, true)),
         small('Log activity', () => edit(d, 'log', { person })))),
       linked.length > 0 && group('Linked work', cards(d, linked))),
-    stack(group('Work notes', !row.archived && button('Add work note', () => addNote(d, row), { icon: 'write' }),
-      notes.map((n) => h('div', {}, quiet(join(n.changed_by, showDate(n._record.created_at))), h('p', { class: 'rg-text' }, n.message)))),
+    stack(job && visitHistory(notes, row.state), group('Work notes', !row.archived && button('Add work note', () => addNote(d, row), { icon: 'write' }),
+      notes.map((n) => h('div', {}, quiet(join(n.changed_by, showDate(when(n)), n.pending && 'Waiting to sync')), h('p', { class: 'rg-text' }, n.message), replyInfo(d, row, n)))),
     group('Photos and documents', !row.archived && button('Attach a file', () => attachment(d, row), { icon: 'camera' }), files(d, attached))));
 }
 
@@ -155,7 +159,7 @@ export function today(d) {
   const pending = rows.filter((x) => x.kind === 'job' && (!x.when_at || !x.assignee || x.state === 'Pending'));
   const planned = events(rows).filter((x) => day(x.at) === now);
   const birthdays = [...db.clients.values()].filter((c) => !c.archived && c.data.birthday?.slice(5) === now.slice(5));
-  const needs = rows.filter((r) => attention(r).length);
+  const needs = db.items.filter((r) => attention(r).length);
   const labor = db.preset === 'service' || d.field;
   const sales = rows.filter((r) => r.kind === 'sale');
   const tile = (label, n, tab, filters = {}) => h('button', { class: 'rg-stat', onclick: () => d.go({ tab, filters }) },
@@ -245,6 +249,7 @@ function reports(d, rows) {
   const sales = rows.filter((r) => r.kind === 'sale'), jobs = rows.filter((r) => r.kind === 'job');
   return h('div', { class: 'rg-columns' },
     group('Work summary', facts([['Activities', rows.length], ['Minutes logged', rows.reduce((n, r) => n + (r.duration || 0), 0)],
+      ['Minutes on site', jobs.reduce((n, r) => n + (r.onSite || 0), 0)],
       ['Overdue', rows.filter((r) => overdue(r)).length], ['Jobs', jobs.length],
       ['Completed', jobs.filter((r) => r.state === 'Completed').length], ['Unassigned jobs', jobs.filter((r) => !r.assignee && !finished(r)).length]])),
     group('Sales by stage', stages.sale.map((state) => {

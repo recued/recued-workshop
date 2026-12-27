@@ -1,5 +1,6 @@
 /** A staff register. Every request runs under the current person's key.
  * Changes from another screen only trigger a read. They never supply row data. */
+import { fieldPhone } from './register-offline.js';
 import { useZone, zone } from './register-clock.js';
 import { attention, changes, terms, touch } from './register-work.js';
 import { bulk, chooseZone, duplicates, vocabulary } from './register-tools.js';
@@ -34,7 +35,7 @@ const menu = (d) => sheet('More', (close) => {
       d.ctx.screen.settings && action('Business terms', () => vocabulary(d)),
       d.ctx.screen.merge && action('Possible duplicates', () => duplicates(d)),
       action('Import history', () => importHistory(d)), action('Export', () => exportSheet(d))),
-    line(action('Time zone', () => chooseZone(d)), action('Refresh', d.load)));
+    line(d.phone && action('Offline work', d.phone.settings), action('Time zone', () => chooseZone(d)), action('Refresh', d.load)));
 });
 function list(d) {
   const { page, db } = d, { tab, filters } = page;
@@ -79,6 +80,8 @@ export function register(ctx) {
   let stopped = false, changed, busy = false, pending = false, version = 0, last = '', timer;
   const previous = [];
   const d = { ctx, field, tabs, page: { tab: 'Today', filters: {} }, db: null, draft: null, pin: null };
+  const phone = field && !ctx.preview ? fieldPhone(ctx, prefix, () => d.refresh()) : null;
+  d.phone = phone;
   const stored = (name) => app.store.get('kept', prefix + name).catch(() => null);
   const store = async (name, value) => {
     if (!app.store.lasting) { note('Storage is unavailable on this device. Keep this page open until you save to Recued.', 'danger'); return false; }
@@ -99,6 +102,7 @@ export function register(ctx) {
   d.import = (entry) => importRows(d, entry);
   d.write = async (key, args, what) => {
     if (!ctx.can(screen[key])) { note('This action needs another staff role.', 'danger'); return false; }
+    if (phone?.on && ['progress', 'notes'].includes(key)) return phone.save(key, args, d.db.who);
     const result = await ctx.tap({ recipe: screen[key], args, what });
     if (!result.done) d.refresh();
     return result.done;
@@ -113,7 +117,7 @@ export function register(ctx) {
     try {
       const visit = field || (row.kind === 'job' && patch.state);
       const ok = await d.write(visit ? 'progress' : row.kind ? 'changes' : 'edits',
-        { ...args, ...visit ? { state: patch.state } : valuesOf({ ...row, ...patch }) }, 'Update record');
+        { ...args, ...visit ? { occurred: new Date().toISOString(), ...patch } : valuesOf({ ...row, ...patch }) }, 'Update record');
       if (ok) await d.load();
       return ok;
     } finally { busy = false; }
@@ -170,7 +174,7 @@ export function register(ctx) {
         h('div', {}, by, ' · ', text, quiet(showDate(at))),
         button(row.name || row.subject, () => d.open(row.id, !row.kind), { kind: 'quiet' }))) : quiet('You are up to date.'));
     else content = list(d);
-    el.replaceChildren(links, h('div', { class: 'rg-content' }, main, d.stale && quiet('Could not refresh. Check your connection, then refresh.'),
+    el.replaceChildren(links, h('div', { class: 'rg-content' }, main, phone?.banner(), d.stale && quiet('Could not refresh. Check your connection, then refresh.'),
       !field && d.draft && line(button('Resume draft', resume), button('Discard draft', () => { if (confirm('Discard this draft?')) void d.keep(null); }, { kind: 'quiet' })),
       content));
     if (search) {
@@ -181,7 +185,8 @@ export function register(ctx) {
   const load = async () => {
     const round = ++version;
     const { id, tab } = d.page;
-    const data = await ctx.look(screen.from, {});
+    const answer = phone ? await phone.load(id) : { data: await ctx.look(screen.from, {}) };
+    const { data } = answer;
     if (round !== version || stopped) return;
     if (!Array.isArray(data?.items)) {
       last = ''; d.stale = true;
@@ -189,12 +194,12 @@ export function register(ctx) {
       else render();
       return;
     }
-    const opened = field && id && data.items.some((x) => x.id === id) ? await ctx.look(screen.opensJob, { id }) : null;
+    const opened = answer.opened;
     const history = tab === 'Team history' && screen.history ? await ctx.look(screen.history, {}) : null;
     if (round !== version || stopped) return;
     // Only redraw an unchanged register when the day rolls over or another callback becomes overdue.
     const now = Date.now();
-    const snapshot = JSON.stringify([data, opened, history, day(now), data.items.filter((row) => overdue(row, now)).length]);
+    const snapshot = JSON.stringify([data, opened, history, phone?.on, phone?.cached, phone?.tasks.map((t) => [t.args.tap, t.problem]), day(now), data.items.filter((row) => overdue(row, now)).length]);
     if (last === snapshot && !pending) return;
     pending = false; last = snapshot; d.stale = false;
     d.db = prepare(data);
@@ -214,11 +219,12 @@ export function register(ctx) {
     if (stopped) return;
     if (ctx.preview) { el.inert = true; await load(); return; }
     document.addEventListener('visibilitychange', visible);
+    if (phone) window.addEventListener('online', visible);
     timer = setInterval(visible, 45_000);
     await load();
   };
   void start();
   return { el, refresh: d.refresh, leave: () => {
-    stopped = true; clearTimeout(changed); clearInterval(timer); document.removeEventListener('visibilitychange', visible);
+    stopped = true; phone?.stop(); window.removeEventListener('online', visible); clearTimeout(changed); clearInterval(timer); document.removeEventListener('visibilitychange', visible);
   } };
 }

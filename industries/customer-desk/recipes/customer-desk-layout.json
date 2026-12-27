@@ -1,7 +1,7 @@
 {
   "recipe_id": "customer-desk-layout",
   "chat_exposed": false,
-  "version": 2,
+  "version": 3,
   "ttl": 0,
   "metadata": {
     "name": "Customer Desk layout",
@@ -63,6 +63,7 @@
               "block": "register",
               "view": "office",
               "merge": "merge-desk-contacts",
+              "shareJob": "share-desk-job",
               "progress": "report-desk-progress",
               "from": "read-customer-desk",
               "creates": "add-desk-contact",
@@ -97,6 +98,13 @@
               "on": [
                 "wall"
               ]
+            },
+            {
+              "id": "service",
+              "name": "Your service visit",
+              "block": "service",
+              "from": "read-service-visit",
+              "runs": "reply-to-service-visit"
             }
           ]
         }

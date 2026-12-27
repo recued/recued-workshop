@@ -1,7 +1,7 @@
 {
   "recipe_id": "daily-desk-briefing",
   "chat_exposed": false,
-  "version": 2,
+  "version": 3,
   "ttl": 0,
   "metadata": {
     "name": "Customer Desk morning briefing",

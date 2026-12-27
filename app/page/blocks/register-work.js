@@ -3,8 +3,9 @@ import { repeatAt, zone } from './register-clock.js';
 
 export const waiting = ['Waiting for parts', 'Waiting for customer', 'Waiting for approval', 'Return visit'];
 export function attention(row, now = Date.now()) {
-  if (row.archived || finished(row)) return [];
-  const why = [];
+  if (row.archived) return [];
+  const why = row.requests?.length ? ['Customer reply'] : [];
+  if (finished(row)) return why;
   if (overdue(row, now)) why.push('Overdue follow-up');
   if (row.kind === 'job') {
     if (!row.assignee) why.push('Unassigned');

@@ -364,7 +364,7 @@ it('installs Event Photos and can turn on the optional scan reader without givin
   } finally { booth.stop(); await device.end(); await staff.end(); }
 });
 
-it('installs Customer Desk as a staff-only app and opens the chosen business view', async () => {
+it('installs Customer Desk with private visit access only and opens the chosen staff view', async () => {
   const office = await makeComputer(folder, 'customers', floor.bin), device = makeDevice({ size: 'desk' }), owner = makeDevice();
   try {
     const at = office.start(), on = await device.open(await at.link());
@@ -379,7 +379,13 @@ it('installs Customer Desk as a staff-only app and opens the chosen business vie
     await page.click('text=Start');
     await page.getByRole('button', { name: 'Sales', exact: true }).click();
     await page.getByRole('button', { name: 'Add sale', exact: true }).waitFor();
-    assert.equal(office.kept().page_key, '');
+    const installed = office.kept();
+    assert.ok(installed.page_key);
+    assert.equal(installed.customer_url, '');
+    const { grants } = await floor.owner('contract.grant.read', { contract_id: installed.contracts.customers });
+    assert.deepEqual(grants.filter((g) => g.granted).map((g) => g.entry_key).sort(), [
+      'recipe.recued-workshop/read-service-visit', 'recipe.recued-workshop/reply-to-service-visit',
+    ]);
     assert.deepEqual([device.problems, owner.problems], [[], []]);
     assert.equal(await at.end(), 0);
   } finally { office.stop(); await device.end(); await owner.end(); }

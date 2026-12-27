@@ -13,7 +13,7 @@
   "pictures": { "runs": "attach-desk-file", "papers": { "document": "Document" } },
   "screens": [
     {
-      "id": "office", "name": "Customer Desk", "block": "register", "view": "office", "merge": "merge-desk-contacts", "progress": "report-desk-progress",
+      "id": "office", "name": "Customer Desk", "block": "register", "view": "office", "merge": "merge-desk-contacts", "shareJob": "share-desk-job", "progress": "report-desk-progress",
       "from": "read-customer-desk", "creates": "add-desk-contact", "edits": "edit-desk-contact",
       "adds": "add-desk-entry", "changes": "edit-desk-entry", "settings": "set-desk-fields",
       "saves": "save-desk-view", "history": "read-desk-history",
@@ -24,6 +24,7 @@
       "from": "read-assigned-jobs", "opensJob": "open-assigned-job", "progress": "report-job-progress",
       "saves": "save-personal-view", "notes": "note-assigned-job", "attach": "attach-job-file", "download": "open-job-file"
     },
-    { "id": "open", "name": "Open jobs", "block": "number", "from": "count-open-desk-jobs", "on": ["wall"] }
+    { "id": "open", "name": "Open jobs", "block": "number", "from": "count-open-desk-jobs", "on": ["wall"] },
+    { "id": "service", "name": "Your service visit", "block": "service", "from": "read-service-visit", "runs": "reply-to-service-visit" }
   ]
 }

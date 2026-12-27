@@ -1,0 +1,230 @@
+{
+  "recipe_id": "share-desk-job",
+  "chat_exposed": false,
+  "version": 3,
+  "ttl": 0,
+  "metadata": {
+    "name": "Manage a private service link",
+    "description": "Use “Manage a private service link” in Recued. Let the office give a customer a time limited page for one service job, replace an earlier link or turn it off.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/customer-desk",
+    "tags": [
+      "pack:customer-desk",
+      "shop",
+      "contacts",
+      "staff"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.customer-desk",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "id": {
+      "type": "string",
+      "label": "Record reference"
+    },
+    "tap": {
+      "type": "string",
+      "label": "Change reference"
+    },
+    "link": {
+      "type": "string",
+      "label": "Private link fingerprint"
+    },
+    "seen": {
+      "type": "number",
+      "label": "Revision displayed"
+    },
+    "job_rev": {
+      "type": "number",
+      "label": "Job revision"
+    },
+    "title": {
+      "type": "string",
+      "label": "Customer description"
+    },
+    "currency": {
+      "type": "string",
+      "label": "Currency",
+      "default": ""
+    },
+    "priced": {
+      "type": "boolean",
+      "label": "Include price"
+    },
+    "enabled": {
+      "type": "boolean",
+      "label": "Page available"
+    },
+    "expires": {
+      "type": "number",
+      "label": "Expiry time"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Use your personal code for Customer Desk."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "before",
+      "op": "recued-workshop.customer-desk.entry.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.before.record}} is_null",
+      "fail_reason": "This record is no longer available."
+    },
+    {
+      "id": "job_only",
+      "guard": "{{step.before.record.kind}} not_equal job",
+      "fail_reason": "Choose a job in My jobs."
+    },
+    {
+      "id": "active",
+      "guard": "{{step.before.record.archived}} equal true",
+      "fail_reason": "This job has been archived."
+    },
+    {
+      "id": "prior",
+      "op": "recued-workshop.customer-desk.portal.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "description",
+      "guard": "{{config.title}} is_empty",
+      "fail_reason": "Give the visit a description for the customer."
+    },
+    {
+      "id": "key",
+      "guard": "{{config.link}} is_empty",
+      "fail_reason": "Set a customer address first."
+    },
+    {
+      "id": "job_revision",
+      "guard": "{{step.before.record._record.revision}} not_equal {{config.job_rev}}",
+      "fail_reason": "Open the latest job before sharing it."
+    },
+    {
+      "id": "missing",
+      "transform": "all",
+      "conditions": [
+        "{{step.prior.record}} is_null",
+        "{{config.seen}} not_equal 0"
+      ],
+      "fail_on": "{{step.missing}} equal true",
+      "fail_reason": "Refresh the job before sharing it."
+    },
+    {
+      "id": "stale",
+      "transform": "all",
+      "conditions": [
+        "{{step.prior.record}} is_not_null",
+        "{{step.prior.record._record.revision}} not_equal {{config.seen}}"
+      ],
+      "fail_on": "{{step.stale}} equal true",
+      "fail_reason": "The link changed. Refresh the job first."
+    },
+    {
+      "id": "data",
+      "transform": "merge",
+      "sources": [
+        {
+          "share": "{{config.link}}",
+          "enabled": "{{config.enabled}}",
+          "title": "{{config.title}}",
+          "client": "{{step.before.record.client}}",
+          "expires": "{{config.expires}}",
+          "priced": "{{config.priced}}",
+          "price": "{{step.before.record.amount}}",
+          "currency": "{{config.currency}}",
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}",
+          "last_tap": "{{config.tap}}"
+        }
+      ]
+    },
+    {
+      "id": "issued",
+      "op": "recued-workshop.customer-desk.portal.create",
+      "args": {
+        "id": "{{config.id}}",
+        "values": "{{step.data}}"
+      },
+      "skip_when": "{{step.prior.record}} is_not_null"
+    },
+    {
+      "id": "renewed",
+      "op": "recued-workshop.customer-desk.portal.update",
+      "args": {
+        "id": "{{config.id}}",
+        "set": "{{step.data}}",
+        "expected_version": 3,
+        "expected_revision": "{{config.seen}}"
+      },
+      "skip_when": "{{step.prior.record}} is_null"
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "desk-portal-{{config.tap}}",
+        "values": {
+          "who": "{{step.data.changed_by}}",
+          "person_id": "{{step.data.changed_by_id}}",
+          "industry": "customer-desk",
+          "thing": "{{config.id}}",
+          "title": "Customer Desk",
+          "what": "Changed private service link"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

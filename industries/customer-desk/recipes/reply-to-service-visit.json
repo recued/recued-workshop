@@ -1,0 +1,253 @@
+{
+  "recipe_id": "reply-to-service-visit",
+  "chat_exposed": false,
+  "version": 3,
+  "ttl": 0,
+  "metadata": {
+    "name": "Reply about my visit",
+    "description": "Use “Reply about my visit” in Recued. Save a visit confirmation, price decision, service request or problem photo against the same job the customer saw. The office reviews any schedule change.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/customer-desk",
+    "tags": [
+      "pack:customer-desk",
+      "shop",
+      "contacts",
+      "staff"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.customer-desk",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "link": {
+      "type": "string",
+      "label": "Private link fingerprint"
+    },
+    "tap": {
+      "type": "string",
+      "label": "Change reference"
+    },
+    "seen": {
+      "type": "number",
+      "label": "Revision displayed"
+    },
+    "page": {
+      "type": "number",
+      "label": "Page revision"
+    },
+    "message": {
+      "type": "string",
+      "label": "Customer reply"
+    },
+    "picture": {
+      "type": "string",
+      "label": "Photo reference",
+      "default": ""
+    },
+    "fingerprint": {
+      "type": "string",
+      "label": "Checked photo",
+      "default": ""
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "page_only",
+      "transform": "template",
+      "template": "page",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This works only behind the customer page of the shop app."
+    },
+    {
+      "id": "fingerprint",
+      "guard": "{{config.link}} is_empty",
+      "fail_reason": "Use your private link."
+    },
+    {
+      "id": "found",
+      "op": "recued-workshop.customer-desk.portal.search",
+      "args": {
+        "filters": {
+          "share": "{{config.link}}"
+        },
+        "limit": 1
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.found.records.0.id}} is_null",
+      "fail_reason": "This page is closed."
+    },
+    {
+      "id": "enabled",
+      "guard": "{{step.found.records.0.enabled}} not_equal true",
+      "fail_reason": "This page is closed."
+    },
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "clock",
+      "transform": "date_parse",
+      "input": "{{step.now}}"
+    },
+    {
+      "id": "current",
+      "guard": "{{step.found.records.0.expires}} less {{step.clock}}",
+      "fail_reason": "This page has expired."
+    },
+    {
+      "id": "job",
+      "op": "recued-workshop.customer-desk.entry.get",
+      "args": {
+        "id": "{{step.found.records.0.id}}"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.job.record}} is_null",
+      "fail_reason": "This job is unavailable."
+    },
+    {
+      "id": "job_only",
+      "guard": "{{step.job.record.kind}} not_equal job",
+      "fail_reason": "Choose a job in My jobs."
+    },
+    {
+      "id": "active",
+      "guard": "{{step.job.record.archived}} equal true",
+      "fail_reason": "This job has been archived."
+    },
+    {
+      "id": "same_customer",
+      "guard": "{{step.found.records.0.client}} not_equal {{step.job.record.client}}",
+      "fail_reason": "This page is closed."
+    },
+    {
+      "id": "cancelled",
+      "guard": "{{step.job.record.state}} equal Cancelled",
+      "fail_reason": "This job has been cancelled."
+    },
+    {
+      "id": "job_version",
+      "guard": "{{step.job.record._record.revision}} not_equal {{config.seen}}",
+      "fail_reason": "Read the latest visit details first."
+    },
+    {
+      "id": "page_version",
+      "guard": "{{step.found.records.0._record.revision}} not_equal {{config.page}}",
+      "fail_reason": "This page has changed."
+    },
+    {
+      "id": "reference",
+      "guard": "{{config.tap}} is_empty",
+      "fail_reason": "Try sending your message again."
+    },
+    {
+      "id": "words",
+      "guard": "{{config.message}} is_empty",
+      "fail_reason": "Include a reply."
+    },
+    {
+      "id": "previous_reply",
+      "op": "recued-workshop.customer-desk.remark.get",
+      "args": {
+        "id": "{{config.tap}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "repeated",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true
+        }
+      ],
+      "skip_when": "{{step.previous_reply.record}} is_null",
+      "stop_when": "{{step.previous_reply.record}} is_not_null"
+    },
+    {
+      "id": "photo",
+      "transform": "ternary",
+      "if": "{{config.picture}}",
+      "then": [
+        {
+          "entity": "attachment",
+          "action": "create",
+          "args": {
+            "id": "{{config.picture}}",
+            "values": {
+              "entry": "{{step.job.record.id}}",
+              "kind": "photo",
+              "caption": "Customer photo",
+              "purpose": "customer",
+              "fingerprint": "{{config.fingerprint}}",
+              "changed_by": "Customer",
+              "changed_by_id": "{{context.caller.contract_id}}",
+              "last_tap": "{{config.tap}}"
+            }
+          }
+        }
+      ],
+      "else": []
+    },
+    {
+      "id": "ops",
+      "transform": "flatten",
+      "array": [
+        [
+          {
+            "entity": "remark",
+            "action": "create",
+            "args": {
+              "id": "{{config.tap}}",
+              "values": {
+                "entry": "{{step.job.record.id}}",
+                "message": "{{config.message}}",
+                "event": "customer",
+                "changed_by": "Customer",
+                "changed_by_id": "{{context.caller.contract_id}}",
+                "last_tap": "{{config.tap}}"
+              }
+            }
+          }
+        ],
+        "{{step.photo}}"
+      ]
+    },
+    {
+      "id": "commit",
+      "op": "recued-workshop.customer-desk.entry.batch",
+      "args": {
+        "ops": "{{step.ops}}"
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.repeated"
+      },
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

@@ -1,7 +1,7 @@
 {
   "recipe_id": "note-desk-entry",
   "chat_exposed": false,
-  "version": 2,
+  "version": 3,
   "ttl": 0,
   "metadata": {
     "name": "Add a work note",
@@ -33,6 +33,16 @@
     "message": {
       "type": "string",
       "label": "Note"
+    },
+    "occurred": {
+      "type": "string",
+      "label": "Time recorded",
+      "default": ""
+    },
+    "reviewed": {
+      "type": "string",
+      "label": "Customer request reviewed",
+      "default": ""
     }
   },
   "requires": [],
@@ -79,6 +89,33 @@
       "fail_reason": "Write a note first."
     },
     {
+      "id": "previous_note",
+      "op": "recued-workshop.customer-desk.remark.get",
+      "args": {
+        "id": "{{config.tap}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "repeated",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "id": "{{config.tap}}"
+        }
+      ],
+      "skip_when": "{{step.previous_note.record}} is_null",
+      "stop_when": "{{step.previous_note.record}} is_not_null"
+    },
+    {
+      "id": "at",
+      "transform": "ternary",
+      "if": "{{config.occurred}}",
+      "then": "{{config.occurred}}",
+      "else": null
+    },
+    {
       "id": "saved",
       "op": "recued-workshop.customer-desk.remark.create",
       "args": {
@@ -88,7 +125,9 @@
           "changed_by_id": "{{step.person.record.id}}",
           "last_tap": "{{config.tap}}",
           "entry": "{{config.id}}",
-          "message": "{{config.message}}"
+          "message": "{{config.message}}",
+          "occurred": "{{step.at}}",
+          "reviewed": "{{config.reviewed}}"
         }
       }
     },
@@ -121,6 +160,10 @@
   ],
   "output": {
     "render": [
+      {
+        "type": "json",
+        "source": "step.repeated"
+      },
       {
         "type": "json",
         "source": "step.answer"

@@ -1,0 +1,177 @@
+{
+  "recipe_id": "read-service-visit",
+  "chat_exposed": false,
+  "version": 3,
+  "ttl": 0,
+  "metadata": {
+    "name": "View my service visit",
+    "description": "Use “View my service visit” in Recued. Show the description, status, appointment and completion report approved for one private customer link. Keep internal files and notes private.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/customer-desk",
+    "tags": [
+      "pack:customer-desk",
+      "shop",
+      "contacts",
+      "staff"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.customer-desk",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "link": {
+      "type": "string",
+      "label": "Private link fingerprint"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "page_only",
+      "transform": "template",
+      "template": "page",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This works only behind the customer page of the shop app."
+    },
+    {
+      "id": "fingerprint",
+      "guard": "{{config.link}} is_empty",
+      "fail_reason": "Use your private link."
+    },
+    {
+      "id": "found",
+      "op": "recued-workshop.customer-desk.portal.search",
+      "args": {
+        "filters": {
+          "share": "{{config.link}}"
+        },
+        "limit": 1
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.found.records.0.id}} is_null",
+      "fail_reason": "This page is closed."
+    },
+    {
+      "id": "enabled",
+      "guard": "{{step.found.records.0.enabled}} not_equal true",
+      "fail_reason": "This page is closed."
+    },
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "clock",
+      "transform": "date_parse",
+      "input": "{{step.now}}"
+    },
+    {
+      "id": "current",
+      "guard": "{{step.found.records.0.expires}} less {{step.clock}}",
+      "fail_reason": "This page has expired."
+    },
+    {
+      "id": "job",
+      "op": "recued-workshop.customer-desk.entry.get",
+      "args": {
+        "id": "{{step.found.records.0.id}}"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.job.record}} is_null",
+      "fail_reason": "This job is unavailable."
+    },
+    {
+      "id": "job_only",
+      "guard": "{{step.job.record.kind}} not_equal job",
+      "fail_reason": "Choose a job in My jobs."
+    },
+    {
+      "id": "active",
+      "guard": "{{step.job.record.archived}} equal true",
+      "fail_reason": "This job has been archived."
+    },
+    {
+      "id": "same_customer",
+      "guard": "{{step.found.records.0.client}} not_equal {{step.job.record.client}}",
+      "fail_reason": "This page is closed."
+    },
+    {
+      "id": "cancelled",
+      "guard": "{{step.job.record.state}} equal Cancelled",
+      "fail_reason": "This job has been cancelled."
+    },
+    {
+      "id": "completion",
+      "op": "recued-workshop.customer-desk.remark.search",
+      "args": {
+        "filters": {
+          "entry": "{{step.job.record.id}}",
+          "event": "Completed"
+        },
+        "sort": "-_record.created_at",
+        "limit": 1
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "quoted",
+      "transform": "all",
+      "conditions": [
+        "{{step.found.records.0.priced}} equal true",
+        "{{step.job.record.amount}} equal {{step.found.records.0.price}}"
+      ]
+    },
+    {
+      "id": "price",
+      "transform": "ternary",
+      "if": "{{step.quoted}}",
+      "then": "{{step.found.records.0.price}}",
+      "else": null
+    },
+    {
+      "id": "closed",
+      "transform": "all",
+      "conditions": [
+        "{{step.job.record.state}} equal Completed"
+      ]
+    },
+    {
+      "id": "report",
+      "transform": "ternary",
+      "if": "{{step.closed}}",
+      "then": "{{step.completion.records.0.report}}",
+      "else": null
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "title": "{{step.found.records.0.title}}",
+          "stage": "{{step.job.record.state}}",
+          "at": "{{step.job.record.when_at}}",
+          "price": "{{step.price}}",
+          "currency": "{{step.found.records.0.currency}}",
+          "report": "{{step.report}}",
+          "revision": "{{step.job.record._record.revision}}",
+          "page": "{{step.found.records.0._record.revision}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

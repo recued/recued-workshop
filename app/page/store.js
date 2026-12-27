@@ -45,7 +45,7 @@ export const openStore = async () => {
      *  remove it, or nothing to leave it as it is. */
     update: (store, key, task) => new Promise((done, fail) => {
       const work = db.transaction(store, 'readwrite'), box = work.objectStore(store), ask = box.get(key); let value;
-      ask.onsuccess = () => { value = task(ask.result); if (value === null) box.delete(key); else if (value !== undefined) box.put(value); };
+      ask.onsuccess = () => { value = task(ask.result); if (value === null) box.delete(key); else if (value !== undefined) { if (box.keyPath === null) box.put(value, key); else box.put(value); } };
       work.oncomplete = () => done(value); work.onabort = work.onerror = () => fail(work.error ?? new Error('not kept'));
     }),
     /** All of it or none: what is left behind would go out under the next person's name. */

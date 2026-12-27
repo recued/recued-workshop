@@ -6,9 +6,10 @@ import { WORDS } from '../page/words.js';
 
 /** Each block: the recipes it cannot do without, the ones it can use, what else it has to say and what it may. */
 export const BLOCKS = {
-  register: { needs: ['from'], uses: ['creates', 'edits', 'adds', 'changes', 'settings', 'saves', 'history', 'merge', 'opensJob', 'progress', 'notes', 'attach', 'download'], says: ['view'], may: [] },
+  register: { needs: ['from'], uses: ['creates', 'edits', 'adds', 'changes', 'settings', 'saves', 'history', 'merge', 'shareJob', 'opensJob', 'progress', 'notes', 'attach', 'download'], says: ['view'], may: [] },
   album: { needs: ['lists', 'from'], uses: ['creates', 'registers', 'changes', 'records', 'closes', 'reviews', 'dismisses', 'suggests', 'scans', 'savesScan', 'contacts', 'publishes', 'emails',
     'library', 'profile', 'addsProfile', 'replacesProfile', 'retiresProfile', 'enrols', 'roster', 'directory', 'addsStaff', 'editsStaff', 'leavesStaff', 'returnsStaff', 'staffEvents'], says: ['view'], may: [] },
+  service: { needs: ['from', 'runs'], uses: [], says: [], may: [] },
   signup: { needs: ['from', 'runs'], uses: [], says: [], may: [] },
   gallery: { needs: ['from'], uses: [], says: [], may: [] },
   board: { needs: ['from'], uses: [], says: [], may: ['card', 'stages', 'every', 'counts', 'empty'] },
@@ -24,7 +25,7 @@ export const BLOCKS = {
 /** The recipes one screen cannot do without. A form reads something only where it is about one thing. */
 const needsOf = (screen) => [...BLOCKS[screen.block].needs, ...(screen.block === 'form' && ofThing(screen) ? ['from'] : []), ...(screen.block === 'album' && screen.view === 'review' ? ['reviews'] : [])];
 /** These are the customers': nobody at the shop opens them. */
-const OF_CUSTOMERS = ['offer', 'book', 'signup', 'gallery'];
+const OF_CUSTOMERS = ['service', 'offer', 'book', 'signup', 'gallery'];
 /** What each part of a layout can say. Anything else is a slip, which a draft is told about. */
 const CAN_SAY = {
   layout: ['layout', 'name', 'words', 'look', 'fields', 'stages', 'pictures', 'screens', 'checklists'], look: ['accent', 'colors', 'corners', 'font', 'spacing', 'logo'], stage: ['id', 'name', 'after', 'hide', 'by_hand', 'tells'],

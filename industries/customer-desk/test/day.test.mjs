@@ -72,6 +72,8 @@ it('an office call becomes an assigned job, with live notes, evidence and a hand
     await click(page, 'Change filter');
     await click(worker, 'Resume job');
     await click(worker, 'Complete job');
+    await label(worker, 'Work completed').fill('Filter replaced');
+    await click(worker, 'Save and complete');
     await page.getByText('Completed', { exact: true }).waitFor();
     await click(page, 'Edit job');
     await label(page, 'Assigned to').selectOption({ label: 'Dana' });

@@ -70,16 +70,62 @@ to your notification channels. Customer names, addresses and notes stay out of t
   a separate record. **View series** groups them so you can change selected dates individually or
   use **Bulk edit** to reassign the remaining work. If saving stops, check the calendar before adding more.
 
+## Work without a connection
+
+Use the **Service worker** role on a personal phone. While connected, open **More → Offline work**
+and choose **Keep my jobs offline**. Open each job you expect to work on so the phone can keep the contact details
+and earlier work notes. The phone keeps a copy of open assignments for up to 24 hours after a successful
+refresh. Reassignments and other changes reach the phone when it reconnects.
+
+**Start job**, **Pause or return**, **Resume job** and **Complete job** work offline. You can also
+add notes and attach a photo or PDF. A count shows what’s waiting. Leave the app open when coverage
+returns and wait for **Up to date**. If **Review unsent work** appears, check with the office before
+retrying or discarding anything. A changed assignment can stop a job from syncing.
+
+- Keep the page open on mobile data. Reopening offline requires the local app to have loaded its offline
+  files on a supported device. Remote staff links need a connection to open.
+- Office-wide lists and previously uploaded files require a connection. Keep your original files until
+  uploads finish. Signing out, clearing browser storage or losing access can remove unsent changes.
+- After everything syncs, choose **More → Offline work → Remove offline copy** to clear the saved jobs.
+
+## Complete a visit
+
+Choose **Start job** when you arrive. **Pause or return** stops the clock until **Resume job**.
+**Complete job** opens the check-out form. Describe the work in words the customer can read.
+For a signature, let the customer enter their name, optionally draw their signature and tick the
+acceptance box. Leave that section empty for an unsigned report. Choose **Save and complete**.
+
+The job keeps the report and its recorded acceptance. Choose **Print or save PDF** for a copy.
+**Reports** shows time on site separately from manually logged minutes. The clock uses the worker’s
+device time, including offline. The Notes export also shows when Recued received the work.
+
+## Send a private visit link
+
+1. Set up [an address for customers](../../app/SETUP.md#an-address-for-your-customers) once.
+2. In the office, open a job and choose **Customer link**. Write a customer description and set an
+   expiry of 1, 7, 30 or 90 days. To ask for approval, include the job price and currency.
+3. Choose **Create link**. Copy it and send it privately to the customer. Anyone with the link can see
+   the description, time, progress, any shared price and the completion report including any signature.
+   Internal notes, the contact card and staff files stay private.
+4. Customers can confirm a visit, request a different time, approve or decline work, send a problem
+   photo up to 5 MB or request another visit. They can open the report without installing an app.
+5. Look for **Customer reply** in **Needs attention**. Review the work notes, agree on any new time
+   with the customer and update the schedule yourself. Select **Mark reviewed** when you’ve handled it.
+   A price decision is recorded in the job history. No payment is taken.
+
+Use **Replace link** or **Turn off link** to close an existing link. Copies already saved stay with
+the recipient. Leave the address unset if you only need the staff app.
+
 ## Who sees what
 
 Use **People and screens** in setup to issue a personal code for each staff member. See
 [remote staff access](../../app/SETUP.md#remote-staff-access) for phones on mobile data.
-Customer Desk has no public customer page.
+The office decides which visits to share with a customer.
 
 | Role | Access |
 | --- | --- |
 | Manager | All office views, business terms, custom fields, contact merges, import undo and the latest 200 changes in Team history. |
-| Office | All contacts, activities, jobs, dispatch, sales, files, reports, imports, exports and shared office views. |
+| Office | All contacts, activities, jobs, dispatch, sales, files, reports, imports, exports, customer links and shared office views. |
 | Service worker | Assigned jobs, including amounts, job notes and attachments, plus contact name, mobile and email while opening a job. No contact list or unrelated history. |
 | Wall screen | One count of unfinished jobs. |
 

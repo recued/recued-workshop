@@ -1,9 +1,26 @@
 import { afterAll, expect, it } from 'vitest';
+import { parseBulkPackManifest } from '@recued/contracts';
+import { selectRecordsMigrationRoute } from '../../records/migration.js';
+import { prepareRecordsReviewTarget } from '../../records/pack-review.js';
 import { closeComposedServers } from '../helpers/composed-server.js';
 import { shippedPack } from '../helpers/shipped-pack.js';
 import { closeShopFloors, shopFloor } from '../helpers/shop-floor.js';
 
 afterAll(async () => { await closeShopFloors(); await closeComposedServers(); });
+it('upgrades the original register and the team version without rewriting their data', async () => {
+  const pack = shippedPack('customer-desk'), parsed = parseBulkPackManifest(pack.manifest);
+  if (!parsed.ok) throw new Error('Customer Desk must be installable');
+  const { manifest } = parsed;
+  const target = await prepareRecordsReviewTarget({ manifest, recipes: pack.recipes.map((recipe) => ({
+    recipe, slug: recipe.recipe_id, version: recipe.version, publisher_id: manifest.publisher,
+  })) });
+  if (!target) throw new Error('Expected a Records pack');
+  for (const version of [1, 2]) {
+    const steps = selectRecordsMigrationRoute(target.migration_plans, version, manifest.version).flatMap((plan) => plan.steps);
+    expect(steps.every((step) => step.op === 'core.records.verify-migration')).toBe(true);
+    expect(steps.map((step) => step.args.kind).sort()).toEqual(['attachment', 'bookmark', 'client', 'entry', 'options', 'remark']);
+  }
+});
 it('links history by reference, checks assignment on each request and refuses a stale office edit', async () => {
   const floor = await shopFloor(['shop-app', 'customer-desk'].map(shippedPack));
   const setup = 'set-up-shop-phone';
@@ -72,3 +89,43 @@ it('links history by reference, checks assignment on each request and refuses a 
   expect((await call(sam, 'open-assigned-job', { id })).name).toBe('Taylor');
   expect((await call(office, 'read-desk-history')).rows).toContainEqual(expect.objectContaining({ who: 'Lee', thing: id }));
 }, 180_000);
+
+it('limits each page to one current job and accepts each customer reply once', async () => {
+  const floor = await shopFloor(['shop-app', 'customer-desk'].map(shippedPack));
+  const office = await floor.member('Office', ['set-up-shop-phone', 'add-desk-contact', 'add-desk-entry', 'edit-desk-entry', 'share-desk-job',
+    'read-customer-desk', 'report-desk-progress']);
+  const page = await floor.member('Page', ['read-service-visit', 'reply-to-service-visit']);
+  const call = async (actor: typeof office, name: string, args: Record<string, unknown> = {}) => {
+    const res = await actor.tap(name, args);
+    expect(res.ok, name + ' ' + JSON.stringify(res.errors) + res.raw.slice(-650)).toBe(true);
+    return res.answer;
+  };
+  await call(office, 'set-up-shop-phone', { name: 'Dana' });
+  await call(office, 'add-desk-contact', { id: 'only', tap: 'only', name: 'Secret customer', details: '{}' });
+  const job = { id: 'client-job', client: 'only', tap: 'create-job', kind: 'job', subject: 'Private subject', amount: 2000,
+    details: '{"notes":"Private note"}', state: 'Scheduled', when_at: '2031-05-01T12:00:00Z' };
+  const created = await call(office, 'add-desk-entry', job);
+  const share = { id: job.id, tap: 'issue', link: 'first', seen: 0, job_rev: created.revision, title: 'Kitchen service',
+    currency: 'CAD', enabled: true, expires: Date.now() + 86_400_000, priced: false };
+  await call(office, 'share-desk-job', share);
+  const view = () => call(page, 'read-service-visit', { link: 'first' });
+  const shown = await view();
+  expect(shown.title).toBe('Kitchen service');
+  expect(JSON.stringify(shown)).not.toMatch(/Private|Secret|2000/);
+  const reply = { link: 'first', page: shown.page, seen: shown.revision, tap: 'reply-id', message: 'Confirmed' };
+  await call(page, 'reply-to-service-visit', reply);
+  await call(page, 'reply-to-service-visit', reply);
+  expect((await call(office, 'read-customer-desk')).notes).toHaveLength(1);
+  const started = await call(office, 'report-desk-progress', { id: job.id, tap: 'arrived', seen: created.revision, state: 'Working', occurred: '2026-12-25T10:00:00Z' });
+  expect((await page.tap('reply-to-service-visit', { ...reply, tap: 'outdated' })).ok).toBe(false);
+  const report = '{"summary":"Fixed"}';
+  const completed = await call(office, 'report-desk-progress', { id: job.id, tap: 'finished', seen: started.revision, state: 'Completed', report });
+  expect((await view()).report).toBe(report);
+  const rotated = { ...share, job_rev: completed.revision, seen: shown.page, tap: 'rotate', link: 'second', priced: true };
+  await call(office, 'share-desk-job', rotated);
+  expect((await page.tap('read-service-visit', { link: 'first' })).ok).toBe(false);
+  const latest = await call(page, 'read-service-visit', { link: 'second' });
+  expect(latest.price).toBe(2000);
+  await call(office, 'share-desk-job', { ...rotated, tap: 'expired', link: 'third', seen: latest.page, expires: Date.now() - 1000 });
+  expect((await page.tap('read-service-visit', { link: 'third' })).ok).toBe(false);
+}, 150_000);

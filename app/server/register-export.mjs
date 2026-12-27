@@ -1,6 +1,7 @@
 /** Office exports are built from a fresh, authorised read on the server.
  * Use text cells for identifiers, including all leading zeroes. */
 import yazl from 'yazl';
+import { reportOf } from '../page/blocks/visit.js';
 import { prepare, price } from '../page/blocks/register-model.js';
 import { iso, sqlUTC } from '../page/blocks/register-clock.js';
 
@@ -26,19 +27,22 @@ export function tables(answer) {
     })),
     Activities: sheet([...columns, 'ClientID', 'Description', 'Date', 'Duration', 'BellTime', 'Kind', 'Stage', 'Notes', 'Address', 'ActivityType',
       'NextAction', 'Amount', ...slots, 'Local reference', 'Local contact', 'Contact source', 'Contact account', 'Assigned to', 'Series', 'Location',
-      'Equipment', 'Awaiting reply', 'Linked work', 'Custom stage', ...labels(fields)],
+      'Equipment', 'Awaiting reply', 'Linked work', 'Custom stage', 'Minutes on site', ...labels(fields)],
     db.items.map((r) => {
       const x = r.data, [source, account, id] = identity(r.person ?? { id: r.client });
       const ref = base(r);
       if (!r.external_id) { ref[0] = source; ref[1] = account; }
       return [...ref, id, r.subject, iso(r.when_at), r.duration || x.timed ? r.duration : '', iso(r.bell), r.kind, r.state, x.notes, x.address, x.channel,
         x.action, price(r), ...slots.map((k) => x.values?.[k]), r.id, r.client, source, account, db.people.get(r.assignee) ?? r.assignee, x.series?.id,
-        x.siteName, x.equipmentName, x.awaiting ? '1' : '0', x.from, db.settings.jobSteps?.find((s) => s.id === x.step && s.state === r.state)?.label, ...fields.map((f) => x.values?.[f.id])];
+        x.siteName, x.equipmentName, x.awaiting ? '1' : '0', x.from, db.settings.jobSteps?.find((s) => s.id === x.step && s.state === r.state)?.label, r.onSite, ...fields.map((f) => x.values?.[f.id])];
     })),
     Locations: sheet(['Contact', 'Local contact', 'Site', 'Address', 'Latitude', 'Longitude', 'Equipment', 'Serial number', 'History'],
       persons.flatMap((r) => (r.data.sites ?? []).flatMap((s) => (s.equipment?.length ? s.equipment : [{}]).map((x) =>
         [r.name, r.id, s.name, s.address, s.lat, s.lon, x.name, x.serial, x.notes])))),
-    Notes: sheet(['Local activity', 'Time', 'Staff', 'Note'], db.notes.map((n) => [n.entry, iso(n._record.created_at), n.changed_by, n.message])),
+    Notes: sheet(['Local activity', 'Time', 'Staff', 'Note', 'Time on device', 'Work completed', 'Accepted by'], db.notes.map((n) => {
+      const report = reportOf(n.report);
+      return [n.entry, iso(n._record.created_at), n.changed_by, n.message, iso(n.occurred), report?.summary, report?.name];
+    })),
     Settings: sheet([...columns, ...slots, ...names], [[source.source, source.account, source.syncId, source.id, source.updated, '0',
       ...legacy.map((f) => f && f.enabled !== false ? '1' : '0'), ...legacy.map((f) => f?.label)]]),
     Fields: sheet(['Key', 'Label', 'Use on', 'Type', 'Visible'], db.fields.map((f) => [f.id, f.label, f.for, f.type, f.enabled !== false ? '1' : '0'])),

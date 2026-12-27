@@ -101,6 +101,8 @@ reads, `runs` the one it writes with. Name a recipe by its id, without its publi
 | `offer` | The customer's own page, behind a link | `from`, `runs` | `asks`, `changes`, `times` |
 | `book` | The page where anybody books a time | `from`, `runs`, `groups` | `fields` |
 | `album` | People, picture review or personal delivery | `lists`, `from`, `view` | `creates`, `registers`, `changes`, `records`, `closes`, `reviews`, `dismisses`, `suggests`, `scans`, `savesScan`, `contacts`, `publishes`, `emails`, `library`, `profile`, `addsProfile`, `replacesProfile`, `retiresProfile`, `enrols`, `roster`, `directory`, `addsStaff`, `editsStaff`, `leavesStaff`, `returnsStaff`, `staffEvents` |
+| `register` | Customer and work records for the office or a field worker | `from`, `view` | [Office and field actions](#customer-and-work-registers) |
+| `service` | A private visit page with customer replies | `from`, `runs` | |
 | `signup` | An opt-in form behind a shared link | `from`, `runs` | |
 | `gallery` | Approved pictures behind a personal link | `from` | |
 | `number` | One big number for a wall | `from` | |
@@ -225,6 +227,12 @@ as the reference layout. The register uses its own data contract and expects the
   `attach` and `download`. Use a separate permission check for each view.
   The file handler checks the download recipe for every original and thumbnail. Field recipes check the caller
   and current job on every request. Personal bookmarks store views or the staff member’s time zone.
+
+An office register with `shareJob` can issue, replace and close an expiring visit link. A `service`
+screen uses the customer key. Its `from` recipe returns the public description, time, stage, optional
+price and completion report. Its `runs` recipe records customer replies against the same job and page
+revisions. The server derives the link fingerprint and checks any customer photo before saving it.
+Customer requests leave the office schedule unchanged.
 
 ### Albums and private links
 
