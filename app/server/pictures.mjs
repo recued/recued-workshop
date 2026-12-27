@@ -71,8 +71,11 @@ export const makePictures = ({ folder, now = Date.now }) => {
   const exists = (path) => stat(path).then((s) => (s.isFile() ? s : null), () => null);
 
   /** A photo made to fit 2000 by 2000, upright, with nothing in it but the picture, and its small preview. */
-  const writePhoto = async (from, to, small) => {
+  const writePhoto = async (from, to, small, full) => {
     const photo = sharp(from, { limitInputPixels: 120_000_000 }).rotate();
+    // Leave the camera original with the photographer. Keep a full-size, upright JPEG
+    // without EXIF for delivery. The local detector only needs a smaller working copy.
+    if (full) await photo.clone().jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toFile(full);
     await photo.clone().resize({ width: 2000, height: 2000, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 82, mozjpeg: true }).toFile(to);
     await sharp(to).resize({ width: 480, height: 480, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 72 }).toFile(small);
   };
@@ -89,22 +92,25 @@ export const makePictures = ({ folder, now = Date.now }) => {
     remove,
     // Album previews live outside the folder a scanner reads. Decode and re-encode everything,
     // including a reference supplied by a customer. Never leave its original in the album.
-    albumPhoto: (dir, id, bytes) => inTurn(async () => {
+    albumPhoto: (dir, id, bytes, { delivery = false } = {}) => inTurn(async () => {
       const preview = `${dir}-previews`, existing = await find(dir, id);
-      if (existing) return { fresh: false, fingerprint: await fingerprint(existing.path) };
+      const full = `${dir}-full`;
+      if (existing) return { fresh: false, fingerprint: await fingerprint((delivery && await find(full, id))?.path ?? existing.path) };
       if (bytes.length < 12 || kindOf(bytes.subarray(0, HEAD)).kind !== 'photo') return null;
-      for (const path of [dir, preview, '.arriving']) await mkdir(join(folder, path), { recursive: true, mode: 0o700 });
-      const temp = partsOf(randomUUID()), small = `${temp}.small`;
+      for (const path of [dir, preview, '.arriving', ...(delivery ? [full] : [])]) await mkdir(join(folder, path), { recursive: true, mode: 0o700 });
+      const temp = partsOf(randomUUID()), small = `${temp}.small`, large = `${temp}.full`;
       try {
-        try { await writePhoto(bytes, temp, small); } catch { return null; }
+        try { await writePhoto(bytes, temp, small, delivery ? large : undefined); } catch { return null; }
         await settled(temp);
-        const print = await fingerprint(temp);
+        if (delivery) await settled(large);
+        const print = await fingerprint(delivery ? large : temp);
+        if (delivery) await rename(large, at(full, `${id}.jpg`));
         await rename(small, at(preview, `${id}.small.jpg`));
         await rename(temp, at(dir, `${id}.jpg`));
         return { fresh: true, fingerprint: print };
-      } finally { await Promise.all([temp, small].map((path) => rm(path, { force: true }))); }
+      } finally { await Promise.all([temp, small, large].map((path) => rm(path, { force: true }))); }
     }),
-    removeAlbumPhoto: (dir, id) => inTurn(async () => { await remove(dir, id); await remove(`${dir}-previews`, id); }),
+    removeAlbumPhoto: (dir, id) => inTurn(async () => { await remove(dir, id); await remove(`${dir}-previews`, id); await remove(`${dir}-full`, id); }),
     small: async (layout, id) => { const path = at(layout, `${id}.small.jpg`), found = await exists(path); return found && { path, type: TYPES.jpg, bytes: found.size }; },
     /** One piece of a picture. The same piece again takes the place of the first, so a phone may send it twice. */
     part: async (id, number, bytes) => {

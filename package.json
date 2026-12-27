@@ -7,6 +7,7 @@
   "type": "module",
   "engines": { "node": "24.x" },
   "scripts": {
+    "setup:faces": "node industries/event-photos/install-faces.mjs",
     "preview:photos": "node industries/event-photos/preview.mjs",
     "setup": "node app/server/main.mjs --setup",
     "start": "node app/server/main.mjs",

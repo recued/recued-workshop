@@ -76,6 +76,22 @@
                     "pii": "content"
                   },
                   {
+                    "maps_to": "scan",
+                    "field_path": "t2",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "occasion.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "scanned",
+                    "field_path": "dt1",
+                    "type": "datetime",
+                    "optional": true,
+                    "date_granularity": "datetime",
+                    "source_operation": "occasion.get"
+                  },
+                  {
                     "maps_to": "changed_by",
                     "field_path": "s8",
                     "type": "string",
@@ -852,6 +868,18 @@
     {
       "type": "recipe",
       "slug": "review-event-photo",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "scan-event-photos",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "save-event-scan",
       "version": 1,
       "visible": true
     },

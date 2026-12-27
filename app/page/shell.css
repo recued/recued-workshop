@@ -413,6 +413,19 @@ input[type="color"] { width: 5rem; height: 2.75rem; padding: .2rem; border: 1px 
 .album-tools { display: flex; align-items: center; gap: .65rem; }
 .album-tools .button { flex-shrink: 0; }
 .album-tools input { min-width: 0; }
+.album-batch { display: grid; gap: .5rem; padding: .95rem; background: var(--color-background-primary); border: 1px solid var(--color-border-secondary); border-radius: var(--border-radius-md); }
+.album-batch .help { margin: 0; }
+.album-done, .album-scanning { font-size: .92rem; font-weight: 600; color: var(--accent-text); }
+@media (min-width: 1000px) {
+  .album-batch { grid-template-columns: auto 1fr; align-items: center; gap: .6rem 1.2rem; }
+  .album-batch > :nth-child(n+3) { grid-column: 1 / -1; }
+  .album-batch ~ .album-tools .button { color: var(--accent-text); background: transparent; border-color: var(--color-border-secondary); }
+}
+@media (max-width: 999px) {
+  .album-batch { order: 1; }
+  .album-batch .row { gap: .5rem; }
+  .album-batch .button { flex: 1 1 auto; }
+}
 .album-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(6rem, 30%), 1fr)); gap: .5rem; }
 .album-stat, .album-item, .album-tile, .album-signup, .album-gallery figure { background: var(--color-background-primary); color: var(--color-text-primary); border: 1px solid var(--color-border-secondary); border-radius: var(--border-radius-md); }
 .album-summary.share { grid-template-columns: repeat(6, minmax(0, 1fr)); }
@@ -444,6 +457,7 @@ input[type="color"] { width: 5rem; height: 2.75rem; padding: .2rem; border: 1px 
 .album-inspect { grid-template-columns: minmax(0, 1fr); }
 .album-choices { display: grid; gap: .4rem; max-height: 15rem; overflow: auto; }
 .album-choice { padding-block: .2rem; }
+.album-proposed { display: block; color: var(--accent-text); font-weight: 600; }
 .album-code { width: min(100%, 21rem); justify-self: center; }
 .album-signup { max-width: 30rem; margin: var(--gap) auto; padding: calc(1.3 * var(--gap)); }
 .album-signup input[type="file"] { width: 100%; min-width: 0; padding-block: .65rem; }

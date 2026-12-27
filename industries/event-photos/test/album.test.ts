@@ -94,3 +94,39 @@ it('reads only matching event files and opted-in roster keys from Photo Attribut
   expect(result.photos).toMatchObject([{ ref: shot, file: file + '.jpg', caption: 'Out in the sun' }]);
   expect(result.matches).toEqual([{ ref: shot, person: tap }]);
 }, 240_000);
+
+it('limits the local scan to consenting references and new photos and records suggestions without approving anything', async () => {
+  const floor = await shopFloor(['shop-app', 'event-photos'].map(shippedPack));
+  const camera = await floor.member('Camera', ['set-up-shop-phone', 'start-photo-event', 'check-in-person', 'change-event-contact', 'add-event-photo', 'review-event-photo', 'scan-event-photos', 'save-event-scan']);
+  const guest = await floor.member('Page', ['join-photo-event']);
+  const reviewer = await floor.member('Reviewer', ['set-up-shop-phone', 'see-event-coverage']);
+  const use = async (who: typeof camera, recipe: string, args: Record<string, unknown>) => {
+    const got = await who.tap(recipe, args);
+    expect(got.ok, recipe + ' ' + JSON.stringify(got.errors)).toBe(true);
+    return got.answer;
+  };
+  await use(camera, 'set-up-shop-phone', { name: 'Lee' });
+  await use(reviewer, 'set-up-shop-phone', { name: 'Pat' });
+  const album = 'event-one', link = 'b'.repeat(64);
+  for (const tap of [album, 'event-two']) {
+    await use(camera, 'start-photo-event', { tap, title: tap, link: tap === album ? link : 'c'.repeat(64), source: '/albums/' + tap });
+    await use(camera, 'add-event-photo', { album: tap, tap: tap + '-shot', fingerprint: 'abc' });
+  }
+  for (const tap of ['guest-001', 'guest-002']) await use(guest, 'join-photo-event', { link, tap, name: 'Jo', email: 'jo@example.org', consent: true });
+  await use(camera, 'change-event-contact', { album, id: 'guest-002', seen: 0, tap: 'withdraw-01', withdraw: true });
+  await use(camera, 'check-in-person', { album, tap: 'no-selfie', name: 'Jo', consent: true });
+  await use(camera, 'add-event-photo', { album, tap: 'photo-001', fingerprint: 'def' });
+  await use(camera, 'review-event-photo', { album, id: 'photo-001', approve: false, recipients: [], tap: 'hold-0001', seen: 0 });
+  expect((await use(camera, 'add-event-photo', { album, tap: 'photo-001', fingerprint: 'def' })).already).toBe(true);
+  expect((await camera.tap('add-event-photo', { album, tap: 'photo-001', fingerprint: 'other' })).ok).toBe(false);
+  const plan = await use(camera, 'scan-event-photos', { album });
+  expect(plan).toEqual({ seen: 0, people: ['guest-001'], photos: ['event-one-shot'] });
+  const scan = JSON.stringify({ matches: { 'event-one-shot': ['guest-001'] } });
+  const result = { album, id: album, tap: 'scan-0001', seen: plan.seen, scan };
+  await use(camera, 'save-event-scan', result);
+  expect((await camera.tap('save-event-scan', { ...result, tap: 'scan-0002' })).ok).toBe(false);
+  const coverage = await use(reviewer, 'see-event-coverage', { album });
+  expect(coverage.scan).toBe(scan);
+  expect(coverage.pictures.map((p: { state: string }) => p.state)).toEqual(['new', 'held']);
+  expect((await use(reviewer, 'see-event-coverage', { album: 'event-two' })).scan).toBeFalsy();
+}, 240_000);

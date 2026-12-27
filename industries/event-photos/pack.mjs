@@ -13,7 +13,8 @@ const edit = { album, id, tap, seen: { type: 'number', label: 'Version on the sc
 const now = { id: 'now', transform: 'date_add', date: 'now', amount: 0, unit: 'seconds' };
 const pk = ['id', 'pk', 'pii:external_id'], by = [['changed_by', 's8', 'pii:name'], ['changed_by_id', 's9', 'optional', 'pii:external_id'], ['last_tap', 's10', 'pii:external_id']];
 const entities = {
-  occasion: entity('occasion', [pk, ['title', 's1', 'pii:content'], ['invite', 's2', 'pii:external_id'], ['open', 'b1'], ['source', 't1', 'pii:content'], ...by]),
+  occasion: entity('occasion', [pk, ['title', 's1', 'pii:content'], ['invite', 's2', 'pii:external_id'], ['open', 'b1'], ['source', 't1', 'pii:content'],
+    ['scan', 't2', 'optional', 'pii:content'], ['scanned', 'dt1', 'optional'], ...by]),
   attendee: entity('attendee', [pk, ['album', 's1', 'pii:external_id'], ['name', 's2', 'pii:name'], ['email', 's3', 'optional', 'pii:email'], ['reference', 'b1'], ['active', 'b2'], ['consented', 'dt1'],
     ['notice', 's4', 'optional', 'pii:content'], ['marked', 'dt3', 'optional'], ['share', 's5', 'optional', 'pii:external_id'], ['release', 's6', 'optional', 'pii:external_id'], ['selection', 't1', 'optional', 'pii:content'], ['sent', 'dt2', 'optional'], ['attempting', 'b3', 'optional'], ...by]),
   picture: entity('picture', [pk, ['album', 's1', 'pii:external_id'], ['suggestion', 's2', 'optional', 'pii:external_id'], ['state', 's3'], ['fingerprint', 's4', 'pii:external_id'],
@@ -88,6 +89,19 @@ const contact = define('change-event-contact', 'Change a guest’s details', 'On
 
 const people = allRows('people', 'attendee', { album: '{{config.album}}', active: true });
 const pictures = allRows('pictures', 'picture', { album: '{{config.album}}' });
+// The computer running Workshop resolves these ids against its own files. Staff cannot
+// select another directory on that computer, see a face encoding or run an arbitrary tool.
+const scan = define('scan-event-photos', 'Scan for faces', 'Only for an authorised photographer or organiser. Read just the opted-in reference ids and unreviewed photos that Workshop may match locally in this event.',
+  { album }, [...staff, event,
+    allRows('roster', 'attendee', { album: '{{config.album}}', active: true }),
+    { id: 'references', transform: 'filter', array: '{{step.roster.records}}', field: 'reference', operator: 'equal', value: true },
+    { id: 'ids', transform: 'pluck', array: '{{step.references}}', field: 'id' },
+    allRows('waiting', 'picture', { album: '{{config.album}}', state: 'new' }),
+    { id: 'files', transform: 'pluck', array: '{{step.waiting.records}}', field: 'id' },
+    answer({ people: '{{step.ids}}', photos: '{{step.files}}', seen: '{{step.event.record._record.revision}}' })]);
+const saveScan = define('save-event-scan', 'Save local photo suggestions', 'Only for an authorised photographer or organiser. Save the latest local scan for staff to check. It cannot approve a photo, change a reviewed name or send a link.',
+  { ...edit, scan: string('Local suggestions') }, [...staff, ...current('occasion'), needed('scan', 'Run the local scan first.'), now,
+    ...change('occasion', { scan: '{{config.scan}}', scanned: '{{step.now}}' }, 'Saved local photo suggestions')], changed);
 // One withdrawal also closes a group picture on everybody else's link, without touching
 // unrelated pictures or relying on a series of writes to finish. Keep the blocked picture visible to staff.
 const checkGroups = (album, array) => [
@@ -101,11 +115,16 @@ const desk = (delivery) => define(delivery ? 'see-event-deliveries' : 'see-event
     map('roster', '{{step.people.records}}', { id: '{{item.id}}', name: '{{item.name}}', reference: '{{item.reference}}', notice: '{{item.notice}}', marked: '{{item.marked}}', seen: '{{item._record.revision}}',
       ...(delivery ? { email: '{{item.email}}', selection: '{{item.selection}}', release: '{{item.release}}', sent: '{{item.sent}}', attempting: '{{item.attempting}}' } : {}) }),
     map('shots', '{{step.checked}}', { blocked: '{{item.blocked}}', updated: '{{item._record.updated_at}}', id: '{{item.id}}', state: '{{item.state}}', suggestion: '{{item.suggestion}}', recipients: '{{item.recipients}}', caption: '{{item.caption}}', seen: '{{item._record.revision}}' }),
-    answer({ people: '{{step.roster}}', pictures: '{{step.shots}}', open: '{{step.event.record.open}}', seen: '{{step.event.record._record.revision}}' })]);
+    answer({ people: '{{step.roster}}', pictures: '{{step.shots}}', open: '{{step.event.record.open}}', seen: '{{step.event.record._record.revision}}',
+      ...(delivery ? {} : { scan: '{{step.event.record.scan}}', scanned: '{{step.event.record.scanned}}' }) })]);
 const add = define('add-event-photo', 'Add an event photo', 'Only for staff. Record one picture in this event. A person chosen at capture is a suggestion until someone checks the picture.',
   { album, tap, suggestion: string('Person', true), fingerprint: string('File fingerprint') },
   [...staff, event, needed('tap', 'Choose a picture.'), needed('fingerprint', 'The file did not arrive.'),
-    create('picture', { album: '{{config.album}}', state: 'new', suggestion: '{{config.suggestion}}', fingerprint: '{{config.fingerprint}}' }), touch('picture', 'Added an event photo'), done]);
+    get('old', 'picture', '{{config.tap}}'),
+    refuse('elsewhere', 'Choose a different picture.', '{{step.old.record}} is_not_null', '{{step.old.record.album}} not_equal {{config.album}}'),
+    refuse('different', 'This photo has changed. Check the original.', '{{step.old.record}} is_not_null', '{{step.old.record.fingerprint}} not_equal {{config.fingerprint}}'),
+    object('repeated', { done: true, id: '{{config.tap}}', already: true }, { skip_when: '{{step.old.record}} is_null', stop_when: '{{step.old.record}} is_not_null' }),
+    create('picture', { album: '{{config.album}}', state: 'new', suggestion: '{{config.suggestion}}', fingerprint: '{{config.fingerprint}}' }), touch('picture', 'Added an event photo'), done], changed);
 const review = define('review-event-photo', 'Review an event photo', 'Only for reviewers. Choose the people in this picture by hand, correct the caption and approve or hold it. Every recipient must have opted in here.',
   { ...edit, recipients: { label: 'Recipients', type: 'array', default: [] }, caption: string('Caption', true), approve: { label: 'Approve', type: 'boolean' } },
   [...staff, ...current('picture'), people,
@@ -170,7 +189,7 @@ const email = define('email-event-photos', 'Email a private photo link', 'Only f
 
 export const LAYOUT = JSON.parse(readFileSync(new URL('./layout.json', import.meta.url), 'utf8'));
 const layoutRecipe = define('event-photos-layout', 'Event Photos layout', 'Read the screens, words and colours of Event Photos in the shop app before making your own changes to them.', {}, [answer(LAYOUT)], { depends_on: [HOME] });
-export const recipes = [canary(SLUG), layoutRecipe, start, close, list, wall, openJoin, checkIn(true), checkIn(false), mark, contact, desk(false), desk(true), add, review, share, gallery, sender, email];
+export const recipes = [canary(SLUG), layoutRecipe, start, close, list, wall, openJoin, checkIn(true), checkIn(false), mark, contact, desk(false), desk(true), add, review, scan, saveScan, share, gallery, sender, email];
 export const manifest = pack({
   slug: SLUG, name: 'Event Photos', version: VERSION, tags: ['event', 'photography', 'shop', 'staff', 'workflow'],
   description: 'Use Event Photos in Recued with the shop app to check in guests who opt in, see who needs another shot, review names and captions and give each guest a private link to approved pictures. Only organisers can share or email a link.',

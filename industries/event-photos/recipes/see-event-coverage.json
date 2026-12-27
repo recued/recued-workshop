@@ -158,7 +158,9 @@
           "people": "{{step.roster}}",
           "pictures": "{{step.shots}}",
           "open": "{{step.event.record.open}}",
-          "seen": "{{step.event.record._record.revision}}"
+          "seen": "{{step.event.record._record.revision}}",
+          "scan": "{{step.event.record.scan}}",
+          "scanned": "{{step.event.record.scanned}}"
         }
       ]
     }

@@ -1,0 +1,179 @@
+{
+  "recipe_id": "save-event-scan",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Save local photo suggestions",
+    "description": "Use “Save local photo suggestions” in Recued. Only for an authorised photographer or organiser. Save the latest local scan for staff to check. It cannot approve a photo, change a reviewed name or send a link.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/event-photos",
+    "tags": [
+      "pack:event-photos",
+      "shop",
+      "event",
+      "photos"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.event-photos",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "album": {
+      "type": "string",
+      "label": "Event id"
+    },
+    "id": {
+      "type": "string",
+      "label": "Record id"
+    },
+    "tap": {
+      "type": "string",
+      "label": "This tap"
+    },
+    "seen": {
+      "type": "number",
+      "label": "Version on the screen"
+    },
+    "scan": {
+      "type": "string",
+      "label": "Local suggestions"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Open Event Photos with your own key."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "before",
+      "op": "recued-workshop.event-photos.occasion.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.before.record}} is_null",
+      "fail_reason": "This item is no longer here."
+    },
+    {
+      "id": "same_event",
+      "guard": "{{step.before.record.id}} not_equal {{config.album}}",
+      "fail_reason": "This item belongs to another event."
+    },
+    {
+      "id": "needs_tap",
+      "guard": "{{config.tap}} is_empty",
+      "fail_reason": "Try that again with a new tap."
+    },
+    {
+      "id": "repeated",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "id": "{{config.id}}",
+          "already": true
+        }
+      ],
+      "skip_when": "{{step.before.record.last_tap}} not_equal {{config.tap}}",
+      "stop_when": "{{step.before.record.last_tap}} equal {{config.tap}}"
+    },
+    {
+      "id": "revision",
+      "guard": "{{step.before.record._record.revision}} not_equal {{config.seen}}",
+      "fail_reason": "Somebody changed this. Refresh and check the new version first."
+    },
+    {
+      "id": "needs_scan",
+      "guard": "{{config.scan}} is_empty",
+      "fail_reason": "Run the local scan first."
+    },
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "saved",
+      "op": "recued-workshop.event-photos.occasion.update",
+      "args": {
+        "id": "{{config.id}}",
+        "expected_version": 1,
+        "expected_revision": "{{config.seen}}",
+        "set": {
+          "scan": "{{config.scan}}",
+          "scanned": "{{step.now}}",
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}",
+          "last_tap": "{{config.tap}}"
+        }
+      }
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "event-photos-occasion-{{step.saved.record.id}}-r{{step.saved.record._record.revision}}",
+        "values": {
+          "who": "{{step.saved.record.changed_by}}",
+          "person_id": "{{step.saved.record.changed_by_id}}",
+          "industry": "event-photos",
+          "thing": "{{step.saved.record.id}}",
+          "title": "Event Photos",
+          "what": "Saved local photo suggestions"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "id": "{{config.id}}",
+          "say": "Saved local photo suggestions"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.repeated"
+      },
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

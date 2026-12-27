@@ -30,6 +30,7 @@ import { sample } from './sample.mjs';
 import { makeSecrets } from './secrets.mjs';
 import { makeSetup } from './setup.mjs';
 import { makeShop } from './shop.mjs';
+import { makeFaceScans } from './face-scan.mjs';
 import { makeStaff } from './staff.mjs';
 import { makeTailscale } from './tailscale.mjs';
 import { makeStandIns } from './stand-ins.mjs';
@@ -54,6 +55,7 @@ const end = (server) => new Promise((done) => { server.closeAllConnections(); se
 
 export const startApp = async (config, { log = print, folder = dirname(configFile()), seconds, door = makeDoor({ url: config.recued, log }), setup, standIns = makeStandIns() } = {}) => {
   const secrets = makeSecrets(config.secret), pictures = makePictures({ folder: config.pictures });
+  const scans = makeFaceScans({ root: config.pictures });
   const shop = makeShop({ door, config, file: join(folder, 'layouts.json'), ...(seconds ? { seconds } : {}), log });
   const old = makeOld({ list: join(folder, 'pictures.txt'), left: join(folder, 'left.json'), shop, pictures, log });
   /** What both doors have besides their own pages: the shop's logo, and the proof that this is the door an address should lead to. */
@@ -67,14 +69,14 @@ export const startApp = async (config, { log = print, folder = dirname(configFil
   };
   /** Staff are in the shop. Whoever knocks from further away gets no answer at all, also on a computer that is open to the internet. */
   const near = (route) => (req, res, url) => { if (!isInside(req)) { req.socket.destroy(); return undefined; } return route(req, res, url); };
-  const staff = createServer(KEPT, handler(near(both('staff', makeStaff({ shop, door, pictures, secrets, config, files: withSetup(STAFF), old, sample, format: FORMAT, setup, standIns }))), log));
+  const staff = createServer(KEPT, handler(near(both('staff', makeStaff({ shop, door, pictures, scans, secrets, config, files: withSetup(STAFF), old, sample, format: FORMAT, setup, standIns }))), log));
   const customer = createServer(KEPT, handler(both('customer', makeCustomer({ shop, door, pictures, secrets, config, files: makeFiles(PAGE, CUSTOMER), waiting: join(folder, 'waiting.json') })), log));
   const ports = { staff: await listen(staff, config.staff_listen) };
   try { ports.customer = await listen(customer, config.customer_listen); } catch (error) { await end(staff); throw error; }
   await shop.start();
   const daily = async () => { await pictures.tidy(); await old.tidy(); };
   const timer = setInterval(() => void daily().catch((error) => log(String(error?.stack ?? error))), 6 * 3_600_000);
-  return { ports, shop, daily, stop: async () => { clearInterval(timer); shop.stop(); await Promise.all([staff, customer].map(end)); } };
+  return { ports, shop, daily, stop: async () => { clearInterval(timer); shop.stop(); await Promise.all([end(staff), end(customer), scans.stop()]); } };
 };
 
 /** The setup page by itself, until there is an app to start. Only this computer can reach it, and only by its own address: a website can call

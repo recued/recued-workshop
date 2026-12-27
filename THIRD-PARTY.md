@@ -10,6 +10,14 @@ Otherwise it downloads the official [Node.js 24.24.0 Windows archive](https://no
 and checks its SHA-256 digest. It uses npm during installation and keeps `node.exe` with its [MIT license and third-party
 notices](https://github.com/nodejs/node/blob/v24.24.0/LICENSE) in the app's `runtime` folder.
 
+## Optional local face matching
+
+When you run `npm run setup:faces`, Python's package installer downloads
+[face_recognition 1.3.0](https://github.com/ageitgey/face_recognition) (MIT),
+[face_recognition_models 0.3.0](https://github.com/ageitgey/face_recognition_models) (MIT package),
+[dlib 20.0.1](https://github.com/davisking/dlib) (Boost Software License) and their build and runtime dependencies.
+Their installed package information lives in `.venv-faces`. The Workshop archive contains no Python binaries or model files.
+
 ## Caddy
 
 [Caddy](https://caddyserver.com) 2.11.9 is a web server by The Caddy Authors, under the

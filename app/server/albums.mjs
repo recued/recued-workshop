@@ -1,5 +1,6 @@
 /** Album files have a separate namespace. An original and its preview never appear in the
  *  same folder. The only names that can become paths are ids assigned by the app. */
+import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import QRCode from 'qrcode';
@@ -38,25 +39,44 @@ export const albumArgs = (config, secrets, layout, name, recipe, args) => {
 const privateFile = async (req, res, pictures, layout, album, part, id, small, headers = {}) => {
   if (!isId(id)) refuse();
   const dir = folder(layout, album, part);
-  const file = small ? await pictures.small(`${dir}-previews`, id) : await pictures.find(dir, id);
+  const file = small ? await pictures.small(`${dir}-previews`, id) : await pictures.find(`${dir}-full`, id) ?? await pictures.find(dir, id);
   if (!file || file.type !== 'image/jpeg') refuse();
   return sendFile(req, res, file, { 'cache-control': 'private, no-store', ...headers });
 };
-export const staffAlbum = ({ config, pictures, secrets, layoutOf, run, reply, after }) => async (req, res, url, person) => {
-  const { layout: name, album, file, part, action, id, release, suggestion } = Object.fromEntries(url.searchParams);
+export const staffAlbum = ({ config, pictures, scans, secrets, layoutOf, run, reply, after }) => async (req, res, url, person) => {
+  const { layout: name, album, file, part, action, id, release, suggestion, camera, index } = Object.fromEntries(url.searchParams);
   const layout = layoutOf(person, name), screens = layout.screens.filter((s) => s.block === 'album');
   if (!screens.length) refuse(403, 'off');
   const dir = folder(name, album, 'photos'), people = folder(name, album, 'people');
   if (req.method === 'GET') return privateFile(req, res, pictures, name, album, part, file, url.searchParams.has('small'));
   if (req.method !== 'POST') refuse();
   const has = (field) => screens.find((s) => s[field])?.[field];
+  const screen = screens.find((s) => s.scans && s.savesScan && s.records);
+  const attached = screen?.creates && scans.camera;
+  if ((camera || action === 'camera') && !attached) refuse(403, 'off');
+  if (action === 'camera') return reply(res, await attached.list(dir, person.id));
+  const batch = camera && attached.snapshot(camera, dir, person.id);
+  if (action === 'scan' || action === 'progress') {
+    if (!screen) refuse(403, 'off');
+    if (action === 'progress') return reply(res, { ...scans.status(dir, person.id), attached: Boolean(attached) });
+    const plan = await run(person, screen.scans, { album }, OPENED);
+    if (!plan.ok) return reply(res, plan);
+    const save = async (result) => {
+      const outcome = await run(person, screen.savesScan, { album, id: album, tap: randomUUID(), seen: plan.answer.seen, scan: JSON.stringify(result) });
+      after(req, outcome, name, album, screen.savesScan);
+      return outcome;
+    };
+    return reply(res, scans.start({ dir, known: people, owner: person.id, plan: plan.answer, save, originals: batch?.originals }));
+  }
   if (action === 'add' && has('records')) {
-    const bytes = await bodyOf(req, 40_000_000);
+    const local = batch ? await attached.read(batch, index) : null;
+    const bytes = local?.bytes ?? await bodyOf(req, 40_000_000);
     const tap = secrets.thingFor(name, `${album}/${hashOf(bytes)}`);
-    const kept = await pictures.albumPhoto(dir, tap, bytes);
+    const kept = await pictures.albumPhoto(dir, tap, bytes, { delivery: true });
     if (!kept) refuse(400, 'picture');
     const result = await run(person, has('records'), { album, tap, suggestion: isId(suggestion) ? suggestion : '', fingerprint: kept.fingerprint });
     if (kept.fresh && ['said', 'no', 'off'].includes(result.why)) await pictures.removeAlbumPhoto(dir, tap);
+    if (kept && local) local.add(tap);
     after(req, result, name, album, has('records'));
     return reply(res, result);
   }

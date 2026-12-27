@@ -14,6 +14,8 @@ export default {
   ],
   asks: [{ recipe: 'event-photo-mailbox', saved: { entity: 'sender', id: 'shop' }, fields: ['mailbox'], why: 'Choose a sending mailbox already set up in Recued if you want to email links.' }],
   extras: [
+    { recipe: 'scan-event-photos', with: ['save-event-scan'], name: 'Scan for faces', jobs: ['organiser', 'photographer'],
+      needs: 'Install Python’s face_recognition command on the Workshop computer. Staff can match unreviewed photos against this event’s check-in selfies locally. No model service, caption generation or automatic sharing.' },
     { recipe: 'email-event-photos', name: 'Email private links', jobs: ['organiser'], also: ['data.mail'],
       needs: 'Choose a sending mailbox in Recued under “Event photo mailbox”. Set a customer address for private links. Each email needs an organiser to review the pictures and press Send.' },
     { recipe: 'match-event-pictures', name: 'Use Photo Attribution suggestions', jobs: ['organiser', 'photographer', 'reviewer'], pack: 'event-photos-matches',

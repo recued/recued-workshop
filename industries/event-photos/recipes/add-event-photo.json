@@ -89,6 +89,47 @@
       "fail_reason": "The file did not arrive."
     },
     {
+      "id": "old",
+      "op": "recued-workshop.event-photos.picture.get",
+      "args": {
+        "id": "{{config.tap}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "elsewhere",
+      "transform": "all",
+      "conditions": [
+        "{{step.old.record}} is_not_null",
+        "{{step.old.record.album}} not_equal {{config.album}}"
+      ],
+      "fail_on": "{{step.elsewhere}} equal true",
+      "fail_reason": "Choose a different picture."
+    },
+    {
+      "id": "different",
+      "transform": "all",
+      "conditions": [
+        "{{step.old.record}} is_not_null",
+        "{{step.old.record.fingerprint}} not_equal {{config.fingerprint}}"
+      ],
+      "fail_on": "{{step.different}} equal true",
+      "fail_reason": "This photo has changed. Check the original."
+    },
+    {
+      "id": "repeated",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "id": "{{config.tap}}",
+          "already": true
+        }
+      ],
+      "skip_when": "{{step.old.record}} is_null",
+      "stop_when": "{{step.old.record}} is_not_null"
+    },
+    {
       "id": "saved",
       "op": "recued-workshop.event-photos.picture.create",
       "args": {
@@ -132,6 +173,10 @@
   ],
   "output": {
     "render": [
+      {
+        "type": "json",
+        "source": "step.repeated"
+      },
       {
         "type": "json",
         "source": "step.answer"

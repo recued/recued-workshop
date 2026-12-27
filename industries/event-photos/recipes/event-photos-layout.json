@@ -71,7 +71,9 @@
               "changes": "mark-photo-needed",
               "records": "add-event-photo",
               "closes": "close-photo-check-in",
-              "suggests": "match-event-pictures"
+              "suggests": "match-event-pictures",
+              "scans": "scan-event-photos",
+              "savesScan": "save-event-scan"
             },
             {
               "id": "review",

@@ -212,12 +212,15 @@ it('installs Event Photos and can turn on the optional scan reader without givin
     await sender.locator('input').first().fill('taller');
     await sender.locator('text="Save"').click();
     await says(on, 'Saved');
+    const local = await fold('Scan for faces', on);
+    await local.locator('text="Turn it on"').click();
+    await local.locator('summary').getByText('On', { exact: true }).waitFor({ timeout: 90_000 });
     const option = await fold('Use Photo Attribution suggestions', on);
     await option.locator('text="Turn it on"').click();
-    await says(on, 'Turned on', '.note', 90_000);
+    await option.locator('summary').getByText('On', { exact: true }).waitFor({ timeout: 90_000 });
     const { grants } = await floor.owner('contract.grant.read', { contract_id: booth.kept().people[0].contract_id });
     const has = (name) => grants.some((one) => one.granted && one.entry_key.endsWith('/' + name));
-    assert.ok(has('match-event-pictures'));
+    for (const recipe of ['scan-event-photos', 'save-event-scan', 'match-event-pictures']) assert.ok(has(recipe), recipe);
     assert.ok(!has('scan-folder') && !has('send-to-person') && !has('email-event-photos'));
     const start = await scan(staff, await codeNow(on));
     await start.fill('#your-name', 'Ari'); await start.click('text=Start');

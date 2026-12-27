@@ -239,8 +239,10 @@ folder in yours,** and `~/.recued-workshop` with it. Recued keeps each file's na
 Where a picture was taken is removed from it. A photo is made to fit 2000 by 2000. A video is kept as the phone made it. Videos
 are deleted 90 days after the thing has left the board and photos are kept; the layout can change both (`pictures`).
 
-Event Photos keeps each event in a separate folder. Its imports and guest check-ins need a connection.
-See [Event Photos](industries/event-photos) for consent, optional local matching, private links and withdrawal.
+**Event Photos** keeps each event in a separate folder. New imports retain a full-resolution JPEG for delivery
+alongside smaller working copies. Imports and guest check-ins need a connection to Workshop. The optional
+[local face scanner](industries/event-photos#local-face-matching) uses Python on the Workshop computer.
+No AI service or model API key is needed. See [Event Photos](industries/event-photos) for setup and consent.
 
 ## Change how it looks
 

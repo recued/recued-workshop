@@ -17,7 +17,7 @@ const SET_UP = 'set-up-shop-phone';
 /** What a call came to is an answer, not an error of the app's, so it goes back as 200 with its reason. */
 const STATUS = { out: 401 };
 
-export const makeStaff = ({ shop, door, pictures, secrets, config, files, old, sample, format, setup, standIns }) => {
+export const makeStaff = ({ shop, door, pictures, scans, secrets, config, files, old, sample, format, setup, standIns }) => {
   /** The address can change while the app runs, so it is looked at each time. */
   const cookie = (value, age) => `shop=${value}; Path=/; Max-Age=${age}; HttpOnly; SameSite=Strict${config.staff_url.startsWith('https:') ? '; Secure' : ''}`;
   /** `lost`: the browser had no cookie this app can open. That says nothing about the person's key, so the page throws nothing away. */
@@ -68,7 +68,7 @@ export const makeStaff = ({ shop, door, pictures, secrets, config, files, old, s
   const reply = (res, outcome) => (outcome.why === 'out' ? signedOut(res) : json(res, STATUS[outcome.why] ?? 200, outcome));
   const customers = () => config.customer_url.replace(/\/+$/, ''), linkOf = (layout, thing) => `${customers()}/q/${secrets.linkFor(layout, thing)}`;
 
-  const albums = staffAlbum({ config, pictures, secrets, layoutOf, run, reply, after });
+  const albums = staffAlbum({ config, pictures, scans, secrets, layoutOf, run, reply, after });
   const api = {
     /** Swaps the stand-in from the QR code, or a key itself, for a cookie no script can read. */
     'POST /api/in': async (req, res) => {

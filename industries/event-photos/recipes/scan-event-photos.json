@@ -1,0 +1,140 @@
+{
+  "recipe_id": "scan-event-photos",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Scan for faces",
+    "description": "Use “Scan for faces” in Recued. Only for an authorised photographer or organiser. Read just the opted-in reference ids and unreviewed photos that Workshop may match locally in this event.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/event-photos",
+    "tags": [
+      "pack:event-photos",
+      "shop",
+      "event",
+      "photos"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.event-photos",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "album": {
+      "type": "string",
+      "label": "Event id"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Open Event Photos with your own key."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "event",
+      "op": "recued-workshop.event-photos.occasion.get",
+      "args": {
+        "id": "{{config.album}}"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.event.record}} is_null",
+      "fail_reason": "Choose an event first."
+    },
+    {
+      "id": "roster",
+      "op": "recued-workshop.event-photos.attendee.search",
+      "args": {
+        "filters": {
+          "album": "{{config.album}}",
+          "active": true
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all",
+      "fail_on": "{{step.roster.next_cursor}} is_not_empty",
+      "fail_reason": "There are too many records to show a complete list. Ask the organiser to start a new event."
+    },
+    {
+      "id": "references",
+      "transform": "filter",
+      "array": "{{step.roster.records}}",
+      "field": "reference",
+      "operator": "equal",
+      "value": true
+    },
+    {
+      "id": "ids",
+      "transform": "pluck",
+      "array": "{{step.references}}",
+      "field": "id"
+    },
+    {
+      "id": "waiting",
+      "op": "recued-workshop.event-photos.picture.search",
+      "args": {
+        "filters": {
+          "album": "{{config.album}}",
+          "state": "new"
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all",
+      "fail_on": "{{step.waiting.next_cursor}} is_not_empty",
+      "fail_reason": "There are too many records to show a complete list. Ask the organiser to start a new event."
+    },
+    {
+      "id": "files",
+      "transform": "pluck",
+      "array": "{{step.waiting.records}}",
+      "field": "id"
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "people": "{{step.ids}}",
+          "photos": "{{step.files}}",
+          "seen": "{{step.event.record._record.revision}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}
