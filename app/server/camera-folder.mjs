@@ -22,9 +22,9 @@ const collect = async (dir, files, skipped) => {
     if (file.isDirectory()) { await collect(path, files, skipped); continue; }
     if (!file.isFile()) continue;
     if (!/\.(?:jpe?g|png|webp)$/i.test(file.name)) { skipped.count++; continue; }
-    const { size, mtimeMs, ino } = await lstat(path);
+    const { size, mtimeMs, ino, ctimeMs } = await lstat(path);
     if (!size || size > 40_000_000) { skipped.count++; continue; }
-    files.push({ path, size, mtimeMs, ino });
+    files.push({ path, size, mtimeMs, ino, ctimeMs });
   }
 };
 
@@ -62,13 +62,42 @@ export const checkCameraFolder = async (pictures, source) => {
   return folder;
 };
 
-export const makeCameraFolder = (pictures, source = process.env.WORKSHOP_CAMERA_FOLDER) => {
+export const makeCameraFolder = (pictures, source = process.env.WORKSHOP_CAMERA_FOLDER, now = Date.now) => {
   if (!source) return null;
-  const snapshots = new Map();
-  const list = async (dir, owner) => {
+  const snapshots = new Map(), watches = new Map();
+  const unchanged = (a, b) => a && a.size === b.size && a.mtimeMs === b.mtimeMs && a.ino === b.ino && a.ctimeMs === b.ctimeMs;
+  const list = async (dir, owner, watch) => {
     const folder = await checkCameraFolder(pictures, source);
-    const files = [], skipped = { count: 0 };
+    let files = [];
+    const skipped = { count: 0 };
     await collect(folder, files, skipped).catch(stale);
+    if (watch) {
+      const { dev, ino } = await lstat(folder).catch(stale);
+      const home = JSON.stringify([folder, dev, ino]);
+      const previous = watches.get(watch);
+      if (watch === 'start') {
+        const key = randomUUID();
+        if (watches.size >= 8) watches.delete(watches.keys().next().value);
+        watches.set(key, { dir, owner, home, at: now(), files: new Map(files.map((f) => [f.path, f])) });
+        return { ok: true, watch: key, title: basename(folder), count: files.length, skipped: skipped.count };
+      }
+      if (!previous || previous.owner !== owner || previous.dir !== dir || previous.home !== home || now() - previous.at > 30 * 60_000) stale();
+      const current = new Map();
+      // A growing export can look like a JPEG. Require two observations at least two seconds apart.
+      for (const file of files) {
+        const old = previous.files.get(file.path);
+        if (unchanged(old, file)) {
+          file.since = old.since ?? previous.at;
+          file.seen = old.seen;
+          file.ready = !old.seen && now() - file.since >= 2000;
+          if (file.ready) file.seen = true;
+        }
+        current.set(file.path, file);
+      }
+      previous.files = current; previous.at = now();
+      files = files.filter((file) => file.ready);
+      if (!files.length) return { ok: true, count: 0, skipped: skipped.count };
+    }
     const camera = randomUUID();
     if (snapshots.size >= 8) snapshots.delete(snapshots.keys().next().value);
     snapshots.set(camera, { files, dir, owner, originals: new Map(), at: Date.now() });
@@ -86,11 +115,16 @@ export const makeCameraFolder = (pictures, source = process.env.WORKSHOP_CAMERA_
     const handle = await open(file.path, 'r').catch(stale);
     try {
       const stat = await handle.stat();
-      if (!stat.isFile() || file.size !== stat.size || file.mtimeMs !== stat.mtimeMs || file.ino !== stat.ino) stale();
+      if (!stat.isFile() || !unchanged(file, stat)) stale();
       const bytes = await handle.readFile().catch(stale);
-      if (bytes.length !== file.size) stale();
+      if (bytes.length !== file.size || !unchanged(file, await handle.stat())) stale();
       return { bytes, add: (id) => batch.originals.set(id, { path: file.path, hash: hashOf(bytes) }) };
     } finally { await handle.close(); }
   };
-  return { list, snapshot, read };
+  const stop = (key, dir, owner) => {
+    const watch = watches.get(key);
+    if (watch?.owner === owner && watch.dir === dir) watches.delete(key);
+    return { ok: true };
+  };
+  return { list, snapshot, read, stop };
 };

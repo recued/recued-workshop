@@ -2,7 +2,7 @@
  *  snapshot, never a path from a browser. Only suggestions go back into Records. */
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
-import { copyFile, link, mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
+import { copyFile, link, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { isId } from './pictures.mjs';
@@ -79,7 +79,12 @@ export const readLocations = (plan, progress) => {
         if (row.excluded && people.delete(row.excluded)) { excluded.push(row.excluded); return; }
         if (!left.delete(row.id) || !Array.isArray(row.faces)) throw new Error();
         const names = new Set();
-        for (const { box, people: ids, check } of row.faces) {
+        const groups = new Set();
+        for (const { box, people: ids, check, group } of row.faces) {
+          if (group !== undefined) {
+            if (!plan.group || !Number.isSafeInteger(group) || group < 0 || groups.has(group) || ids.length) throw new Error();
+            groups.add(group);
+          }
           if (box.length !== 4 || !box.every((n) => Number.isFinite(n) && n >= 0 && n <= 1) || !box[2] || !box[3] ||
               box[0] + box[2] > 1.00002 || box[1] + box[3] > 1.00002 || !Array.isArray(ids) || typeof check !== 'boolean') throw new Error();
           for (const id of ids) { if (!people.has(id)) throw new Error(); names.add(id); }
@@ -104,13 +109,18 @@ const scan = async ({ root, command, python, dir, known, plan, progress, signal,
   await mkdir(temporary, { recursive: true, mode: 0o700 });
   const scratch = await mkdtemp(join(temporary, 'scan-'));
   try {
-    await stage(root, scratch, known, 'known', plan.people, signal);
+    const examples = Object.values(plan.anchors ?? {});
+    if (examples.length) {
+      await stage(root, scratch, dir, 'examples', new Set(examples.map((ref) => ref.photo)), signal);
+      await writeFile(join(scratch, 'examples.json'), JSON.stringify(plan.anchors), { mode: 0o600 });
+    }
+    await stage(root, scratch, known, 'known', plan.people.filter((id) => !Object.hasOwn(plan.anchors ?? {}, id)), signal);
     await stage(root, scratch, dir, 'photos', plan.photos, signal, originals);
     signal.throwIfAborted();
     const reader = python ? readLocations(plan, progress) : readMatches(plan, progress);
     // Same strictness and single-worker setting as Recued's standalone scanner.
     // Relative folder arguments also make paths containing commas unambiguous in stdout.
-    const child = spawn(python || command, python ? ['-I', '-u', script, 'scan'] : ['--cpus', '1', '--tolerance', '0.45', '--show-distance', 'true', 'known', 'photos'],
+    const child = spawn(python || command, python ? ['-I', '-u', script, 'scan', ...(plan.group ? ['--group'] : [])] : ['--cpus', '1', '--tolerance', '0.45', '--show-distance', 'true', 'known', 'photos'],
       { cwd: scratch, windowsHide: true, signal: AbortSignal.any([signal, AbortSignal.timeout(3_600_000)]), stdio: ['ignore', 'pipe', 'ignore'] });
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
     lines.on('line', reader.line);
@@ -145,7 +155,8 @@ export const makeFaceScans = ({ root, command = process.env.WORKSHOP_FACE_RECOGN
     if (active || stop.signal.aborted) return error('A scan is already in progress. Wait for it to finish.');
     if (!runtime.python() && command && !isAbsolute(command)) return error(setup);
     if (!plan?.photos?.length) return error('Import photos first. Only pictures awaiting review are scanned.');
-    if (!plan.people?.length) return error('Ask guests to check in with a selfie first. You can also choose names by hand in Review.');
+    if ((plan.group || Object.keys(plan.anchors ?? {}).length) && !runtime.python()) return error(setup);
+    if (!plan.people?.length && !plan.group) return error('Ask guests to check in with a selfie first. You can also choose names by hand in Review.');
     const job = { stage: 'scanning', owner, total: plan.photos.length, checked: 0 };
     jobs.delete(dir);
     if (jobs.size >= 30) jobs.delete(jobs.keys().next().value);
@@ -168,7 +179,7 @@ export const makeFaceScans = ({ root, command = process.env.WORKSHOP_FACE_RECOGN
     return status(dir, owner);
   };
   return {
-    start, status, get check() { return checks(); },
+    start, status, get canGroup() { return Boolean(runtime.python()); }, get check() { return checks(); },
     get camera() {
       const selected = cameraFolder();
       if (source !== selected) { source = selected; camera = makeCameraFolder(root, source); }

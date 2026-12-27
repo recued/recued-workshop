@@ -168,7 +168,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
   /** What the page lists before anyone agrees: every pack, every key, and every recipe each key may run. */
   const mayDo = ({ pack, brings }, what) => [pack, ...brings].filter(({ needs }) => needs.includes(what)).map(({ name }) => name);
   const planOf = (kit) => ({ id: kit.id, name: kit.name, for: kit.for, packs: [kit.pack, ...kit.brings].map(({ name }) => name), mails: mayDo(kit, 'mail_send'), notifies: mayDo(kit, 'notification_send'),
-    screens: kit.keys.screens.map(kit.nameOf), starts: kit.starts, customers: kit.keys.customers.map(kit.nameOf), jobs: kit.jobs.map(({ id, name, says, as, recipes }) => ({ id, name, says, as, recipes: recipes.map(kit.nameOf) })) });
+    ...(kit.guide && { practice: true }), screens: kit.keys.screens.map(kit.nameOf), starts: kit.starts, customers: kit.keys.customers.map(kit.nameOf), jobs: kit.jobs.map(({ id, name, says, as, recipes }) => ({ id, name, says, as, recipes: recipes.map(kit.nameOf) })) });
   /** What turning an extra on puts there, where it is not there yet. The industry's own pack is, since the install. `mails`: packs that could send email and are not
    *  there for that. */
   const putBy = (kit, { packs }) => { if (packs === undefined) return {}; const brings = packs.brings.filter(({ slug }) => slug !== kit.pack.slug); return { packs: [packs.pack, ...brings].flatMap(({ name, along = [] }) => [name, ...along]), mails: brings.filter(({ needs }) => needs.includes('mail_send')).map(({ name }) => name) }; };
@@ -214,8 +214,8 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
     // permission, address and download separately, through the existing setup session.
     'POST /api/setup/guide': async (_one, { capture, signup, delivery }) => {
       guided();
-      if (!['camera', 'phone', 'both'].includes(capture) || !['selfie', 'staff'].includes(signup) ||
-          !['link', 'email', 'later'].includes(delivery)) throw new OwnerError('other');
+      if (!['camera', 'phone', 'both'].includes(capture) || !['selfie', 'staff', 'group'].includes(signup) ||
+          !['link', 'email', 'later', 'zip'].includes(delivery)) throw new OwnerError('other');
       save({ photo_setup: { capture, signup, delivery } });
       return {};
     },
@@ -240,7 +240,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
     'POST /api/setup/readiness': async () => {
       guided();
       const { pictures, camera_folder, staff_url, customer_url, photo_setup: plan } = settings.current, source = attached || camera_folder;
-      const links = plan && (plan.signup === 'selfie' || plan.delivery !== 'later');
+      const links = plan && (plan.signup === 'selfie' || ['link', 'email'].includes(plan.delivery));
       const phones = plan && plan.capture !== 'camera' && staff_url.startsWith('https:');
       const [camera, guest, staff] = await Promise.all([
         source && plan?.capture !== 'phone' ? checkCameraFolder(pictures, source).then(() => true, () => false) : undefined,

@@ -549,3 +549,31 @@ input[type="color"] { width: 5rem; height: 2.75rem; padding: .2rem; border: 1px 
   .album-focus img { max-height: 34vh; }
   .album-stat { font-size: .78rem; padding: .6rem .45rem; }
 }
+
+/* Local photo desk and its practice event */
+.plans .button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-text); background: var(--accent-soft); }
+.practice-body, .event-desk, .face-list { display: grid; gap: .85rem; }
+.practice-body h3, .practice-body p, .event-desk p, .face-list h3 { margin: 0; }
+.practice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
+.practice-grid img { width: 100%; aspect-ratio: 1; object-fit: contain; border-radius: var(--border-radius-md); }
+.practice-grid label { display: grid; align-content: start; gap: .5rem; cursor: pointer; }
+.practice-grid label span, .practice-person, .face-source, .face-strip { display: flex; align-items: center; gap: .65rem; }
+.practice-person img { width: min(40%, 13rem); border-radius: var(--border-radius-md); }
+.practice-body > .button { justify-self: start; }
+.event-desk progress { width: 100%; height: .7rem; accent-color: var(--accent); }
+.event-desk details { padding: .65rem .9rem; border-radius: var(--border-radius-sm); background: var(--color-background-secondary); }
+.event-desk summary { cursor: pointer; min-height: 1.6rem; }
+.event-desk summary strong { float: right; color: var(--accent-text); }
+.event-desk details p { margin-top: .45rem; overflow-wrap: anywhere; }
+.face-list { padding: var(--gap); margin-block: .8rem; background: var(--color-background-primary); border: 1px solid var(--color-border-secondary); border-radius: var(--border-radius-md); }
+.face-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.2rem), 1fr)); gap: .7rem; }
+.face-set, .face-strip button { font: inherit; border: 1px solid var(--color-border-secondary); background: var(--color-background-secondary); color: inherit; border-radius: var(--border-radius-md); cursor: pointer; padding: .35rem; }
+.face-set { display: grid; gap: .2rem; font-size: .87rem; }
+.face-set span { color: var(--accent-text); }
+.face-set:hover, .face-strip [aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.face-set .guest-cut { width: 100%; height: auto; }
+.face-source { margin-block: .9rem; flex-wrap: wrap; }
+.face-source .guest-cut { width: 8.5rem; height: 8.5rem; }
+.face-strip { max-width: 100%; overflow-x: auto; padding: .2rem; }
+.face-strip .guest-cut { display: block; width: 4rem; height: 4rem; }
+.album-person .guest-cut, .album-choice .guest-cut { width: 2.65rem; height: 2.65rem; }

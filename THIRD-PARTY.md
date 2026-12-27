@@ -3,6 +3,11 @@
 The app itself is under the [GNU Affero General Public License 3.0](LICENSE). It is made with programs of others, each under a license of its
 own. npm fetches the packages, the Windows installer can fetch Node.js, and the app fetches Caddy when an owner wants it.
 
+## Practice photos
+
+The public-domain NASA photograph of astronaut Eileen Collins and a crop are from the
+`skimage.data.astronaut` sample used by the Recued photo tests. Practice uses a fictional name.
+
 ## Node.js
 
 Workshop runs on [Node.js](https://nodejs.org) 24.x. The Windows installer uses a local copy with npm when one is available.
@@ -51,6 +56,8 @@ Caddy is a registered trademark of Stack Holdings GmbH, which has nothing to do 
 | @img/sharp-… | 0.35.6 | Apache-2.0 |
 | ansi-regex | 5.0.1 | MIT |
 | ansi-styles | 4.3.0 | MIT |
+| buffer-crc32 | 1.0.0 | MIT |
+| yazl | 3.3.1 | MIT |
 | camelcase | 5.3.1 | MIT |
 | cliui | 6.0.0 | ISC |
 | color-convert | 2.0.1 | MIT |

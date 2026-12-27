@@ -4,6 +4,7 @@ import { isDay, makeFormat, typedNumber } from './format.js';
 import { button, copyText, group, h, icon, note, sheet, wear, working } from './ui.js';
 import { WORDS, makeSay } from './words.js';
 import { albumSetup } from './album-setup.js';
+import { practice } from './practice.js';
 
 const commands = JSON.parse(document.body.dataset.commands);
 const root = document.querySelector('#app'), page = h('main', { class: 'setup' });
@@ -177,10 +178,12 @@ const keepLeft = ({ unfinished, damaged }) => { Object.assign(state, { unfinishe
 const names = (list) => h('span', { class: 'help' }, list.join(' · '));
 const choose = () => {
   const kits = state.kits; chosen ??= kits[0].id;
+  const tryIt = h('div', { class: 'slot' });
   const list = h('ol', { class: 'does' }), go = button('Install', () => does(go, '/install', () => ({ kit: chosen }), () => load()), { kind: 'main large' }), elsewhere = !state.recued.here;
   const draw = () => {
     const kit = kits.find((one) => one.id === chosen), [first] = kit.jobs, item = (title, ...more) => h('li', {}, h('strong', {}, title), ...more);
     go.lastChild.textContent = `Install ${kit.name}`;
+    tryIt.replaceChildren(...(kit.practice ? [button('Try a practice event', practice, { icon: 'camera' })] : []));
     list.replaceChildren(
       item(`Puts ${kit.packs.length === 1 ? 'a pack' : `${kit.packs.length} packs`} on your Recued.`, h('span', { class: 'help' }, `${kit.packs.join(' · ')}. They may read, add and change their own records, which stay in your Recued. They delete nothing. ${kit.mails.map((name) => `“${name}” can also send email, once you have chosen a mailbox for it. `).join('')}${kit.notifies.map((name) => `“${name}” can also send you notifications in Recued. `).join('')}The AI in your own Recued can use them too: turn that off there, under Contracts, if you do not want it.`)),
       item('Makes a key for the screens. It can run:', names(kit.screens)),
@@ -196,7 +199,7 @@ const choose = () => {
   draw();
   const other = () => codeForm('Connect', '/recued', () => load());
   show(h('h1', {}, 'Set up your shop'), h('p', { class: 'lead' }, 'One press puts everything in place. You can change all of it later.'), leftOn(),
-    group('Which one is yours?', h('div', { class: 'kits' }, cards)),
+    group('Which one is yours?', h('div', { class: 'kits' }, cards)), tryIt,
     part('What the press does', list),
     elsewhere && !state.recued.connected ? part('Recued is not on this computer', h('p', {}, 'If it runs on another one, connect to it first. If you do not have it yet, get it at ', h('a', { href: 'https://recued.com', target: '_blank', rel: 'noopener noreferrer' }, 'recued.com'), ', then open this page again.'), other()) : h('div', { class: 'go' }, go, h('p', { class: 'help' }, state.recued.connected ? 'Connected to your Recued.' : 'Recued on this computer has to be running.')),
     !elsewhere && !state.recued.connected && fold('Recued runs on another computer', 'Connect to it with a pairing code.', other));

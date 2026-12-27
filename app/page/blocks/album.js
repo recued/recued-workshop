@@ -3,7 +3,9 @@
 import { newTap } from '../fields.js';
 import { button, copyText, h, icon, note, sheet, working } from '../ui.js';
 import { collection, guestSection } from './collection.js';
-import { guestReview, highlighted } from './guest-review.js';
+import { guestReview, highlighted, crop } from './guest-review.js';
+import { cleanupPlan, dashboard, groupList, groupPermission, watchOptions } from './album-desk.js';
+import { practice } from '../practice.js';
 
 const selected = new WeakMap();
 const row = (...children) => h('div', { class: 'row' }, children);
@@ -35,12 +37,14 @@ export const album = (ctx) => {
   const draft = ctx.preview === true;
   const canScan = screen.records && screen.scans && screen.savesScan;
   const reviewTab = layout.screens.find((one) => one.block === 'album' && one.view === 'review');
-  let job, watching, report;
+  const deliveryTab = layout.screens.find((one) => one.block === 'album' && one.view === 'share');
+  let job, watching, report, monitor;
   let byGuest = false, approving = false, guestState = { picks: new Set() };
   let current, data, timer, left = false, started = false, generation = 0, filter = '', query = '', last = '', uploading = false;
   const api = (options) => `/api/album?${new URLSearchParams({ layout: layoutId, album: current.id, ...options })}`;
   const file = (id, small = true, part = 'photos') => api({ part, file: id, ...(small ? { small: '1' } : {}) });
-  const portrait = (p) => p.reference && !draft ? h('img', { class: 'album-avatar', src: file(p.id, true, 'people'), alt: '', loading: 'lazy' }) : h('span', { class: 'album-avatar' }, initials(p.name));
+  const portrait = (p) => p.anchor && !draft ? crop(img({ id: p.anchor.photo }), p.anchor)
+    : p.reference && !draft ? h('img', { class: 'album-avatar', src: file(p.id, true, 'people'), alt: '', loading: 'lazy' }) : h('span', { class: 'album-avatar' }, initials(p.name));
   const img = (shot, small = true) => draft ? icon('picture') : h('img', { src: file(shot.id, small), alt: shot.caption || 'Photo', loading: small ? 'lazy' : 'eager' });
   const show = (shot, focus) => sheet('Full picture', () => h('div', { class: 'album-full' }, highlighted(img(shot, false), shot, focus), shot.caption && help(shot.caption)), { wide: true });
   const contactSheet = (shots, click) => h('div', { class: 'album-grid' }, shots.map((shot, index) =>
@@ -68,6 +72,24 @@ export const album = (ctx) => {
     return result.done;
   };
   const edit = (item) => ({ id: item.id, seen: item.seen });
+  const identify = async (values) => {
+    const result = await request('identify', {}, { ...values, seen: current.seen });
+    if (result) note(values.forget ? 'Reference removed. Reviewed photos are unchanged.' : 'Name suggested. Check each picture in Review.', 'success');
+    await load(true);
+    return Boolean(result);
+  };
+  const overview = async () => {
+    const event = current;
+    const desk = await ctx.look(deliveryTab.from, { album: event.id });
+    if (!desk || left || event.id !== current.id) return;
+    const plan = () => cleanupPlan(event, data.cleanup, async (days) => {
+      if (left || event.id !== current.id) return false;
+      const result = await request('cleanup', {}, { days, confirmed: true, seen: event.seen });
+      if (result) { stopFolder(); await load(true); }
+      return Boolean(result);
+    });
+    return dashboard(event, data, collection(desk), (view) => ctx.go((view === 'review' ? reviewTab : deliveryTab).id), plan);
+  };
   // Keep each decision in the existing review recipe, with the photo and scan revisions
   // the reviewer saw. A refusal or an unconfirmed write stops the remaining decisions.
   const approvePortraits = async (p, shots, control) => {
@@ -115,6 +137,12 @@ export const album = (ctx) => {
     const reason = input({ maxlength: 120, value: person.status === 'again' ? person.notice : '', placeholder: 'Eyes closed, group only…', required: true });
     const record = (notice) => save(screen.changes, { ...edit(person), notice }, close, 'Shot list');
     return h('div', {}, person.reference && h('img', { class: 'album-reference', src: file(person.id, false, 'people'), alt: person.name }),
+      person.anchor && h('div', { class: 'face-source' }, portrait(person),
+        screen.creates && canScan && action('Forget reference', async () => {
+          if (confirm('Remove this face reference and its unreviewed suggestions? Approved photos will stay unchanged.')) {
+            if (await identify({ id: person.id, forget: true })) close();
+          }
+        })),
       !retakeOnly && primary('Taken · awaiting import', () => record('taken'), 'camera'), field('Why another shot?', reason),
       row(action('Request retake', () => reason.reportValidity() && record(reason.value.trim())), person.notice && action('Clear note', () => record(''))));
   });
@@ -129,12 +157,12 @@ export const album = (ctx) => {
         (/^image\/(jpeg|png|webp)$/.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name)));
       const skipped = batch?.skipped ?? chosen.length - files.length;
       if (!files.length) { note('Choose JPEG, PNG or WebP photos up to 40 MB each. Export RAW files as JPEG first.', 'danger'); return; }
-      const automatic = canScan && data.people.some((p) => p.reference);
+      const automatic = canScan && !data.cleanup?.expired && data.people.some((p) => p.reference || p.anchor);
       const choice = folder ? await sheet(batch ? 'Camera folder on this computer' : 'Import folder', (close) => h('div', {},
         h('strong', {}, batch?.title || chosen[0]?.webkitRelativePath?.split('/')[0] || 'Camera folder'),
         h('p', {}, `Import ${photos(files.length)} into ${current.title}?`),
         help('Includes subfolders. Full-resolution JPEG copies stay on the Workshop computer. Originals are unchanged.'),
-        automatic && help('A local scan checks all photos awaiting review against this event’s selfies. You decide who receives each photo.'),
+        automatic && help('A local scan checks all photos awaiting review against this event’s references. You decide who receives each photo.'),
         skipped > 0 ? help(`${skipped} skipped. Choose JPEG, PNG or WebP up to 40 MB each.`) : null,
         row(automatic && primary('Import and scan', () => close('scan'), 'scan'), action('Import photos', () => close('import'), { kind: automatic ? 'plain' : 'main', icon: 'folder' }),
           action('Cancel', () => close(false))))) : 'import';
@@ -186,32 +214,98 @@ export const album = (ctx) => {
       if (left || current?.id !== event) return;
       if (!state) { watch(); return; }
       job = state;
+      if (monitor && (state.stage === 'failed' || state.stage === 'waiting' || state.asked)) {
+        stopFolder(); report = 'Watching stopped. Check the scan before starting again.';
+      }
       const message = el.querySelector('.album-scanning');
       if (running()) { if (message) message.textContent = progressText(); watch(); }
       else if (!document.querySelector('dialog[open]')) await load(true);
     }, 2000);
   };
   const progressText = () => job.stage === 'saving' ? 'Saving suggestions…' : `Scanning locally · ${job.checked} of ${photos(job.total)} checked`;
-  const startScan = async (camera) => {
+  const startScan = async (camera, group = false) => {
     if (running() || uploading) return;
     const event = current.id;
-    const state = await request('scan', camera ? { camera } : {});
+    const state = await request(group ? 'group' : 'scan', camera ? { camera } : {}, group ? { consent: true } : {});
     if (!state || left || current?.id !== event) return;
     job = state;
-    watch(); await load(true);
+    watch(); await load(true); return true;
+  };
+  const stopFolder = () => {
+    if (!monitor) return;
+    const old = monitor; monitor = null; clearTimeout(old.timer);
+    void app.post(old.stop, {});
+  };
+  const startFolder = async () => {
+    const event = current, folder = await request('camera', { watch: 'start' });
+    if (!folder || left || event.id !== current.id) return;
+    const stop = api({ action: 'stop-watch', watch: folder.watch });
+    const options = await watchOptions(event.title, folder, job?.groupable && !data.cleanup?.expired, data.people.some((p) => p.reference || p.anchor));
+    if (!options || left || event.id !== current.id) { void app.post(stop, {}); return; }
+    const session = { stop, title: folder.title, added: 0, timer: null };
+    monitor = session;
+    const active = () => monitor === session && !left && event.id === current?.id;
+    const poll = async () => {
+      if (!active()) return;
+      try {
+        if (uploading || approving || running() || document.querySelector('dialog[open]')) return;
+        const batch = await request('camera', { watch: folder.watch });
+        if (!active()) return;
+        if (!batch) throw new Error();
+        if (!batch.count) return;
+        uploading = true; generation++;
+        let added = 0, bad = 0;
+        try {
+          for (let index = 0; index < batch.count && active(); index++) {
+            const result = await request('add', { camera: batch.camera, index });
+            if (!result) throw new Error();
+            if (result.unreadable) bad++;
+            else if (!result.answer?.already) { added++; session.added++; }
+          }
+        } finally {
+          uploading = false;
+          // Stop may have been pressed while the last file was being copied.
+          // Its refresh was deferred until that write settled.
+          if (!left && !active()) await load(true);
+        }
+        if (!active()) return;
+        report = `${added} added for review · ${batch.count - added - bad} already imported` + (bad ? ` · ${bad} unreadable` : '');
+        await load(true);
+        if (active() && added && !data.cleanup?.expired && (options.group || data.people.some((p) => p.reference || p.anchor))) {
+          if (!await startScan(batch.camera, options.group)) throw new Error();
+        }
+      } catch {
+        if (active()) {
+          stopFolder(); report = 'Watching stopped. Check the event and reconnect the folder before starting again.';
+          note(report, 'danger'); await load(true);
+        }
+      } finally { if (active()) session.timer = setTimeout(poll, 4000); }
+    };
+    session.timer = setTimeout(poll, 4000);
+    await load(true);
   };
   const batchTools = () => {
     const pending = data.shots.filter((one) => one.state === 'new').length;
-    const references = data.people.filter((p) => p.reference).length;
+    const references = data.people.filter((p) => p.reference || p.anchor).length;
     const result = data.result;
     const controls = h('div', { class: 'row' },
-      action('Import folder', () => take(null, true), { icon: 'folder', kind: 'main', disabled: running() }),
-      job?.attached && action('Attached folder', () => take(null, true, true), { icon: 'folder', disabled: running() }),
-      canScan && action('Scan for faces', startScan, { icon: 'scan', disabled: running() || !pending || !references }),
+      !monitor && action('Import folder', () => take(null, true), { icon: 'folder', kind: 'main', disabled: running() }),
+      !monitor && job?.attached && action('Attached folder', () => take(null, true, true), { icon: 'folder', disabled: running() }),
+      !monitor && job?.attached && action('Watch folder', startFolder, { disabled: running() }),
+      monitor && action('Stop watching', async () => { stopFolder(); await load(true); }),
+      job?.groupable && !data.cleanup?.expired && action('Group faces', async () => {
+        if (await groupPermission(current.title, pending)) await startScan(null, true);
+      }, { icon: 'scan', disabled: running() || !pending }),
+      canScan && !data.cleanup?.expired && action('Scan for faces', startScan, { icon: 'scan', disabled: running() || !pending || !references }),
       reviewTab && action('Review matches', () => ctx.go(reviewTab.id), { icon: 'picture' }));
-    const guide = !canScan ? (screen.creates ? 'Turn on “Scan for faces” in setup for local matching.' : 'Ask the organiser to turn on local matching.')
-      : !references ? 'Guests can check in with a selfie for local matching.' : `${references} ${references === 1 ? 'selfie' : 'selfies'} · ${photos(pending)} to review · Matching runs on the Workshop computer.`;
+    const guide = data.cleanup?.expired ? 'Local matching has ended. You can still review and deliver photos.' :
+      data.groups.length && job?.groupable ? 'Choose a face below to suggest a name. You can also review photos by hand.' :
+      !canScan ? (screen.creates ? 'Turn on “Scan for faces” in setup for local matching.' : 'Ask the organiser to turn on local matching.')
+      : !references ? job?.groupable ? 'Import photos and group similar faces, or let guests check in with selfies.' : 'Guests can check in with a selfie for local matching.'
+        : `${references} ${references === 1 ? 'reference' : 'references'} · ${photos(pending)} to review · Matching runs on the Workshop computer.`;
     return h('div', { class: 'album-batch' }, controls, help(guide),
+      monitor && h('p', { role: 'status', class: 'banner info' }, `Watching ${monitor.title} · ${monitor.added} added to ${current.title} · Keep People open`),
+      data.missingScan && help('The scan files are missing. Restore the photo-matches folder from this computer’s backup.'),
       report && help(report),
       running() ? h('span', { class: 'album-scanning', role: 'status' }, progressText())
         : job?.stage === 'failed' ? h('p', { class: 'album-error', role: 'alert' }, job.say)
@@ -271,32 +365,42 @@ export const album = (ctx) => {
         if (!email && fresh?.current) void preview(fresh);
       }
     };
-    if (p.current && screen.publishes) void link();
+    const download = async () => {
+      if (!box.reportValidity()) return;
+      const got = await request('export', {}, { ...edit(p), selection: p.preview, verified: true });
+      if (!got?.download) return;
+      const open = h('a', { href: api({ action: 'download', key: got.download }), download: '' });
+      document.body.append(open); open.click(); open.remove();
+      note('ZIP requested. Check your downloads before giving this copy to the guest.');
+    };
+    if (p.current && screen.publishes && data.hasAddress !== false) void link();
     const canEmail = screen.emails && p.email && !p.sent;
-    return h('div', {}, row(portrait(p), h('strong', {}, p.email || 'No email'), chip(...status[p.delivery])),
+    return h('div', {}, row(portrait(p), h('strong', {}, p.email || (data.hasAddress === false ? p.name : 'No email')), chip(...status[p.delivery])),
       help(`${p.approved.length} approved · ${current.title}`), contactSheet(p.approved, show), target,
       p.current && help(p.sent ? 'This link has been emailed.' : p.attempting ? 'Email started, but sending is unconfirmed. Check the mailbox before trying again.' : 'Only give this link to the person above.'),
-      p.preview && (!p.current || canEmail) && check(box, words.confirm), row(
-        p.preview && screen.publishes && !p.current && primary('Make private link', () => send(false), 'share'),
-        p.current && canEmail && primary('Send email', () => send(true), 'share'),
+      p.preview && screen.publishes && help('A ZIP contains approved full-resolution copies. You cannot recall a downloaded copy.'),
+      p.preview && check(box, data.hasAddress === false ? 'I checked the guest’s identity and permission to share these pictures.' : words.confirm), row(
+        p.preview && screen.publishes && action('Download ZIP', download, { icon: 'folder', kind: data.hasAddress === false ? 'main' : 'plain' }),
+        data.hasAddress !== false && p.preview && screen.publishes && !p.current && primary('Make private link', () => send(false), 'share'),
+        data.hasAddress !== false && p.current && canEmail && primary('Send email', () => send(true), 'share'),
         screen.contacts && action('Edit details', () => { close(); void details(p); })));
   }, { wide: true });
 
   const render = (albums, failed) => {
     const create = screen.creates && action(words.create, addAlbum, { icon: 'plus' });
     if (!current) {
-      el.replaceChildren(h('div', { class: 'album-empty' }, icon('camera'), h('h2', {}, 'No albums yet'), help(create ? 'Start one to check people in and add pictures.' : 'An organiser can start one.'), create, action('Refresh', () => load(true))));
+      el.replaceChildren(h('div', { class: 'album-empty' }, icon('camera'), h('h2', {}, 'No albums yet'), help(create ? 'Start one to check people in and add pictures.' : 'An organiser can start one.'), create, create && button('Try a practice event', practice), action('Refresh', () => load(true))));
       return;
     }
     const select = h('select', { 'aria-label': words.album, disabled: uploading, onchange: () => {
       if (uploading) { select.value = current.id; return; }
-      clearTimeout(watching);
+      clearTimeout(watching); stopFolder();
       selected.set(layout, select.value); filter = ''; query = ''; el.replaceChildren(help(say('wait'))); void load(true);
     } }, albums.map((a) => h('option', { value: a.id, selected: current.id === a.id }, a.title)));
     const head = h('header', { class: 'album-head' }, h('div', { class: 'album-title' }, select,
       h('p', { class: 'help' }, `${data.people.length} checked in · ${photos(data.shots.length)}`,
         screen.suggests && (data.latest ? ` · Latest match ${new Date(data.latest).toLocaleString()}` : ' · No scan results'))),
-      row(create, action('Refresh', () => load(true), { kind: 'quiet' })));
+      row(screen.creates && deliveryTab && reviewTab && action('Event dashboard', overview), create, action('Refresh', () => load(true), { kind: 'quiet' })));
     const changeMode = (guest, unmatched = false) => {
       byGuest = guest; guestState.picks.clear(); guestState.report = ''; filter = unmatched ? 'unmatched' : '';
       render(albums, failed);
@@ -314,12 +418,14 @@ export const album = (ctx) => {
     }
     const controls = row(
       screen.registers && current.open && action('Add person', register, { icon: 'plus' }),
-      screen.creates && current.open && action(words.join, invite, { icon: 'share' }),
-      screen.creates && screen.suggests && action('Scan folders', folders),
+      screen.creates && current.open && data.hasAddress !== false && action(words.join, invite, { icon: 'share' }),
+      screen.creates && screen.suggests && !data.cleanup?.expired && action('Scan folders', folders),
       screen.closes && current.open && action('Close check-in', () => {
         if (confirm('Stop new check-ins? Existing pictures and private links will stay available.')) return save(screen.closes, edit(current), null, 'Close check-in');
       }, { kind: 'quiet' }), !current.open && chip('Check-in closed'));
-    const groups = reviewing ? ['new', 'held', 'approved'] : sharing ? ['check', 'ready', 'address', 'empty', 'shared', 'sent'] : ['missing', 'again', 'pending', 'taken', 'covered'];
+    const groups = reviewing ? ['new', 'held', 'approved'] : sharing ? ['check', 'ready', 'address', 'empty', 'shared', 'sent']
+      .filter((key) => data.hasAddress !== false || ['ready', 'empty'].includes(key) || data.people.some((p) => p.delivery === key))
+      : ['missing', 'again', 'pending', 'taken', 'covered'];
     const info = h('div', { class: 'album-summary ' + screen.view }), body = h('div', { class: 'album-list' });
     const state = (p) => reviewing ? p.state : sharing ? p.delivery : p.status;
     const rows = reviewing ? data.shots : data.people;
@@ -353,8 +459,10 @@ export const album = (ctx) => {
     }));
     paint(); totals();
     const tools = h('div', { class: 'album-tools' }, screen.records && primary('Add photos', () => take(), 'camera'), !reviewing && rows.length > 0 && find);
-    const hint = reviewing ? 'Open a picture to check its names and caption.' : sharing ? 'Preview a person’s pictures before sharing their private link.' : 'Tap a name to mark a shot taken or request a retake.';
+    const hint = reviewing ? 'Open a picture to check its names and caption.' : sharing ? (data.hasAddress === false
+      ? 'Preview a guest’s approved photos to download their ZIP.' : 'Preview each guest’s pictures to download a ZIP or share a private link.') : 'Tap a name to mark a shot taken or request a retake.';
     el.replaceChildren(head, ...(reviewing ? [modes] : []), info, ...(screen.records ? [batchTools()] : []), ...(controls.childElementCount ? [controls] : []), ...warning,
+      ...(job?.groupable && !running() && data.groups.length ? [groupList({ data, img, show, identify, open: current.open, register })] : []),
       ...(tools.childElementCount ? [tools] : []), help(hint), body);
   };
   const load = async (force = false) => {
@@ -377,7 +485,7 @@ export const album = (ctx) => {
       if (left || turn !== generation || uploading || (!force && document.querySelector('dialog[open]'))) return;
       const version = JSON.stringify([albums, choice, got, scan, state?.stage, state?.attached]);
       if (last === version && !force) return;
-      if (current?.id !== choice?.id) { job = null; report = ''; guestState = { picks: new Set() }; }
+      if (current?.id !== choice?.id) { stopFolder(); job = null; report = ''; guestState = { picks: new Set() }; }
       if (current?.seen !== got?.seen) guestState.picks.clear();
       if (state?.ok) job = state;
       current = choice && { ...choice, seen: got.seen, open: got.open };
@@ -394,5 +502,5 @@ export const album = (ctx) => {
       if (!left && !draft && generation === turn) timer = setTimeout(() => void load(), 15_000);
     }
   };
-  return { el, update: () => { if (!started) { started = true; void load(true); } }, leave: () => { left = true; clearTimeout(timer); clearTimeout(watching); } };
+  return { el, update: () => { if (!started) { started = true; void load(true); } }, leave: () => { left = true; stopFolder(); clearTimeout(timer); clearTimeout(watching); } };
 };

@@ -17,7 +17,7 @@ const SET_UP = 'set-up-shop-phone';
 /** What a call came to is an answer, not an error of the app's, so it goes back as 200 with its reason. */
 const STATUS = { out: 401 };
 
-export const makeStaff = ({ shop, door, pictures, scans, secrets, config, files, old, sample, format, setup, standIns }) => {
+export const makeStaff = ({ shop, door, pictures, scans, matches, secrets, config, files, old, sample, format, setup, standIns }) => {
   /** The address can change while the app runs, so it is looked at each time. */
   const cookie = (value, age) => `shop=${value}; Path=/; Max-Age=${age}; HttpOnly; SameSite=Strict${config.staff_url.startsWith('https:') ? '; Secure' : ''}`;
   /** `lost`: the browser had no cookie this app can open. That says nothing about the person's key, so the page throws nothing away. */
@@ -61,14 +61,15 @@ export const makeStaff = ({ shop, door, pictures, scans, secrets, config, files,
   const letGo = async (person, id, recipe, picture, outcome) => {
     const layout = shop.layoutsFor(person).find((one) => one.id === id)?.layout, gone = outcome.ok ? outcome.answer?.gone : undefined; if (layout === undefined) return;
     if (outcome.ok && outcome.answer?.withdrawn && layout.screens.some((s) => s.block === 'album' && s.contacts === recipe)) {
-      await removeReference(pictures, id, outcome.answer.album, outcome.answer.id);
+      await Promise.all([removeReference(pictures, id, outcome.answer.album, outcome.answer.id),
+        matches?.withdraw(id, outcome.answer.album, outcome.answer.id)]);
     }
     for (const one of Array.isArray(gone) ? gone : gone === true && recipe === layout.pictures?.changes ? [picture] : []) if (isId(one)) await pictures.remove(id, one);
   };
   const reply = (res, outcome) => (outcome.why === 'out' ? signedOut(res) : json(res, STATUS[outcome.why] ?? 200, outcome));
   const customers = () => config.customer_url.replace(/\/+$/, ''), linkOf = (layout, thing) => `${customers()}/q/${secrets.linkFor(layout, thing)}`;
 
-  const albums = staffAlbum({ config, pictures, scans, secrets, layoutOf, run, reply, after });
+  const albums = staffAlbum({ config, pictures, scans, matches, secrets, layoutOf, run, reply, after });
   const api = {
     /** Swaps the stand-in from the QR code, or a key itself, for a cookie no script can read. */
     'POST /api/in': async (req, res) => {
@@ -117,6 +118,10 @@ export const makeStaff = ({ shop, door, pictures, scans, secrets, config, files,
       const own = shop.layoutsFor(me.person).find((one) => one.id === layout)?.layout;
       const values = withLink(me.person, layout, recipe, args ?? {});
       const outcome = await run(me.person, recipe, own ? albumArgs(config, secrets, own, layout, recipe, values) : values, reads === true ? OPENED : TAP);
+      if (outcome.ok && own?.screens.some((s) => s.block === 'album' && s.from === recipe)) {
+        await matches?.fill(layout, args.album, outcome.answer);
+        if (outcome.answer?.people) outcome.answer.hasAddress = Boolean(config.customer_url);
+      }
       if (reads !== true) { after(req, outcome, layout, args.id, recipe, args.picture); await letGo(me.person, layout, recipe, args.picture, outcome); }
       reply(res, outcome);
     },

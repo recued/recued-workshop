@@ -221,12 +221,18 @@ An `album` tab has one of three views. `lists` gives `albums` with an `id`, `tit
   shot note and `closes` to close signup. Each album gets separate picture and reference folders.
 - Local matching needs `records`, `scans` and `savesScan` on the same tab. Given the album, `scans` returns
   the revision `seen` and two lists of ids, `people` with active references and `photos` awaiting review.
-  The server runs the fixed local command and gives `savesScan` the album id, revision, tap and `scan` JSON text.
-  Staff reads return `scanned` and that text, with a `matches` map from picture id to proposed person ids and
+  The server runs the fixed local command and gives `savesScan` the album id, revision, tap and a `scan` JSON
+  pointer to the local result. Staff reads resolve this pointer or a previous inline result. The read returns
+  `scanned` and the result, with a `matches` map from picture id to proposed person ids and
   lists of unusable references (`excluded`), photos with no detected face (`blank`) or an unfamiliar face (`unknown`).
   Optional `regions` maps each picture id to detections. Each has `box` (left, top, width and height as fractions
   of the upright photo), `people` (candidate ids) and `check` (individual review required).
-  Only a tab with `creates` can also use the camera folder configured by the owner.
+  An unnamed face can have a `group` number within a scan. `anchors` associates an active guest with a
+  confirmed source photo id and box. Naming requires the organiser's `creates`, `registers` and `closes`
+  in addition to scanning. Only a tab with `creates` can also use or watch the camera folder configured by the owner.
+  Cleanup needs closed check-in and the organiser's delivery tab. An expired event no longer accepts scans.
+- A `share` tab with `publishes` can prepare a ZIP. Its `from` result must include current recipient lists,
+  active guests, revisions, approval states and explicit `blocked` flags. The download checks the selection again.
 - `review` needs `reviews`. It takes the picture id, version seen, chosen recipient ids, caption and approval.
   Each selected portrait is reviewed separately with `scan_seen` for the album revision displayed. Group photos
   and uncertain or unlocated matches require individual review. Optional `dismisses` takes `album`, `id`, `seen`,

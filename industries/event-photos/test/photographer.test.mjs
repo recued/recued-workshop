@@ -1,0 +1,116 @@
+/** One real offline event. No guest address, page signup, mailbox or manual Python command. */
+import assert from 'node:assert/strict';
+import { copyFile, mkdir, readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { it } from 'node:test';
+import sharp from 'sharp';
+import { readKits } from '../../../app/server/kits.mjs';
+import { fits, makeDevice, signIn } from '../../../test/helpers/browser.mjs';
+import { makePerson } from '../../../test/helpers/person.mjs';
+import { startShop } from '../../../test/helpers/shop.mjs';
+
+const kit = (await readKits()).find((k) => k.id === 'event-photos');
+const people = { Desk: [...kit.jobs[0].recipes, 'scan-event-photos', 'save-event-scan'], Review: kit.jobs[2].recipes, Board: kit.keys.screens, Page: kit.keys.customers };
+const live = Boolean(process.env.WORKSHOP_FACE_RECOGNITION);
+it('runs a camera-only event, identifies a guest from a shot, watches new exports and rechecks each guest ZIP', { timeout: 200_000, skip: !live }, async () => {
+  const device = makeDevice({ size: 'desk' });
+  const shop = await startShop({ packs: ['shop-app', kit.pack.slug], people });
+  try {
+    const { floor, config } = shop, album = 'offline-night', folder = join(shop.folder, 'Exports');
+    await mkdir(folder);
+    config.camera_folder = folder;
+    config.customer_url = '';
+    for (const who of Object.keys(people)) await floor.allowAhead(who);
+    const desk = await makePerson(shop, 'Desk', kit.layout), reviewer = await makePerson(shop, 'Review', kit.layout);
+    await desk.run('start-photo-event', { title: 'Autumn awards', tap: album });
+    await desk.run('check-in-person', { album, name: 'Sam Rivera', consent: true, tap: 'guest-0001' });
+    const api = `/api/album?layout=${kit.layout}&album=${album}&action=`;
+    assert.equal((await reviewer.post(api + 'group', { consent: true })).why, 'off');
+    assert.equal((await reviewer.post(api + 'export', {})).why, 'off');
+    assert.equal((await desk.post(api + 'group', {})).ok, false);
+    assert.equal((await desk.post(api + 'cleanup', { days: 0, seen: 0, confirmed: true })).ok, false);
+    const portrait = join(import.meta.dirname, '../../../app/page/practice-portrait.jpg');
+    await copyFile(portrait, join(folder, 'First.jpg'));
+    await sharp(portrait).withExif({ IFD0: { Artist: 'Private' } }).jpeg().toFile(join(folder, 'Second.jpg'));
+    const on = await signIn(device, shop.staff, floor.people.Desk.key, { name: 'Desk' });
+    const button = (name) => on.getByRole('button', { name, exact: true });
+    const press = (name) => button(name).click();
+    const checkbox = () => on.locator('dialog').getByRole('checkbox').check();
+    // Stop while a copy is in flight. Only that one may finish, and restarting
+    // the watcher must recognise it when it comes round again.
+    const begun = Promise.withResolvers(), resume = Promise.withResolvers();
+    await on.route(/\/api\/album\?.*action=add&camera=/, async (route) => {
+      begun.resolve();
+      await resume.promise;
+      await route.continue();
+    }, { times: 1 });
+    await press('Watch folder');
+    await press('Start watching');
+    try { await begun.promise; await press('Stop watching'); } finally { resume.resolve(); }
+    await on.getByText(/1 checked in · 1 photo$/).waitFor();
+    await press('Watch folder');
+    await checkbox();
+    await on.getByLabel('I have permission to group faces in these event photos.').check();
+    await press('Start watching');
+    const group = button('Identify face 1 · 2 photos');
+    await group.waitFor({ timeout: 60_000 });
+    await fits(on, 'Face groups');
+    await group.click();
+    await fits(on, 'Identify face');
+    await on.getByLabel('Guest name').selectOption('guest-0001');
+    await checkbox();
+    await press('Suggest this guest');
+    await on.getByText('2 suggested', { exact: true }).waitFor();
+    await copyFile(join(import.meta.dirname, '../../../app/page/practice-wide.jpg'), join(folder, 'Wide.jpg'));
+    await on.getByText('3 suggested', { exact: true }).waitFor({ timeout: 60_000 });
+    await press('Stop watching');
+    await press('Event dashboard');
+    await on.getByText(/3 photos awaiting review/).waitFor();
+    await fits(on, 'Event dashboard');
+    await press('Review photos');
+    await on.locator('.album-tile').first().click();
+    assert.equal(await on.locator('dialog input:checked').count(), 0);
+    await checkbox();
+    await press('Approve');
+    await on.locator('.album-tile .chip.success').first().waitFor();
+    await on.locator('a[data-screen="delivery"]').click();
+    await press('Preview');
+    assert.equal(await button('Make private link').count(), 0);
+    await checkbox();
+    const download = on.waitForEvent('download');
+    await press('Download ZIP');
+    const zip = await download;
+    assert.match(zip.suggestedFilename(), /Sam Rivera.+\.zip$/);
+    const data = await readFile(await zip.path());
+    assert.equal(data.readUInt32LE(0), 0x04034b50);
+    assert.equal(data.readUInt16LE(data.length - 12), 1);
+    assert.ok(data.includes(Buffer.from('Photos/Photo-0001.jpg')));
+    assert.equal(data.includes(Buffer.from('Private')), false);
+    await on.keyboard.press('Escape');
+    const delivery = await desk.run('see-event-deliveries', { album });
+    const approved = delivery.pictures.find((shot) => shot.state === 'approved');
+    const prepared = await desk.post(api + 'export', { id: 'guest-0001', seen: delivery.people[0].seen, selection: approved.id + '-r' + approved.seen, verified: true });
+    assert.ok(prepared.download);
+    await desk.run('change-event-contact', { album, id: 'guest-0001', seen: delivery.people[0].seen, tap: 'withdraw-001', withdraw: true });
+    const result = await fetch(shop.staff + api + 'download&key=' + prepared.download, { headers: { cookie: desk.cookie } });
+    assert.equal(result.status, 409);
+    await on.locator('a[data-screen="people"]').click();
+    on.once('dialog', (dialog) => dialog.accept());
+    await press('Close check-in');
+    await on.getByText('Check-in closed').waitFor();
+    await press('Event dashboard');
+    await press('Photo cleanup');
+    await fits(on, 'Schedule cleanup');
+    await on.getByLabel('Remove matching data').selectOption('0');
+    await checkbox();
+    await press('Confirm cleanup');
+    await on.getByText(/Local matching has ended/).waitFor();
+    assert.deepEqual(await readdir(join(shop.folder, 'photo-matches', kit.layout, album)), []);
+    assert.equal((await readdir(join(config.pictures, kit.layout, album, 'photos-full'))).length, 3);
+    assert.equal((await readdir(folder)).length, 3);
+    assert.deepEqual(device.problems, []);
+  } catch (error) {
+    if (device.page) console.error(device.problems, (await device.page.locator('body').innerText()).slice(0, 1200));
+    throw error;
+  } finally { await device.end(); await shop.stop(); }
+});

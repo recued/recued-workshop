@@ -31,6 +31,7 @@ import { makeSecrets } from './secrets.mjs';
 import { makeSetup } from './setup.mjs';
 import { makeShop } from './shop.mjs';
 import { makeFaceScans } from './face-scan.mjs';
+import { makeMatchStore } from './album-matches.mjs';
 import { makeFaceRuntime } from './face-runtime.mjs';
 import { makeStaff } from './staff.mjs';
 import { makeTailscale } from './tailscale.mjs';
@@ -39,9 +40,10 @@ import { logoIn } from './yours.mjs';
 
 const PAGE = resolve(dirname(fileURLToPath(import.meta.url)), '../page');
 const SHARED = ['shell.css', 'ui.js', 'steady.js', 'words.js', 'look.js', 'format.js', 'fields.js', 'times.js', 'screens.js', 'blocks/offer.js', 'blocks/book.js', 'blocks/signup.js'];
-const SETUP = ['shell.css', 'ui.js', 'words.js', 'look.js', 'format.js', 'setup.html', 'setup.js', 'album-setup.js', 'icon.svg'];
+const PRACTICE = ['practice.js', 'practice-portrait.jpg', 'practice-wide.jpg'];
+const SETUP = [...PRACTICE, 'shell.css', 'ui.js', 'words.js', 'look.js', 'format.js', 'setup.html', 'setup.js', 'album-setup.js', 'icon.svg'];
 const STAFF = [...SHARED, 'index.html', 'app.js', 'store.js', 'things.js', 'send.js', 'camera.js', 'pictures.js', 'share.js', 'fill.js', 'setup.html', 'setup.js', 'album-setup.js', 'sw.js', 'icon.svg', 'app.webmanifest',
-  'blocks/album.js', 'blocks/collection.js', 'blocks/guest-review.js', 'blocks/board.js', 'blocks/number.js', 'blocks/page.js', 'blocks/form.js', 'blocks/checklist.js', 'blocks/lines.js', 'blocks/message.js', 'blocks/draft.js'];
+  ...PRACTICE, 'blocks/album.js', 'blocks/album-desk.js', 'blocks/collection.js', 'blocks/guest-review.js', 'blocks/board.js', 'blocks/number.js', 'blocks/page.js', 'blocks/form.js', 'blocks/checklist.js', 'blocks/lines.js', 'blocks/message.js', 'blocks/draft.js'];
 const CUSTOMER = [...SHARED, 'customer.html', 'customer.js', 'answers.js', 'icon.svg'];
 const withSetup = (names) => makeFiles(PAGE, names, { 'setup.html': (html) => html.replace('__COMMANDS__', JSON.stringify(commands)) });
 const FORMAT = readFileSync(resolve(PAGE, '../LAYOUT.md'), 'utf8');
@@ -57,6 +59,7 @@ const end = (server) => new Promise((done) => { server.closeAllConnections(); se
 export const startApp = async (config, { log = print, folder = dirname(configFile()), seconds, door = makeDoor({ url: config.recued, log }), setup, standIns = makeStandIns() } = {}) => {
   const secrets = makeSecrets(config.secret), pictures = makePictures({ folder: config.pictures });
   const attached = process.env.WORKSHOP_CAMERA_FOLDER;
+  const matches = makeMatchStore({ folder, root: config.pictures });
   const scans = makeFaceScans({ root: config.pictures, runtime: setup?.faces ?? makeFaceRuntime({ folder }), cameraFolder: () => attached || config.camera_folder });
   const shop = makeShop({ door, config, file: join(folder, 'layouts.json'), ...(seconds ? { seconds } : {}), log });
   const old = makeOld({ list: join(folder, 'pictures.txt'), left: join(folder, 'left.json'), shop, pictures, log });
@@ -71,14 +74,17 @@ export const startApp = async (config, { log = print, folder = dirname(configFil
   };
   /** Staff are in the shop. Whoever knocks from further away gets no answer at all, also on a computer that is open to the internet. */
   const near = (route) => (req, res, url) => { if (!isInside(req)) { req.socket.destroy(); return undefined; } return route(req, res, url); };
-  const staff = createServer(KEPT, handler(near(both('staff', makeStaff({ shop, door, pictures, scans, secrets, config, files: withSetup(STAFF), old, sample, format: FORMAT, setup, standIns }))), log));
+  const staff = createServer(KEPT, handler(near(both('staff', makeStaff({ shop, door, pictures, scans, matches, secrets, config, files: withSetup(STAFF), old, sample, format: FORMAT, setup, standIns }))), log));
   const customer = createServer(KEPT, handler(both('customer', makeCustomer({ shop, door, pictures, scans, secrets, config, files: makeFiles(PAGE, CUSTOMER), waiting: join(folder, 'waiting.json') })), log));
   const ports = { staff: await listen(staff, config.staff_listen) };
   try { ports.customer = await listen(customer, config.customer_listen); } catch (error) { await end(staff); throw error; }
   await shop.start();
+  const clean = () => matches.tidy().catch((error) => log(error.message));
+  await clean();
+  const cleanup = setInterval(clean, 60_000);
   const daily = async () => { await pictures.tidy(); await old.tidy(); };
   const timer = setInterval(() => void daily().catch((error) => log(String(error?.stack ?? error))), 6 * 3_600_000);
-  return { ports, shop, daily, stop: async () => { clearInterval(timer); shop.stop(); await Promise.all([end(staff), end(customer), scans.stop()]); } };
+  return { ports, shop, daily, stop: async () => { clearInterval(timer); clearInterval(cleanup); shop.stop(); await Promise.all([end(staff), end(customer), scans.stop(), clean()]); } };
 };
 
 /** The setup page by itself, until there is an app to start. Only this computer can reach it, and only by its own address: a website can call

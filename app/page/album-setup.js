@@ -1,5 +1,6 @@
 /** A kit can offer this short route through the same owner controls as the full setup page. */
 import { button, h, icon, working } from './ui.js';
+import { practice } from './practice.js';
 
 const help = (text) => h('p', { class: 'help' }, text);
 const action = (title, fn, kind = 'plain') => {
@@ -24,33 +25,42 @@ export const albumSetup = ({ state, ask, asked, refuse, load, address, people, p
     return got;
   };
   const change = async (path, data) => { if (await call(path, data)) await load(); };
-  const choose = () => {
-    const values = { capture: 'camera', signup: 'selfie', delivery: mail.on ? 'email' : 'link', ...choices };
+  const choose = (defaults) => {
+    const values = { capture: 'camera', signup: 'selfie', delivery: mail.on ? 'email' : 'link', ...choices, ...(defaults?.capture ? defaults : {}) };
+    const presets = [];
+    const preset = (title, capture, signup, delivery) => {
+      const control = button(title, () => choose({ capture, signup, delivery }));
+      const update = () => control.setAttribute('aria-pressed', String(capture === values.capture && signup === values.signup && delivery === values.delivery));
+      presets.push(update); update();
+      return control;
+    };
     const field = (name, title, options) => h('fieldset', { class: 'plan-field' }, h('legend', {}, title),
       h('div', { class: 'plan-options' }, options.map(([value, text]) => h('label', {},
-        h('input', { type: 'radio', name, value, checked: values[name] === value, onchange: () => { values[name] = value; } }), text))));
+        h('input', { type: 'radio', name, value, checked: values[name] === value, onchange: () => { values[name] = value; presets.forEach((update) => update()); } }), text))));
     const next = action('Check my setup', () => change('/guide', values), 'main');
-    section.replaceChildren(h('h2', {}, 'How will you run the event?'), help('Choose what you need. You can change these answers at any time.'),
+    section.replaceChildren(h('h2', {}, 'How will you run the event?'), help('Choose a starting point, then adjust any answer.'),
+      h('div', { class: 'row plans' }, preset('Photographer', 'camera', 'group', 'zip'), preset('Live event', 'both', 'selfie', 'link'), preset('In-house', 'phone', 'staff', 'later')),
       field('capture', 'How will you take photos?', [['camera', 'Professional camera'], ['phone', 'Staff phones'], ['both', 'Both']]),
-      field('signup', 'Who checks guests in?', [['selfie', 'Guests with a QR code and selfie'], ['staff', 'Staff by name']]),
-      field('delivery', 'How will guests get their photos?', [['link', 'Private link'], ['email', 'Email a private link'], ['later', 'Decide later']]),
+      field('signup', 'How will you identify guests?', [['group', 'Name faces in photos'], ['selfie', 'Guests with a QR code and selfie'], ['staff', 'Staff by name']]),
+      field('delivery', 'How will guests get their photos?', [['zip', 'ZIP per guest'], ['link', 'Private link'], ['email', 'Email a private link'], ['later', 'Decide later']]),
       help('You’ll approve downloads, guest access and email separately. Your existing settings stay in place.'),
-      h('div', { class: 'row' }, next, choices && button('Cancel', () => void load(), { kind: 'quiet' })));
+      h('div', { class: 'row' }, next, button('Try a practice event', practice), choices && button('Cancel', () => void load(), { kind: 'quiet' })));
   };
   if (!choices) { choose(); return section; }
 
   const { capture, signup, delivery } = choices;
-  const needsLink = signup === 'selfie' || delivery !== 'later';
+  const needsLink = signup === 'selfie' || ['link', 'email'].includes(delivery);
+  const matching = signup !== 'staff' || scan.on || scan.half;
   const headline = h('strong', { role: 'status' }), rows = h('div', { class: 'plan-list' });
   const again = action('Check again', async () => {
-    if ((signup === 'selfie' || scan.on || scan.half) && !faces.stage && ['ready', 'broken'].includes(faces.result)) {
+    if (matching && !faces.stage && ['ready', 'broken'].includes(faces.result)) {
       if (!await call('/faces', { action: 'test' })) return;
     }
     await load();
   }, 'quiet');
   const title = h('div', { class: 'plan-title' }, h('h2', {}, 'Event checklist'), button('Change answers', choose, { kind: 'quiet' }));
   const summary = [({ camera: 'Camera', phone: 'Staff phones', both: 'Camera and phones' })[capture],
-    signup === 'selfie' ? 'Selfie check-in' : 'Staff check-in', ({ link: 'Private links', email: 'Email links', later: 'Delivery later' })[delivery]];
+    ({ group: 'Name faces', selfie: 'Selfie check-in', staff: 'Staff check-in' })[signup], ({ zip: 'Guest ZIPs', link: 'Private links', email: 'Email links', later: 'Delivery later' })[delivery]];
   section.replaceChildren(title, help(summary.join(' · ')), rows, h('div', { class: 'plan-title' }, headline, again));
   let status, faces = guide.faces, sender, waitingForScan = false;
   const enable = async (option) => {
@@ -90,7 +100,7 @@ export const albumSetup = ({ state, ask, asked, refuse, load, address, people, p
     row('Recued', !status ? 'wait' : connected ? 'ok' : 'need', !status ? 'Checking the connection…' :
       connected ? 'Connected to your records.' : 'Open Recued on the event computer and check again.');
     if (capture !== 'phone') {
-      const attaching = signup === 'selfie' || scan.on;
+      const attaching = matching;
       const pick = attaching && !guide.fixed && here && action(guide.camera ? 'Change folder' : 'Choose folder', () => change('/camera', { action: 'pick' }));
       const clear = guide.camera && !guide.fixed && here && action('Disconnect', () => change('/camera', { action: 'remove' }), 'quiet');
       if (!attaching) row('Camera photos', 'ok', 'Use Import folder on the People tab. Choose names during review.', clear);
@@ -105,7 +115,7 @@ export const albumSetup = ({ state, ask, asked, refuse, load, address, people, p
           status.staff === 'missing' ? 'Set a private HTTPS address for staff phones.' : 'We could not confirm the staff address. Check the network and try again.',
         safe ? button('Add staff', people) : button('Set up phones', phone));
     }
-    if (signup === 'selfie' || scan.on || scan.half) {
+    if (matching) {
       const label = 'Local face matching', local = 'Matching runs here after guests agree. You approve each selection.';
       const access = `This lets everyone with the ${scan.jobs.map((id) => state.kit.jobs.find((job) => job.id === id).name).join(' or ')} role run local scans.`;
       if (faces.stage || waitingForScan) {
@@ -125,6 +135,8 @@ export const albumSetup = ({ state, ask, asked, refuse, load, address, people, p
           faces.source && faces.result !== 'basic' && action('Test scanner', () => test('test')));
       }
     } else row('Staff check-in', 'ok', 'Use Add person to register a consenting guest and choose names by hand.');
+    if (signup === 'group') row('Identify guests', 'ok', 'On People, add consenting guests, import photos, then choose Group faces. Review suggestions before sharing.');
+    if (delivery === 'zip') row('Guest ZIPs', 'ok', 'Open Delivery and preview one guest’s approved photos. You can export without a guest address.');
     if (needsLink) {
       const ok = status?.guest === 'yes' && !state.named?.on?.trouble;
       row('Guest access', !status ? 'wait' : ok ? 'ok' : 'need', !status ? 'Checking the guest address…' : ok ? 'This computer reached the guest page. Test it on mobile data before the event.'
@@ -145,7 +157,7 @@ export const albumSetup = ({ state, ask, asked, refuse, load, address, people, p
   // The section is attached by the caller. Stop following work if the owner leaves.
   queueMicrotask(async () => {
     if (!rows.isConnected) return;
-    if (faces.stage || (faces.result === 'untested' && (signup === 'selfie' || scan.on || scan.half))) void test(faces.stage ? null : 'test');
+    if (faces.stage || (faces.result === 'untested' && matching)) void test(faces.stage ? null : 'test');
     if (delivery === 'email') void ask(`/ask?i=${guide.mailbox}`).then((got) => {
       if (!rows.isConnected) return;
       sender = Boolean(got.fields?.some((field) => String(field.value ?? '').trim()));

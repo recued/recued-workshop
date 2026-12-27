@@ -13,7 +13,8 @@ export const guestSection = (shot, id) => {
 
 /** The same decision drives the list on the phone, the review screen and the exact set being shared.
  *  Notes are explicit requests. A new suggestion can never clear one, or count as an approval. */
-export const collection = ({ people = [], pictures = [], scan: saved, scanned }, suggestions = {}) => {
+export const collection = ({ people = [], pictures = [], scan: saved, scanned, cleanup, missingScan, hasAddress }, suggestions = {}) => {
+  if (cleanup?.expired) { suggestions = {}; saved = undefined; }
   const roster = new Map(people.map((person) => [person.id, { ...person, approved: [], pending: [] }]));
   let local;
   if (saved) {
@@ -59,11 +60,23 @@ export const collection = ({ people = [], pictures = [], scan: saved, scanned },
     person.status = outstanding ? (person.notice === 'taken' ? 'taken' : 'again') : person.approved.length ? 'covered' : person.pending.length ? 'pending' : 'missing';
     person.preview = person.approved.map((photo) => photo.key).join(',');
     person.current = Boolean(person.release && person.selection === person.preview);
-    person.delivery = !person.preview ? 'empty' : person.current && person.sent ? 'sent' : person.current && person.attempting ? 'check' : !person.email ? 'address' : person.current ? 'shared' : 'ready';
+    person.delivery = !person.preview ? 'empty' : person.current && person.sent ? 'sent' : person.current && person.attempting ? 'check' : !person.email && hasAddress !== false ? 'address' : person.current ? 'shared' : 'ready';
   }
+  const sources = new Map(shots.filter((one) => one.state !== 'held').map((one) => [one.id, one]));
+  for (const [id, anchor] of Object.entries(local?.anchors ?? {})) {
+    const guest = roster.get(id), shot = sources.get(anchor?.photo);
+    if (guest && !guest.reference && shot && region({ ...anchor, people: [id] })) guest.anchor = anchor;
+  }
+  const groups = new Map();
+  for (const shot of shots) if (shot.state === 'new') shot.faces?.forEach((face, index) => {
+    if (!Number.isSafeInteger(face.group) || face.people.length) return;
+    if (!groups.has(face.group)) groups.set(face.group, []);
+    groups.get(face.group).push({ shot, face, index });
+  });
   const latest = [...scans.values()].map((one) => one.at).filter(Boolean).sort().at(-1);
   const checked = shots.filter((one) => one.matched !== undefined);
   const result = scanned && checked.length ? { at: scanned, total: checked.length, matched: checked.filter((one) => one.matched).length,
     unscanned: shots.filter((one) => one.state === 'new' && one.matched === undefined).length } : null;
-  return { shots, roster, people: [...roster.values()], latest, result };
+  return { shots, roster, people: [...roster.values()], latest, result, cleanup, missingScan, hasAddress,
+    groups: [...groups.values()].sort((a, b) => b.length - a.length) };
 };

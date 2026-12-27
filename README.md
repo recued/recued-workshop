@@ -78,7 +78,9 @@ for you alone. **Choose your industry and press Install.** The page says beforeh
 If it stops halfway, press again. The keys it had made are turned off, at once or as soon as Recued answers, and the page names any that is
 still on. The packs stay, with anything the install had filled in for the first day. That does no harm: the next press goes on with them.
 
-For **Event Photos**, answer the three questions and press **Check my setup**. Follow the
+For **Event Photos**, you can select **Try a practice event** before installing anything in Recued.
+After installation, choose **Photographer** for camera imports, local face grouping and a ZIP per guest,
+**Live event** for selfie check-in, or **In-house** for staff phones. Adjust the answers and press **Check my setup**. Follow the
 [event checklist](industries/event-photos/README.md#event-checklist) on the computer running Workshop.
 Then scan the staff code with your phone.
 

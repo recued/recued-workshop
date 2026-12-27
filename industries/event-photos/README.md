@@ -3,6 +3,49 @@
 A photographer can check who still needs a picture before everyone leaves. A reviewer chooses who may see each
 picture, and the organiser previews each person's selection before giving them a private link.
 
+## Try a practice event
+
+Choose **Event Photos → Try a practice event** in setup, even before installing the packs. Group two sample
+photos, identify the fictional guest and choose which photos to approve. The preview uses sample matches, works
+without Python, and closes without saving any records or sending anything. Use **Check again** in setup to test
+the actual scanner.
+
+## Run from a camera and a laptop
+
+Choose **Photographer** in setup. Prepare Recued, the packs and the local scanner before leaving for the venue.
+With Recued on the same laptop, this workflow needs no public page, guest phone, internet service or mailbox
+during the event. The **Live event** preset uses QR check-in and links. **In-house** starts with staff phones and
+manual guest selection. Each preset fills in answers you can adjust. It leaves existing permissions in place.
+
+1. Sign in as **Organiser**, create an event and **Add person** for each guest who agreed to matching.
+   You can also add someone after import, while check-in is open. A guest email is optional.
+2. Use **Import folder** for exported JPEGs or [watch a folder](#watch-an-export-folder).
+3. Choose **Group faces**. Confirm you have permission to process everyone in these photos. Leave this off
+   if you lack permission and use manual review. The scanner works on pictures awaiting review in this event.
+4. Under **Faces to identify**, choose a face. Inspect the full picture, choose a clear example, select a
+   consenting guest and confirm. Review the suggested photos. Groups can be wrong. Leave strangers and false
+   detections unnamed. Guests with a selfie already have a reference.
+5. On the next scan, the selected face can match new photos even after the original photo is approved.
+   To correct a name, tap that guest in **People → Forget reference**, then group again. Review any already
+   approved pictures separately. **Wrong person** rejects a suggestion on just one photo.
+6. Open **Event dashboard** to see who needs a shot, what needs review and who has approved photos.
+   Under **Review** choose the recipients for each photo. Approval covers the entire picture.
+7. In **Delivery**, preview one guest, verify identity and permission, then **Download ZIP**. Each archive
+   has that guest’s currently approved full-size JPEGs with metadata stripped. A changed selection, a withdrawal
+   or an expired download requires a new preview. A ZIP is a local copy. Keep it private and deliver it yourself.
+   Workshop cannot revoke downloaded photos or confirm who received a copy.
+
+### Watch an export folder
+
+In setup use **Choose folder** to attach one event's export folder. As organiser, choose **Watch folder** on
+**People** and check the folder and event. It includes existing exports and nested folders. You can also opt into
+grouping unnamed faces. Workshop polls while this page is running, waits for stable files, skips duplicate photos,
+and scans after new imports if references or grouping are enabled. Large batches can take time.
+
+Keep **People** open. A dialog pauses the next check. **Stop watching**, switching events, leaving this tab in
+Workshop or closing the page stops further imports. A photo or scan already started can finish. If a drive
+disconnects, reattach it and start again. Choose **Import folder** to catch up at any time.
+
 ## Event checklist
 
 Open Workshop on the event computer. Install **Event Photos**, choose how you take pictures, who checks in
@@ -78,7 +121,7 @@ opens the pictures that still need names.
 
 ## Local face matching
 
-Choose selfie check-in. In **Local face matching** press **Install and turn on** on the Workshop computer.
+Choose **Name faces in photos** or selfie check-in. In **Local face matching** press **Install and turn on** on the Workshop computer.
 The download includes a private Python and prebuilt packages. Allow 1 GB of free space. Workshop checks the files
 and tests the scanner with a generated image before turning on **Scan for faces** for organisers and photographers.
 The scanner lives in `local-faces` beside Workshop's settings. No restart is needed. If a compatible scanner is already
@@ -108,14 +151,18 @@ still works for batch matching. It skips selfie checks and supplies names for in
 to earlier results, run a new scan with the Workshop environment.
 
 Recognition runs locally using Python's `face_recognition` with a match tolerance of 0.45 and one worker.
-It makes no calls to a hosted AI service, language model or caption generator. Only active guests who supplied
-a selfie qualify. The scanner checks every photo awaiting review in the selected event. It leaves approved and held
+It makes no calls to a hosted AI service, language model or caption generator. Matching uses active guests with a
+selfie or a confirmed face from this event. Grouping requires the full local Python scanner. Similar faces are compared
+to the first face of each group at distance 0.40 or below. Two faces in one picture never share a group.
+The scanner checks every photo awaiting review in the selected event. It leaves approved and held
 photos alone. A reference with zero or multiple detected faces gets **Check selfie**. Choose names manually if needed.
 The scan summary counts photos with at least one proposed match. An unidentified face in a group can still require review.
 Suggested names appear first. Face matches leave recipient boxes unchecked until a reviewer selects them.
 New suggestions never approve a picture or send a message. The portrait selection requires a single detection
 and a unique match at distance 0.40 or below. Staff still need to verify the person's identity.
-The scan record includes suggested ids, face positions and review flags. Face encodings stay in Python memory.
+Workshop saves suggested ids, face positions, reference selections and review flags under `photo-matches` beside
+its settings. Back up that directory with the settings and pictures. Recued records the current snapshot id.
+Older scans can still be stored directly in Recued. Face encodings stay in Python memory.
 
 ## Camera folders and full-resolution delivery
 
@@ -163,6 +210,13 @@ file identifiers, before sharing. The Workshop review and release decisions are 
 Use **Delivery** for this workflow. Recued's own per-person send command uses a different selection.
 
 ## Changes and withdrawal
+
+After **Close check-in**, open **Event dashboard → Photo cleanup**. Choose now or 1, 7, 30 or 90 days from
+confirmation. A future cleanup can be cancelled before it becomes due. Once due, matching ends for that event.
+Workshop checks every minute while running and on startup. It removes local check-in selfies, reference previews,
+saved face selections, groups and local scan files. It keeps imported pictures, approvals and links.
+Earlier Recued records, separate Photo Attribution data, backups, original camera files and downloaded copies
+remain outside that cleanup.
 
 Each personal link contains only the approved photo versions previewed when it was made. New imports and later
 edits never expand an old link. Make a new link to include a changed selection. **Edit details** closes the previous

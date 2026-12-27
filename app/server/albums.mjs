@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import QRCode from 'qrcode';
+import { makeExports } from './album-export.mjs';
+import { examples, identify } from './album-matches.mjs';
 import { Refused, bodyOf, json, jsonOf, makeLimit } from './http.mjs';
 import { isId, named, sendFile } from './pictures.mjs';
 import { hashOf } from './secrets.mjs';
@@ -43,30 +45,74 @@ const privateFile = async (req, res, pictures, layout, album, part, id, small, h
   if (!file || file.type !== 'image/jpeg') refuse();
   return sendFile(req, res, file, { 'cache-control': 'private, no-store', ...headers });
 };
-export const staffAlbum = ({ config, pictures, scans, secrets, layoutOf, run, reply, after }) => async (req, res, url, person) => {
+export const staffAlbum = (deps) => serveAlbums(deps, makeExports(deps));
+const serveAlbums = ({ config, pictures, scans, matches, secrets, layoutOf, run, reply, after }, exports) => async (req, res, url, person) => {
   const { layout: name, album, file, part, action, id, release, suggestion, camera, index } = Object.fromEntries(url.searchParams);
   const layout = layoutOf(person, name), screens = layout.screens.filter((s) => s.block === 'album');
   if (!screens.length) refuse(403, 'off');
   const dir = folder(name, album, 'photos'), people = folder(name, album, 'people');
+  const delivery = screens.find((s) => s.view === 'share' && s.publishes);
+  if ((action === 'export' && req.method === 'POST') || (action === 'download' && req.method === 'GET')) {
+    if (!delivery) refuse(403, 'off');
+    const desk = await run(person, delivery.from, { album }, OPENED);
+    if (!desk.ok) return reply(res, desk);
+    if (action === 'export') return reply(res, exports.prepare(person.id, dir, desk.answer, await jsonOf(req, 600_000)));
+    return exports.stream(res, person.id, dir, desk.answer, url.searchParams.get('key'));
+  }
+  if (part === 'people' && matches?.blocked(name, album)) refuse();
   if (req.method === 'GET') return privateFile(req, res, pictures, name, album, part, file, url.searchParams.has('small'));
   if (req.method !== 'POST') refuse();
   const has = (field) => screens.find((s) => s[field])?.[field];
   const screen = screens.find((s) => s.scans && s.savesScan && s.records);
+  const organiser = screens.find((s) => s.creates && s.registers && s.closes);
+  const fail = (say) => reply(res, { ok: false, why: 'scan', say });
+  if (action === 'cleanup') {
+    if (!organiser || !delivery || !matches) refuse(403, 'off');
+    const { days, seen, confirmed } = await jsonOf(req);
+    const got = await run(person, organiser.from, { album }, OPENED);
+    if (!got.ok) return reply(res, got);
+    if (got.answer.open !== false || confirmed !== true || got.answer.seen !== seen) return fail('Close check-in and refresh the event before setting cleanup.');
+    if (['scanning', 'saving'].includes(scans.status(dir, person.id).stage)) return fail('Wait for the scan to finish first.');
+    matches.schedule(name, album, days);
+    await matches.tidy().catch(() => {});
+    return reply(res, { ok: true, cleanup: matches.status(name, album) });
+  }
   const attached = screen?.creates && scans.camera;
   if ((camera || action === 'camera') && !attached) refuse(403, 'off');
-  if (action === 'camera') return reply(res, await attached.list(dir, person.id));
+  const watch = url.searchParams.get('watch');
+  if (action === 'stop-watch' && attached) return reply(res, attached.stop(watch, dir, person.id));
+  if (action === 'camera') return reply(res, await attached.list(dir, person.id, watch));
   const batch = camera && attached.snapshot(camera, dir, person.id);
-  if (action === 'scan' || action === 'progress') {
+  if (['scan', 'group', 'identify', 'progress'].includes(action)) {
     if (!screen) refuse(403, 'off');
-    if (action === 'progress') return reply(res, { ...scans.status(dir, person.id), attached: Boolean(attached) });
-    const plan = await run(person, screen.scans, { album }, OPENED);
-    if (!plan.ok) return reply(res, plan);
+    if (action === 'progress') return reply(res, { ...scans.status(dir, person.id), attached: Boolean(attached), groupable: Boolean(organiser && scans.canGroup) });
+    if (matches.blocked(name, album)) return fail('Scheduled cleanup ended matching for this event.');
+    if (action !== 'scan' && !organiser) refuse(403, 'off');
+    if (action === 'group' && (await jsonOf(req)).consent !== true) return fail('Confirm permission to group faces first.');
+    const coverage = await run(person, screen.from, { album }, OPENED);
+    if (!coverage.ok) return reply(res, coverage);
+    const desk = coverage.answer, prior = await matches.read(name, album, desk.scan);
+    if (desk.scan && !prior) return fail('The saved matches are missing. Restore Workshop’s photo-matches folder before scanning again.');
     const save = async (result) => {
-      const outcome = await run(person, screen.savesScan, { album, id: album, tap: randomUUID(), seen: plan.answer.seen, scan: JSON.stringify(result) });
+      const scan = matches.store(name, album, result);
+      const outcome = await run(person, screen.savesScan, { album, id: album, tap: randomUUID(), seen: desk.seen, scan });
       after(req, outcome, name, album, screen.savesScan);
+      if (outcome.ok && outcome.answer?.done) await matches.drop(name, album, desk.scan).catch(() => {});
+      else if (['said', 'no', 'off'].includes(outcome.why)) await matches.drop(name, album, scan).catch(() => {});
       return outcome;
     };
-    return reply(res, scans.start({ dir, known: people, owner: person.id, plan: plan.answer, save, originals: batch?.originals }));
+    if (action === 'identify') {
+      const input = await jsonOf(req);
+      if (['scanning', 'saving'].includes(scans.status(dir, person.id).stage)) return fail('Wait for the scan to finish first.');
+      return reply(res, await save(identify(prior, desk, input)));
+    }
+    const plan = await run(person, screen.scans, { album }, OPENED);
+    if (!plan.ok) return reply(res, plan);
+    if (plan.answer.seen !== desk.seen) return fail('The event changed. Refresh and try again.');
+    const anchors = examples(prior, desk);
+    return reply(res, scans.start({ dir, known: people, owner: person.id, originals: batch?.originals,
+      plan: { ...plan.answer, group: action === 'group', anchors, people: [...new Set([...plan.answer.people, ...Object.keys(anchors)])] },
+      save: (result) => save({ ...result, anchors }) }));
   }
   if (action === 'add' && has('records')) {
     const local = batch ? await attached.read(batch, index) : null;
@@ -81,6 +127,7 @@ export const staffAlbum = ({ config, pictures, scans, secrets, layoutOf, run, re
     return reply(res, result);
   }
   if (action === 'folders' && has('creates') && has('suggests')) {
+    if (matches?.blocked(name, album)) refuse(403, 'off');
     const paths = [dir, people].map((path) => join(config.pictures, path));
     await Promise.all(paths.map((path) => mkdir(path, { recursive: true, mode: 0o700 })));
     return json(res, 200, { ok: true, paths });

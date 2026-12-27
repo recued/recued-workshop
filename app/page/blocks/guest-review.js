@@ -23,7 +23,8 @@ export const highlighted = (image, shot, id) => {
   return h('span', { class: 'guest-image' }, image, marks);
 };
 
-const crop = (image, face) => {
+export const crop = (image, face, standalone = true) => {
+  if (standalone) image.loading = 'eager';
   const cut = h('canvas', { class: 'guest-cut', width: 180, height: 180, role: 'img', 'aria-label': 'Detected face' });
   const paint = () => {
     const [x, y, width, height] = face.box, w = image.naturalWidth, hgt = image.naturalHeight;
@@ -82,7 +83,7 @@ export const guestReview = ({ data, state, portrait, img, inspect, approve, reje
       return h('article', { class: 'guest-card' },
         h('button', { type: 'button', class: 'guest-open', 'aria-label': `Review photo ${number} for ${p.name}`, onclick: () => inspect(shot, p.id) },
           h('span', { class: 'guest-shot' }, highlighted(image, shot, p.id)),
-          focus ? h('span', { class: 'guest-pair' }, h('span', {}, portrait(p), 'Reference'), h('span', {}, crop(image, focus), 'Detected'))
+          focus ? h('span', { class: 'guest-pair' }, h('span', {}, portrait(p), 'Reference'), h('span', {}, crop(image, focus, false), 'Detected'))
             : h('span', { class: 'help' }, 'Check the full picture'),
           shot.warning && h('span', { class: 'chip warning' }, shot.warning)),
         h('div', { class: 'guest-actions' },
