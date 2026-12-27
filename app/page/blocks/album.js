@@ -389,8 +389,13 @@ export const album = (ctx) => {
 
   const render = (albums, failed) => {
     const create = screen.creates && action(words.create, addAlbum, { icon: 'plus' });
+    const canManage = screen.library && screen.profile && screen.creates && deliveryTab?.publishes && !draft;
+    const directory = canManage && screen.directory && action('Staff Directory', async () => {
+      await openLibrary({ ctx, deliveryTab, directory: true, active: () => !left });
+      if (!left) await load(true);
+    }, { icon: 'find' });
     if (!current) {
-      el.replaceChildren(h('div', { class: 'album-empty' }, icon('camera'), h('h2', {}, 'No albums yet'), help(create ? 'Start one to check people in and add pictures.' : 'An organiser can start one.'), create, create && button('Try a practice event', practice), action('Refresh', () => load(true))));
+      el.replaceChildren(h('div', { class: 'album-empty' }, icon('camera'), h('h2', {}, 'No albums yet'), help(create ? 'Start one to check people in and add pictures.' : 'An organiser can start one.'), create, directory, create && button('Try a practice event', practice), action('Refresh', () => load(true))));
       return;
     }
     const select = h('select', { 'aria-label': words.album, disabled: uploading, onchange: () => {
@@ -401,7 +406,7 @@ export const album = (ctx) => {
     const head = h('header', { class: 'album-head' }, h('div', { class: 'album-title' }, select,
       h('p', { class: 'help' }, `${data.people.length} checked in · ${photos(data.shots.length)}`,
         screen.suggests && (data.latest ? ` · Latest match ${new Date(data.latest).toLocaleString()}` : ' · No scan results'))),
-      row(screen.creates && deliveryTab && reviewTab && action('Event dashboard', overview), create, action('Refresh', () => load(true), { kind: 'quiet' })));
+      row(directory, screen.creates && deliveryTab && reviewTab && action('Event dashboard', overview), create, action('Refresh', () => load(true), { kind: 'quiet' })));
     const changeMode = (guest, unmatched = false) => {
       byGuest = guest; guestState.picks.clear(); guestState.report = ''; filter = unmatched ? 'unmatched' : '';
       render(albums, failed);
@@ -418,7 +423,7 @@ export const album = (ctx) => {
       return;
     }
     const controls = row(
-      screen.library && screen.profile && screen.creates && deliveryTab?.publishes && !draft && action('People Library', async () => {
+      canManage && action('People Library', async () => {
         const event = current;
         await openLibrary({ ctx, event, deliveryTab, active: () => !left && current?.id === event.id });
         if (!left) await load(true);

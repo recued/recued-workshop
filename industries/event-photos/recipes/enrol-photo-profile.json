@@ -1,7 +1,7 @@
 {
   "recipe_id": "enrol-photo-profile",
   "chat_exposed": false,
-  "version": 1,
+  "version": 2,
   "ttl": 0,
   "metadata": {
     "name": "Check in from the library",
@@ -93,6 +93,16 @@
       "id": "revision",
       "guard": "{{step.before.record._record.revision}} not_equal {{config.seen}}",
       "fail_reason": "This profile changed. Reopen the library to review it."
+    },
+    {
+      "id": "still_here",
+      "guard": "{{step.before.record.left_on}} is_not_empty",
+      "fail_reason": "This employee has left. Reactivate them in Staff Directory first."
+    },
+    {
+      "id": "portrait",
+      "guard": "{{step.before.record.photo}} is_empty",
+      "fail_reason": "Add a checked headshot before check-in."
     },
     {
       "id": "event",

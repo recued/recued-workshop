@@ -1,7 +1,7 @@
 {
   "recipe_id": "mark-photo-needed",
   "chat_exposed": false,
-  "version": 1,
+  "version": 2,
   "ttl": 0,
   "metadata": {
     "name": "Update the shot list",
@@ -127,7 +127,7 @@
       "op": "recued-workshop.event-photos.attendee.update",
       "args": {
         "id": "{{config.id}}",
-        "expected_version": 1,
+        "expected_version": 2,
         "expected_revision": "{{config.seen}}",
         "set": {
           "notice": "{{config.notice}}",

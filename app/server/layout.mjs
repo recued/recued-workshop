@@ -7,7 +7,7 @@ import { WORDS } from '../page/words.js';
 /** Each block: the recipes it cannot do without, the ones it can use, what else it has to say and what it may. */
 export const BLOCKS = {
   album: { needs: ['lists', 'from'], uses: ['creates', 'registers', 'changes', 'records', 'closes', 'reviews', 'dismisses', 'suggests', 'scans', 'savesScan', 'contacts', 'publishes', 'emails',
-    'library', 'profile', 'addsProfile', 'replacesProfile', 'retiresProfile', 'enrols', 'roster'], says: ['view'], may: [] },
+    'library', 'profile', 'addsProfile', 'replacesProfile', 'retiresProfile', 'enrols', 'roster', 'directory', 'addsStaff', 'editsStaff', 'leavesStaff', 'returnsStaff', 'staffEvents'], says: ['view'], may: [] },
   signup: { needs: ['from', 'runs'], uses: [], says: [], may: [] },
   gallery: { needs: ['from'], uses: [], says: [], may: [] },
   board: { needs: ['from'], uses: [], says: [], may: ['card', 'stages', 'every', 'counts', 'empty'] },

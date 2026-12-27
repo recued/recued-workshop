@@ -5,7 +5,7 @@
   "publisher": "recued-workshop",
   "name": "Event Photos",
   "description": "Use Event Photos in Recued with the shop app to check in guests who opt in, see who needs another shot, review names and captions and give each guest a private link to approved pictures. Only organisers can share or email a link.",
-  "version": 1,
+  "version": 2,
   "recipes": [],
   "requires": [
     "install_bulk_pack",
@@ -98,6 +98,38 @@
                     "maps_to": "consented",
                     "field_path": "dt1",
                     "type": "datetime",
+                    "date_granularity": "datetime",
+                    "source_operation": "profile.get"
+                  },
+                  {
+                    "maps_to": "department",
+                    "field_path": "s6",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "profile.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "branch",
+                    "field_path": "s7",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "profile.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "staff_since",
+                    "field_path": "dt2",
+                    "type": "datetime",
+                    "optional": true,
+                    "date_granularity": "datetime",
+                    "source_operation": "profile.get"
+                  },
+                  {
+                    "maps_to": "left_on",
+                    "field_path": "dt3",
+                    "type": "datetime",
+                    "optional": true,
                     "date_granularity": "datetime",
                     "source_operation": "profile.get"
                   },
@@ -1002,7 +1034,7 @@
     {
       "type": "recipe",
       "slug": "event-photos-layout",
-      "version": 1,
+      "version": 2,
       "visible": false
     },
     {
@@ -1014,7 +1046,7 @@
     {
       "type": "recipe",
       "slug": "close-photo-check-in",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
@@ -1050,13 +1082,13 @@
     {
       "type": "recipe",
       "slug": "mark-photo-needed",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "change-event-contact",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
@@ -1080,13 +1112,13 @@
     {
       "type": "recipe",
       "slug": "review-event-photo",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "dismiss-event-match",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
@@ -1098,13 +1130,13 @@
     {
       "type": "recipe",
       "slug": "save-event-scan",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "share-event-photos",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
@@ -1116,50 +1148,92 @@
     {
       "type": "recipe",
       "slug": "event-photo-mailbox",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "email-event-photos",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "list-photo-profiles",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "read-photo-profile",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "add-photo-profile",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "replace-photo-profile",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "retire-photo-profile",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "enrol-photo-profile",
+      "version": 2,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "list-photo-staff",
       "version": 1,
       "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "add-photo-staff",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "edit-photo-staff",
+      "version": 2,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "leave-photo-staff",
+      "version": 2,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "return-photo-staff",
+      "version": 2,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "photo-staff-events",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "event-photos-upgrade-from-1",
+      "version": 1,
+      "visible": false
     }
   ]
 }

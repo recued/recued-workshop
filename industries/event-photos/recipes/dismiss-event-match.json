@@ -1,7 +1,7 @@
 {
   "recipe_id": "dismiss-event-match",
   "chat_exposed": false,
-  "version": 1,
+  "version": 2,
   "ttl": 0,
   "metadata": {
     "name": "Reject a suggested name",
@@ -170,7 +170,7 @@
       "op": "recued-workshop.event-photos.picture.update",
       "args": {
         "id": "{{config.id}}",
-        "expected_version": 1,
+        "expected_version": 2,
         "expected_revision": "{{config.seen}}",
         "set": {
           "dismissed": "{{step.excluded}}",

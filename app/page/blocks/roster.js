@@ -6,6 +6,8 @@ const clean = (s, max) => typeof s === 'string' && s === s.trim() && s.length <=
 export const validDetails = ({ code, name, email = '' }) => Boolean(clean(code, 100) && code && clean(name, 100) && name &&
   clean(email, 254) && (!email || /^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$/.test(email)));
 
+export const validEmployee = (p) => validDetails(p) && clean(p.department ?? '', 100) && clean(p.branch ?? '', 100);
+
 export const parseCsv = (csv) => {
   const source = csv.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const head = source.split('\n', 1)[0];
@@ -36,10 +38,12 @@ export const tablePeople = ([header, ...rows]) => {
     if (hits.length > 1) throw new Error(`More than one ${choices[0]} column. Keep one and try again.`);
     return hits[0];
   };
-  const key = column('id', 'key', 'member id', 'roster key'), name = column('name', 'friendly name'), full = column('full name', 'real name');
+  const key = column('id', 'key', 'member id', 'roster key', 'employee number', 'employee id', 'staff id', 'employee no'), name = column('name', 'friendly name'), full = column('full name', 'real name');
   const email = column('email', 'email address', 'contact email'), photo = column('photo', 'filename', 'file name', 'file');
+  const department = column('department', 'dept'), branch = column('branch', 'location');
   if (key === undefined || (name ?? full) === undefined) throw new Error('Put ID and Name in the first row. Email and Photo are optional.');
   return rows.filter((row) => row.some((v) => text(v))).map((row) => ({
+    department: text(row[department]), branch: text(row[branch]),
     code: text(row[key]), name: text(row[name]) || text(row[full]), email: text(row[email]), filename: text(row[photo]),
     error: row.length > names.length ? 'Extra cells in row' : row[key] instanceof Date || (typeof row[key] === 'number' && !Number.isSafeInteger(row[key])) ? 'Use a text ID' : '',
   }));
@@ -107,4 +111,39 @@ export const flagCopies = (rows, library) => {
     if (copies(p.digest).length > 1) p.error = 'Duplicate photo';
     else if (existing.has(p.digest) && existing.get(p.digest) !== p.id) p.error = 'Photo already in library';
   }
+};
+
+// Suggest changes only by stable employee number. A partial or ambiguous file
+// cannot produce a list of departures. Blanks never erase existing details.
+export const staffChanges = (rows, profiles, retired = [], complete = false) => {
+  if (!rows.length) throw new Error('No employees found. Choose a spreadsheet with at least one person.');
+  const listed = indexBy(rows, (p) => p.code), existing = indexBy(profiles, (p) => p.code);
+  const unavailable = new Set(retired.map(normalCode));
+  const changes = rows.map((row) => {
+    const { code } = row, [prior] = existing(code);
+    const error = row.error || (!validEmployee(row) ? 'Check employee details'
+      : listed(code).length > 1 || existing(code).length > 1 ? 'Duplicate employee number'
+        : unavailable.has(normalCode(code)) ? 'Retired number' : '');
+    if (error) return { ...row, kind: 'conflict', error };
+    const next = { code: prior?.code ?? code, name: row.name, email: row.email || prior?.email || '',
+      department: row.department || prior?.department || '', branch: row.branch || prior?.branch || '' };
+    const fields = prior ? ['name', 'email', 'department', 'branch'].filter((key) => (prior[key] ?? '') !== next[key]) : [];
+    const kind = !prior ? 'hire' : prior.left ? 'return' : !prior.since ? 'link' : fields.length ? 'edit' : 'same';
+    return { ...next, id: prior?.id, seen: prior?.seen, kind, prior, fields };
+  });
+  if (complete && !changes.some((p) => p.error)) {
+    for (const p of profiles) if (p.since && !p.left && !listed(p.code).length) changes.push({ ...p, kind: 'leave' });
+  }
+  return changes;
+};
+
+const day = 86_400_000;
+export const staffFlags = (p, now = Date.now()) => {
+  if (!p.since) return ['guest'];
+  if (p.left) return ['former'];
+  const flags = ['active'];
+  if (Date.parse(p.since) >= now - 30 * day) flags.push('new');
+  if (!p.photo) flags.push('missing');
+  else if (!Number.isFinite(Date.parse(p.checked)) || Date.parse(p.checked) <= now - 365 * day) flags.push('refresh');
+  return flags;
 };

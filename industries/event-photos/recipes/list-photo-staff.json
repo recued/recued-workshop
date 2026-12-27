@@ -1,0 +1,139 @@
+{
+  "recipe_id": "list-photo-staff",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Open Staff Directory",
+    "description": "Use “Open Staff Directory” in Recued. Only organisers can see staff and former employees. Other profiles can be added to staff after review.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/event-photos",
+    "tags": [
+      "pack:event-photos",
+      "shop",
+      "event",
+      "photos"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.event-photos",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {},
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Open Event Photos with your own key."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} equal gone",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "refused",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": false,
+          "why": "setup",
+          "say": "Finish setting up your phone to open the staff directory."
+        }
+      ],
+      "skip_when": "{{step.person.record.status}} equal here",
+      "stop_when": "{{step.person.record.status}} not_equal here"
+    },
+    {
+      "id": "library",
+      "op": "recued-workshop.event-photos.profile.search",
+      "args": {
+        "filters": {
+          "active": true
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all",
+      "fail_on": "{{step.library.next_cursor}} is_not_empty",
+      "fail_reason": "There are too many records to show a complete list. Ask the organiser to start a new event."
+    },
+    {
+      "id": "profiles",
+      "transform": "map",
+      "array": "{{step.library.records}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "code": "{{item.code}}",
+        "name": "{{item.name}}",
+        "email": "{{item.email}}",
+        "photo": "{{item.photo}}",
+        "digest": "{{item.digest}}",
+        "seen": "{{item._record.revision}}",
+        "department": "{{item.department}}",
+        "branch": "{{item.branch}}",
+        "since": "{{item.staff_since}}",
+        "left": "{{item.left_on}}",
+        "checked": "{{item.consented}}"
+      }
+    },
+    {
+      "id": "retired",
+      "op": "recued-workshop.event-photos.profile.search",
+      "args": {
+        "filters": {
+          "active": false
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all",
+      "fail_on": "{{step.retired.next_cursor}} is_not_empty",
+      "fail_reason": "There are too many records to show a complete list. Ask the organiser to start a new event."
+    },
+    {
+      "id": "removed",
+      "transform": "pluck",
+      "array": "{{step.retired.records}}",
+      "field": "id"
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "profiles": "{{step.profiles}}",
+          "removed": "{{step.removed}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.refused"
+      },
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

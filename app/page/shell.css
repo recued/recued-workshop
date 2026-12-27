@@ -597,7 +597,7 @@ input[type="color"] { width: 5rem; height: 2.75rem; padding: .2rem; border: 1px 
 .library-entry label { cursor: pointer; }
 .library-person > span { display: grid; gap: .1rem; }
 .library-person small { color: var(--color-text-success); font-weight: 600; }
-.library-person small.library-error { color: var(--color-text-danger); }
+.people .library-error, .library-person small.library-error { color: var(--color-text-danger); }
 .library > .library-person .album-avatar { width: 6rem; height: 6rem; border-radius: var(--border-radius-md); }
 .library-preview .album-avatar { width: 100%; height: auto; max-height: 60dvh; object-fit: contain; border-radius: var(--border-radius-md); }
 .library-entry .button { padding-inline: .45rem; }
@@ -605,4 +605,31 @@ input[type="color"] { width: 5rem; height: 2.75rem; padding: .2rem; border: 1px 
   .library-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .library-option { display: grid; gap: .3rem; padding: .6rem; }
   .library-entry { gap: .3rem; }
+}
+
+/* Staff directory and the review of one spreadsheet. */
+.directory-filters, .directory-search, .directory-fields, .directory-changes, .directory-events { display: grid; gap: .6rem; grid-template-columns: minmax(0, 1fr); }
+.directory-filters { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.directory-filters button { display: flex; flex-direction: column-reverse; align-items: start; min-width: 0; gap: .2rem; font-size: .85rem; text-align: start; color: var(--color-text-secondary); background: var(--color-background-primary); border: 1px solid var(--color-border-secondary); border-radius: var(--border-radius-md); padding: .65rem; }
+.directory-filters strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.directory-filters button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
+.directory-filters button:hover { border-color: var(--accent); }
+.directory-search { grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); }
+.directory-search > *, .directory-fields > *, .directory-fields input { min-width: 0; width: 100%; }
+.directory-list { max-height: min(44dvh, 27rem); }
+.directory-tags { display: flex; flex-wrap: wrap; gap: .3rem; justify-content: end; }
+.directory-changes .library-person small:not(.library-error) { color: var(--color-text-secondary); }
+.directory-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.directory-fields > :last-child { grid-column: 1 / -1; }
+@media (max-width: 760px) {
+  .directory-actions { display: grid; align-items: stretch; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .35rem; }
+  .directory-actions .button { width: 100%; flex-direction: column; justify-content: center; font-size: .8rem; padding: .45rem .25rem; white-space: normal; text-align: center; }
+  .directory-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; }
+  .directory-filters button { padding: .45rem; font-size: .78rem; }
+  .directory-search { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .directory-search input { grid-column: 1 / -1; }
+  .directory-fields { grid-template-columns: minmax(0, 1fr); }
+  .directory-list .library-entry, .directory-changes .library-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25rem; }
+  .directory-tags { grid-row: 2; grid-column: 1 / -1; justify-content: start; padding-left: 3.4rem; }
+  .directory-changes .library-entry > .button { grid-row: 2; grid-column: 1 / -1; }
 }

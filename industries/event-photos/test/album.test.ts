@@ -1,10 +1,27 @@
 /** Use real keys and the real records store. Neither a check-in nor a suggestion grants access to a picture. */
 import { afterAll, expect, it } from 'vitest';
+import { parseBulkPackManifest } from '@recued/contracts';
+import { selectRecordsMigrationRoute } from '../../records/migration.js';
+import { prepareRecordsReviewTarget } from '../../records/pack-review.js';
 import { closeComposedServers } from '../helpers/composed-server.js';
 import { shippedPack } from '../helpers/shipped-pack.js';
 import { closeShopFloors, shopFloor } from '../helpers/shop-floor.js';
 
 afterAll(async () => { await closeShopFloors(); await closeComposedServers(); });
+it('gives Recued a verification-only upgrade from v1 for profiles and existing events', async () => {
+  const pack = shippedPack('event-photos'), parsed = parseBulkPackManifest(pack.manifest);
+  if (!parsed.ok) throw new Error('Event Photos must be an installable pack');
+  const { manifest } = parsed;
+  const target = await prepareRecordsReviewTarget({ manifest, recipes: pack.recipes.map((recipe) => ({
+    recipe, slug: recipe.recipe_id, version: recipe.version, publisher_id: manifest.publisher,
+  })) });
+  if (!target) throw new Error('Event Photos must be a Records pack');
+  const route = selectRecordsMigrationRoute(target.migration_plans, 1, manifest.version);
+  const steps = route.flatMap((plan) => plan.steps);
+  expect(steps.every((step) => step.op === 'core.records.verify-migration')).toBe(true);
+  expect(steps.map((step) => step.args.kind).sort()).toEqual(['attendee', 'occasion', 'picture', 'profile', 'sender']);
+});
+
 it('checks a group, publishes only this event and these revisions, and honours withdrawal', async () => {
   const floor = await shopFloor(['shop-app', 'event-photos'].map(shippedPack));
   const staff = await floor.member('Staff', ['set-up-shop-phone', 'list-photo-events', 'start-photo-event', 'close-photo-check-in', 'check-in-person', 'see-event-coverage', 'see-event-deliveries', 'add-event-photo', 'review-event-photo', 'mark-photo-needed', 'change-event-contact', 'share-event-photos']);
@@ -185,4 +202,57 @@ it('limits the local scan to consenting references and new photos and records su
   const after = await use(reviewer, 'see-event-coverage', { album });
   expect(after.pictures[0]).toMatchObject({ dismissed: '|guest-001|', state: 'new', seen: 1 });
   await use(reviewer, 'review-event-photo', { album, id: one.id, tap: 'check-001', seen: 1, scan_seen: after.seen, recipients: ['no-selfie'], approve: true });
+}, 240_000);
+
+it('keeps a guest separate, retires staff photos on departure and requires a fresh check after return', async () => {
+  const floor = await shopFloor(['shop-app', 'event-photos'].map(shippedPack));
+  const desk = await floor.member('Staff desk', ['set-up-shop-phone', 'start-photo-event', 'list-photo-staff', 'add-photo-staff', 'edit-photo-staff',
+    'leave-photo-staff', 'return-photo-staff', 'photo-staff-events', 'list-photo-profiles', 'read-photo-profile', 'retire-photo-profile', 'enrol-photo-profile', 'replace-photo-profile']);
+  const run = async (recipe: string, args: Record<string, unknown> = {}) => {
+    const got = await desk.tap(recipe, args);
+    expect(got.ok, recipe + ' ' + JSON.stringify(got.errors) + got.raw.slice(-600)).toBe(true);
+    return got.answer;
+  };
+  await run('set-up-shop-phone', { name: 'Jo' });
+  const id = 'staff-member-001', album = 'winter-gala';
+  const add = { id, code: '001', name: 'Sam', department: 'Catering', branch: 'North', email: 's@example.org', consent: true, seen: 0, tap: 'add-first' };
+  expect((await desk.tap('add-photo-staff', { ...add, seen: 3 })).ok).toBe(false);
+  await run('add-photo-staff', add);
+  const unopened = await floor.member('New phone', ['list-photo-staff', 'photo-staff-events']);
+  for (const recipe of ['list-photo-staff', 'photo-staff-events']) {
+    const pending = await unopened.tap(recipe, {});
+    expect(pending.answer).toMatchObject({ done: false, why: 'setup' });
+    expect(pending.answer.profiles ?? pending.answer.guests).toBeUndefined();
+  }
+  const first = (await run('list-photo-staff')).profiles[0];
+  expect(first).toMatchObject({ id, code: '001', department: 'Catering', branch: 'North' });
+  expect(first.since).toBeTruthy();
+  expect((await run('read-photo-profile', { id })).seen).toBe(first.seen);
+  expect((await desk.tap('add-photo-staff', add)).ok).toBe(false);
+  await run('start-photo-event', { tap: album, title: 'Gala', source: '/gala', link: 'invite-one' });
+  const use = { album, tap: 'new-guest', id, seen: first.seen, consent: true };
+  expect((await desk.tap('enrol-photo-profile', use)).ok).toBe(false);
+  await run('edit-photo-staff', { ...add, seen: first.seen, branch: 'West', tap: 'edit-first' });
+  const edited = (await run('list-photo-staff')).profiles[0];
+  expect(edited).toMatchObject({ since: first.since, branch: 'West' });
+  expect((await desk.tap('leave-photo-staff', { ...add, seen: first.seen })).ok).toBe(false);
+  const photo = { id, code: add.code, name: add.name, email: add.email, photo: 'new-image', digest: 'checked', consent: true, tap: 'new-photo', seen: edited.seen };
+  await run('replace-photo-profile', photo);
+  const ready = (await run('list-photo-profiles', { album })).profiles[0];
+  await run('enrol-photo-profile', { ...use, seen: ready.seen });
+  await run('leave-photo-staff', { id, consent: true, seen: ready.seen, tap: 'depart-first' });
+  const former = (await run('list-photo-staff')).profiles[0];
+  expect(former.left).toBeTruthy();
+  expect(former.photo || former.email || former.digest).toBeFalsy();
+  expect((await run('list-photo-profiles', { album })).profiles).toEqual([]);
+  expect((await run('photo-staff-events')).guests).toMatchObject([{ id: use.tap, album }]);
+  expect((await desk.tap('replace-photo-profile', { ...photo, seen: former.seen })).ok).toBe(false);
+  expect((await desk.tap('edit-photo-staff', { ...add, seen: former.seen })).ok).toBe(false);
+  expect((await desk.tap('return-photo-staff', { ...add, consent: false, seen: former.seen })).ok).toBe(false);
+  await run('return-photo-staff', { ...add, seen: former.seen, tap: 'return-first' });
+  const back = (await run('list-photo-staff')).profiles[0];
+  expect(back.left || back.photo).toBeFalsy();
+  await run('retire-photo-profile', { id, tap: 'retire-first', seen: back.seen, consent: true });
+  expect((await desk.tap('add-photo-staff', add)).ok).toBe(false);
+  expect((await run('list-photo-staff')).removed).toEqual([id]);
 }, 240_000);

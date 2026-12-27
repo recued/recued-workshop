@@ -1,0 +1,192 @@
+{
+  "recipe_id": "add-photo-staff",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Add an employee",
+    "description": "Use “Add an employee” in Recued. Keep a staff entry without a headshot. This grants no app access and checks nobody in.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/event-photos",
+    "tags": [
+      "pack:event-photos",
+      "shop",
+      "event",
+      "photos"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.event-photos",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "id": {
+      "type": "string",
+      "label": "Record id"
+    },
+    "tap": {
+      "type": "string",
+      "label": "This tap"
+    },
+    "seen": {
+      "type": "number",
+      "label": "Version on the screen"
+    },
+    "consent": {
+      "type": "boolean",
+      "label": "Permission confirmed"
+    },
+    "code": {
+      "type": "string",
+      "label": "Employee number"
+    },
+    "name": {
+      "type": "string",
+      "label": "Name"
+    },
+    "email": {
+      "type": "string",
+      "label": "Email",
+      "default": ""
+    },
+    "department": {
+      "type": "string",
+      "label": "Department",
+      "default": ""
+    },
+    "branch": {
+      "type": "string",
+      "label": "Branch",
+      "default": ""
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Open Event Photos with your own key."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "permission",
+      "guard": "{{config.consent}} not_equal true",
+      "fail_reason": "Confirm permission for this use first."
+    },
+    {
+      "id": "needs_id",
+      "guard": "{{config.id}} is_empty",
+      "fail_reason": "Choose a profile."
+    },
+    {
+      "id": "needs_code",
+      "guard": "{{config.code}} is_empty",
+      "fail_reason": "Enter an employee number."
+    },
+    {
+      "id": "needs_name",
+      "guard": "{{config.name}} is_empty",
+      "fail_reason": "Enter a name."
+    },
+    {
+      "id": "new_profile",
+      "guard": "{{config.seen}} not_equal 0",
+      "fail_reason": "This request was for an existing profile. Refresh the list first."
+    },
+    {
+      "id": "before",
+      "op": "recued-workshop.event-photos.profile.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "unused",
+      "guard": "{{step.before.record}} is_not_null",
+      "fail_reason": "This number is already in use or retired. Refresh the directory."
+    },
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "saved",
+      "op": "recued-workshop.event-photos.profile.create",
+      "args": {
+        "id": "{{config.id}}",
+        "values": {
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}",
+          "last_tap": "{{config.tap}}",
+          "code": "{{config.code}}",
+          "name": "{{config.name}}",
+          "email": "{{config.email}}",
+          "department": "{{config.department}}",
+          "branch": "{{config.branch}}",
+          "active": true,
+          "staff_since": "{{step.now}}",
+          "consented": "{{step.now}}"
+        }
+      }
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "event-photos-profile-{{step.saved.record.id}}-r{{step.saved.record._record.revision}}",
+        "values": {
+          "who": "{{step.saved.record.changed_by}}",
+          "person_id": "{{step.saved.record.changed_by_id}}",
+          "industry": "event-photos",
+          "thing": "{{step.saved.record.id}}",
+          "title": "Event Photos",
+          "what": "Added an employee"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "id": "{{step.saved.record.id}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

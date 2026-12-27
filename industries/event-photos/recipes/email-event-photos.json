@@ -1,7 +1,7 @@
 {
   "recipe_id": "email-event-photos",
   "chat_exposed": false,
-  "version": 1,
+  "version": 2,
   "ttl": 0,
   "metadata": {
     "name": "Email a private photo link",
@@ -281,7 +281,7 @@
       "op": "recued-workshop.event-photos.attendee.update",
       "args": {
         "id": "{{config.id}}",
-        "expected_version": 1,
+        "expected_version": 2,
         "expected_revision": "{{config.seen}}",
         "set": {
           "attempting": true,
@@ -331,7 +331,7 @@
       "op": "recued-workshop.event-photos.attendee.update",
       "args": {
         "id": "{{config.id}}",
-        "expected_version": 1,
+        "expected_version": 2,
         "expected_revision": "{{step.attempt.record._record.revision}}",
         "set": {
           "sent": "{{step.now}}",

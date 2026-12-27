@@ -1,37 +1,29 @@
 /** Organiser-only, online views. The browser keeps a batch only while its
  *  sheet is open. Storing a reference and using it for an event are two choices. */
-import { button, h, icon, note, sheet, working } from '../ui.js';
+import { h, icon, note, sheet, working } from '../ui.js';
 import { newTap } from '../fields.js';
+import { action, agree, check, field, help, row } from './library-ui.js';
+import { staffDirectory } from './directory.js';
 import { pictureOf } from './signup.js';
 import { flagCopies, headshots, normalCode, pairPeople, readPeople, validDetails } from './roster.js';
 
-const help = (message) => h('p', { class: 'help' }, message);
-const row = (...items) => h('div', { class: 'row' }, items);
-const field = (label, input) => h('label', { class: 'field' }, h('span', { class: 'label' }, label), input);
-const agree = (label, yes) => h('label', { class: 'field check' }, yes, h('span', {}, label));
-const check = () => h('input', { type: 'checkbox', required: true });
 const initials = (name) => name.split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase();
 const quality = { none: 'No face found', many: 'Several faces', small: 'Face too small', edge: 'Face cut off', light: 'Check lighting',
   blur: 'Blurry photo', busy: 'Checker busy', offline: 'Scanner unavailable', unreadable: 'Unreadable photo', retired: 'Retired ID · skipped' };
-const action = (label, task, kind = 'plain', props = {}) => {
-  const el = button(label, () => working(el, async () => {
-    try { await task(); } catch (err) { note(err.message, 'danger'); }
-  }), { kind, ...props });
-  return el;
-};
 const photoOf = async (file) => (await pictureOf(file))?.split(',')[1];
-const details = (p) => [p.code, p.email, p.file?.name].filter(Boolean).join(' · ');
+const details = (p) => [p.code, p.department, p.branch, p.email, p.file?.name].filter(Boolean).join(' · ');
 
-export const openLibrary = async ({ ctx, event, deliveryTab, active }) => {
+export const openLibrary = async ({ ctx, event, deliveryTab, active, directory = false }) => {
+  const title = directory ? 'Staff Directory' : 'People Library';
   const { app, screen, layoutId, layout } = ctx;
   const root = h('div', { class: 'library' });
   const here = () => active() && root.closest('dialog')?.open;
-  const url = (action, more = {}) => '/api/album?' + new URLSearchParams({ layout: layoutId, album: event.id, action: 'library-' + action, ...more });
+  const url = (action, more = {}) => '/api/album?' + new URLSearchParams({ layout: layoutId, ...(event ? { album: event.id } : {}), action: 'library-' + action, ...more });
   const request = async (task, args = {}) => {
     if (!here()) throw new Error('Reopen this event to continue.');
     const result = await app.post(url(task), args);
     if (result.asked) {
-      const finished = await ctx.settle(result, 'People Library');
+      const finished = await ctx.settle(result, title);
       if (finished.done) return finished.answer;
       throw new Error('Could not confirm this step. Check the library before retrying.');
     }
@@ -54,7 +46,7 @@ export const openLibrary = async ({ ctx, event, deliveryTab, active }) => {
   const person = (p, message) => h('span', { class: 'library-person' }, avatar(p),
     h('span', {}, h('strong', {}, p.name || 'Missing name'), help(details(p)), message && h('small', { class: p.error ? 'library-error' : '' }, message)));
   let library = [];
-  const back = () => action('Back to library', () => home(), 'quiet', { icon: 'back' });
+  const back = () => action(directory ? 'Back to directory' : 'Back to library', () => home(), 'quiet', { icon: 'back' });
   // Take a new snapshot at each step. Search never silently adds people.
   const picker = (rows, { label, selected = false, choose, edit, message, allow = () => true, permission }) => {
     const available = (p) => !p.error && !p.state && allow(p);
@@ -68,7 +60,7 @@ export const openLibrary = async ({ ctx, event, deliveryTab, active }) => {
       count.textContent = `${picks.size} of ${rows.length} selected`;
       send.disabled = !picks.size;
     };
-    const search = h('input', { type: 'search', 'aria-label': 'Find a profile', placeholder: 'Find by name, ID or email', oninput: () => paint() });
+    const search = h('input', { type: 'search', 'aria-label': 'Find a profile', placeholder: 'Find by name, ID, department or email', oninput: () => paint() });
     const visible = () => rows.filter((p) => normalCode([p.name, details(p)].join(' ')).includes(normalCode(search.value)));
     const pickFile = (p) => {
       const input = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp' });
@@ -197,9 +189,9 @@ export const openLibrary = async ({ ctx, event, deliveryTab, active }) => {
     const name = h('input', { type: 'text', value: prior?.name ?? '', required: true, maxlength: 100 });
     const email = h('input', { type: 'email', value: prior?.email ?? '', maxlength: 254 });
     const file = h('input', { type: 'file', required: true, accept: 'image/jpeg,image/png,image/webp' });
-    show(back(), h('h3', {}, prior ? 'Replace profile photo' : 'Add one profile'),
+    show(back(), h('h3', {}, prior ? (prior.photo ? 'Replace profile photo' : 'Add a headshot') : 'Add one profile'),
       prior && help('Changes apply to future check-ins. People already checked in keep their event details and photo.'),
-      field('Member ID', code), field('Name', name), field('Email (optional)', email), field('Headshot', file),
+      field(prior?.since ? 'Employee number' : 'Member ID', code), field('Name', name), field('Email (optional)', email), field('Headshot', file),
       action('Preview profile', () => {
         if (![name, code, email, file].every((input) => input.reportValidity())) return;
         const p = { id: prior?.id, seen: prior?.seen, code: code.value.trim() || newTap(), name: name.value.trim(), email: email.value.trim(), file: file.files[0] };
@@ -228,9 +220,13 @@ export const openLibrary = async ({ ctx, event, deliveryTab, active }) => {
       help(p.state === 'joined' ? 'Checked in. Withdrawing ends matching and sharing for this event only.' : p.state === 'withdrawn' ? 'Withdrawn from this event.' : 'Not checked in.'),
       p.state === 'joined' && deliveryTab.contacts && action('Withdraw from this event', withdraw),
       h('h3', {}, 'Reusable profile'), help('Removing this profile retires the ID and deletes its library photo and contact. Use Delivery to withdraw from other events.'),
-      row(enabled && action('Replace photo', () => individual(p)), action('Remove from library', remove, 'quiet')));
+      p.since && help('To record a departure and review other events, use Staff Directory.'),
+      row(enabled && screen.replacesProfile && action(p.photo ? 'Replace photo' : 'Add headshot', () => individual(p)), screen.retiresProfile && action('Remove from library', remove, 'quiet')));
   };
+  const staff = directory && staffDirectory({ ctx, deliveryTab, request, show, here, back, person, individual, preview, process,
+    read: () => library, register: (profiles) => { library = profiles; } });
   const home = async (notice, warning = false) => {
+    if (staff) return staff(notice, warning);
     release();
     show(help('Opening the library…'));
     let result;
@@ -239,6 +235,7 @@ export const openLibrary = async ({ ctx, event, deliveryTab, active }) => {
     if (!here()) return;
     library = result.profiles;
     const { check: enabled, open } = result;
+    const canJoin = open && enabled && screen.enrols;
     const option = (title, subtitle, symbol, task) => {
       const control = h('button', { type: 'button', class: 'library-option', disabled: !enabled,
         onclick: () => working(control, async () => {
@@ -246,7 +243,7 @@ export const openLibrary = async ({ ctx, event, deliveryTab, active }) => {
         }) }, icon(symbol), h('span', {}, h('strong', {}, title), help(subtitle)));
       return control;
     };
-    const status = (p) => p.state === 'joined' ? 'Checked in' : p.state === 'withdrawn' ? 'Withdrawn from this event' : '';
+    const status = (p) => p.state === 'joined' ? 'Checked in' : p.state === 'withdrawn' ? 'Withdrawn from this event' : !p.photo ? 'Missing photo' : '';
     show(notice && h('p', { class: 'banner ' + (warning ? 'warning' : 'success'), role: 'status' }, notice),
       h('div', {}, h('h3', {}, 'Import existing people'), help('Save headshots once. Choose who agreed to take part in each event.')),
       !enabled && h('p', { class: 'banner warning' }, 'Install and turn on local face matching in setup to check and use headshots.'),
@@ -257,8 +254,8 @@ export const openLibrary = async ({ ctx, event, deliveryTab, active }) => {
         option('One profile', 'Add a headshot', 'plus', () => individual())),
       h('div', {}, h('h3', {}, `${event.title} · ${library.length} in library`),
         help(!open ? 'Check-in has closed. You can still manage library profiles.' : library.length ? 'Select guests to check in. People who joined another way may already be on the event list.' : 'Import your first profile to get started.')),
-      library.length && picker(library, { label: 'Check in selected', choose: open && enabled && enrol, allow: () => open && enabled, message: status, edit: (p) => manage(p, enabled) }));
+      library.length && picker(library, { label: 'Check in selected', choose: canJoin && enrol, allow: (p) => canJoin && !!p.photo, message: status, edit: (p) => manage(p, enabled) }));
   };
-  const closed = sheet('People Library', () => root, { wide: true });
+  const closed = sheet(title, () => root, { wide: true });
   try { await home(); await closed; } finally { release(); }
 };

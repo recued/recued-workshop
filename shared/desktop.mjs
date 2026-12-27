@@ -73,6 +73,7 @@ await writeFile(join(folder, 'Start here.txt'), [
   '4. In the browser, choose your industry and review what Install will do.', '',
   'For Event Photos, answer the three questions and press Check my setup.',
   'Install local matching before the event to use headshots, selfies or face groups.',
+  'For employees, open People and choose Staff Directory. You can do this before the first event.',
   'Already have headshots? As organiser, start an event and open People Library.', '',
   'To change settings, double-click Open Workshop again.',
   'Stop Workshop takes all staff and guest pages offline until the app restarts.', '',

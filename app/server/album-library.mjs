@@ -8,7 +8,7 @@ import { OPENED } from './door.mjs';
 import { Refused, jsonOf } from './http.mjs';
 import { isId, sendFile } from './pictures.mjs';
 import { hashOf } from './secrets.mjs';
-import { normalCode, validDetails } from '../page/blocks/roster.js';
+import { normalCode, validDetails, validEmployee } from '../page/blocks/roster.js';
 
 const fail = (say) => { throw new Refused(400, { ok: false, why: 'profile', say }); };
 const off = () => { throw new Refused(403, { ok: false, why: 'off' }); };
@@ -24,7 +24,7 @@ const checked = async (input, scans, screen, name) => {
   return quality === 'ready' ? { jpeg, quality, digest: hashOf(jpeg) } : { quality };
 };
 
-export const makeLibrary = ({ pictures, scans, matches, secrets, run, reply, after }) => {
+export const makeLibrary = ({ pictures, scans, matches, secrets, run, reply, after, config }) => {
   // Serialise local file handoffs, including repeated clicks in two windows.
   // Recued also checks record revisions and refused or repeated check-ins.
   let tail = Promise.resolve();
@@ -49,6 +49,34 @@ export const makeLibrary = ({ pictures, scans, matches, secrets, run, reply, aft
       return sendFile(req, res, photo, { 'cache-control': 'private, no-store' });
     }
     if (req.method !== 'POST') off();
+    if (action === 'library-directory' && screen.directory) {
+      const { codes = [] } = await jsonOf(req, 2_000_000);
+      if (!Array.isArray(codes) || codes.some((code) => typeof code !== 'string' || code.length > 100)) fail('Check the employee numbers.');
+      const result = await read(screen.directory, {});
+      if (!result.ok || result.answer?.done === false) return reply(res, result);
+      const retired = new Set(result.answer.removed);
+      removed.set(name, retired);
+      const linked = new Set(config?.people?.map((person) => person.employee));
+      const profiles = result.answer.profiles.map((p) => ({ ...p, linked: linked.has(p.id) }));
+      return reply(res, { ok: true, profiles, retired: codes.filter((code) => retired.has(profileId(code))), check: Boolean(screen.scans && scans?.check) });
+    }
+    if (action === 'library-events' && screen.directory && screen.staffEvents) {
+      const { id } = await jsonOf(req);
+      if (!isId(id)) fail('Choose a current employee.');
+      const got = await read(screen.profile, { id });
+      if (!got.ok) return reply(res, got);
+      if (!got.answer.active || !got.answer.since) fail('This employee is no longer listed.');
+      const result = await read(screen.staffEvents, {});
+      if (!result.ok || result.answer?.done === false) return reply(res, result);
+      const { albums, guests } = result.answer;
+      const linked = config?.people?.some((account) => account.employee === id) ?? false;
+      const attending = new Map(guests.map((guest) => [guest.id, guest]));
+      const events = albums.flatMap(({ id: event, title }) => {
+        const guest = attending.get(secrets.thingFor(name, `library/${event}/${id}`));
+        return guest?.album === event ? [{ ...guest, title }] : [];
+      });
+      return reply(res, { ok: true, events, linked, seen: got.answer.seen });
+    }
     if (action === 'library-list') {
       const result = await read(screen.library, { album });
       if (!result.ok) return reply(res, result);
@@ -60,7 +88,8 @@ export const makeLibrary = ({ pictures, scans, matches, secrets, run, reply, aft
     }
     if (action === 'library-roster' && screen.roster) return reply(res, await read(screen.roster, {}));
     const task = { 'library-add': screen.addsProfile, 'library-replace': screen.replacesProfile,
-      'library-remove': screen.retiresProfile, 'library-enrol': screen.enrols }[action];
+      'library-remove': screen.retiresProfile, 'library-enrol': screen.enrols, 'library-hire': screen.addsStaff,
+      'library-edit': screen.editsStaff, 'library-leave': screen.leavesStaff, 'library-return': screen.returnsStaff }[action];
     if (!task && action !== 'library-check') off();
     const body = await jsonOf(req, 3_000_000);
     if (body.consent !== true) fail('Confirm permission first.');
@@ -69,9 +98,13 @@ export const makeLibrary = ({ pictures, scans, matches, secrets, run, reply, aft
       const { quality, digest } = await checked(body, scans, screen, name);
       return reply(res, { ok: true, quality, digest });
     }
-    const adding = action === 'library-add', joining = action === 'library-enrol', removing = action === 'library-remove';
+    const staff = ['library-hire', 'library-edit', 'library-leave', 'library-return'].includes(action);
+    if (staff && !screen.directory) off();
+    const leaving = action === 'library-leave', returning = action === 'library-return';
+    const adding = action === 'library-add' || action === 'library-hire', joining = action === 'library-enrol', removing = action === 'library-remove';
+    if (staff && !leaving && !validEmployee(body)) fail('Check the employee number, name, email, department and branch.');
     const { code, email = '', name: title } = body;
-    if (!joining && !removing && !validDetails({ code, email, name: title })) fail('Check the member ID, name and email address.');
+    if (!staff && !joining && !removing && !validDetails({ code, email, name: title })) fail('Check the member ID, name and email address.');
     const id = adding ? profileId(code) : body.id;
     if (!isId(id) || (!adding && !Number.isSafeInteger(body.seen))) fail('Choose a current profile.');
     const guest = attendee(id);
@@ -80,12 +113,18 @@ export const makeLibrary = ({ pictures, scans, matches, secrets, run, reply, aft
       const args = { id, tap: joining ? guest : randomUUID(), consent: true, seen: adding ? 0 : body.seen };
       let previous, incoming;
       if (!adding) {
-        const got = await read(screen.profile, { album, id, guest });
+        const got = await read(screen.profile, album ? { album, id, guest } : { id });
         if (!got.ok) return reply(res, got);
         previous = got.answer;
-        if (!previous.active || previous.seen !== body.seen || !isId(previous.photo)) fail('This profile changed. Reopen the library.');
+        if (!previous.active || previous.seen !== body.seen || (previous.photo && !isId(previous.photo))) fail('This profile changed. Reopen the library.');
+        if (!removing && Boolean(previous.left) !== returning) fail('This employee’s status changed. Refresh the directory.');
+        if ((leaving || returning) && !previous.since) fail('Choose an employee in the directory.');
+        if (!removing && !leaving && !joining && previous.code && previous.code !== code) fail('Use the original employee number.');
       }
-      if (joining) {
+      if (staff) {
+        if (!leaving) Object.assign(args, { code, name: title, email, department: body.department || '', branch: body.branch || '' });
+      } else if (joining) {
+        if (!isId(previous.photo)) fail('Add a checked headshot before check-in.');
         if (!previous.open) fail('Check-in has closed for this event.');
         if (!screen.scans || matches?.blocked(name, album)) fail('Matching is unavailable for this event.');
         if (previous.joined) fail('This person has already joined or withdrawn from this event.');
@@ -110,7 +149,7 @@ export const makeLibrary = ({ pictures, scans, matches, secrets, run, reply, aft
         waiting.delete(id);
         if (outcome.ok && outcome.answer?.done) {
           if (removing) removed.get(name)?.add(id);
-          if (!joining && previous) await pictures.removeAlbumPhoto(dir, previous.photo);
+          if ((removing || leaving || action === 'library-replace') && previous?.photo) await pictures.removeAlbumPhoto(dir, previous.photo);
         } else if (incoming && ['no', 'off', 'said', 'moved', 'level'].includes(outcome.why)) {
           await pictures.removeAlbumPhoto(...incoming);
         }
@@ -118,7 +157,7 @@ export const makeLibrary = ({ pictures, scans, matches, secrets, run, reply, aft
       const outcome = await run(person, task, args);
       if (outcome.asked) waiting.add(id);
       else await finish(outcome, person.id);
-      after(req, outcome, name, album, task, undefined, finish);
+      after(req, outcome, name, album || id, task, undefined, finish);
       return reply(res, outcome);
     });
   };

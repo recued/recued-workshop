@@ -1,7 +1,7 @@
 {
   "recipe_id": "close-photo-check-in",
   "chat_exposed": false,
-  "version": 1,
+  "version": 2,
   "ttl": 0,
   "metadata": {
     "name": "Close guest check-in",
@@ -110,7 +110,7 @@
       "op": "recued-workshop.event-photos.occasion.update",
       "args": {
         "id": "{{config.id}}",
-        "expected_version": 1,
+        "expected_version": 2,
         "expected_revision": "{{config.seen}}",
         "set": {
           "open": false,

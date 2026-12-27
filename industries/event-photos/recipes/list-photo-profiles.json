@@ -1,7 +1,7 @@
 {
   "recipe_id": "list-photo-profiles",
   "chat_exposed": false,
-  "version": 1,
+  "version": 2,
   "ttl": 0,
   "metadata": {
     "name": "Open the People Library",
@@ -96,9 +96,16 @@
       "fail_reason": "There are too many records to show a complete list. Ask the organiser to start a new event."
     },
     {
+      "id": "available",
+      "transform": "filter",
+      "array": "{{step.library.records}}",
+      "field": "left_on",
+      "operator": "is_empty"
+    },
+    {
       "id": "profiles",
       "transform": "map",
-      "array": "{{step.library.records}}",
+      "array": "{{step.available}}",
       "expression": {
         "id": "{{item.id}}",
         "code": "{{item.code}}",
@@ -106,7 +113,12 @@
         "email": "{{item.email}}",
         "photo": "{{item.photo}}",
         "digest": "{{item.digest}}",
-        "seen": "{{item._record.revision}}"
+        "seen": "{{item._record.revision}}",
+        "department": "{{item.department}}",
+        "branch": "{{item.branch}}",
+        "since": "{{item.staff_since}}",
+        "left": "{{item.left_on}}",
+        "checked": "{{item.consented}}"
       }
     },
     {

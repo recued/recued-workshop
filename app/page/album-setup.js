@@ -136,7 +136,7 @@ export const albumSetup = ({ state, ask, asked, refuse, load, address, people, p
       }
     } else row('Staff check-in', 'ok', 'Use Add person to register a consenting guest and choose names by hand.');
     if (signup === 'group') row('Identify guests', 'ok', 'On People, add consenting guests, import photos, then choose Group faces. Review suggestions before sharing.');
-    if (signup === 'library') row('People Library', 'ok', 'As organiser, start an event and open People Library. Check your headshots, then choose who agreed to this event. To use Photo Attribution, turn on Import Recued roster under All settings.');
+    if (signup === 'library') row('People Library', 'ok', 'Open Staff Directory to prepare employees before an event. In the event, open People Library and choose who agreed to take part. To use Photo Attribution, turn on Import Recued roster under All settings.');
     if (delivery === 'zip') row('Guest ZIPs', 'ok', 'Open Delivery and preview one guest’s approved photos. You can export without a guest address.');
     if (needsLink) {
       const ok = status?.guest === 'yes' && !state.named?.on?.trouble;

@@ -1,7 +1,7 @@
 {
   "recipe_id": "event-photos-layout",
   "chat_exposed": false,
-  "version": 1,
+  "version": 2,
   "ttl": 0,
   "metadata": {
     "name": "Event Photos layout",
@@ -78,6 +78,12 @@
               "replacesProfile": "replace-photo-profile",
               "retiresProfile": "retire-photo-profile",
               "enrols": "enrol-photo-profile",
+              "directory": "list-photo-staff",
+              "addsStaff": "add-photo-staff",
+              "editsStaff": "edit-photo-staff",
+              "leavesStaff": "leave-photo-staff",
+              "returnsStaff": "return-photo-staff",
+              "staffEvents": "photo-staff-events",
               "roster": "read-attribution-roster",
               "scans": "scan-event-photos",
               "savesScan": "save-event-scan"

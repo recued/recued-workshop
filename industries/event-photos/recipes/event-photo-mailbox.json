@@ -1,7 +1,7 @@
 {
   "recipe_id": "event-photo-mailbox",
   "chat_exposed": true,
-  "version": 1,
+  "version": 2,
   "ttl": 0,
   "metadata": {
     "name": "Event photo mailbox",
@@ -58,7 +58,7 @@
       "op": "recued-workshop.event-photos.sender.update",
       "args": {
         "id": "shop",
-        "expected_version": 1,
+        "expected_version": 2,
         "expected_revision": "{{step.was.record._record.revision}}",
         "set": {
           "mailbox": "{{config.mailbox}}"

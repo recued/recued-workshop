@@ -1,7 +1,7 @@
 {
   "recipe_id": "read-photo-profile",
   "chat_exposed": false,
-  "version": 1,
+  "version": 2,
   "ttl": 0,
   "metadata": {
     "name": "Check a photo profile",
@@ -24,7 +24,8 @@
   "variables": {
     "album": {
       "type": "string",
-      "label": "Event id"
+      "label": "Event id",
+      "default": ""
     },
     "id": {
       "type": "string",
@@ -32,7 +33,8 @@
     },
     "guest": {
       "type": "string",
-      "label": "Event guest id"
+      "label": "Event guest id",
+      "default": ""
     }
   },
   "requires": [],
@@ -71,7 +73,8 @@
       },
       "cache": "fresh",
       "fail_on": "{{step.event.record}} is_null",
-      "fail_reason": "Choose an event first."
+      "fail_reason": "Choose an event first.",
+      "skip_when": "{{config.album}} is_empty"
     },
     {
       "id": "before",
@@ -87,7 +90,8 @@
       "args": {
         "id": "{{config.guest}}"
       },
-      "cache": "fresh"
+      "cache": "fresh",
+      "skip_when": "{{config.guest}} is_empty"
     },
     {
       "id": "answer",
@@ -98,6 +102,9 @@
           "active": "{{step.before.record.active}}",
           "photo": "{{step.before.record.photo}}",
           "digest": "{{step.before.record.digest}}",
+          "code": "{{step.before.record.code}}",
+          "since": "{{step.before.record.staff_since}}",
+          "left": "{{step.before.record.left_on}}",
           "seen": "{{step.before.record._record.revision}}",
           "joined": "{{step.guest.record.id}}"
         }

@@ -51,13 +51,15 @@ const serveAlbums = ({ config, pictures, scans, matches, secrets, layoutOf, run,
   const { layout: name, album, file, part, action, id, release, suggestion, camera, index } = Object.fromEntries(url.searchParams);
   const layout = layoutOf(person, name), screens = layout.screens.filter((s) => s.block === 'album');
   if (!screens.length) refuse(403, 'off');
-  const dir = folder(name, album, 'photos'), people = folder(name, album, 'people');
   const delivery = screens.find((s) => s.view === 'share' && s.publishes);
   const organiser = screens.find((s) => s.creates && s.registers && s.closes);
   if (action?.startsWith('library-')) {
     if (!delivery || !organiser?.library || !organiser.profile) refuse(403, 'off');
+    if (!album && (!organiser.directory || ['library-list', 'library-enrol'].includes(action))) refuse(403, 'off');
+    const people = album ? folder(name, album, 'people') : undefined;
     return library({ req, res, person, screen: organiser, name, album, people, action, file });
   }
+  const dir = folder(name, album, 'photos'), people = folder(name, album, 'people');
   if ((action === 'export' && req.method === 'POST') || (action === 'download' && req.method === 'GET')) {
     if (!delivery) refuse(403, 'off');
     const desk = await run(person, delivery.from, { album }, OPENED);

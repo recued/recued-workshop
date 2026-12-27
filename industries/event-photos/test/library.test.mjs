@@ -127,3 +127,65 @@ it('checks headshots, enrols only with event permission, matches locally and wit
     throw error;
   } finally { await device.end(); await shop.stop(); }
 });
+
+it('finds linked event copies by employee number, withdraws only selected ones and can resume after departure', { skip: !makeFaceScans().check, timeout: 240_000 }, async () => {
+  const device = makeDevice({ size: 'desk' });
+  const shop = await startShop({ packs: ['shop-app', kit.pack.slug], people });
+  try {
+    const { floor, config } = shop;
+    for (const name of Object.keys(people)) await floor.allowAhead(name);
+    const desk = await makePerson(shop, 'Desk', kit.layout);
+    const api = '/api/album?layout=' + kit.layout + '&action=library-';
+    const hire = { code: '001', name: 'Sam Rivera', department: 'Events', branch: 'North', email: 'sam@example.org', consent: true };
+    assert.ok((await desk.post(api + 'hire', hire)).ok);
+    const folder = join(shop.folder, 'Employees');
+    await mkdir(folder);
+    await copyFile(join(import.meta.dirname, '../../../app/page/practice-portrait.jpg'), join(folder, '001.jpg'));
+    const on = await signIn(device, shop.staff, floor.people.Desk.key, { name: 'Desk' });
+    on.setDefaultTimeout(15_000);
+    const press = (name) => on.getByRole('button', { name, exact: true }).click();
+    const yes = () => on.locator('dialog input[required][type=checkbox]').check();
+    const entry = async () => (await desk.post(api + 'directory', {})).profiles[0];
+    await press('Staff Directory');
+    await press('Add missing photos');
+    await on.getByLabel('Headshot folder').setInputFiles(folder);
+    await press('Preview headshots');
+    await on.getByLabel('Choose Sam Rivera · 001').check();
+    await yes();
+    await press('Check selected photos');
+    await press('Save selected profiles');
+    await on.getByText('Photo ready', { exact: true }).waitFor();
+    const staff = await entry();
+    assert.ok(staff.photo && staff.department === 'Events');
+    const one = 'winter-event', two = 'spring-event';
+    for (const album of [one, two]) {
+      await desk.run('start-photo-event', { tap: album, title: album });
+      assert.ok((await desk.post(api + 'enrol&album=' + album, { id: staff.id, seen: staff.seen, consent: true })).ok);
+    }
+    await desk.run('check-in-person', { tap: 'same-name', name: staff.name, album: one, consent: true });
+    await press('Manage Sam Rivera · 001');
+    await press('Start departure');
+    await on.getByLabel(one, { exact: true }).check();
+    await yes();
+    await press('Confirm departure');
+    await press('View former staff');
+    const left = await entry();
+    assert.ok(left.left && !left.photo && !left.email && !left.digest);
+    for (const dir of ['_profiles', '_profiles-previews']) assert.deepEqual(await readdir(join(config.pictures, kit.layout, dir)), []);
+    const events = async () => (await desk.post(api + 'events', { id: staff.id })).events.map(({ album }) => album);
+    assert.deepEqual(await events(), [two]);
+    assert.deepEqual((await desk.run('see-event-deliveries', { album: one })).people.map((p) => p.id), ['same-name']);
+    await press('Manage Sam Rivera · 001');
+    await press('Review departure');
+    await on.getByLabel(two, { exact: true }).check();
+    await yes();
+    await press('Withdraw selected');
+    await press('View former staff');
+    assert.deepEqual(await events(), []);
+    for (const album of [one, two]) assert.deepEqual(await readdir(join(config.pictures, kit.layout, album, 'people')), []);
+    assert.deepEqual(device.problems, []);
+  } catch (err) {
+    if (device.page) console.error(device.problems, (await device.page.locator('body').innerText()).slice(-1600));
+    throw err;
+  } finally { await device.end(); await shop.stop(); }
+});

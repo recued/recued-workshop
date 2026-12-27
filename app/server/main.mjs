@@ -43,7 +43,7 @@ const SHARED = ['shell.css', 'ui.js', 'steady.js', 'words.js', 'look.js', 'forma
 const PRACTICE = ['practice.js', 'practice-portrait.jpg', 'practice-wide.jpg'];
 const SETUP = [...PRACTICE, 'shell.css', 'ui.js', 'words.js', 'look.js', 'format.js', 'setup.html', 'setup.js', 'album-setup.js', 'icon.svg'];
 const STAFF = [...SHARED, 'index.html', 'app.js', 'store.js', 'things.js', 'send.js', 'camera.js', 'pictures.js', 'share.js', 'fill.js', 'setup.html', 'setup.js', 'album-setup.js', 'sw.js', 'icon.svg', 'app.webmanifest',
-  'blocks/library.js', 'blocks/roster.js', 'read-excel-file.min.js',
+  'blocks/library.js', 'blocks/library-ui.js', 'blocks/roster.js', 'blocks/directory.js', 'read-excel-file.min.js',
   ...PRACTICE, 'blocks/album.js', 'blocks/album-desk.js', 'blocks/collection.js', 'blocks/guest-review.js', 'blocks/board.js', 'blocks/number.js', 'blocks/page.js', 'blocks/form.js', 'blocks/checklist.js', 'blocks/lines.js', 'blocks/message.js', 'blocks/draft.js'];
 const CUSTOMER = [...SHARED, 'customer.html', 'customer.js', 'answers.js', 'icon.svg'];
 const withSetup = (names) => makeFiles(PAGE, names, { 'setup.html': (html) => html.replace('__COMMANDS__', JSON.stringify(commands)) },

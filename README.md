@@ -84,7 +84,9 @@ After installation, choose **Photographer** for camera imports, local face group
 [event checklist](industries/event-photos/README.md#event-checklist) on the computer running Workshop.
 If you have headshots, select **Use existing profile photos**. The organiser's [People Library](industries/event-photos/README.md#use-existing-headshots)
 can pair them with Excel, CSV or a Recued roster and check in just the guests who agreed to this event.
-Then scan the staff code with your phone.
+Scan your organiser code to open the app. In **People → [Staff Directory](industries/event-photos/README.md#staff-directory)** you can start a staff list
+before the first event, review spreadsheet changes and manage returns and departures. Only the owner can give or
+turn off Workshop access in **Setup → All settings → People and screens**.
 
 **From then on the app starts by itself** as soon as you sign in to this computer. When the page says so, you can close the window you
 started it in. Every phone stays signed in.

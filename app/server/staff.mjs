@@ -118,7 +118,7 @@ export const makeStaff = ({ shop, door, pictures, scans, matches, secrets, confi
       const layouts = shop.layoutsFor(me.person);
       // Library writes require the checked file and the server-derived guest id.
       if (recipe && layouts.some((one) => one.layout.screens.some((s) => s.block === 'album' &&
-        [s.addsProfile, s.replacesProfile, s.retiresProfile, s.enrols].includes(recipe)))) throw new Refused(403, { ok: false, why: 'off' });
+        [s.addsProfile, s.replacesProfile, s.retiresProfile, s.enrols, s.addsStaff, s.editsStaff, s.leavesStaff, s.returnsStaff].includes(recipe)))) throw new Refused(403, { ok: false, why: 'off' });
       const own = layouts.find((one) => one.id === layout)?.layout;
       const values = withLink(me.person, layout, recipe, args ?? {});
       const outcome = await run(me.person, recipe, own ? albumArgs(config, secrets, own, layout, recipe, values) : values, reads === true ? OPENED : TAP);

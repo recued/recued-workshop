@@ -219,6 +219,46 @@ const watch = async () => {
   }
 };
 
+/** Only the owner links or turns off an account. A departing employee may also have
+ *  accounts without a link, so the review keeps those visible for a manual check. */
+const staffAccess = (turnOff) => {
+  const review = button('Review staff access', () => does(review, '/staff-access', {}, ({ accounts }) =>
+    sheet('Review staff access', (close) => {
+      const entries = new Map(accounts.map((row) => [row.contract_id, row]));
+      const status = { active: 'Active employee', former: 'Former employee', removed: 'Profile removed', returned: 'Account predates return' };
+      const change = (person) => {
+        const code = h('input', { type: 'text', autocomplete: 'off', maxlength: 100 });
+        const match = h('div', { class: 'form' });
+        let number;
+        const lookup = button('Find employee', () => does(lookup, '/staff-link', () => {
+          number = code.value.trim(); match.replaceChildren(); return { contract_id: person.contract_id, code: number };
+        }, ({ employee }) => {
+          if (code.value.trim() !== number) return;
+          const link = button('Confirm link', () => does(link, '/staff-link', { contract_id: person.contract_id, code: employee.code, seen: employee.seen }, finish), { kind: 'main' });
+          match.replaceChildren(h('strong', {}, `${employee.name} · ${employee.code}`), h('p', { class: 'help' }, `Confirm this employee uses the “${person.name}” account. Permissions stay the same.`), link);
+        }));
+        code.addEventListener('input', () => match.replaceChildren());
+        const finish = async () => { dismiss(); close(); await load(); note('Account link updated.', 'success'); };
+        const unlink = button('Remove link', () => does(unlink, '/staff-link', { contract_id: person.contract_id, unlink: true }, finish), { kind: 'quiet' });
+        let dismiss;
+        return sheet(`Link account “${person.name}”`, (done) => {
+          dismiss = done;
+          return h('div', { class: 'form' }, field('employee-number', 'Employee number', code), lookup, match,
+            person.linked && h('div', {}, h('p', { class: 'help' }, 'Removing the link leaves Workshop access on.'), unlink));
+        });
+      };
+      return h('div', { class: 'form' }, h('p', { class: 'help' }, 'Link each account by employee number. Review former employees and accounts without a link. Only Turn off signs devices out.'),
+        h('ul', { class: 'people' }, state.people.filter((p) => state.kit.jobs.find((j) => j.id === p.job)?.as === 'phone').map((person) => {
+          const found = entries.get(person.contract_id);
+          return h('li', {}, h('span', {}, h('strong', {}, person.name), h('span', { class: 'help' }, jobOf(person.job)),
+            h('span', { class: found && found.status !== 'active' ? 'library-error' : 'help' }, found
+              ? [status[found.status], found.name, found.code].filter(Boolean).join(' · ') : 'No employee linked')),
+            h('div', { class: 'row' }, button(found ? 'Change link' : 'Link employee', () => change(person), { kind: 'quiet' }), turnOff(person, close)));
+        })));
+    })));
+  return review;
+};
+
 /** People and screens: who has a key, one more of them, a new code for a lost phone, and off for someone who left. */
 const jobOf = (id) => state.kit.jobs.find((job) => job.id === id)?.name ?? '';
 const people = () => {
@@ -226,11 +266,27 @@ const people = () => {
   const made = async () => { await load(); page.querySelector('.code')?.scrollIntoView({ block: 'start' }); };
   const add = button('Make their code', () => does(add, '/person', () => ({ name: name.value, job: jobs.find((one) => one.input.checked)?.job.id }), made), { kind: 'main' });
   name.addEventListener('keydown', (event) => { if (event.key === 'Enter') add.click(); });
+  const turnOff = (person, closeReview) => {
+    const off = button('Turn off', async () => {
+      if (await sheet(`Turn off “${person.name}”?`, (close) => [h('p', {}, 'Their phone is signed out. What they did stays in Recued.'),
+        h('div', { class: 'row end' }, button('Cancel', () => close(false)), button('Turn off', () => close(true), { kind: 'main' }))])) {
+        await does(off, '/off', { contract_id: person.contract_id }, () => { closeReview?.(); return load(); });
+      }
+    });
+    return off;
+  };
   return [
+    state.guide?.directory && staffAccess(turnOff),
     h('ul', { class: 'people' }, state.people.map((person) => {
       const again = button('New code', () => does(again, '/code', { contract_id: person.contract_id }, made));
-      const off = button('Turn off', async () => { if (await sheet(`Turn off “${person.name}”?`, (close) => [h('p', {}, 'Their phone is signed out. What they did stays in Recued.'), h('div', { class: 'row end' }, button('Cancel', () => close(false)), button('Turn off', () => close(true), { kind: 'main' }))])) await does(off, '/off', { contract_id: person.contract_id }, () => load()); });
-      return h('li', {}, h('span', {}, h('strong', {}, person.name), h('span', { class: 'help' }, jobOf(person.job))), h('div', { class: 'row' }, again, off));
+      const enable = button('Enable directory', async () => {
+        if (await sheet(`Enable for “${person.name}”?`, (close) => [
+          h('p', {}, 'Allow this organiser to use the People Library and Staff Directory, edit employee details and photos, review linked events and manage departures. This leaves account access with the owner.'),
+          h('div', { class: 'row end' }, button('Cancel', () => close(false)), button('Enable', () => close(true), { kind: 'main' }))])) {
+          await does(enable, '/staff-permission', { contract_id: person.contract_id, confirmed: true }, () => load());
+        }
+      });
+      return h('li', {}, h('span', {}, h('strong', {}, person.name), h('span', { class: 'help' }, jobOf(person.job))), h('div', { class: 'row' }, state.guide?.directory && person.job === state.kit.jobs[0].id && !person.directory && enable, again, turnOff(person)));
     })),
     group('Add someone', field('person-name', 'Their name, or the screen’s', name), h('div', { class: 'kits' }, jobs.map((one) => one.el)), h('div', { class: 'row' }, add)),
     h('p', { class: 'help' }, 'Never let two people share a code: it is what says who did something. For anything finer, open their contract in Recued and turn single recipes on or off.'),

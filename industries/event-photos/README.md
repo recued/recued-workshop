@@ -10,6 +10,57 @@ photos, identify the fictional guest and choose which photos to approve. The pre
 without Python, and closes without saving any records or sending anything. Use **Check again** in setup to test
 the actual scanner.
 
+## Staff Directory
+
+As organiser, choose **People → Staff Directory**. You can prepare the directory before creating an event
+or installing local matching. Other roles cannot open it. Workshop access is managed separately.
+
+**Upgrading from an earlier Workshop build** requires the Event Photos pack at version 2 in Recued and the
+updated layout. Recued checks the existing records during the update. Existing profiles appear under
+**Other profiles** until an organiser adds them to staff. Existing event check-ins stay as they are.
+After updating the pack, use **Setup → All settings → People and screens → Enable directory**
+for each existing organiser who should manage profiles. Reopen the app. A new pairing code alone keeps the old
+permissions. Check any custom layouts against [the album block](../../app/LAYOUT.md).
+
+### Prepare the list
+
+- **Add employee** takes a unique employee number and name. Email, department and branch are optional.
+  Save with permission. Use **Add headshot** when ready. **Add missing photos** pairs an entire folder by number,
+  such as `001.jpg` or `001 - Sam Rivera.jpg`. Select the people, confirm permission and review the checked photos.
+- For someone already in the People Library, choose **Other profiles → Manage → Add to staff**.
+  Confirm the number and identity first. Guests stay outside the staff list until explicitly added.
+- **Sync spreadsheet** previews the first worksheet of an Excel workbook or a CSV or TSV file.
+  Download the example in the app. Include **Employee number** (or **ID**) and **Name**. Keep leading zeros as
+  text. The number remains the same when somebody changes department or name. Blanks in optional fields keep the
+  current values. Use **Edit details** to deliberately clear one.
+- Review the differences and select additions and updates to apply. Check renamed employees, returning staff and
+  guest profiles individually. Check **complete active staff list** only when every active employee is included.
+  An incomplete list, duplicate numbers, retired IDs or invalid rows cannot trigger automatic departures.
+  Fix flagged rows to preview possible departures. **Apply selected changes** never marks anyone as former.
+  A stopped batch keeps the changes already made. Preview the file again to see what remains.
+- **New** includes people added to staff or reactivated within 30 days. **Refresh due** flags reusable photos
+  checked at least 365 days ago. This is a reminder in the directory. It sends no messages. Select a department
+  or branch to narrow any view. Use **Manage → Replace photo** for future check-ins.
+- At each event, open **People Library** and check in only the people who gave permission for that event.
+  Saving a profile or a spreadsheet never starts recognition or changes an existing delivery.
+
+### Departures and returns
+
+1. Under **Manage → Start departure**, review each active event linked to this employee number. Select the
+   events where matching and sharing should end, including closed events if necessary. Review separate selfie or
+   manual entries under **Delivery**. Names and email addresses are never used to infer that two entries are the same.
+2. **Confirm departure** clears the reusable headshot and email and keeps the employee number, name, department,
+   branch and dates. It marks the employee as former before withdrawing the selected event entries. Unselected
+   entries remain active. **Former → Manage → Review departure** lets you finish interrupted withdrawals.
+   Withdrawal closes the private link and can remove group pictures from other galleries. It cannot recall downloads.
+3. The owner opens **Setup → All settings → People and screens → Review staff access**. Use **Link employee**
+   to associate an account with an active employee number after checking the name. Review flagged accounts and
+   any unlinked accounts. Choose **Turn off** and confirm to sign out devices. Removing a link alone leaves access on.
+4. For a returning employee, choose **Former → Manage → Reactivate employee**. Confirm fresh permission,
+   add a new headshot, and review access with the owner. This restores no withdrawn events or revoked accounts.
+   **Remove permanently** deletes the directory details and retires the number, so it cannot be reactivated.
+   Existing event copies, separate rosters, backups and Recued history are independent.
+
 ## Use existing headshots
 
 Choose **Use existing profile photos** in setup. Install and turn on [local face matching](#local-face-matching)

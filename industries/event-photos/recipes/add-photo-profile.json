@@ -1,7 +1,7 @@
 {
   "recipe_id": "add-photo-profile",
   "chat_exposed": false,
-  "version": 1,
+  "version": 2,
   "ttl": 0,
   "metadata": {
     "name": "Keep a profile photo",
@@ -117,6 +117,11 @@
       "id": "needs_digest",
       "guard": "{{config.digest}} is_empty",
       "fail_reason": "Check this headshot first."
+    },
+    {
+      "id": "new_profile",
+      "guard": "{{config.seen}} not_equal 0",
+      "fail_reason": "This request was for an existing profile. Refresh the list first."
     },
     {
       "id": "before",

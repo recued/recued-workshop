@@ -1,0 +1,73 @@
+{
+  "recipe_id": "event-photos-upgrade-from-1",
+  "version": 1,
+  "chat_exposed": false,
+  "ttl": 0,
+  "metadata": {
+    "name": "Update Event Photos data from version 1",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/event-photos",
+    "description": "Use “Update Event Photos data from version 1” in Recued. Check existing profiles and events before adding the Staff Directory. Nobody joins staff automatically."
+  },
+  "variables": {},
+  "prefetch_steps": [],
+  "output": {
+    "render": []
+  },
+  "steps": [
+    {
+      "id": "verify_profile",
+      "op": "core.records.verify-migration",
+      "args": {
+        "kind": "profile",
+        "from_v": 1,
+        "new_v": 2
+      }
+    },
+    {
+      "id": "verify_occasion",
+      "op": "core.records.verify-migration",
+      "args": {
+        "kind": "occasion",
+        "from_v": 1,
+        "new_v": 2
+      }
+    },
+    {
+      "id": "verify_attendee",
+      "op": "core.records.verify-migration",
+      "args": {
+        "kind": "attendee",
+        "from_v": 1,
+        "new_v": 2
+      }
+    },
+    {
+      "id": "verify_picture",
+      "op": "core.records.verify-migration",
+      "args": {
+        "kind": "picture",
+        "from_v": 1,
+        "new_v": 2
+      }
+    },
+    {
+      "id": "verify_sender",
+      "op": "core.records.verify-migration",
+      "args": {
+        "kind": "sender",
+        "from_v": 1,
+        "new_v": 2
+      }
+    },
+    {
+      "id": "finish",
+      "op": "core.records.finalize-migration",
+      "args": {
+        "from_v": 1,
+        "new_v": 2
+      }
+    }
+  ]
+}

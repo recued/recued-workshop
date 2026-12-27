@@ -100,7 +100,7 @@ reads, `runs` the one it writes with. Name a recipe by its id, without its publi
 | `message` | One customer to write to or call, with the shop's message filled in | `from`, `runs` | `emails`, `carries` |
 | `offer` | The customer's own page, behind a link | `from`, `runs` | `asks`, `changes`, `times` |
 | `book` | The page where anybody books a time | `from`, `runs`, `groups` | `fields` |
-| `album` | People, picture review or personal delivery | `lists`, `from`, `view` | `creates`, `registers`, `changes`, `records`, `closes`, `reviews`, `dismisses`, `suggests`, `scans`, `savesScan`, `contacts`, `publishes`, `emails`, `library`, `profile`, `addsProfile`, `replacesProfile`, `retiresProfile`, `enrols`, `roster` |
+| `album` | People, picture review or personal delivery | `lists`, `from`, `view` | `creates`, `registers`, `changes`, `records`, `closes`, `reviews`, `dismisses`, `suggests`, `scans`, `savesScan`, `contacts`, `publishes`, `emails`, `library`, `profile`, `addsProfile`, `replacesProfile`, `retiresProfile`, `enrols`, `roster`, `directory`, `addsStaff`, `editsStaff`, `leavesStaff`, `returnsStaff`, `staffEvents` |
 | `signup` | An opt-in form behind a shared link | `from`, `runs` | |
 | `gallery` | Approved pictures behind a personal link | `from` | |
 | `number` | One big number for a wall | `from` | |
@@ -223,6 +223,10 @@ An `album` tab has one of three views. `lists` gives `albums` with an `id`, `tit
   revision and picture. `addsProfile`, `replacesProfile` and `retiresProfile` manage library records.
   `enrols` makes a separate attendee after permission for an open album. Only this event copy enters matching.
   `roster` is a separately granted read of active IDs, names and contacts for import.
+- `directory` reads staff and other profiles without an album. `addsStaff` saves an employee without a photo.
+  `editsStaff` records details, `leavesStaff` clears reusable references and `returnsStaff` requires new permission.
+  `staffEvents` lists albums and active attendee IDs. Workshop resolves only event IDs derived from the selected
+  profile and uses `contacts` to withdraw each selected check-in. Setup alone manages account links and revocation.
 - Local matching needs `records`, `scans` and `savesScan` on the same tab. Given the album, `scans` returns
   the revision `seen` and two lists of ids, `people` with active references and `photos` awaiting review.
   The server runs the fixed local command and gives `savesScan` the album id, revision, tap and a `scan` JSON

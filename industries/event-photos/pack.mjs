@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { ANSWER, BY, PUBLISHER, SHOP, canary, either, entity, fresh, guard, logged, notGone, object, operation, orElse, pack, pageOnly, person, recipe, refuse, staffOnly, sure, text } from '../../shared/parts.mjs';
 
-const SLUG = 'event-photos', VERSION = 1, HOME = `${PUBLISHER}.${SLUG}`;
+const SLUG = 'event-photos', VERSION = 2, HOME = `${PUBLISHER}.${SLUG}`;
 const op = (name) => `${HOME}.${name}`;
 const staff = [staffOnly('Open Event Photos with your own key.'), ...person];
 const looks = [staff[0], ...notGone];
@@ -14,7 +14,9 @@ const now = { id: 'now', transform: 'date_add', date: 'now', amount: 0, unit: 's
 const pk = ['id', 'pk', 'pii:external_id'], by = [['changed_by', 's8', 'pii:name'], ['changed_by_id', 's9', 'optional', 'pii:external_id'], ['last_tap', 's10', 'pii:external_id']];
 const entities = {
   profile: entity('profile', [pk, ['code', 's1', 'optional', 'pii:external_id'], ['name', 's2', 'optional', 'pii:name'], ['email', 's3', 'optional', 'pii:email'],
-    ['photo', 's4', 'optional', 'pii:external_id'], ['digest', 's5', 'optional', 'pii:external_id'], ['active', 'b1'], ['consented', 'dt1'], ...by]),
+    ['photo', 's4', 'optional', 'pii:external_id'], ['digest', 's5', 'optional', 'pii:external_id'], ['active', 'b1'], ['consented', 'dt1'],
+    ['department', 's6', 'optional', 'pii:content'], ['branch', 's7', 'optional', 'pii:content'],
+    ['staff_since', 'dt2', 'optional'], ['left_on', 'dt3', 'optional'], ...by]),
   occasion: entity('occasion', [pk, ['title', 's1', 'pii:content'], ['invite', 's2', 'pii:external_id'], ['open', 'b1'], ['source', 't1', 'pii:content'],
     ['scan', 't2', 'optional', 'pii:content'], ['scanned', 'dt1', 'optional'], ...by]),
   attendee: entity('attendee', [pk, ['album', 's1', 'pii:external_id'], ['name', 's2', 'pii:name'], ['email', 's3', 'optional', 'pii:email'], ['reference', 'b1'], ['active', 'b2'], ['consented', 'dt1'],
@@ -36,7 +38,10 @@ const allRows = (step, kind, filters) => sure({ ...fresh(step, op(`${kind}.searc
   `{{step.${step}.next_cursor}} is_not_empty`, 'There are too many records to show a complete list. Ask the organiser to start a new event.');
 const map = (id, array, expression) => ({ id, transform: 'map', array, expression });
 const answer = (value) => object('answer', value);
-const define = (id, name, description, variables, steps, more = {}) => recipe({ id, name, description, variables, steps, pack: SLUG, depends_on: [HOME, SHOP], chat_exposed: false, tags: ['shop', 'event', 'photos'], output: ANSWER, ...more });
+// A changed write pins the current records version. Keep unchanged reads on their original revision.
+const revised = new Set(['event-photos-layout', 'add-photo-profile', 'list-photo-profiles', 'read-photo-profile', 'enrol-photo-profile']);
+const define = (id, name, description, variables, steps, more = {}) => recipe({ id, name, description, variables, steps,
+  version: revised.has(id) || steps.some((step) => step.args?.expected_version) ? VERSION : 1, pack: SLUG, depends_on: [HOME, SHOP], chat_exposed: false, tags: ['shop', 'event', 'photos'], output: ANSWER, ...more });
 const event = sure(get('event', 'occasion', '{{config.album}}'), '{{step.event.record}} is_null', 'Choose an event first.');
 const open = guard('open', '{{step.event.record.open}} not_equal true', 'Check-in has closed for this event.');
 const needed = (field, message) => guard(`needs_${field}`, `{{config.${field}}} is_empty`, message);
@@ -61,29 +66,37 @@ const done = answer({ done: true, id: '{{step.saved.record.id}}' });
 
 // A library profile is never itself an attendee. Each event gets a separate
 // check-in, contact and picture. Replacing a profile cannot redirect a delivery.
+const profileFields = { id: '{{item.id}}', code: '{{item.code}}', name: '{{item.name}}', email: '{{item.email}}', photo: '{{item.photo}}', digest: '{{item.digest}}',
+  seen: '{{item._record.revision}}', department: '{{item.department}}', branch: '{{item.branch}}', since: '{{item.staff_since}}', left: '{{item.left_on}}', checked: '{{item.consented}}' };
 const library = define('list-photo-profiles', 'Open the People Library', 'Only for organisers. See reusable profiles and which guests have already joined or withdrawn from this event. This does not check anyone in.',
   { album }, [...staff, event, allRows('library', 'profile', { active: true }), allRows('joined', 'attendee', { album: '{{config.album}}' }),
-    map('profiles', '{{step.library.records}}', { id: '{{item.id}}', code: '{{item.code}}', name: '{{item.name}}', email: '{{item.email}}', photo: '{{item.photo}}', digest: '{{item.digest}}', seen: '{{item._record.revision}}' }),
+    { id: 'available', transform: 'filter', array: '{{step.library.records}}', field: 'left_on', operator: 'is_empty' },
+    map('profiles', '{{step.available}}', profileFields),
     map('guests', '{{step.joined.records}}', { id: '{{item.id}}', active: '{{item.active}}' }),
     allRows('retired', 'profile', { active: false }),
     { id: 'removed', transform: 'pluck', array: '{{step.retired.records}}', field: 'id' },
     answer({ profiles: '{{step.profiles}}', guests: '{{step.guests}}', removed: '{{step.removed}}', open: '{{step.event.record.open}}' })]);
 const profile = get('before', 'profile', '{{config.id}}');
 const inspect = define('read-photo-profile', 'Check a photo profile', 'Only for organisers. Check the current picture and revision before opening, replacing or using a library reference.',
-  { album, id, guest: string('Event guest id') }, [...staff, event, profile, get('guest', 'attendee', '{{config.guest}}'),
+  { album: string('Event id', true), id, guest: string('Event guest id', true) }, [...staff, { ...event, skip_when: '{{config.album}} is_empty' },
+    profile, { ...get('guest', 'attendee', '{{config.guest}}'), skip_when: '{{config.guest}} is_empty' },
     answer({ open: '{{step.event.record.open}}', active: '{{step.before.record.active}}', photo: '{{step.before.record.photo}}', digest: '{{step.before.record.digest}}',
+      code: '{{step.before.record.code}}', since: '{{step.before.record.staff_since}}', left: '{{step.before.record.left_on}}',
       seen: '{{step.before.record._record.revision}}', joined: '{{step.guest.record.id}}' })]);
 const permission = { type: 'boolean', label: 'Permission confirmed' };
 const allowed = guard('permission', '{{config.consent}} not_equal true', 'Confirm permission for this use first.');
 const profileEdit = { id, tap, seen: edit.seen, consent: permission };
+// Both creation routes use zero for a new entry. Never treat a request carrying an existing revision as a new profile.
+const creating = guard('new_profile', '{{config.seen}} not_equal 0', 'This request was for an existing profile. Refresh the list first.');
 const existing = [profile, guard('available', '{{step.before.record.active}} not_equal true', 'This profile is no longer available.'),
   guard('revision', '{{step.before.record._record.revision}} not_equal {{config.seen}}', 'This profile changed. Reopen the library to review it.')];
+const currentStaff = guard('still_here', '{{step.before.record.left_on}} is_not_empty', 'This employee has left. Reactivate them in Staff Directory first.');
 const saveProfile = (update) => define(update ? 'replace-photo-profile' : 'add-photo-profile', update ? 'Replace a profile photo' : 'Keep a profile photo',
   'Only for organisers. Keep a checked picture and contact for future events with permission. Each event still needs a separate agreement.',
   { ...profileEdit, code: string('Member ID'), name: string('Name'), email: string('Email', true), photo: string('Picture id'), digest: string('Fingerprint') },
   [...staff, allowed, needed('id', 'Choose a profile.'), needed('name', 'Enter a name.'), needed('code', 'Enter a member ID.'), needed('photo', 'Select a headshot.'), needed('digest', 'Check this headshot first.'),
-    ...(update ? [...existing, guard('same_code', '{{step.before.record.code}} not_equal {{config.code}}', 'Use the original member ID.')]
-      : [profile, guard('new_id', '{{step.before.record}} is_not_null', 'This ID is already in use or has been withdrawn. Check the library.')]),
+    ...(update ? [...existing, currentStaff, guard('same_code', '{{step.before.record.code}} not_equal {{config.code}}', 'Use the original member ID.')]
+      : [creating, profile, guard('new_id', '{{step.before.record}} is_not_null', 'This ID is already in use or has been withdrawn. Check the library.')]),
     fresh('same', op('profile.search'), { filters: { active: true, digest: '{{config.digest}}' }, limit: 1 }),
     refuse('duplicate', 'Another profile already uses this photo.', '{{step.same.records.0.id}} is_not_empty', '{{step.same.records.0.id}} not_equal {{config.id}}'),
     now, object('details', { ...who, code: '{{config.code}}', name: '{{config.name}}', email: '{{config.email}}', photo: '{{config.photo}}', digest: '{{config.digest}}', active: true, consented: '{{step.now}}' }),
@@ -91,12 +104,49 @@ const saveProfile = (update) => define(update ? 'replace-photo-profile' : 'add-p
       : { id: 'saved', op: op('profile.create'), args: { id: '{{config.id}}', values: '{{step.details}}' } },
     touch('profile', update ? 'Replaced a profile photo' : 'Added a profile to the library'), done]);
 const retire = define('retire-photo-profile', 'Remove a library profile', 'Only for organisers. Stop future use of this profile and remove its library photo and contact. Event copies have their own withdrawal.',
-  profileEdit, [...staff, allowed, ...existing, ...change('profile', { active: false }, 'Removed a library profile', ['code', 'name', 'email', 'photo', 'digest'])]);
+  profileEdit, [...staff, allowed, ...existing, ...change('profile', { active: false }, 'Removed a library profile', ['code', 'name', 'email', 'photo', 'digest', 'department', 'branch', 'staff_since', 'left_on'])]);
 const enrol = define('enrol-photo-profile', 'Check in from the library', 'Only for organisers. With permission for this event, copy one current profile into its guest list. Never reopen a withdrawn check-in or approve any pictures.',
-  { ...profileEdit, album }, [...staff, allowed, ...existing, event, open, needed('tap', 'Choose a check-in id.'),
+  { ...profileEdit, album }, [...staff, allowed, ...existing, currentStaff,
+    guard('portrait', '{{step.before.record.photo}} is_empty', 'Add a checked headshot before check-in.'), event, open, needed('tap', 'Choose a check-in id.'),
     sure(get('prior', 'attendee', '{{config.tap}}'), '{{step.prior.record}} is_not_null', 'This person has already joined or withdrawn. Refresh the event.'),
     now, create('attendee', { album: '{{config.album}}', name: '{{step.before.record.name}}', email: '{{step.before.record.email}}', active: true, reference: true, consented: '{{step.now}}' }),
     touch('attendee', 'Checked in from the library'), done]);
+
+// A staff record can start without a photo. A departure keeps its stable number
+// for a deliberate return. A removed library ID can never be reused.
+// Reads without a selection can run on first open. Until the organiser has
+// set up their phone, return a setup prompt before reading any private rows.
+const directoryRead = [...looks, object('refused', { done: false, why: 'setup', say: 'Finish setting up your phone to open the staff directory.' },
+  { skip_when: '{{step.person.record.status}} equal here', stop_when: '{{step.person.record.status}} not_equal here' })];
+const directory = define('list-photo-staff', 'Open Staff Directory', 'Only organisers can see staff and former employees. Other profiles can be added to staff after review.', {},
+  [...directoryRead, allRows('library', 'profile', { active: true }), map('profiles', '{{step.library.records}}', profileFields),
+    allRows('retired', 'profile', { active: false }), { id: 'removed', transform: 'pluck', array: '{{step.retired.records}}', field: 'id' },
+    answer({ profiles: '{{step.profiles}}', removed: '{{step.removed}}' })]);
+const staffDetails = { ...profileEdit, code: string('Employee number'), name: string('Name'), email: string('Email', true),
+  department: string('Department', true), branch: string('Branch', true) };
+const values = { code: '{{config.code}}', name: '{{config.name}}', email: '{{config.email}}', department: '{{config.department}}', branch: '{{config.branch}}' };
+const given = [allowed, needed('id', 'Choose a profile.'), needed('code', 'Enter an employee number.'), needed('name', 'Enter a name.')];
+const sameNumber = guard('same_number', '{{step.before.record.code}} not_equal {{config.code}}', 'Use the original employee number.');
+const employee = guard('employee', '{{step.before.record.staff_since}} is_empty', 'This profile is not on staff.');
+const addStaff = define('add-photo-staff', 'Add an employee', 'Keep a staff entry without a headshot. This grants no app access and checks nobody in.',
+  staffDetails, [...staff, ...given, creating, profile, guard('unused', '{{step.before.record}} is_not_null', 'This number is already in use or retired. Refresh the directory.'), now,
+    { id: 'saved', op: op('profile.create'), args: { id: '{{config.id}}', values: { ...who, ...values, active: true, staff_since: '{{step.now}}', consented: '{{step.now}}' } } },
+    touch('profile', 'Added an employee'), done]);
+const editStaff = define('edit-photo-staff', 'Save employee details', 'Add a profile to staff or change their details for future events. Existing check-ins and links stay as they were.',
+  staffDetails, [...staff, ...given, ...existing, currentStaff, sameNumber, now, orElse('since', '{{step.before.record.staff_since}}', '{{step.now}}'),
+    ...change('profile', { ...values, staff_since: '{{step.since}}' }, 'Saved employee details')]);
+const leaveStaff = define('leave-photo-staff', 'Mark an employee as former', 'Stop future use and remove the library headshot and email. Event withdrawals and app access need separate review.',
+  profileEdit, [...staff, allowed, ...existing, employee, currentStaff, now,
+    ...change('profile', { left_on: '{{step.now}}' }, 'Marked an employee as former', ['photo', 'digest', 'email'])]);
+const returnStaff = define('return-photo-staff', 'Reactivate an employee', 'Return an employee to the directory with fresh permission. This restores no headshots, event check-ins or app access.',
+  staffDetails, [...staff, ...given, ...existing, employee, sameNumber, guard('absent', '{{step.before.record.left_on}} is_empty', 'This employee is already active.'), now,
+    ...change('profile', { ...values, staff_since: '{{step.now}}', consented: '{{step.now}}' }, 'Reactivated an employee', ['left_on'])]);
+// Workshop recognises its event-specific IDs, including ones made before the
+// directory existed. No matching by display name or shared email address.
+const staffEvents = define('photo-staff-events', 'Review linked check-ins', 'Only organisers can review active check-ins across events before withdrawing an employee.', {},
+  [...directoryRead, allRows('events', 'occasion', {}), map('albums', '{{step.events.records}}', { id: '{{item.id}}', title: '{{item.title}}' }),
+    allRows('active', 'attendee', { active: true }), map('guests', '{{step.active.records}}', { id: '{{item.id}}', album: '{{item.album}}', seen: '{{item._record.revision}}' }),
+    answer({ albums: '{{step.albums}}', guests: '{{step.guests}}' })]);
 
 const start = define('start-photo-event', 'Start a photo event', 'Only for the organiser in the shop app. Start a guest list and a separate folder of pictures, with a check-in link for this event alone.',
   { tap, title: string('Event name'), link, source: string('Picture folder') }, [...staff, needed('title', 'Give the event a name.'), needed('tap', 'Choose a new event id.'), needed('link', 'This event needs a check-in link.'),
@@ -242,11 +292,25 @@ const email = define('email-event-photos', 'Email a private photo link', 'Only f
 
 export const LAYOUT = JSON.parse(readFileSync(new URL('./layout.json', import.meta.url), 'utf8'));
 const layoutRecipe = define('event-photos-layout', 'Event Photos layout', 'Read the screens, words and colours of Event Photos in the shop app before making your own changes to them.', {}, [answer(LAYOUT)], { depends_on: [HOME] });
+// Version 2 adds optional profile fields only. Verify each existing kind before
+// promotion, leaving all guest profiles, event links and consent dates intact.
+// Only the Records installer can run this hidden migration.
+const fromOne = { from_v: 1, new_v: 2 };
+const upgrade = {
+  recipe_id: 'event-photos-upgrade-from-1', version: 1, chat_exposed: false, ttl: 0,
+  metadata: { name: 'Update Event Photos data from version 1', author: PUBLISHER, supported_platforms: [], recipe_bundle: `${PUBLISHER}/${SLUG}`,
+    description: 'Use “Update Event Photos data from version 1” in Recued. Check existing profiles and events before adding the Staff Directory. Nobody joins staff automatically.' },
+  variables: {}, prefetch_steps: [], output: { render: [] },
+  steps: [
+    ...['profile', 'occasion', 'attendee', 'picture', 'sender'].map((kind) => ({ id: `verify_${kind}`, op: 'core.records.verify-migration', args: { kind, ...fromOne } })),
+    { id: 'finish', op: 'core.records.finalize-migration', args: fromOne },
+  ],
+};
 export const recipes = [canary(SLUG), layoutRecipe, start, close, list, wall, openJoin, checkIn(true), checkIn(false), mark, contact, desk(false), desk(true), add, review, dismiss, scan, saveScan, share, gallery, sender, email,
-  library, inspect, saveProfile(false), saveProfile(true), retire, enrol];
+  library, inspect, saveProfile(false), saveProfile(true), retire, enrol, directory, addStaff, editStaff, leaveStaff, returnStaff, staffEvents, upgrade];
 export const manifest = pack({
   slug: SLUG, name: 'Event Photos', version: VERSION, tags: ['event', 'photography', 'shop', 'staff', 'workflow'],
   description: 'Use Event Photos in Recued with the shop app to check in guests who opt in, see who needs another shot, review names and captions and give each guest a private link to approved pictures. Only organisers can share or email a link.',
   dependencies: [{ type: 'pack', slug: 'shop-app', min_version: 1 }], requires: ['mail_send'], entities, operations,
-  recipes: recipes.map(({ recipe_id, version }) => ({ recipe_id, version, visible: ![layoutRecipe.recipe_id, recipes[0].recipe_id].includes(recipe_id) })),
+  recipes: recipes.map(({ recipe_id, version }) => ({ recipe_id, version, visible: ![layoutRecipe.recipe_id, recipes[0].recipe_id, upgrade.recipe_id].includes(recipe_id) })),
 });

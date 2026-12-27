@@ -1,7 +1,7 @@
 {
   "recipe_id": "replace-photo-profile",
   "chat_exposed": false,
-  "version": 1,
+  "version": 2,
   "ttl": 0,
   "metadata": {
     "name": "Replace a profile photo",
@@ -137,6 +137,11 @@
       "fail_reason": "This profile changed. Reopen the library to review it."
     },
     {
+      "id": "still_here",
+      "guard": "{{step.before.record.left_on}} is_not_empty",
+      "fail_reason": "This employee has left. Reactivate them in Staff Directory first."
+    },
+    {
       "id": "same_code",
       "guard": "{{step.before.record.code}} not_equal {{config.code}}",
       "fail_reason": "Use the original member ID."
@@ -193,7 +198,7 @@
       "op": "recued-workshop.event-photos.profile.update",
       "args": {
         "id": "{{config.id}}",
-        "expected_version": 1,
+        "expected_version": 2,
         "expected_revision": "{{config.seen}}",
         "set": "{{step.details}}"
       }

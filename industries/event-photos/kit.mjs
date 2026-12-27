@@ -1,7 +1,8 @@
 const common = ['set-up-shop-phone', 'list-photo-events', 'see-event-coverage', 'mark-photo-needed'];
 const camera = [...common, 'add-event-photo'];
 const review = [...common, 'review-event-photo', 'dismiss-event-match'];
-const library = ['list-photo-profiles', 'read-photo-profile', 'add-photo-profile', 'replace-photo-profile', 'retire-photo-profile', 'enrol-photo-profile'];
+const library = ['list-photo-profiles', 'read-photo-profile', 'add-photo-profile', 'replace-photo-profile', 'retire-photo-profile', 'enrol-photo-profile',
+  'list-photo-staff', 'add-photo-staff', 'edit-photo-staff', 'leave-photo-staff', 'return-photo-staff', 'photo-staff-events'];
 const adapter = {
   pack: 'event-photos-matches',
   brings: {
@@ -14,10 +15,10 @@ const adapter = {
 
 export default {
   name: 'Event Photos', pack: 'event-photos',
-  guide: { scan: 'scan-event-photos', mail: 'email-event-photos', mailbox: 'event-photo-mailbox' },
+  guide: { directory: { recipes: library, entity: 'profile' }, scan: 'scan-event-photos', mail: 'email-event-photos', mailbox: 'event-photo-mailbox' },
   for: 'A photographer and a team making sure everyone at an event gets a good picture and their own private link.',
   jobs: [
-    { id: 'organiser', name: 'Organiser', says: 'Starts events, checks people in, verifies contacts and shares approved photos. Can also take and review photos.',
+    { id: 'organiser', name: 'Organiser', says: 'Starts events, manages staff profiles, checks people in and shares approved photos. Can also take and review photos.',
       recipes: [...camera, ...library, 'review-event-photo', 'dismiss-event-match', 'start-photo-event', 'close-photo-check-in', 'check-in-person', 'see-event-deliveries', 'change-event-contact', 'share-event-photos'] },
     { id: 'photographer', name: 'Photographer', says: 'Sees who still needs a photo, marks retakes, takes and imports photos.', recipes: camera },
     { id: 'reviewer', name: 'Reviewer', says: 'Checks suggested names, edits captions, flags retakes and approves or holds pictures.', recipes: review },

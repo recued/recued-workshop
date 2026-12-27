@@ -10,7 +10,7 @@ import { DEFAULTS, configFile, saver, writeConfig } from './config.mjs';
 import { Refused, askedHere, isPrivate, isThisComputer, json, jsonOf, makeLimit } from './http.mjs';
 import { checkCameraFolder, pickCameraFolder } from './camera-folder.mjs';
 import { makeFaceRuntime } from './face-runtime.mjs';
-import { install, letOut, letRun, makeKey, newKey, prepare, stopRun, turnOff, unlessEnded } from './install.mjs';
+import { install, letOut, letRun, makeKey, newKey, prepare, savedNow, stopRun, turnOff, unlessEnded } from './install.mjs';
 import { addressHere } from './network.mjs';
 import { exactly } from './listener.mjs';
 import { OwnerError, pairOwner, whyOf } from './owner.mjs';
@@ -19,6 +19,7 @@ import { codeFrom, findRecued } from './recued.mjs';
 import { makeSecrets, same } from './secrets.mjs';
 import { makeStandIns } from './stand-ins.mjs';
 import { makeUnfinished } from './unfinished.mjs';
+import { normalCode } from '../page/blocks/roster.js';
 import { makeYours } from './yours.mjs';
 
 /** How long the page stays open when nobody touches it. */
@@ -149,7 +150,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
           await begin(writeConfig({
             ...DEFAULTS, recued: one.url, industry: kit.id, board_key: screens.key, page_key: customers?.key ?? '',
             contracts: { screens: screens.contract_id, ...(customers ? { customers: customers.contract_id } : {}) },
-            people: [{ name: 'Owner', job: kit.jobs[0].id, contract_id: you.contract_id }],
+            people: [{ name: 'Owner', job: kit.jobs[0].id, contract_id: you.contract_id, ...(kit.guide?.directory && { directory: true }) }],
             pictures, ...doorAt(network, ports.staff), customer_url: '', customer_listen: { host: '127.0.0.1', port: ports.customer },
           }, file));
         } catch (error) { rmSync(file, { force: true }); throw error; }
@@ -190,6 +191,14 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
     if (!kit.guide) throw new OwnerError('industry');
     return kit;
   };
+  // Only the setup session can associate a Workshop contract with an employee.
+  // Keep the opaque record id and the start of this employment, never a name match.
+  const directoryKit = () => {
+    const kit = guided();
+    if (!kit.guide.directory) throw new OwnerError('industry');
+    return kit;
+  };
+  const updatePerson = (person, fields) => save({ people: settings.current.people.map((p) => p === person ? { ...p, ...fields } : p) });
   const guideOf = (one, kit) => {
     const source = attached || settings.current.camera_folder;
     return { ...kit.guide, mailbox: kit.asks.findIndex((ask) => ask.recipe === kit.guide.mailbox),
@@ -205,11 +214,47 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
     if (settings.current === null) { const network = await address(); return { ...always, kits: kits.map(planOf), pictures, network: network === null ? null : `http://${network}:${ports.staff}` }; }
     const { people = [], staff_url, customer_url, staff_listen, customer_listen } = settings.current;
     return { ...always, device: shownNow(one), installed: true, moved: await movedTo(), moving: one.moving, ...(kit ? { kit: planOf(kit), goes: goes() } : {}), staff_url, customer_url, named: await named?.now(), ports: { staff: staff_listen.port, customer: customer_listen.port },
-      people: people.map(({ name, job, contract_id }) => ({ name, job, contract_id })),
+      people: people.map(({ name, job, contract_id, employee, directory }) => ({ name, job, contract_id,
+        ...(kit?.guide?.directory && { linked: !!employee, directory: !!directory }) })),
       ...(kit?.guide ? { guide: guideOf(one, kit) } : {}),
       ...(kit ? { ...await yours.about(), extras: kit.extras.map((extra) => ({ recipe: extra.recipe, name: extra.name, needs: extra.needs, jobs: extra.jobs, ...putBy(kit, extra), on: extrasOn().includes(extra.recipe), half: halfway().includes(extra.recipe) })) } : {}) };
   };
   const api = {
+    'POST /api/setup/staff-access': async (one) => {
+      const kit = directoryKit(), accounts = [];
+      for (const { contract_id, employee, employeeSince } of settings.current.people) {
+        if (!employee) continue;
+        const record = await savedNow(await ownerOf(one), kit, { entity: kit.guide.directory.entity, id: employee });
+        const status = !record?.active || !record.staff_since ? 'removed' : record.left_on ? 'former'
+          : employeeSince !== record.staff_since ? 'returned' : 'active';
+        accounts.push({ contract_id, status, code: record?.code, name: record?.name });
+      }
+      return { accounts };
+    },
+    'POST /api/setup/staff-link': async (one, { contract_id, code, seen, unlink }) => {
+      const kit = directoryKit(), person = personAt(contract_id);
+      if (kit.jobs.find((job) => job.id === person.job)?.as !== 'phone') throw new OwnerError('job');
+      if (unlink === true) { updatePerson(person, { employee: undefined, employeeSince: undefined }); return {}; }
+      if (typeof code !== 'string' || !code.trim() || code.length > 100) throw new OwnerError('said', 'Enter an employee number.');
+      const employee = makeSecrets(settings.current.secret).thingFor(kit.layout, 'profile/' + normalCode(code));
+      const record = await savedNow(await ownerOf(one), kit, { entity: kit.guide.directory.entity, id: employee });
+      if (!record?.active || record.left_on || !record.staff_since || normalCode(record.code) !== normalCode(code)) throw new OwnerError('said', 'No active employee has that number. Check Staff Directory.');
+      if (seen === undefined) return { employee: { name: record.name, code: record.code, seen: record._record.revision } };
+      if (!Number.isSafeInteger(seen) || seen !== record._record.revision) throw new OwnerError('said', 'This employee changed. Check their number again.');
+      updatePerson(person, { employee, employeeSince: record.staff_since });
+      return {};
+    },
+    'POST /api/setup/staff-permission': async (one, { contract_id, confirmed }) => {
+      const kit = directoryKit(), person = personAt(contract_id);
+      if (person.job !== kit.jobs[0].id || confirmed !== true) throw new OwnerError('job');
+      const owner = await ownerOf(one), { installed_versions = [] } = await owner.call('packs.list');
+      const pack = installed_versions.find((p) => p.slug === kit.pack.slug && p.publisher === kit.publisher);
+      if (!pack || pack.version !== kit.pack.version) throw new OwnerError('said', `Update ${kit.pack.name} to version ${kit.pack.version} in Recued first.`);
+      await letRun(owner, contract_id, { recipes: kit.guide.directory.recipes, publisher: kit.publisher });
+      updatePerson(person, { directory: true });
+      await shop()?.readLayouts(); shop()?.recheck();
+      return {};
+    },
     // Preferences shape the checklist only. The owner still sees and agrees to each
     // permission, address and download separately, through the existing setup session.
     'POST /api/setup/guide': async (_one, { capture, signup, delivery }) => {
@@ -273,7 +318,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
       if (people.some((person) => person.name.toLowerCase() === called.toLowerCase())) throw new OwnerError('taken');
       const { key, contract_id } = await orNothing(one, async () => {
         const made = await makeKey(await ownerOf(one), { name: called, ...mayOf(kit, job), publisher: kit.publisher }, making(one));
-        save({ people: [...people, { name: called, job: job.id, contract_id: made.contract_id }] }); return made;
+        save({ people: [...people, { name: called, job: job.id, contract_id: made.contract_id, ...(kit.guide?.directory && job === kit.jobs[0] && { directory: true }) }] }); return made;
       });
       unfinished.drop([contract_id]); await codeFor(one, key, called, job.as); return {};
     },
