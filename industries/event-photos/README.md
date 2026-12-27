@@ -158,7 +158,7 @@ data and try delivery to yourself. The checklist doesn't send a test email.
 
 ## Try it from source
 
-The preview needs the [full Recued development checkout](../../README.md#for-developers) and its dependencies.
+The preview needs the [full Recued development checkout](../../shared/DEVELOPMENT.md) and its dependencies.
 It looks for `recued-dev` beside the Workshop folder, or you can set `RECUED_SOURCE` to its location.
 
 For a real scan, set up [local face matching](#local-face-matching) first. Run `npm run preview:photos` in the
@@ -180,7 +180,7 @@ folder always points to the sample. Press Enter in the terminal to discard the p
 2. Under **People**, press **New event**. Each event has its own guest list, pictures and check-in link.
    Use the selector at the top to switch events. **Close check-in** stops new signups and leaves review and delivery open.
 3. Use **Add person** for a guest who agrees in person. To let guests check themselves in, set up
-   [a customer address](../../README.md#an-address-for-your-customers) and show **Guest check-in**. The QR code
+   [a customer address](../../app/SETUP.md#an-address-for-your-customers) and show **Guest check-in**. The QR code
    opens a blank form for a name, email, selfie and opt-in. Guests can decline by leaving the form. A staff member
    can check in someone without a selfie for manual review. Check identity and contact details in person before sharing.
 4. Shoot normally with the camera. Choose **Import folder** on a computer and confirm the event and photo count.
@@ -319,7 +319,7 @@ excludes pictures tagged with that person from everyone else's links. Hold any o
 
 The organiser controls the computer and the original files. Withdrawal cannot recall downloaded copies. It leaves
 the event records, scan history, original event pictures and any backups in place. Set a retention policy for those
-copies and the Photo Attribution roster. Back up the [pictures folder](../../README.md#pictures) separately from
+copies and the Photo Attribution roster. Back up the [pictures folder](../../app/SETUP.md#pictures) separately from
 Recued. Use HTTPS for staff and customer pages.
 
 ## Development
@@ -334,4 +334,4 @@ node --test "industries/event-photos/test/*.test.mjs"
 
 The guest review test uses the Workshop Python environment. Set `WORKSHOP_FACE_RECOGNITION` to the full command
 path in that environment to also exercise real matching in the camera folder test.
-The [Workshop testing notes](../../README.md#for-developers) describe the Recued source checkout used by the tests.
+The [Workshop testing notes](../../shared/DEVELOPMENT.md) describe the Recued source checkout used by the tests.

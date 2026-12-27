@@ -9,7 +9,7 @@ The records and the public form are in Recued's own **Queue Desk** pack. **Queue
 with it from the app.
 
 The install makes one line, “General”, and one counter, “Counter 1”, so there is a number to give on the first day. Add the others on
-the [setup page](../../README.md#open-setup-again-start-or-stop).
+the [setup page](../../app/SETUP.md#open-setup-again-start-or-stop).
 
 ## What is here
 

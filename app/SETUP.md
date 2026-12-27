@@ -1,0 +1,303 @@
+# Workshop setup and troubleshooting
+
+[Back to the three apps](../README.md) · [Start or stop](#open-setup-again-start-or-stop) · [Staff access](#people-and-screens) · [Customer links](#an-address-for-your-customers) · [Backups](#pictures)
+
+## Open Workshop for the first time
+
+Choose **one** way to open Workshop. If you already have a desktop ZIP, you can skip the command-line instructions.
+
+### With a desktop ZIP
+
+1. Extract the whole **Recued Workshop** folder to a place where you can keep it. Keep the files together.
+2. Double-click **Open Workshop**. Leave the window open until Workshop tells you that you can close it.
+3. Follow the [browser steps](#in-the-browser).
+
+The Windows and Mac desktop ZIPs are unsigned previews. They include Node.js 24.x and the files Workshop
+needs to open. Recued is a separate installation. A source ZIP from GitHub has no **Open Workshop** launcher.
+
+### Windows
+
+If you have the desktop ZIP, follow [the double-click instructions](#with-a-desktop-zip) instead.
+
+Open **Windows PowerShell 5.1** or **PowerShell 7** in the account that will run Workshop.
+If you have a Workshop folder containing `install.ps1`, open PowerShell in that folder and run `.\install.ps1`.
+
+If you’re getting Workshop directly from GitHub, check that [the project’s main branch](https://github.com/recued/recued-workshop)
+includes `install.ps1`. The following command downloads and runs that installer from `main`.
+
+```powershell
+Invoke-RestMethod https://raw.githubusercontent.com/recued/recued-workshop/main/install.ps1 | Invoke-Expression
+```
+
+The installer puts Workshop in `%LOCALAPPDATA%\Recued Workshop` and opens the setup page.
+It looks for Node.js 24.x with npm. If needed, it downloads and checks a private copy for Workshop
+on x64 or ARM64. It leaves other programs’ Node.js, your PATH and PowerShell’s execution policy alone.
+
+### Mac and Linux
+
+On a Mac with the desktop ZIP, use [Open Workshop](#with-a-desktop-zip).
+
+1. On [Workshop’s GitHub page](https://github.com/recued/recued-workshop), choose **Code → Download ZIP** and extract the folder.
+2. Install [Node.js 24.x](https://nodejs.org/dist/latest-v24.x/) with npm. Workshop needs its own copy even if you have Recued.
+3. Open a terminal in the extracted folder containing `package.json` and run the following two commands.
+
+```sh
+npm install
+npm start
+```
+
+### In the browser
+
+If the page doesn’t open, use the link in the window that started Workshop. It works once on this computer
+for ten minutes. Keep it private. If it expires, [open setup again](#open-setup-again-start-or-stop).
+
+**Just looking around?** Choose **Event Photos → Try a practice event**.
+[Walk through the example](../README.md#try-a-practice-event) without connecting to Recued.
+
+**Ready to install an app?** Start [Recued](https://recued.com) 26.12.26 or newer, complete its first-time setup
+and leave it running. If it runs elsewhere, [connect to that computer](#recued-on-another-computer).
+
+1. Choose the app and read **What the press does**. The page lists the permissions for you, the screens
+   and any customer pages. Each listed action can run without asking you again.
+2. Select the install button for the app you chose, such as **Install Queue Desk**. Workshop gets the required
+   packs from [Recued’s marketplace](https://recued.com/publishers/recued-workshop). The matching versions
+   must be available there. If setup asks you to update an existing pack, update it in Recued and retry.
+3. Workshop prepares the starting settings and access codes. Where available, it makes the staff app
+   reachable on your network and starts it when you sign in. Use a [private staff network](#who-can-reach-it).
+4. Select **Open it on this computer** or scan your code with your phone’s camera. Keep your code to yourself.
+   Use [People and screens](#people-and-screens) to give other people access.
+
+If setup stops halfway, follow the message and try again. Workshop turns off the keys it just made, as soon
+as Recued answers. Setup lists any that are still active. Installed packs and starting settings stay in place.
+
+### Your first task
+
+- **[Auto Repair](../industries/auto-repair/README.md)** starts with weekday booking times and five services.
+  Check the hours and enter your shop’s rates before the first booking or quotation.
+- **[Queue Desk](../industries/queue-desk/README.md)** starts with **General** and **Counter 1**.
+  Give someone a number and call it. Add more lines or counters when needed.
+- **[Event Photos](../industries/event-photos/README.md)** offers **Photographer** for camera imports and guest ZIPs,
+  **Live event** for selfie check-in, and **In-house** for staff phones. Choose a starting point, adjust the answers
+  and select **Check my setup**. Follow the [event checklist](../industries/event-photos/README.md#event-checklist).
+  Already have headshots? Choose **Use existing profile photos**. Review the
+  [People Library](../industries/event-photos/README.md#use-existing-headshots) and check in only people who agreed
+  to this event. You can prepare the [Staff Directory](../industries/event-photos/README.md#staff-directory)
+  before creating an event.
+
+## Open setup again, start or stop
+
+With the desktop ZIP, double-click **Open Workshop** to start it or change settings.
+**Stop Workshop** takes staff and customer pages offline.
+
+For a source installation, use a terminal in the app’s folder. If you used the Windows installer, open PowerShell
+and go to the installed folder first.
+
+```powershell
+Set-Location -LiteralPath "$env:LOCALAPPDATA\Recued Workshop"
+```
+
+| You want to | Windows PowerShell | Mac or Linux |
+| --- | --- | --- |
+| Open setup | `.\workshop.cmd setup` | `npm run setup` |
+| Start the app | `.\workshop.cmd start` | `npm start` |
+| Stop the app | `.\workshop.cmd stop` | `npm stop` |
+
+**Close the setup** ends your setup session. People already signed in can keep working.
+Closing the browser window alone leaves the setup session active for up to 15 minutes after your last action.
+While connected, it appears as **Workshop setup** under **Settings → Devices** in Recued. If Recued could
+not confirm that the session ended, check there and revoke **Workshop setup** if it still appears.
+
+## People and screens
+
+Open setup and find **People and screens** under **Make it yours** or **All settings**.
+
+- **Add someone.** Choose their role and make a code. Show it only to them. Use a separate code for each
+  person and wall screen. A shared counter tablet records work under one identity.
+- **Finish pairing.** The code lasts 15 minutes. **Done** or **Close the setup** ends it sooner.
+  On an iPhone, opening the app from the Home Screen uses separate storage from Safari. Pair that copy too.
+- **Lost phone.** Use **New code** to sign out devices using the old code and pair the replacement.
+- **Someone left.** Select **Turn off** and confirm. In Event Photos, marking an employee as former
+  and turning off their Workshop access are [separate steps](../industries/event-photos/README.md#departures-and-returns).
+
+For finer control, open the person’s contract in Recued and turn individual actions, called recipes, on or off.
+The AI in your Recued can also use the installed packs. Change that under **Contracts**.
+After a pack update, Recued may ask whether its recipes can keep running without asking each time.
+Until you answer, the next use of each action may wait for your approval.
+
+## Make it yours
+
+Use **Name, colour and logo** to change the top of every page. For a different workflow, open **Words, stages and lists**.
+Describe your changes, copy the instructions into an AI chat and paste its answer back. Workshop creates a private draft.
+Preview the screens with sample data before publishing. You can restore the previous version.
+
+[The layout guide](LAYOUT.md) explains how to make changes by hand. If the new layout needs more permissions,
+setup lists them for your approval.
+
+Optional features have their own settings. For email, choose a mailbox already set up in Recued.
+For invoices in QuickBooks or Xero, connect the relevant service in Recued first.
+
+## Starting by itself
+
+When available, **Starts by itself** lets Workshop run when you sign in to the account that installed it.
+The switch shows whether the last attempt worked. Keep the computer on while people use the app.
+
+| Computer | What to check |
+| --- | --- |
+| Mac | Background items can appear as “Node.js Foundation” or “node”. Workshop may need permission to open its folder in Documents, Desktop or Downloads, or to find Recued on your network. |
+| Windows | Look for **Recued Workshop** in the Startup folder. |
+| Linux | Check `systemctl --user status recued-workshop`. For a computer without an interactive sign-in, `sudo loginctl enable-linger $USER` allows the service to start at boot. Without systemd, keep the window open. |
+
+- **Update a Windows installation.** Stop Workshop and run the installer again from outside the installed folder.
+  It keeps the old folder beside the new one and tells you where. Your settings stay in your account.
+- **Update from source.** After updating the files, run `npm install` and `npm start`.
+- **Moved Workshop or changed Node.js?** Start the app once from its new location. Turn off automatic startup
+  before deleting the folder.
+- Look in `app.log` beside the settings for messages from the background app.
+
+## Recued on another computer
+
+Open **Recued runs on another computer**. Run `recued pair` on that computer, then enter the address
+and pairing code in Workshop. Use the HTTPS address. With plain HTTP, people on the network between
+the computers could read the traffic, including access keys.
+
+On a shared computer, Workshop checks which account runs the local Recued before sending anything.
+If Recued runs under another account or as administrator, use the other-computer option with its HTTPS address.
+This check prevents another account’s program from taking Recued’s place while it is stopped.
+
+After installation, you can open `/setup` at the staff app’s private HTTPS address on another device
+with a pairing code from Recued. First-time installation uses the original computer’s setup link.
+
+## Who can reach it
+
+Workshop keeps staff pages separate from customer pages. If another program uses either default port,
+setup picks the next available pair. Use the actual numbers shown in setup in the examples below.
+
+| Pages | Default port | Who can reach the pages at first |
+| --- | --- | --- |
+| Staff | 8790 | The local network or a private network such as Tailscale. Keep this address private. |
+| Customers | 8791 | Only the Workshop computer, until you set up a public customer address. |
+
+**Use a trusted staff network.** The initial staff address uses HTTP. Anyone on that network could
+read traffic or act as a staff member. Keep customers on separate Wi-Fi and
+[set up HTTPS for staff](#https-for-staff-phones). With HTTP the app uses the phone’s camera app
+and needs a network connection to open.
+
+If staff phones cannot connect, check that the computer and phones are on the same network.
+If the computer’s address changed, reopen setup to update it. A fixed address in the router can prevent this.
+
+Your computer may ask whether Node.js can accept network connections. Check access for your private network
+in **Windows Security → Firewall & network protection → Allow an app through firewall** or
+**Mac System Settings → Network → Firewall → Options**. On Windows you may need an administrator.
+
+### An address for your customers
+
+Use **A page for your customers** when people need to book, answer or open a guest link from outside your network.
+Only share the customer address. You can enter an existing HTTPS address, including its path, or choose a method below.
+
+| Method | What you need | How customers reach you |
+| --- | --- | --- |
+| [A name for your business](#use-a-name-for-your-business) | A name from Recued Pro or one you own | Directly through your router |
+| [Tailscale Funnel](#use-tailscale-funnel) | Tailscale on this computer and an account suitable for your use | Through a `.ts.net` address without opening router ports |
+| [Cloudflare Tunnel](#use-cloudflare-tunnel) | A domain managed by Cloudflare | Through Cloudflare, which can read the traffic, without opening router ports |
+
+Workshop checks the address when you save it. Test it on a phone with Wi-Fi turned off too.
+If you change the address later, links you sent earlier still point to the old one.
+
+#### Use a name for your business
+
+**If the name already opens Recued on this computer**, select it in setup. You can keep
+`https://shop.example.com` for Recued and give customers `https://shop.example.com/reception/shop`.
+Workshop keeps an existing path that points here or tries `shop-2`, `shop-3` and so on if needed.
+If your version of Recued does not support paths, update it first.
+
+- Recued manages the certificate and asks the router to open a public port, usually 443.
+  Setup shows the full address. The path works at every name that opens Recued.
+- **Reception must be open to the internet.** Opening it also makes other services enabled there public.
+  Check those settings before continuing. Private network settings stay as they were.
+- **Turn it off** removes the path if it still points to Workshop. Reception and the router settings stay as they are.
+
+**If Recued doesn’t manage the name**, Workshop can download [Caddy](https://caddyserver.com)
+([license information](../THIRD-PARTY.md)), ask the router to forward ports 443 and 80, and have Caddy get
+a certificate from Let’s Encrypt. Caddy handles HTTPS and starts and stops with Workshop.
+Recued’s Reception can stay closed to the internet.
+
+- Point your name to your business’s public internet address. Update it if your provider changes the address.
+  A Recued Pro name follows those changes automatically.
+- If your provider gives you no public address of your own, use one of the tunnel options.
+- Some routers require UPnP for automatic setup. If your router refuses, Workshop shows the manual steps.
+  On Linux, Workshop can use 8443 and 8080 for Caddy when an ordinary account cannot open 443 and 80.
+- Only one program can use port 443. To use it for both Recued and Workshop, add the name under
+  **Settings → Server → Hostnames** in Recued, then select it in Workshop.
+
+#### Use Tailscale Funnel
+
+Install Tailscale on this computer and sign in. Select **Get an address** in Workshop. Follow the link
+to allow [Funnel](https://tailscale.com/docs/features/tailscale-funnel) on first use. Check that your plan covers your use.
+The `.ts.net` address needs Tailscale running, so arrange for it to start with the computer.
+Only the customer pages use Funnel. Recued’s Reception can stay private.
+
+#### Use Cloudflare Tunnel
+
+Create a [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/get-started/) under **Networking → Tunnels**.
+Run the command Cloudflare shows on the Workshop computer. Add a **Published application** route with your
+customer name and `http://127.0.0.1:8791` as the service URL, adjusting the port if necessary.
+Recued’s Reception can stay private.
+
+### HTTPS for staff phones
+
+For the camera to open inside Workshop, set up a private HTTPS address under **A safe address for the shop’s phones**.
+If you manage Caddy yourself, replace the name and port below with your own.
+
+```
+staff.example.com {
+	@outside not remote_ip private_ranges 100.64.0.0/10
+	abort @outside
+	reverse_proxy 127.0.0.1:8790
+}
+```
+
+Caddy needs ports 80 and 443 to obtain the certificate for that name. The example rejects outside requests.
+Workshop also checks the intended address. Never publish the staff pages through a tunnel.
+
+If Recued already uses 443, use a different port or computer for the staff Caddy.
+If Workshop’s own Caddy uses those ports, you can manage both addresses with a single Caddy.
+Turn off the customer name in Workshop, add the customer entry below to your Caddy configuration,
+then enter the customer HTTPS address in setup.
+
+```
+offers.example.com {
+	reverse_proxy 127.0.0.1:8791
+}
+```
+
+## Pictures
+
+**Back up both `Shop pictures` and `.recued-workshop` in your home folder.** Recued’s backup does not include
+the photos and videos. Recued keeps the file names, fingerprints, descriptions and who took them.
+
+Ordinary photos have location information removed and fit within 2000 × 2000 pixels. Videos keep their original
+format. By default, Workshop keeps photos and deletes videos 90 days after the item leaves the board.
+The [layout](LAYOUT.md) can change these rules.
+
+**Event Photos** keeps a separate folder for each event. It retains full-resolution JPEGs for delivery alongside
+smaller working copies. Imports and guest check-ins need a connection to Workshop. The optional
+[local face scanner](../industries/event-photos/README.md#local-face-matching) runs on the Workshop computer
+without an AI service or API key. With permission, staff can match camera photos and selfies, then
+[review the suggestions](../industries/event-photos/README.md#review-by-guest) before sharing.
+
+### Settings and recovery
+
+The settings file is `~/.recued-workshop/config.json` unless you chose another location with `WORKSHOP_CONFIG`.
+Keep it private. Replacing its `secret` signs out every phone and invalidates existing customer links.
+
+Recued holds the business records. Alongside its settings, Workshop keeps the last working layouts,
+information about which picture belongs to which item, and pending customer responses without names.
+If those files are lost, Workshop can read the layouts again, but old videos may need manual cleanup
+and waiting customers may miss your answer. If Workshop manages Caddy, its folder also holds the program,
+certificate and log. Workshop downloads the program again if needed.
+
+### When a connection drops
+
+For checklists, the phone keeps unsent photos and marks until the network comes back, even if the page closes.
+Changes of stage need a current connection because a colleague may have moved the item.
+If Recued pauses or stops answering, the board shows when it last refreshed.

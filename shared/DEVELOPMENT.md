@@ -1,0 +1,79 @@
+# Developing Recued Workshop
+
+[Workshop overview](../README.md) · [Installation and setup](../app/SETUP.md) · [Layout format](../app/LAYOUT.md)
+
+## Repository map
+
+| Folder | Contents |
+| --- | --- |
+| `industries/` | Each industry’s pack, layout, setup choices, add-ons and tests |
+| `app/` | The shared browser app and Workshop server |
+| `shared/` | The **Shop App** pack, shared recipe definitions and build tools |
+| `test/` | App tests and the temporary shop used for integration tests |
+
+## Run from source
+
+Use [Node.js 24.x](https://nodejs.org/dist/latest-v24.x/) with npm. In the repository root, run
+`npm ci` and `npm start`. On Windows PowerShell use `npm.cmd ci` and `npm.cmd start`.
+Use `npm.cmd` for other npm commands in PowerShell as well.
+To test the Windows installer with a checkout’s files, run `.\install.ps1` from the checkout.
+
+Use `npm run setup` to reopen the settings page and `npm stop` to stop the app.
+For the Windows installer’s commands see [Start or stop Workshop](../app/SETUP.md#open-setup-again-start-or-stop).
+
+## Tests and generated files
+
+| Command | Purpose |
+| --- | --- |
+| `npm test` | Run the standalone app tests and check the pack files. |
+| `npm run test:packs` | Exercise the packs on a temporary Recued instance and run Recued’s pack checks. |
+| `npm run test:shop` | Run browser tests in Chromium and WebKit against a temporary shop. |
+| `npm run packs` | Regenerate the JSON after changing a pack source. |
+| `npm run packs -- --check` | Check generated files without writing them. |
+| `npm run caddy 2.12.0` | Example of updating the pinned Caddy version after verifying its files. |
+
+The standalone tests work after installing dependencies. The pack and shop integration suites need
+a full Recued development checkout with its marketplace packs, tests and dependencies.
+Set `RECUED_SOURCE` to that folder. The [public Recued repository](https://github.com/recued/recued)
+contains only part of that source. The suites use temporary copies and leave the installed Recued alone.
+
+## Build a desktop ZIP
+
+On macOS or Linux, choose a **new** destination for each build. For example, build a Windows x64 folder with
+
+```sh
+npm run desktop -- win32-x64 "../Recued Workshop"
+```
+
+Other targets are `win32-arm64`, `darwin-arm64` and `darwin-x64`. The builder verifies the Node.js archive,
+installs the target’s locked production dependencies and creates the double-click launchers.
+Zip the entire folder, preserving executable permissions. For repeat builds, set `WORKSHOP_BUILD_CACHE`
+to the directory containing the unmodified Node.js archives. The optional photo scanner downloads on request.
+
+## Add or change an industry
+
+- Keep the app code independent of any particular industry. Define words, stages, screens, checklists
+  and appearance in the industry’s layout. Add reusable screen blocks when needed.
+- Create a folder in `industries/` with `pack.mjs`, a layout and `kit.mjs`. The kit defines staff roles,
+  permissions, starting settings and what setup asks the owner. Setup, tests and `npm run packs` discover it.
+  [Queue Desk](../industries/queue-desk/README.md) is a small example. The [layout guide](../app/LAYOUT.md)
+  covers writing a layout by hand or drafting one with an AI chat.
+- Edit `pack.mjs` and regenerate the JSON with `npm run packs`. The generator is `shared/build.mjs`.
+  The common rules for staff recipes live in `shared/parts.mjs`. Never edit the generated JSON by hand.
+- Give each add-on a folder within the industry, such as [QuickBooks](../industries/auto-repair/quickbooks).
+  The kit declares the required packs and connections. When the owner turns an add-on on, Workshop sets them up.
+  For add-ons such as [email](../industries/auto-repair/email), `fetches` names the recipe that checks
+  whether Recued can fetch files from Workshop.
+
+## Release checks
+
+- Keep app inputs and recipe variables in sync. Bump the pack’s `VERSION` and each changed recipe’s version.
+  For Shop App and Auto Repair this includes every recipe that changes a record, since each pins the pack version.
+- When changing the storage schema, include a migration for existing records. The
+  [Event Photos pack](../industries/event-photos/pack.mjs) shows how to verify existing records when adding optional fields.
+- **Queue Desk for Staff** writes records in Recued’s Queue Desk pack. When Recued releases a new Queue Desk
+  version, update `WRITTEN_FOR` in the staff pack on the same day. New installations get the latest version
+  and cannot call numbers if the versions disagree. Run `npm run test:packs` to check.
+- `OLDEST_RECUED` in `shared/parts.mjs` sets the minimum version of Recued for each pack.
+  Older versions refuse the installation.
+- Keep the marketplace publisher **`recued-workshop`**. Recued stores each shop’s records under that publisher.
