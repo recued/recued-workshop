@@ -4,7 +4,8 @@
 
 ## Open Workshop for the first time
 
-Choose **one** way to open Workshop. If you already have a desktop ZIP, you can skip the command-line instructions.
+[Download the desktop ZIP for Windows or Mac](https://github.com/recued/recued-workshop/releases/latest)
+to skip the command-line instructions. Choose the download for your computer under **Download Workshop**.
 
 ### With a desktop ZIP
 

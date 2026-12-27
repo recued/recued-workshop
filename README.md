@@ -14,8 +14,9 @@ Workshop sets up the screens and staff roles for you. Recued keeps the records a
 
 **You can try all three without installing Recued.** Workshop uses examples. Nothing you do in practice is saved or sent.
 
-1. Extract the Windows or Mac desktop ZIP and double-click **Open Workshop**. If you have the source files,
-   follow the [Windows](app/SETUP.md#windows) or [Mac and Linux](app/SETUP.md#mac-and-linux) instructions.
+1. [Download Workshop for Windows or Mac](https://github.com/recued/recued-workshop/releases/latest).
+   Extract the entire ZIP and double-click **Open Workshop**. If you have the source files, follow the
+   [Windows](app/SETUP.md#windows) or [Mac and Linux](app/SETUP.md#mac-and-linux) instructions.
 2. Choose an app in your browser and select its **Try a practice…** button.
 3. Follow the example. Approve a $280 repair as the driver, pick Sam’s photos, or call A-1 to Counter 1 and watch the wall screen.
 4. Select **Try again** to explore another outcome or **Set up my own business** to review the installation. You decide when to install.
