@@ -34,6 +34,10 @@ export const makeFormat = (say) => {
     moment: (ms) => (today(new Date(Number(ms))) === today() ? time(Number(ms)) : `${day(Number(ms))} ${time(Number(ms))}`),
     /** When something happened. What says "just now" is written again as time goes by. */
     when: (ms) => (!ms ? '' : Date.now() - Number(ms) < 60_000 ? say('just_now') : formats.moment(ms)),
+    elapsed: (ms) => {
+      const minutes = Math.max(0, Math.floor((Date.now() - Number(ms)) / 60_000));
+      return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+    },
     since: (ms) => (Date.now() - Number(ms) < 60_000 ? say('just_now') : say('came', { time: formats.when(ms) })),
     isLate: (value) => isDay(value) && daysFrom(today(), value) < 0,
   };

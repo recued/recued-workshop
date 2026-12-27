@@ -1,5 +1,6 @@
 /** What the setup page knows of this industry: who it is for, who works there and what each may do, what it needs on its first day,
  *  and what the desk adds later. The packs know nothing of it. */
+import { intro, staffTools, start } from './start.mjs';
 import { createHash } from 'node:crypto';
 
 const COUNTER = ['set-up-shop-phone', 'see-waiting-line', 'see-queue-number', 'call-next-number', 'pick-waiting-line', 'pick-service-counter', 'finish-queue-number', 'pass-queue-number', 'put-queue-number-back'];
@@ -13,6 +14,7 @@ const line = ({ name }) => ({ queue_id: idOf(name), pick_value: name, endpoint_r
 const counter = ({ name }) => ({ counter_id: idOf(name) });
 
 export default {
+  intro, staffTools, start,
   name: 'Queue Desk', pack: 'queue-desk-staff', brings: { 'queue-desk': { name: 'Queue Desk', publisher: 'recued-core' } },
   for: 'A front desk where people take a number and wait: a clinic, a town office, a service counter.',
   jobs: [

@@ -553,6 +553,7 @@ input[type="color"] { width: 5rem; height: 2.75rem; padding: .2rem; border: 1px 
 /* Local photo desk and its practice event */
 .plans .button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-text); background: var(--accent-soft); }
 .practice-body, .event-desk, .face-list { display: grid; gap: .85rem; }
+.practice-body h3 { font-size: 1.12rem; }
 .practice-body h3, .practice-body p, .event-desk p, .face-list h3 { margin: 0; }
 .practice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
 .practice-grid img { width: 100%; aspect-ratio: 1; object-fit: contain; border-radius: var(--border-radius-md); }
@@ -633,3 +634,22 @@ input[type="color"] { width: 5rem; height: 2.75rem; padding: .2rem; border: 1px 
   .directory-tags { grid-row: 2; grid-column: 1 / -1; justify-content: start; padding-left: 3.4rem; }
   .directory-changes .library-entry > .button { grid-row: 2; grid-column: 1 / -1; }
 }
+
+.practice-card { padding: 1rem; background: var(--accent-soft); border-radius: var(--border-radius-md); display: grid; gap: .35rem; color: var(--accent-text); }
+.practice-card strong:first-child { font-size: 1.23rem; }
+.practice-card strong:only-child { font-size: clamp(1.35rem, 6vw, 2.25rem); padding-block: .5rem; text-align: center; }
+.practice-notes { list-style: disc; display: grid; gap: .4rem; margin: 0; padding-inline-start: 1.3rem; }
+
+.board-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-column: 1 / -1; gap: .5rem; }
+.board-metrics button { display: grid; align-content: start; justify-items: start; gap: .2rem; border: 1px solid var(--color-border-secondary); background: var(--color-background-primary); color: inherit; border-radius: var(--border-radius-md); padding: .6rem .75rem; font: inherit; font-size: .83rem; text-align: start; cursor: pointer; }
+.board-metrics strong { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.board-metrics button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
+
+.sheet-file, .sheet-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; overflow-wrap: anywhere; }
+.sheet-file input { max-width: 100%; }
+.sheet-rows { max-height: 38vh; overflow-y: auto; }
+.sheet-rows .button { white-space: normal; text-align: start; justify-content: start; }
+.sheet-rows label { display: flex; align-items: start; gap: .65rem; padding: .5rem; border-bottom: 1px solid var(--color-border-secondary); }
+.sheet-rows input { flex: none; width: 1.15rem; height: 1.15rem; accent-color: var(--accent); }
+.people .employee { min-width: 0; overflow-wrap: anywhere; }
+.people .employee p { margin: .25rem 0; }

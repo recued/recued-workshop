@@ -4,7 +4,8 @@ import { isDay, makeFormat, typedNumber } from './format.js';
 import { button, copyText, group, h, icon, note, sheet, wear, working } from './ui.js';
 import { WORDS, makeSay } from './words.js';
 import { albumSetup } from './album-setup.js';
-import { practice } from './practice.js';
+import { onboarding } from './onboarding.js';
+import { practice, rehearse } from './practice.js';
 
 const commands = JSON.parse(document.body.dataset.commands);
 const root = document.querySelector('#app'), page = h('main', { class: 'setup' });
@@ -183,7 +184,13 @@ const choose = () => {
   const draw = () => {
     const kit = kits.find((one) => one.id === chosen), [first] = kit.jobs, item = (title, ...more) => h('li', {}, h('strong', {}, title), ...more);
     go.lastChild.textContent = `Install ${kit.name}`;
-    tryIt.replaceChildren(...(kit.practice ? [button('Try a practice event', practice, { icon: 'camera' })] : []));
+    const demo = kit.intro?.practice;
+    const tryNow = async () => {
+      const result = await (demo ? rehearse(demo, true) : practice(true));
+      if (result === 'setup') { list.tabIndex = -1; list.focus(); list.parentElement.scrollIntoView({ block: 'start' }); }
+    };
+    tryIt.replaceChildren(...(demo || kit.practice ? [button(demo?.label ?? 'Try a practice event', tryNow, { icon: demo ? 'play' : 'camera', kind: 'main' }),
+      h('p', { class: 'help' }, 'Try it here before installing. No Recued account or setup needed.')] : []));
     list.replaceChildren(
       item(`Puts ${kit.packs.length === 1 ? 'a pack' : `${kit.packs.length} packs`} on your Recued.`, h('span', { class: 'help' }, `${kit.packs.join(' · ')}. They may read, add and change their own records, which stay in your Recued. They delete nothing. ${kit.mails.map((name) => `“${name}” can also send email, once you have chosen a mailbox for it. `).join('')}${kit.notifies.map((name) => `“${name}” can also send you notifications in Recued. `).join('')}The AI in your own Recued can use them too: turn that off there, under Contracts, if you do not want it.`)),
       item('Makes a key for the screens. It can run:', names(kit.screens)),
@@ -198,7 +205,7 @@ const choose = () => {
   const cards = kits.map((kit) => { const input = h('input', { type: 'radio', name: 'kit', value: kit.id, checked: kit.id === chosen, onchange: () => { chosen = kit.id; draw(); } }); return h('label', { class: 'pick-kit' }, input, h('span', {}, h('strong', {}, kit.name), h('span', { class: 'help' }, kit.for))); });
   draw();
   const other = () => codeForm('Connect', '/recued', () => load());
-  show(h('h1', {}, 'Set up your shop'), h('p', { class: 'lead' }, 'One press puts everything in place. You can change all of it later.'), leftOn(),
+  show(h('h1', {}, 'Set up your shop'), h('p', { class: 'lead' }, 'Pick an app to try. You can review everything before you install.'), leftOn(),
     group('Which one is yours?', h('div', { class: 'kits' }, cards)), tryIt,
     part('What the press does', list),
     elsewhere && !state.recued.connected ? part('Recued is not on this computer', h('p', {}, 'If it runs on another one, connect to it first. If you do not have it yet, get it at ', h('a', { href: 'https://recued.com', target: '_blank', rel: 'noopener noreferrer' }, 'recued.com'), ', then open this page again.'), other()) : h('div', { class: 'go' }, go, h('p', { class: 'help' }, state.recued.connected ? 'Connected to your Recued.' : 'Recued on this computer has to be running.')),
@@ -537,6 +544,11 @@ const manage = () => {
     const target = [...page.querySelectorAll('details.fold')].find((one) => one.querySelector('summary strong').textContent === label);
     if (target) { target.open = true; target.scrollIntoView({ block: 'start' }); }
   };
+  const guided = kit.intro && onboarding({ state, asked, reason, refuse, does, reveal, reload: async (where) => {
+    await load();
+    if (where === 'Staff') reveal('Staff');
+    else page.querySelector(where === 'device' ? '.code' : '#business-setup')?.scrollIntoView({ block: 'start' });
+  } });
   const guide = state.guide && albumSetup({
     state, ask, asked, refuse, load, people: () => reveal('People and screens'), phone: () => reveal('A safe address for the shop’s phones'),
     mailbox: () => reveal(asks[state.guide.mailbox].name), permission: (recipe) => reveal(extras.find((extra) => extra.recipe === recipe).name),
@@ -554,7 +566,9 @@ const manage = () => {
     status, state.moved && movedAway(), leftOn(), guide,
     one && device(one),
     firsts.length > 0 && part(`Before ${asks.find(({ before }) => before).before}`, ...firsts),
+    guided && guided.plan,
     part(guide ? 'All settings' : 'Make it yours', !guide && h('p', { class: 'help' }, `Nothing here is needed to start. Come back with “${commands.setup}” whenever you like.`),
+      guided && fold('Staff', 'Add employees, review access and record departures or returns.', guided.staff),
       fold('People and screens', state.people.map((person) => person.name).join(', '), () => people()),
       askFolds((before) => !fresh || before === undefined),
       extras.map((extra) => { const el = fold(extra.name, extra.half ? 'Not finished' : extra.on ? 'On' : 'Off', () => extraForm(extra)); if (extra.recipe === stays) { stays = null; el.open = true; } return el; }),

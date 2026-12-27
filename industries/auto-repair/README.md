@@ -2,6 +2,34 @@
 
 For an independent garage that repairs its customers' cars, with some people at a front desk and some in the workshop.
 
+## Try the front desk
+
+In Workshop, choose **Auto Repair → Try a practice repair**. Receive Sam’s car, record worn brakes,
+share a $280 quotation and answer it from the driver’s view. Try the other answer to see how the board changes.
+
+After installation, enter your rates. Choose **Small garage** for the front desk, **Full-service workshop**
+for mechanics and a wall screen, or **Online bookings** for the driver’s page. Select **Check my setup**.
+It remembers your choices. Only you can grant access or turn on email. Use **Staff** to
+[manage employees](../../app/SETUP.md#staff-in-auto-repair-and-queue-desk).
+
+The staff board shows **Awaiting approval**, **Overdue work** and **Ready to collect**. Tap one to filter
+the cards. Tap it again to see the whole board.
+
+## Bring your spreadsheets
+
+- **Service prices**. In setup, choose **Import service prices**. Use **Service** and **Price**,
+  such as Brake inspection and 45.50. Review new services and price changes before selecting rows to save.
+  A matching name keeps its other settings. Check your currency and tax settings first.
+- **Customers and vehicles**. At the front desk, open **Book a car in** or **Receive a car** and choose
+  **Import customers & vehicles**. Use **Customer**, **Phone**, **Email**, **Plate** and **Car**.
+  Each row needs a customer name or a plate. Format phone numbers and plates as text. Use one row per plate.
+  Pick a row to fill a draft, check the details and save as usual.
+
+The customer list can have up to 5,000 rows in CSV, TSV or the first sheet of an Excel workbook (.xlsx), up to 5 MB.
+Only the selected details enter a booking or visit. **Keep list on this device** lets you reuse the list in both
+forms on this browser. Use it only on a private device. **Forget saved list** removes the reference list.
+Keep your original spreadsheet for other devices and backups.
+
 ## A car, from the booking to the way home
 
 1. **It is booked in.** The driver picks what the car needs and a time that is free, on the shop's own page. Whoever calls is booked in by the

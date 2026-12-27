@@ -49,18 +49,20 @@ export const tablePeople = ([header, ...rows]) => {
   }));
 };
 
-export const readPeople = async (file) => {
+export const readTable = async (file) => {
   if (!file || file.size > 5_000_000) throw new Error('Choose an Excel or CSV file up to 5 MB.');
   if (/\.xlsx$/i.test(file.name)) {
     // Read the first worksheet on the organiser's device. No workbook upload.
     await import('../read-excel-file.min.js');
     const rows = await globalThis.readXlsxFile(file).catch(() => null);
     if (!rows?.length) throw new Error('Could not read the workbook. Save the first sheet as CSV and try again.');
-    return tablePeople(rows[0].data ?? rows);
+    return rows[0].data ?? rows;
   }
   if (!/\.(csv|tsv)$/i.test(file.name)) throw new Error('Save your spreadsheet as XLSX or CSV first.');
-  return tablePeople(parseCsv(await file.text()));
+  return parseCsv(await file.text());
 };
+
+export const readPeople = async (file) => tablePeople(await readTable(file));
 
 const image = /\.(jpe?g|png|webp)$/i;
 export const headshots = (files) => [...files].filter((file) => image.test(file.name) &&

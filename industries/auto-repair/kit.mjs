@@ -1,5 +1,6 @@
 /** What the setup page knows of this industry: who it is for, who works there and what each may do, and what the shop fills in once
  *  the app runs. The packs know nothing of it. */
+import { intro, staffTools, start } from './start.mjs';
 import { MESSAGES, NEW_SERVICE, RATES, TIMES } from './usual.mjs';
 
 /** A price as people write it, and the day on this computer, which is the shop's. */
@@ -14,6 +15,7 @@ const booksIn = ({ service, at, core, of }) => { const id = service.toLowerCase(
 const MECHANIC = ['set-up-shop-phone', 'see-cars', 'see-car', 'save-check', 'save-line', 'move-car', 'add-car-picture'];
 
 export default {
+  intro, staffTools, start,
   name: 'Auto Repair', pack: 'auto-repair',
   for: 'A garage that repairs its customers’ cars, with people at a front desk and in the workshop.',
   /** The first is for whoever sets the app up, so it can do all the work there is. */

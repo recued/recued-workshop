@@ -58,6 +58,10 @@ to the directory containing the unmodified Node.js archives. The optional photo 
   permissions, starting settings and what setup asks the owner. Setup, tests and `npm run packs` discover it.
   [Queue Desk](../industries/queue-desk/README.md) is a small example. The [layout guide](../app/LAYOUT.md)
   covers writing a layout by hand or drafting one with an AI chat.
+- For guided setup, see `industries/queue-desk/start.mjs`. Its `intro` describes the practice session,
+  presets and import columns. Keep it free of real data because it is shown before installation.
+  `start.check` reads the selected settings and access. `start.prepare` validates a row against current records
+  and chooses a fixed recipe. `staffTools` describes filters on the existing staff board.
 - Edit `pack.mjs` and regenerate the JSON with `npm run packs`. The generator is `shared/build.mjs`.
   The common rules for staff recipes live in `shared/parts.mjs`. Never edit the generated JSON by hand.
 - Give each add-on a folder within the industry, such as [QuickBooks](../industries/auto-repair/quickbooks).

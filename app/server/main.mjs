@@ -19,7 +19,7 @@ import { commands, configFile, readConfig, saver } from './config.mjs';
 import { makeCustomer } from './customer.mjs';
 import { makeDoor } from './door.mjs';
 import { Refused, askedHere, fromOwnPage, handler, json, makeFiles } from './http.mjs';
-import { readKits } from './kits.mjs';
+import { readKits, toolsIn } from './kits.mjs';
 import { makeNamed } from './named.mjs';
 import { addressHere, isInside, nobodyAt } from './network.mjs';
 import { makeOld } from './old.mjs';
@@ -40,11 +40,11 @@ import { logoIn } from './yours.mjs';
 
 const PAGE = resolve(dirname(fileURLToPath(import.meta.url)), '../page');
 const SHARED = ['shell.css', 'ui.js', 'steady.js', 'words.js', 'look.js', 'format.js', 'fields.js', 'times.js', 'screens.js', 'blocks/offer.js', 'blocks/book.js', 'blocks/signup.js'];
-const PRACTICE = ['practice.js', 'practice-portrait.jpg', 'practice-wide.jpg'];
-const SETUP = [...PRACTICE, 'shell.css', 'ui.js', 'words.js', 'look.js', 'format.js', 'setup.html', 'setup.js', 'album-setup.js', 'icon.svg'];
+const GUIDES = ['blocks/roster.js', 'read-excel-file.min.js', 'spreadsheet.js', 'onboarding.js', 'practice.js', 'practice-portrait.jpg', 'practice-wide.jpg'];
+const SETUP = [...GUIDES, 'shell.css', 'ui.js', 'words.js', 'look.js', 'format.js', 'setup.html', 'setup.js', 'album-setup.js', 'icon.svg'];
 const STAFF = [...SHARED, 'index.html', 'app.js', 'store.js', 'things.js', 'send.js', 'camera.js', 'pictures.js', 'share.js', 'fill.js', 'setup.html', 'setup.js', 'album-setup.js', 'sw.js', 'icon.svg', 'app.webmanifest',
-  'blocks/library.js', 'blocks/library-ui.js', 'blocks/roster.js', 'blocks/directory.js', 'read-excel-file.min.js',
-  ...PRACTICE, 'blocks/album.js', 'blocks/album-desk.js', 'blocks/collection.js', 'blocks/guest-review.js', 'blocks/board.js', 'blocks/number.js', 'blocks/page.js', 'blocks/form.js', 'blocks/checklist.js', 'blocks/lines.js', 'blocks/message.js', 'blocks/draft.js'];
+  'blocks/library.js', 'blocks/library-ui.js', 'blocks/directory.js',
+  ...GUIDES, 'blocks/album.js', 'blocks/album-desk.js', 'blocks/collection.js', 'blocks/guest-review.js', 'blocks/board.js', 'blocks/number.js', 'blocks/page.js', 'blocks/form.js', 'blocks/checklist.js', 'blocks/lines.js', 'blocks/message.js', 'blocks/draft.js'];
 const CUSTOMER = [...SHARED, 'customer.html', 'customer.js', 'answers.js', 'icon.svg'];
 const withSetup = (names) => makeFiles(PAGE, names, { 'setup.html': (html) => html.replace('__COMMANDS__', JSON.stringify(commands)) },
   { 'read-excel-file.min.js': new URL('bundle/read-excel-file.min.js', import.meta.resolve('read-excel-file/package.json')) });
@@ -76,7 +76,8 @@ export const startApp = async (config, { log = print, folder = dirname(configFil
   };
   /** Staff are in the shop. Whoever knocks from further away gets no answer at all, also on a computer that is open to the internet. */
   const near = (route) => (req, res, url) => { if (!isInside(req)) { req.socket.destroy(); return undefined; } return route(req, res, url); };
-  const staff = createServer(KEPT, handler(near(both('staff', makeStaff({ shop, door, pictures, scans, matches, secrets, config, files: withSetup(STAFF), old, sample, format: FORMAT, setup, standIns }))), log));
+  const toolsFor = setup?.toolsFor ?? toolsIn(await readKits());
+  const staff = createServer(KEPT, handler(near(both('staff', makeStaff({ toolsFor, shop, door, pictures, scans, matches, secrets, config, files: withSetup(STAFF), old, sample, format: FORMAT, setup, standIns }))), log));
   const customer = createServer(KEPT, handler(both('customer', makeCustomer({ shop, door, pictures, scans, secrets, config, files: makeFiles(PAGE, CUSTOMER), waiting: join(folder, 'waiting.json') })), log));
   const ports = { staff: await listen(staff, config.staff_listen) };
   try { ports.customer = await listen(customer, config.customer_listen); } catch (error) { await end(staff); throw error; }

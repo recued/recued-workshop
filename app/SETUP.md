@@ -51,8 +51,8 @@ npm start
 If the page doesn’t open, use the link in the window that started Workshop. It works once on this computer
 for ten minutes. Keep it private. If it expires, [open setup again](#open-setup-again-start-or-stop).
 
-**Just looking around?** Choose **Event Photos → Try a practice event**.
-[Walk through the example](../README.md#try-a-practice-event) without connecting to Recued.
+**Just looking around?** Choose any app and [try its practice session](../README.md#try-any-app-before-setup)
+without connecting to Recued. Select **Set up my own business** when you want to review the installation.
 
 **Ready to install an app?** Start [Recued](https://recued.com) 26.12.26 or newer, complete its first-time setup
 and leave it running. If it runs elsewhere, [connect to that computer](#recued-on-another-computer).
@@ -73,9 +73,11 @@ as Recued answers. Setup lists any that are still active. Installed packs and st
 ### Your first task
 
 - **[Auto Repair](../industries/auto-repair/README.md)** starts with weekday booking times and five services.
-  Check the hours and enter your shop’s rates before the first booking or quotation.
+  Choose **Small garage**, **Full-service workshop** or **Online bookings**. Enter your rates, then select
+  **Check my setup**. You can [bring your prices and customer list](../industries/auto-repair/README.md#bring-your-spreadsheets).
 - **[Queue Desk](../industries/queue-desk/README.md)** starts with **General** and **Counter 1**.
-  Give someone a number and call it. Add more lines or counters when needed.
+  Choose **Single counter**, **Multiple counters** or **Multiple services** and select **Check my setup**.
+  Give someone a number and call it. You can [add more lines and counters](../industries/queue-desk/README.md#open-your-desk) later.
 - **[Event Photos](../industries/event-photos/README.md)** offers **Photographer** for camera imports and guest ZIPs,
   **Live event** for selfie check-in, and **In-house** for staff phones. Choose a starting point, adjust the answers
   and select **Check my setup**. Follow the [event checklist](../industries/event-photos/README.md#event-checklist).
@@ -123,6 +125,24 @@ For finer control, open the person’s contract in Recued and turn individual ac
 The AI in your Recued can also use the installed packs. Change that under **Contracts**.
 After a pack update, Recued may ask whether its recipes can keep running without asking each time.
 Until you answer, the next use of each action may wait for your approval.
+
+### Staff in Auto Repair and Queue Desk
+
+Use **Staff** in setup to add a person or choose **Import staff**. The example spreadsheet has columns for
+**Employee number**, **Name** and **Role**. Use text for numbers like 001. Choose **Front desk** in either app,
+**Mechanic** in Auto Repair or **Counter** in Queue Desk. Wall screens have their own codes in **People and screens**.
+
+- Review the proposed changes. Only ticked rows are saved. A missing row never removes an employee.
+- Select **Link existing access** to connect a staff entry to a code you already issued, or **Give access**
+  to review their role and make a new code. Two people with the same name must have distinct account names.
+- **Mark as left** asks before turning off the linked code and moving the person to **Former**. Check
+  **People and screens** for other codes. **Unlink** leaves a code active.
+- For a return, filter by **Former**, then choose **Welcome back**. Give access separately.
+  The staff list and setup choices live in the private Workshop settings on this computer.
+
+For staff and service lists, use the first sheet of an Excel workbook (.xlsx), CSV or TSV, up to 5 MB
+and 200 rows at a time. Review the example headings first. If a save stops, earlier changes stay saved.
+Open the file again to check what remains.
 
 ## Make it yours
 

@@ -3,12 +3,36 @@
 import { stagesOf } from '../screens.js';
 import { h, icon, timeOf } from '../ui.js';
 
+/** Select from the very same snapshot as the cards, before any search or stage filter. */
+export const attention = (all, { flag, stage, due, except, oldest }, fmt) => {
+  const matches = all.filter((row) => (!flag || row[flag] === true) && (!stage || row.stage === stage) &&
+    (!due || (row.stage !== except && fmt.isLate(row[due]))));
+  if (!oldest) return matches;
+  return matches.filter((row) => Number(row[oldest]) > 0).sort((a, b) => a[oldest] - b[oldest]).slice(0, 1);
+};
+
 export const board = (ctx) => {
   const { say, fmt, screen, layout } = ctx, stages = stagesOf(layout, screen), card = screen.card ?? {}, wall = document.body.dataset.size === 'wall' || ctx.app.me?.as === 'wall';
   let only = null, find = '', seen = null;
   const chips = h('div', { class: 'chips', role: 'group' }), columns = h('div', { class: 'columns' });
   const search = h('input', { type: 'search', class: 'find', placeholder: say('find'), 'aria-label': say('find'), oninput: () => { find = search.value.trim().toLowerCase(); list(); } });
-  const el = h('div', { class: 'board' }, !wall && h('div', { class: 'board-top' }, search, chips), columns);
+  const summary = !wall && ctx.app.me?.layouts?.find((one) => one.id === ctx.layoutId)?.summary;
+  const metrics = summary && summary.from === screen.from && h('div', { class: 'board-metrics', role: 'group', 'aria-label': 'At a glance' });
+  let selected = null;
+  const el = h('div', { class: 'board' }, !wall && h('div', { class: 'board-top' }, metrics, search, chips), columns);
+  const highlight = (all) => {
+    if (!metrics) return;
+    metrics.hidden = all === null;
+    if (!all) return;
+    metrics.replaceChildren(...summary.items.map((item) => {
+      const found = attention(all, item, fmt);
+      const value = item.oldest ? (found.length ? timeOf(fmt, found[0][item.oldest], 'elapsed') : '–') : String(found.length);
+      return h('button', { type: 'button', 'aria-pressed': String(selected === item), onclick: () => {
+        selected = selected === item ? null : item;
+        only = null; search.value = find = ''; update();
+      } }, h('strong', {}, value), item.name);
+    }));
+  };
 
   const rows = () => ctx.board(screen.from)?.data?.rows ?? null;
   const matches = (row) => find === '' || Object.values(row).some((value) => typeof value === 'string' && value.toLowerCase().includes(find));
@@ -43,14 +67,15 @@ export const board = (ctx) => {
   };
   const list = () => {
     const all = rows(); if (all === null) { columns.replaceChildren(h('p', { class: 'empty' }, say('wait'))); return; }
-    const shown = groups(all.filter(matches)), before = new Map([...columns.children].map((one) => [one.dataset.stage, one.querySelector('.cards')?.scrollTop ?? 0])), across = columns.scrollLeft;
+    const subset = selected ? attention(all, selected, fmt) : all;
+    const shown = groups(subset.filter(matches)), before = new Map([...columns.children].map((one) => [one.dataset.stage, one.querySelector('.cards')?.scrollTop ?? 0])), across = columns.scrollLeft;
     const fresh = (row) => seen !== null && seen.get(row.id) !== `${row.stage} ${row.revision}`;
     const wanted = shown.filter((stage) => only === null || stage.id === only);
     const column = (stage) => h('section', { class: `column${stage.rows.length === 0 ? ' none' : ''}`, data: { stage: String(stage.id) } },
       stage.name && h('h2', {}, stage.name, h('span', { class: 'count' }, String(stage.rows.length))), h('div', { class: 'cards' }, stage.rows.map((row) => drawCard(row, fresh(row)))));
     // A board of what is to be done says so when all of it is, above what was done.
     const some = wanted.some((stage) => stage.rows.length > 0), idle = all.length === 0 || (screen.empty !== undefined && screen.counts !== undefined && !all.some((row) => row[screen.counts] === true));
-    const words = wall ? null : idle ? screen.empty ?? say('nothing_now') : !some && find !== '' ? say('not_found') : null;
+    const words = wall ? null : selected && !some ? (find ? say('not_found') : 'Nothing here right now.') : idle ? screen.empty ?? say('nothing_now') : !some && find !== '' ? say('not_found') : null;
     columns.replaceChildren(...(words ? [h('p', { class: 'empty' }, words)] : []), ...(words && !some ? [] : wanted.map(column)));
     for (const one of columns.children) { const cards = one.querySelector('.cards'); if (cards) cards.scrollTop = before.get(one.dataset.stage) ?? 0; }
     columns.scrollLeft = across;
@@ -59,10 +84,10 @@ export const board = (ctx) => {
   const drawChips = () => {
     const all = rows(); if (all === null || stages.length === 0) return;
     const shown = groups(all); if (only !== null && !shown.some((stage) => stage.id === only)) only = null;
-    const chip = (id, name, count) => h('button', { type: 'button', class: 'chip-button', 'aria-pressed': String(only === id), onclick: () => { only = id; update(); } }, name, h('span', { class: 'count' }, String(count)));
+    const chip = (id, name, count) => h('button', { type: 'button', class: 'chip-button', 'aria-pressed': String(!selected && only === id), onclick: () => { selected = null; only = id; update(); } }, name, h('span', { class: 'count' }, String(count)));
     chips.replaceChildren(chip(null, say('all'), all.length), ...shown.map((stage) => chip(stage.id, stage.name, stage.rows.length)));
   };
   let last;
-  const update = () => { drawChips(); list(); last = ctx.board(screen.from); };
+  const update = () => { highlight(rows()); drawChips(); list(); last = ctx.board(screen.from); };
   return { el, update: () => { if (last !== ctx.board(screen.from) || last === null || last === undefined) update(); else mark(); } };
 };

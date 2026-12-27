@@ -17,7 +17,7 @@ const SET_UP = 'set-up-shop-phone';
 /** What a call came to is an answer, not an error of the app's, so it goes back as 200 with its reason. */
 const STATUS = { out: 401 };
 
-export const makeStaff = ({ shop, door, pictures, scans, matches, secrets, config, files, old, sample, format, setup, standIns }) => {
+export const makeStaff = ({ toolsFor, shop, door, pictures, scans, matches, secrets, config, files, old, sample, format, setup, standIns }) => {
   /** The address can change while the app runs, so it is looked at each time. */
   const cookie = (value, age) => `shop=${value}; Path=/; Max-Age=${age}; HttpOnly; SameSite=Strict${config.staff_url.startsWith('https:') ? '; Secure' : ''}`;
   /** `lost`: the browser had no cookie this app can open. That says nothing about the person's key, so the page throws nothing away. */
@@ -96,7 +96,12 @@ export const makeStaff = ({ shop, door, pictures, scans, matches, secrets, confi
     'GET /api/look': async (req, res) => json(res, 200, { ok: true, ...shop.plain() }),
     'GET /api/me': async (req, res) => {
       const me = await whoIs(req, res); if (me === null) return;
-      const layouts = shop.layoutsFor(me.person);
+      const layouts = shop.layoutsFor(me.person).map((one) => {
+        const hints = me.as !== 'wall' && toolsFor?.(one.id);
+        if (!hints) return one;
+        const { summary, reference } = hints;
+        return { ...one, summary, ...(reference?.runs.some((name) => me.person.tools.has(name)) && { reference }) };
+      });
       const named = new Set(layouts.flatMap(({ layout }) => [...recipesOf(layout)]));
       const setup = me.person.tools.has(SET_UP) ? SET_UP : undefined;
       const tools = Object.fromEntries([...me.person.tools].filter(([name]) => named.has(name) || name === setup).map(([name, { title, fields, required }]) => [name, { title, fields, required }]));

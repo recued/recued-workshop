@@ -33,6 +33,7 @@ export const readKits = async (root = ROOT) => {
     const extras = (kit.extras ?? []).map((extra) => ({ ...extra, ...broughtBy(extra), recipes: [extra.recipe, ...(extra.with ?? [])] }));
     kits.push({
       id, name: kit.name, for: kit.for, publisher: pack.publisher, layout: own.id.slice(0, -'-layout'.length), nameOf,
+      ...(kit.intro ? { intro: kit.intro, staffTools: kit.staffTools, start: kit.start } : {}),
       ...(kit.guide ? { guide: kit.guide } : {}),
       // What each pack is called, who makes it, and what it asks for beyond its own records. Of ours the version is known too.
       pack: { ...itself, ours: true, layout: own.layout },
@@ -45,4 +46,10 @@ export const readKits = async (root = ROOT) => {
     });
   }
   return kits;
+};
+
+/** Public presentation hints, only on the matching industry’s own layout. */
+export const toolsIn = (kits) => {
+  const tools = new Map(kits.filter((kit) => kit.staffTools).map((kit) => [kit.layout, kit.staffTools]));
+  return (id) => tools.get(id);
 };

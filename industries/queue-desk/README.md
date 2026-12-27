@@ -11,6 +11,21 @@ with it from the app.
 The install makes one line, “General”, and one counter, “Counter 1”, so there is a number to give on the first day. Add the others on
 the [setup page](../../app/SETUP.md#open-setup-again-start-or-stop).
 
+## Open your desk
+
+Choose **Queue Desk → Try a practice queue** before installing. Give out A-1 and A-2, call A-1, see
+the wall screen and decide what to do if the visitor hasn’t arrived.
+
+After installation, choose **Single counter**, **Multiple counters** or **Multiple services**.
+Select the wall screen option if you use one, then **Check my setup**. Follow the missing steps.
+You can [import staff or link existing codes](../../app/SETUP.md#staff-in-auto-repair-and-queue-desk).
+
+- **Import service lines** takes a **Name** and an unused **Code** such as Collections and B.
+- **Import counters** takes a **Name** such as Counter 2. Review and select what to add.
+  Existing names and letters are skipped. Your original numbers stay in place.
+- The staff board shows **Waiting**, **Longest wait** and **Set aside**. Tap a total to filter the board
+  or tap **Longest wait** to find the person who has been waiting longest.
+
 ## What is here
 
 - `kit.mjs` is what the setup page knows of a front desk: who works there, what each may do, and what it asks for.

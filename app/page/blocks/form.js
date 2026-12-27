@@ -3,6 +3,7 @@
  *  free for the next one. What was sent comes back to it if the answer is no.
  *
  *  A form that reads a thing is about that one: it starts with what is known of it, and ends on its page. */
+import { referenceButton } from '../spreadsheet.js';
 import { makeFields, newTap } from '../fields.js';
 import { chooseFiles, strip, takePictures } from '../pictures.js';
 import { isPaper, ofThing, papersIn } from '../screens.js';
@@ -56,6 +57,7 @@ const make = (ctx, thing = null, anew = undefined) => {
   // Nothing can be typed until what was typed before is back in it, or that would go over the first letters.
   const typed = groups.map((one) => group(one.name, fields.el(one.fields)));
   const el = h('form', { class: 'form', novalidate: true, inert: true, onsubmit: (event) => { event.preventDefault(); save.click(); } },
+    !thing && referenceButton(ctx, fields, () => { keep(); update(); }),
     thing && h('h2', { class: 'thing-title' }, screen.name), paper ? [camera, typed] : [typed, camera], h('div', { class: 'form-end' }, save));
   const hidden = () => { if (document.hidden) keep(); };
   document.addEventListener('visibilitychange', hidden);

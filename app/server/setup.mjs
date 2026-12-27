@@ -9,6 +9,8 @@ import QRCode from 'qrcode';
 import { DEFAULTS, configFile, saver, writeConfig } from './config.mjs';
 import { Refused, askedHere, isPrivate, isThisComputer, json, jsonOf, makeLimit } from './http.mjs';
 import { checkCameraFolder, pickCameraFolder } from './camera-folder.mjs';
+import { makeOnboarding } from './onboarding.mjs';
+import { toolsIn } from './kits.mjs';
 import { makeFaceRuntime } from './face-runtime.mjs';
 import { install, letOut, letRun, makeKey, newKey, prepare, savedNow, stopRun, turnOff, unlessEnded } from './install.mjs';
 import { addressHere } from './network.mjs';
@@ -169,7 +171,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
   /** What the page lists before anyone agrees: every pack, every key, and every recipe each key may run. */
   const mayDo = ({ pack, brings }, what) => [pack, ...brings].filter(({ needs }) => needs.includes(what)).map(({ name }) => name);
   const planOf = (kit) => ({ id: kit.id, name: kit.name, for: kit.for, packs: [kit.pack, ...kit.brings].map(({ name }) => name), mails: mayDo(kit, 'mail_send'), notifies: mayDo(kit, 'notification_send'),
-    ...(kit.guide && { practice: true }), screens: kit.keys.screens.map(kit.nameOf), starts: kit.starts, customers: kit.keys.customers.map(kit.nameOf), jobs: kit.jobs.map(({ id, name, says, as, recipes }) => ({ id, name, says, as, recipes: recipes.map(kit.nameOf) })) });
+    ...(kit.intro && { intro: kit.intro }), ...(kit.guide && { practice: true }), screens: kit.keys.screens.map(kit.nameOf), starts: kit.starts, customers: kit.keys.customers.map(kit.nameOf), jobs: kit.jobs.map(({ id, name, says, as, recipes }) => ({ id, name, says, as, recipes: recipes.map(kit.nameOf) })) });
   /** What turning an extra on puts there, where it is not there yet. The industry's own pack is, since the install. `mails`: packs that could send email and are not
    *  there for that. */
   const putBy = (kit, { packs }) => { if (packs === undefined) return {}; const brings = packs.brings.filter(({ slug }) => slug !== kit.pack.slug); return { packs: [packs.pack, ...brings].flatMap(({ name, along = [] }) => [name, ...along]), mails: brings.filter(({ needs }) => needs.includes('mail_send')).map(({ name }) => name) }; };
@@ -186,6 +188,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
   /** What the app gets from Recued now. It goes on trying by itself, and it can show something once it has the industry's layout. */
   const goes = () => { const now = shop(); if (now === null) return 'stopped'; const { recued } = now.status(); return recued === 'ok' && !now.layouts().has(kitNow().layout) ? 'no_layout' : recued; };
   const yours = makeYours({ settings, kitNow, shop, format, folder, get, save, tailscale });
+  const onboarding = makeOnboarding({ kitNow, settings, shop, save, now, reaches: yours.reaches, goes });
   const guided = () => {
     const kit = installed();
     if (!kit.guide) throw new OwnerError('industry');
@@ -214,7 +217,8 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
     if (settings.current === null) { const network = await address(); return { ...always, kits: kits.map(planOf), pictures, network: network === null ? null : `http://${network}:${ports.staff}` }; }
     const { people = [], staff_url, customer_url, staff_listen, customer_listen } = settings.current;
     return { ...always, device: shownNow(one), installed: true, moved: await movedTo(), moving: one.moving, ...(kit ? { kit: planOf(kit), goes: goes() } : {}), staff_url, customer_url, named: await named?.now(), ports: { staff: staff_listen.port, customer: customer_listen.port },
-      people: people.map(({ name, job, contract_id, employee, directory }) => ({ name, job, contract_id,
+      ...(kit?.intro && { startPlan: settings.current.startPlan, team: settings.current.team ?? [] }),
+      people: people.map(({ name, job, contract_id, employee, directory, member }) => ({ name, job, contract_id, ...(member && { member }),
         ...(kit?.guide?.directory && { linked: !!employee, directory: !!directory }) })),
       ...(kit?.guide ? { guide: guideOf(one, kit) } : {}),
       ...(kit ? { ...await yours.about(), extras: kit.extras.map((extra) => ({ recipe: extra.recipe, name: extra.name, needs: extra.needs, jobs: extra.jobs, ...putBy(kit, extra), on: extrasOn().includes(extra.recipe), half: halfway().includes(extra.recipe) })) } : {}) };
@@ -312,13 +316,14 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
       return leftNow(one);
     },
     /** One more person or screen: a contract with their name on it, what their job may do, and a code for their device. */
-    'POST /api/setup/person': async (one, { name, job: id }) => {
+    'POST /api/setup/person': async (one, { name, job: id, member }) => {
       const kit = installed(), { people } = settings.current, job = kit.jobs.find((each) => each.id === id), called = String(name ?? '').trim().slice(0, 60);
       if (job === undefined) throw new OwnerError('job'); if (called === '') throw new OwnerError('name');
+      const link = member === undefined ? {} : onboarding.forNewKey(member, called, id);
       if (people.some((person) => person.name.toLowerCase() === called.toLowerCase())) throw new OwnerError('taken');
       const { key, contract_id } = await orNothing(one, async () => {
         const made = await makeKey(await ownerOf(one), { name: called, ...mayOf(kit, job), publisher: kit.publisher }, making(one));
-        save({ people: [...people, { name: called, job: job.id, contract_id: made.contract_id, ...(kit.guide?.directory && job === kit.jobs[0] && { directory: true }) }] }); return made;
+        save({ people: [...people, { name: called, job: job.id, contract_id: made.contract_id, ...link, ...(kit.guide?.directory && job === kit.jobs[0] && { directory: true }) }] }); return made;
       });
       unfinished.drop([contract_id]); await codeFor(one, key, called, job.as); return {};
     },
@@ -383,7 +388,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
     /** The code was scanned, or is not wanted any more. */
     'POST /api/setup/hide': async (one) => { hide(one); return {}; },
     'POST /api/setup/close': async () => { await leave(); return { gone: behind.length === 0 }; },
-    ...Object.fromEntries(Object.entries({ ...yours.api, ...named?.api }).map(([name, does]) => [name, (one, body, url) => { installed(); return does({ owner: () => ownerOf(one), body, url, hide: () => hide(one) }); }])),
+    ...Object.fromEntries(Object.entries({ ...yours.api, ...onboarding.api, ...named?.api }).map(([name, does]) => [name, (one, body, url) => { installed(); return does({ owner: () => ownerOf(one), body, url, hide: (name) => { if (name === undefined || one.device?.name === name) hide(one); } }); }])),
   };
 
   const route = async (req, res, url) => {
@@ -414,5 +419,5 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
     await faces.stop();
     await Promise.race([last, new Promise((done) => { setTimeout(done, 5000).unref(); })]); await leave();
   };
-  return { route, stop, faces };
+  return { route, stop, faces, toolsFor: toolsIn(kits) };
 };

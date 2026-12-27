@@ -47,6 +47,16 @@ const contracts = async () => (await floor.owner('collection.contract.listContra
 const setups = async () => (await floor.owner('pair.list')).devices.filter((one) => one.display_name === 'Workshop setup' && one.revoked_at === null);
 /** Opens one of the page's folds, unless it is open. */
 const fold = async (title, on = page) => { const one = on.locator('.fold', { hasText: title }); if (!(await one.evaluate((el) => el.open))) await one.locator('summary').click(); await one.locator('.button, .field').first().waitFor(); return one; };
+const importOne = async (on, label, csv) => {
+  await on.getByRole('button', { name: label, exact: true }).click();
+  const dialog = on.locator('dialog.sheet');
+  await dialog.locator('input[type=file]').setInputFiles({ name: 'sample.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await dialog.locator('input[type=checkbox]:enabled').first().check();
+  await dialog.getByRole('button', { name: 'Save selected' }).click();
+  await says(on, '1 saved.', 'dialog [role=status]', 10_000);
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await on.locator('dialog').waitFor({ state: 'detached' });
+};
 const codeNow = (on = page) => codeOn(on);
 /** A person's screens say who is signed in, or ask for a name when nobody has given one. */
 const scan = async (device, link) => { const on = await device.open(link); await on.waitForSelector('#your-name, .pane'); return on; };
@@ -74,6 +84,15 @@ it('⛔ one press installs it, with keys that can run what the page said and not
 
 it('⛔ the owner’s phone is in by its code, and receives a car while nothing waits for them in Recued', async () => {
   phone = makeDevice(); const own = await scan(phone, await codeNow()); await own.fill('#your-name', 'Anna'); await own.click('text=Start'); await own.waitForSelector('.pane'); anna = hands(own, shop.base);
+  await own.locator('.board-metrics').waitFor();
+  await own.locator('.tabs a', { hasText: 'Receive a car' }).click();
+  await own.getByRole('button', { name: 'Import customers & vehicles' }).click();
+  await own.locator('dialog input[type=file]').setInputFiles({ name: 'customers.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('Customer,Phone,Plate,Car\nLola Ruiz,+34 600 111 222,1234 ONE,Seat Ibiza') });
+  await own.locator('dialog .sheet-rows button').click();
+  await own.locator('dialog').waitFor({ state: 'detached' });
+  assert.equal(await own.inputValue('#field-customer_name'), 'Lola Ruiz');
+  assert.equal(await own.inputValue('#field-plate'), '1234 ONE');
   car = await anna.receive({ plate: '1234 ONE', car: 'Seat Ibiza', customer_name: 'Lola Ruiz', customer_phone: '+34 600 111 222', wrong: 'Squeals.' }); assert.deepEqual(await floor.asks(), []);
 });
 
@@ -85,6 +104,15 @@ it('the rates are typed as people type them, and then work has a price', async (
   await page.fill('#ask-0-hourly_rate', '62,50'); await page.fill('#ask-0-tax_percent', '21'); await page.selectOption('#ask-0-prices', 'are before tax, and drivers see them with it'); await page.fill('#ask-0-shop_name', 'Taller Rueda'); await page.fill('#ask-0-shop_phone', '+34 600 000 000'); await page.click(save); await says(page, 'Saved');
   assert.deepEqual([await rate(), await page.inputValue('#ask-0-tax_percent')], ['62.50', '21']); await fits('the rates');
   await anna.line(car, 'Work', { what: 'Fit front pads', hours: '2' }); assert.match(await anna.page.textContent('.work'), /2 h × €62\.50€151\.25/); assert.deepEqual(await floor.asks(), []);
+});
+
+it('checks the preloaded booking settings and saves only the selected service through the existing recipe', async () => {
+  await page.getByRole('button', { name: 'Check my setup' }).click();
+  await says(page, '3 of 3 settings ready', '#business-setup', 10_000);
+  await importOne(page, 'Import service prices', 'Service,Price\nPad inspection,45.50\nUnselected,60');
+  const { records } = await floor.owner('records.search', { owner: { publisher: 'recued-workshop', pack_slug: 'auto-repair' }, entity: 'service', limit: 100 });
+  assert.equal(Number(records.find((one) => one.name === 'Pad inspection')?.price), 45.5);
+  assert.ok(!records.some((one) => one.name === 'Unselected'));
 });
 
 it('⛔ somebody added by name is in without typing it, sees their own job, and is out the moment they are turned off', async () => {
@@ -192,10 +220,22 @@ it('another industry goes on the same Recued, with its first line and counter, a
   const office = await makeComputer(folder, 'office', floor.bin), two = makeDevice({ size: 'desk' }), hers = makeDevice();
   try {
     const at = office.start(), on = await two.open(await at.link()); await on.click('.pick-kit >> text=Queue Desk'); assert.match(await on.textContent('.does'), /3 packs[\s\S]*Queue Desk · /); await on.click('.go .button'); await says(on, 'Queue Desk is ready', 'h1', 90_000);
+    await on.getByLabel('Multiple counters', { exact: true }).check();
+    await on.getByRole('button', { name: 'Check my setup' }).click();
+    await says(on, '2 of 4 settings ready', '#business-setup', 10_000);
+    await importOne(on, 'Import counters', 'Name\nCounter 2');
+    await on.getByRole('button', { name: 'Check my setup' }).click();
+    await says(on, '3 of 4 settings ready', '#business-setup', 10_000);
     // A name in letters that an id cannot have.
     const lines = await fold('Add a line', on); await on.fill('#ask-0-name', '取件'); await on.fill('#ask-0-code', 'B'); await lines.locator('text=Save').click(); await says(on, 'Saved');
     const give = await scan(hers, await codeNow(on)); await give.fill('#your-name', 'Cruz'); await give.click('text=Start'); await give.waitForSelector('.pane'); await give.locator('.tabs a', { hasText: 'Give a number' }).click(); await give.waitForFunction(() => document.querySelector('.form-pane #field-queue')?.options.length > 2);
     assert.deepEqual((await give.locator('#field-queue option').allTextContents()).filter(Boolean).slice(-2).sort(), ['General', '取件']); await give.selectOption('#field-queue', { label: '取件' }); await give.click('.form-end button'); await give.locator('.thing-title', { hasText: 'B-1' }).waitFor(); assert.deepEqual(await floor.asks(), []);
+    await give.locator('.tabs a', { hasText: 'Who is in line' }).click();
+    await give.locator('.board-metrics button', { hasText: 'Longest wait' }).click();
+    await give.locator('.card', { hasText: 'B-1' }).waitFor();
+    await importOne(on, 'Import service lines', 'Name,Code\nEnquiries,C');
+    const { records } = await floor.owner('records.search', { owner: { publisher: 'recued-core', pack_slug: 'queue-desk' }, entity: 'queue', limit: 100 });
+    assert.deepEqual(records.map((r) => r.code).sort(), ['A', 'B', 'C']);
     assert.deepEqual([two.problems, hers.problems], [[], []]); assert.equal(office.kept().industry, QUEUE(kits).id); assert.equal(await at.end(), 0);
   } finally { office.stop(); await two.end(); await hers.end(); }
   await anna.page.reload(); await anna.page.locator('.card', { hasText: '1234 ONE' }).waitFor();
