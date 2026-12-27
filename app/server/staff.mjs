@@ -122,6 +122,8 @@ export const makeStaff = ({ toolsFor, shop, door, pictures, scans, matches, secr
       const me = await whoIs(req, res); if (me === null) return;
       const { layout, recipe, args = {}, reads = false } = await jsonOf(req, 1_000_000);
       const layouts = shop.layoutsFor(me.person);
+      // An attachment can only be registered by the file handler after it checks the upload.
+      if (recipe && layouts.some((one) => one.layout.screens.some((s) => s.block === 'register' && s.attach === recipe))) throw new Refused(403, { ok: false, why: 'off' });
       // Library writes require the checked file and the server-derived guest id.
       if (recipe && layouts.some((one) => one.layout.screens.some((s) => s.block === 'album' &&
         [s.addsProfile, s.replacesProfile, s.retiresProfile, s.enrols, s.addsStaff, s.editsStaff, s.leavesStaff, s.returnsStaff].includes(recipe)))) throw new Refused(403, { ok: false, why: 'off' });
@@ -132,7 +134,16 @@ export const makeStaff = ({ toolsFor, shop, door, pictures, scans, matches, secr
         await matches?.fill(layout, args.album, outcome.answer);
         if (outcome.answer?.people) outcome.answer.hasAddress = Boolean(config.customer_url);
       }
-      if (reads !== true) { after(req, outcome, layout, args.id, recipe, args.picture); await letGo(me.person, layout, recipe, args.picture, outcome); }
+      const register = own?.screens.find((s) => s.block === 'register' && s.from === recipe);
+      if (register && outcome.ok && outcome.answer && register.view === 'office') {
+        outcome.answer.preset = config.startPlan?.preset ?? 'personal';
+        outcome.answer.people = (config.people ?? []).filter((p) => p.job !== 'wall').map(({ contract_id, name, job }) => ({ id: contract_id, name, job }));
+      }
+      if (reads !== true) {
+        const changed = own?.screens.some((s) => s.block === 'register' && s.saves === recipe) ? args.tap : args.id;
+        after(req, outcome, layout, changed, recipe, args.picture);
+        await letGo(me.person, layout, recipe, args.picture, outcome);
+      }
       reply(res, outcome);
     },
     'POST /api/follow': async (req, res) => {
@@ -243,10 +254,15 @@ export const makeStaff = ({ toolsFor, shop, door, pictures, scans, matches, secr
     if (area === 'recued') return fetched(req, res, url, a, b);
     if (area === 'p' && a && isId(b)) {
       const me = await whoIs(req, res); if (me === null) return;
-      if (!layoutOf(me.person, a).screens.some(ofThing)) throw new Refused(403, { why: 'off' });
+      const { screens } = layoutOf(me.person, a);
+      const register = screens.find((s) => s.block === 'register');
+      if (register) {
+        const check = register.download && await run(me.person, register.download, { id: b }, OPENED);
+        if (!check?.ok || check.answer?.id !== b) throw new Refused(403, { why: 'off' });
+      } else if (!screens.some(ofThing)) throw new Refused(403, { why: 'off' });
       const file = c === 'small' ? await pictures.small(a, b) : await pictures.find(a, b);
       if (file === null) throw new Refused(404, { why: 'gone' });
-      return sendFile(req, res, file);
+      return sendFile(req, res, file, register ? { 'cache-control': 'no-store' } : {});
     }
     if (path === '/layout.md') { res.writeHead(200, { 'content-type': 'text/markdown; charset=utf-8', 'cache-control': 'no-store' }); res.end(format); return; }
     if (path === '/sw.js') { files.send(req, res, path, (text) => text.replace('__BUILD__', files.build).replace('__FILES__', JSON.stringify(files.names.filter((n) => !/setup|customer|sw\.js/.test(n))))); return; }

@@ -8,24 +8,31 @@ const wrapUp = (explain, start, close, setup) => [
     button('Try again', start), button('Finish practice', () => close(), { kind: 'quiet' })),
 ];
 
-export const rehearse = ({ title, steps, outcomes, explain }, setup = false) => sheet(title, (close) => {
-  const body = h('div', { class: 'practice-body' });
-  const show = (i, result = 0) => {
-    const final = i === steps.length;
-    const [role, heading, detail, facts, ...actions] = final ? outcomes[result] : steps[i];
-    const focus = h('h3', { tabindex: -1 }, heading);
-    body.replaceChildren(
-      h('div', { class: 'row' }, h('strong', { class: 'chip' }, role), final ? 'Practice complete' : `${i + 1} of ${steps.length}`),
-      focus, h('p', {}, detail), h('div', { class: 'practice-card' }, facts.map((fact) => h('strong', {}, fact))),
-      ...(final ? wrapUp(explain, () => show(0), close, setup) : [
-        h('div', { class: 'row' }, actions.map((name, n) => button(name, () => show(i + 1, n), { kind: n ? 'plain' : 'main' })),
-          i > 0 && button('Back', () => show(i - 1), { kind: 'quiet' })),
-      ]));
-    focus.focus();
-  };
-  show(0);
-  return h('div', {}, h('p', { class: 'help' }, 'Practice only. No account needed. Nothing is saved or sent.'), body);
-}, { wide: true });
+export const rehearse = async ({ title, steps, outcomes, explain, sessions }, setup = false) => {
+  if (sessions) {
+    const chosen = await sheet(title, (close) => h('div', { class: 'form' },
+      sessions.map((session) => button(session.title, () => close(session)))));
+    return chosen && rehearse(chosen, setup);
+  }
+  return sheet(title, (close) => {
+    const body = h('div', { class: 'practice-body' });
+    const show = (i, result = 0) => {
+      const final = i === steps.length;
+      const [role, heading, detail, facts, ...actions] = final ? outcomes[result] : steps[i];
+      const focus = h('h3', { tabindex: -1 }, heading);
+      body.replaceChildren(
+        h('div', { class: 'row' }, h('strong', { class: 'chip' }, role), final ? 'Practice complete' : `${i + 1} of ${steps.length}`),
+        focus, h('p', {}, detail), h('div', { class: 'practice-card' }, facts.map((fact) => h('strong', {}, fact))),
+        ...(final ? wrapUp(explain, () => show(0), close, setup) : [
+          h('div', { class: 'row' }, actions.map((name, n) => button(name, () => show(i + 1, n), { kind: n ? 'plain' : 'main' })),
+            i > 0 && button('Back', () => show(i - 1), { kind: 'quiet' })),
+        ]));
+      focus.focus();
+    };
+    show(0);
+    return h('div', {}, h('p', { class: 'help' }, 'Practice only. No account needed. Nothing is saved or sent.'), body);
+  }, { wide: true });
+};
 
 export const practice = (setup = false) => sheet('Practice event', (close) => {
   const body = h('div', { class: 'practice-body' });

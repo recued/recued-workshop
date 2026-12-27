@@ -1,0 +1,144 @@
+{
+  "recipe_id": "open-assigned-job",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Read assigned job",
+    "description": "Use “Read assigned job” in Recued. Check the current worker before opening the job, customer contact details and any files attached to this job.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/customer-desk",
+    "tags": [
+      "pack:customer-desk",
+      "shop",
+      "contacts",
+      "staff"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.customer-desk",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "id": {
+      "type": "string",
+      "label": "Record reference"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Use your personal code for Customer Desk."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "before",
+      "op": "recued-workshop.customer-desk.entry.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.before.record}} is_null",
+      "fail_reason": "This record is no longer available."
+    },
+    {
+      "id": "job_only",
+      "guard": "{{step.before.record.kind}} not_equal job",
+      "fail_reason": "Choose a job in My jobs."
+    },
+    {
+      "id": "active",
+      "guard": "{{step.before.record.archived}} equal true",
+      "fail_reason": "This job has been archived."
+    },
+    {
+      "id": "mine",
+      "guard": "{{step.before.record.assignee}} not_equal {{context.caller.contract_id}}",
+      "fail_reason": "This job is no longer assigned to you."
+    },
+    {
+      "id": "customer",
+      "op": "recued-workshop.customer-desk.client.get",
+      "args": {
+        "id": "{{step.before.record.client}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "files",
+      "op": "recued-workshop.customer-desk.attachment.search",
+      "args": {
+        "filters": {
+          "entry": "{{config.id}}"
+        },
+        "sort": "-_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all",
+      "fail_on": "{{step.files.next_cursor}} is_not_empty",
+      "fail_reason": "The list is too large to show in full. No partial list was loaded."
+    },
+    {
+      "id": "notes",
+      "op": "recued-workshop.customer-desk.remark.search",
+      "args": {
+        "filters": {
+          "entry": "{{config.id}}"
+        },
+        "sort": "-_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all",
+      "fail_on": "{{step.notes.next_cursor}} is_not_empty",
+      "fail_reason": "The list is too large to show in full. No partial list was loaded."
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "item": "{{step.before.record}}",
+          "files": "{{step.files.records}}",
+          "notes": "{{step.notes.records}}",
+          "name": "{{step.customer.record.name}}",
+          "mobile": "{{step.customer.record.mobile}}",
+          "email": "{{step.customer.record.email}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

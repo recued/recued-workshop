@@ -1,0 +1,29 @@
+{
+  "layout": 1,
+  "name": "Customer Desk",
+  "words": {}, "fields": {}, "stages": [],
+  "look": {
+    "accent": "#156351",
+    "corners": "round",
+    "colors": {
+      "light": { "background": "#f3f6f5", "text": "#172e34", "accent": "#156351" },
+      "dark": { "background": "#122227", "text": "#edf6f3", "accent": "#8adcc1" }
+    }
+  },
+  "pictures": { "runs": "attach-desk-file", "papers": { "document": "Document" } },
+  "screens": [
+    {
+      "id": "office", "name": "Customer Desk", "block": "register", "view": "office",
+      "from": "read-customer-desk", "creates": "add-desk-contact", "edits": "edit-desk-contact",
+      "adds": "add-desk-entry", "changes": "edit-desk-entry", "settings": "set-desk-fields",
+      "saves": "save-desk-view", "history": "read-desk-history",
+      "notes": "note-desk-entry", "attach": "attach-desk-file", "download": "open-desk-file"
+    },
+    {
+      "id": "field", "name": "My work", "block": "register", "view": "field",
+      "from": "read-assigned-jobs", "opensJob": "open-assigned-job", "progress": "report-job-progress",
+      "saves": "save-personal-view", "notes": "note-assigned-job", "attach": "attach-job-file", "download": "open-job-file"
+    },
+    { "id": "open", "name": "Open jobs", "block": "number", "from": "count-open-desk-jobs", "on": ["wall"] }
+  ]
+}

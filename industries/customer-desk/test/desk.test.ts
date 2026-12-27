@@ -1,0 +1,54 @@
+import { afterAll, expect, it } from 'vitest';
+import { closeComposedServers } from '../helpers/composed-server.js';
+import { shippedPack } from '../helpers/shipped-pack.js';
+import { closeShopFloors, shopFloor } from '../helpers/shop-floor.js';
+
+afterAll(async () => { await closeShopFloors(); await closeComposedServers(); });
+it('links history by reference, checks assignment on each request and refuses a stale office edit', async () => {
+  const floor = await shopFloor(['shop-app', 'customer-desk'].map(shippedPack));
+  const setup = 'set-up-shop-phone';
+  const office = await floor.member('Desk', [setup, 'add-desk-contact', 'edit-desk-contact', 'add-desk-entry', 'edit-desk-entry',
+    'read-customer-desk', 'set-desk-fields', 'save-desk-view', 'read-desk-history', 'attach-desk-file']);
+  const tech = [setup, 'read-assigned-jobs', 'open-assigned-job', 'report-job-progress', 'note-assigned-job', 'open-job-file'];
+  const lee = await floor.member('Lee', tech), sam = await floor.member('Sam', tech);
+  const call = async (actor: typeof office, name: string, args: Record<string, unknown> = {}) => {
+    const res = await actor.tap(name, args);
+    expect(res.ok, name + ' ' + JSON.stringify(res.errors) + res.raw.slice(-450)).toBe(true);
+    return res.answer;
+  };
+  for (const [who, name] of [[office, 'Desk'], [lee, 'Lee'], [sam, 'Sam']] as const) await call(who, setup, { name });
+  const contact = { id: 'jackson-1', tap: 'contact-id', name: 'Taylor Jackson', details: '{"work":"00123"}', external_source: 'source', external_account_id: '55', external_id: '0099' };
+  await call(office, 'add-desk-contact', contact);
+  await call(office, 'set-desk-fields', { id: 'settings', tap: 'settings1', seen: 0, details: '{"fields":[]}' });
+  await call(office, 'save-desk-view', { tap: 'bookmark1', details: '{"name":"Today"}', shared: true });
+  const job = { id: 'visit0001', tap: 'add-visit', client: contact.id, kind: 'job', state: 'Scheduled', subject: 'Visit', details: '{}', assignee: lee.contract_id, when_at: '2026-12-28T12:30:00.000Z' };
+  await call(office, 'add-desk-entry', job);
+  const log = { ...job, id: 'call00001', kind: 'log', state: 'Recorded', tap: 'log-staff', subject: 'Call', assignee: '', when_at: '', bell: job.when_at };
+  await call(office, 'add-desk-entry', log);
+  const read = await call(office, 'read-customer-desk');
+  expect(read.clients).toMatchObject([{ external_id: '0099', details: contact.details }]);
+  expect(read.items).toHaveLength(2);
+  expect(read.shared).toHaveLength(1);
+  expect((await call(lee, 'read-assigned-jobs')).items).toMatchObject([{ id: job.id }]);
+  expect((await call(sam, 'read-assigned-jobs')).items).toEqual([]);
+  const id = job.id;
+  expect((await sam.tap('open-assigned-job', { id })).ok).toBe(false);
+  const file = { id, picture: 'snap0001', kind: 'photo', fingerprint: 'hash', file: 'sample.jpg', bytes: 100 };
+  await call(office, 'attach-desk-file', file);
+  await call(lee, 'note-assigned-job', { id, tap: 'note0001', message: 'At the side door' });
+  const open = await call(lee, 'open-assigned-job', { id });
+  expect(open.name).toBe(contact.name);
+  expect(open.notes).toMatchObject([{ message: 'At the side door' }]);
+  expect((await call(lee, 'open-job-file', { id: file.picture })).id).toBe(file.picture);
+  const start = { id, seen: open.item._record.revision, state: 'Working', tap: 'start-job' };
+  expect((await lee.tap('report-job-progress', { ...start, state: 'Completed' })).ok).toBe(false);
+  const started = await call(lee, 'report-job-progress', start);
+  expect((await call(lee, 'report-job-progress', start)).already).toBe(true);
+  const assign = { ...job, tap: 'reassign', assignee: sam.contract_id, seen: start.seen };
+  expect((await office.tap('edit-desk-entry', assign)).ok).toBe(false);
+  const moved = await call(office, 'edit-desk-entry', { ...assign, seen: started.revision });
+  expect((await lee.tap('open-job-file', { id: file.picture })).ok).toBe(false);
+  expect((await lee.tap('report-job-progress', { ...start, tap: 'next', seen: moved.revision })).ok).toBe(false);
+  expect((await call(sam, 'open-assigned-job', { id })).item.assignee).toBe(sam.contract_id);
+  expect((await call(office, 'read-desk-history')).rows).toContainEqual(expect.objectContaining({ who: 'Lee', thing: id }));
+}, 180_000);

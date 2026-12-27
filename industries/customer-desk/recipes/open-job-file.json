@@ -1,0 +1,111 @@
+{
+  "recipe_id": "open-job-file",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Open my job file",
+    "description": "Use “Open my job file” in Recued. Confirm the file belongs to a saved entry and the person still has access to that entry before serving it.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/customer-desk",
+    "tags": [
+      "pack:customer-desk",
+      "shop",
+      "contacts",
+      "staff"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.customer-desk",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "id": {
+      "type": "string",
+      "label": "Record reference"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Use your personal code for Customer Desk."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "before",
+      "op": "recued-workshop.customer-desk.attachment.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.before.record}} is_null",
+      "fail_reason": "This record is no longer available."
+    },
+    {
+      "id": "work",
+      "op": "recued-workshop.customer-desk.entry.get",
+      "args": {
+        "id": "{{step.before.record.entry}}"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.work.record}} is_null",
+      "fail_reason": "This record is no longer available."
+    },
+    {
+      "id": "job_only",
+      "guard": "{{step.work.record.kind}} not_equal job",
+      "fail_reason": "Choose a job in My jobs."
+    },
+    {
+      "id": "active",
+      "guard": "{{step.work.record.archived}} equal true",
+      "fail_reason": "This job has been archived."
+    },
+    {
+      "id": "mine",
+      "guard": "{{step.work.record.assignee}} not_equal {{context.caller.contract_id}}",
+      "fail_reason": "This job is no longer assigned to you."
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "id": "{{step.before.record.id}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

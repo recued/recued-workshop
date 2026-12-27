@@ -9,6 +9,7 @@ import { lines } from './blocks/lines.js';
 import { message } from './blocks/message.js';
 import { number } from './blocks/number.js';
 import { page } from './blocks/page.js';
+import { register } from './blocks/register.js';
 import { newTap } from './fields.js';
 import { makeFormat } from './format.js';
 import { makeSender } from './send.js';
@@ -19,7 +20,7 @@ import { makeThings, nameOf } from './things.js';
 import { button, h, icon, logo, note, sheet, tick, timeOf, wear, working } from './ui.js';
 import { makeSay } from './words.js';
 
-const BLOCKS = { album, board, checklist, form, lines, message, number, page };
+const BLOCKS = { register, album, board, checklist, form, lines, message, number, page };
 const root = document.querySelector('#app'), wide = matchMedia('(min-width: 1000px)');
 const remote = location.pathname.startsWith('/staff/');
 const store = await openStore();
@@ -270,7 +271,7 @@ let live = null, lost = 0;
 const connect = () => {
   live?.close(); live = new EventSource(`./api/live?screen=${here}`);
   const on = (name, task) => live.addEventListener(name, (event) => task(JSON.parse(event.data)));
-  live.onopen = () => { clearTimeout(lost); lost = 0; const was = app.online; app.online = true; banner(); app.sender.kick(); if (!was) void loadMe().then((ok) => ok && steady(redraw)); for (const one of app.screens) if (!was && one.ctx.reads) void one.ctx.reload(); };
+  live.onopen = () => { clearTimeout(lost); lost = 0; const was = app.online; app.online = true; banner(); app.sender.kick(); if (!was) void loadMe().then((ok) => ok && steady(redraw)); for (const one of app.screens) if (!was) { if (one.ctx.reads) void one.ctx.reload(); one.shown.refresh?.(); } };
   live.onerror = () => {
     lost ||= setTimeout(() => { app.online = false; banner(); }, 4000);
     // The browser tries again by itself, except after an answer that was no open line: then ask why, and start over.
@@ -288,7 +289,10 @@ const connect = () => {
     }
   });
   // A point or a picture of the open thing, from another phone: the board does not show those.
-  on('thing', ({ layout, id }) => things.soon(layout, id));
+  on('thing', ({ layout, id }) => {
+    things.soon(layout, id);
+    for (const one of app.screens) if (one.ctx.layoutId === layout) one.shown.refresh?.();
+  });
   on('fresh', ({ recipe, at }) => { const one = app.boards.get(recipe); if (one) one.at = at; });
   on('changed', () => void loadMe().then((ok) => ok && steady(redraw)));
   on('out', () => void signOut());

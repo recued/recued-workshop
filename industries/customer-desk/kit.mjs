@@ -1,0 +1,56 @@
+import { readFileSync } from 'node:fs';
+
+const layout = JSON.parse(readFileSync(new URL('./layout.json', import.meta.url), 'utf8'));
+const grants = ({ id, name, block, view, ...calls }) => Object.values(calls);
+const office = grants(layout.screens[0]), field = grants(layout.screens[1]);
+const jobs = [
+  { id: 'manager', name: 'Manager', says: 'Manage contacts, jobs, sales, custom fields and the team’s work history.', recipes: ['set-up-shop-phone', ...new Set([...office, ...field])] },
+  { id: 'office', name: 'Office', says: 'Update contacts and sales, assign work, attach files and follow up with customers.', recipes: ['set-up-shop-phone', ...office.filter((name) => !['set-desk-fields', 'read-desk-history'].includes(name))] },
+  { id: 'field', name: 'Service worker', says: 'See assigned jobs, contact the customer, start work, add notes and files and finish the job.', recipes: ['set-up-shop-phone', ...field] },
+  { id: 'wall', as: 'wall', name: 'Wall screen', says: 'Show the number of open jobs without any names or addresses.', recipes: ['count-open-desk-jobs'] },
+];
+const presets = [
+  { id: 'personal', name: 'Personal Contact Log', help: 'Keep your contacts, calls and reminders together. Start with just your own phone.' },
+  { id: 'sales', name: 'Sales Office', help: 'Follow enquiries from first contact to a decision and see what is due.' },
+  { id: 'service', name: 'Home Services', help: 'Schedule work for a team, check the handover and follow progress in the field.' },
+];
+const practice = {
+  label: 'Try a practice business', title: 'Choose a practice business',
+  sessions: presets.map((p, i) => ({ title: p.name, ...[
+    {
+      steps: [
+        ['Contacts', 'A call from Robin', 'Robin needs the new opening hours. Record the call so you remember what you agreed.', ['Robin Lee', 'Call · 5 min'], 'Log the call'],
+        ['Today', 'A promise to call back', 'Choose when to follow up.', ['Opening hours · Call Robin'], 'Remind me tomorrow', 'Call back today'],
+      ],
+      outcomes: [['Calendar', 'Tomorrow’s follow-up', 'The call stays on Robin’s timeline.', ['Tomorrow · Call Robin']], ['Today', 'Callback due today', 'The call stays on Robin’s timeline.', ['Today · Call Robin']]],
+    },
+    {
+      steps: [
+        ['Sales', 'An enquiry from Hazel', 'Hazel wants a price for a spring cleanup.', ['Hazel · New enquiry'], 'Record $450 offer'],
+        ['Sales', 'Hazel calls back', 'Save the outcome in the pipeline.', ['Spring cleanup · $450'], 'Mark won', 'Mark lost'],
+      ],
+      outcomes: [['Reports', 'A new sale', 'The offer leaves the open pipeline.', ['Won · $450']], ['Reports', 'Offer declined', 'The outcome stays on the timeline.', ['Lost · $450']]],
+    },
+    {
+      steps: [
+        ['Office', 'Morgan needs a service visit', 'Schedule the job and give it to a worker.', ['Pending · Filter change'], 'Assign to Alex'],
+        ['Alex', 'The job appears on the phone', 'Alex opens the directions and arrives.', ['10 am · Morgan', 'Use side entrance'], 'Start job'],
+        ['Alex', 'Record the work', 'The office sees the progress. Leave a note about the filter.', ['Working · Filter change'], 'Complete job', 'Keep working'],
+      ],
+      outcomes: [['Office', 'Visit complete', 'Morgan’s timeline has the finished job.', ['Completed · Alex']], ['Office', 'Still in progress', 'The office can see the work is ongoing.', ['Working · Alex']]],
+    },
+  ][i], explain: ['One contact can have several activities.', 'The owner decides who can work in the office and who can see assigned jobs.', 'Choose your starting view in setup.'] })),
+};
+export default {
+  name: 'Customer Desk', pack: 'customer-desk', pathWord: 'customers',
+  for: 'A personal contact log, a sales office or a team that schedules and completes jobs at customer sites.',
+  jobs, intro: { practice, presets, options: [], sheets: [], reference: 'Use Contacts in the staff app to import customers.' },
+  start: {
+    async check({ plan, can }) {
+      return [
+        ['Access to the register', await can('read-customer-desk', 'manager'), 'Make a manager code.', 'people'],
+        plan.preset === 'service' && ['Service worker access', await can('read-assigned-jobs', 'field'), 'Give each worker a personal code.', 'people'],
+      ];
+    },
+  },
+};

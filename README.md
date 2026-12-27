@@ -5,6 +5,8 @@ Workshop sets up the screens and staff roles for you. Recued keeps the records a
 
 - **[Auto Repair](industries/auto-repair/README.md)** comes with weekday booking hours and five services.
   Book a car in and send the driver a quote for approval.
+- **[Customer Desk](industries/customer-desk/README.md)** keeps a customer’s calls, reminders, sales and service visits together.
+  Turn a call into a job and follow it from the office to the worker’s phone.
 - **[Event Photos](industries/event-photos/README.md)** helps you match photos to guests and approve each private gallery.
   Start with two sample photos.
 - **[Queue Desk](industries/queue-desk/README.md)** starts with one queue and one counter.
@@ -12,19 +14,19 @@ Workshop sets up the screens and staff roles for you. Recued keeps the records a
 
 ## Try any app before setup
 
-**You can try all three without installing Recued.** Workshop uses examples. Nothing you do in practice is saved or sent.
+**You can try all four without installing Recued.** Workshop uses examples. Nothing you do in practice is saved or sent.
 
 1. [Download Workshop for Windows or Mac](https://github.com/recued/recued-workshop/releases/latest).
    Extract the entire ZIP and double-click **Open Workshop**. If you have the source files, follow the
    [Windows](app/SETUP.md#windows) or [Mac and Linux](app/SETUP.md#mac-and-linux) instructions.
 2. Choose an app in your browser and select its **Try a practice…** button.
-3. Follow the example. Approve a $280 repair as the driver, pick Sam’s photos, or call A-1 to Counter 1 and watch the wall screen.
+3. Follow the example. Approve a $280 repair as the driver, assign Alex a visit, pick Sam’s photos, or call A-1 to Counter 1 and watch the wall screen.
 4. Select **Try again** to explore another outcome or **Set up my own business** to review the installation. You decide when to install.
 
 <details>
 <summary>See the app choices and sample screens</summary>
 
-![Event Photos selected with Try a practice event below the three app choices](app/guide/choose-app.png)
+![The four apps in Workshop with Customer Desk selected](app/guide/choose-app.png)
 
 ![Sam can approve or decline a sample brake repair](app/guide/approve-repair.png)
 
@@ -54,6 +56,7 @@ email or [local face matching](industries/event-photos/README.md#local-face-matc
 
 - [Reopen setup, start or stop Workshop](app/SETUP.md#open-setup-again-start-or-stop)
 - [Add people and change what they can do](app/SETUP.md#people-and-screens)
+- [Log a call, schedule a visit or bring a customer spreadsheet](industries/customer-desk/README.md)
 - [Prepare for a photo event](industries/event-photos/README.md#event-checklist) or [manage staff photos](industries/event-photos/README.md#staff-directory)
 - [Back up your photos and settings](app/SETUP.md#pictures)
 

@@ -1,0 +1,166 @@
+{
+  "recipe_id": "add-desk-contact",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Add a Customer Desk contact",
+    "description": "Use “Add a Customer Desk contact” in Recued. Save a contact with its original references and additional fields. Keep the staff member who made this change in the history.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/customer-desk",
+    "tags": [
+      "pack:customer-desk",
+      "shop",
+      "contacts",
+      "staff"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.customer-desk",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "id": {
+      "type": "string",
+      "label": "Record reference"
+    },
+    "tap": {
+      "type": "string",
+      "label": "Change reference"
+    },
+    "name": {
+      "type": "string",
+      "label": "Customer name"
+    },
+    "category": {
+      "type": "string",
+      "label": "Category",
+      "default": ""
+    },
+    "mobile": {
+      "type": "string",
+      "label": "Mobile",
+      "default": ""
+    },
+    "email": {
+      "type": "string",
+      "label": "Email",
+      "default": ""
+    },
+    "details": {
+      "type": "string",
+      "label": "Additional fields"
+    },
+    "archived": {
+      "type": "boolean",
+      "label": "Archived",
+      "default": false
+    },
+    "external_source": {
+      "type": "string",
+      "label": "external source",
+      "default": ""
+    },
+    "external_account_id": {
+      "type": "string",
+      "label": "external account id",
+      "default": ""
+    },
+    "external_id": {
+      "type": "string",
+      "label": "external id",
+      "default": ""
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Use your personal code for Customer Desk."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "label",
+      "guard": "{{config.name}} is_empty",
+      "fail_reason": "Give this record a name."
+    },
+    {
+      "id": "saved",
+      "op": "recued-workshop.customer-desk.client.create",
+      "args": {
+        "id": "{{config.id}}",
+        "values": {
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}",
+          "last_tap": "{{config.tap}}",
+          "name": "{{config.name}}",
+          "category": "{{config.category}}",
+          "mobile": "{{config.mobile}}",
+          "email": "{{config.email}}",
+          "details": "{{config.details}}",
+          "archived": "{{config.archived}}",
+          "external_source": "{{config.external_source}}",
+          "external_account_id": "{{config.external_account_id}}",
+          "external_id": "{{config.external_id}}"
+        }
+      }
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "desk-client-{{step.saved.record.id}}-{{step.saved.record._record.revision}}",
+        "values": {
+          "who": "{{step.saved.record.changed_by}}",
+          "person_id": "{{step.saved.record.changed_by_id}}",
+          "industry": "customer-desk",
+          "thing": "{{step.saved.record.id}}",
+          "title": "Customer Desk",
+          "what": "Added contact"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "id": "{{step.saved.record.id}}",
+          "revision": "{{step.saved.record._record.revision}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

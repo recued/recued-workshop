@@ -1,0 +1,109 @@
+{
+  "recipe_id": "read-assigned-jobs",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "My assigned jobs",
+    "description": "Use “My assigned jobs” in Recued. Read only jobs currently assigned to this person and their personal saved views.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/customer-desk",
+    "tags": [
+      "pack:customer-desk",
+      "shop",
+      "contacts",
+      "staff"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.customer-desk",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {},
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Use your personal code for Customer Desk."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} equal gone",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "options",
+      "op": "recued-workshop.customer-desk.options.get",
+      "args": {
+        "id": "settings"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "mine",
+      "op": "recued-workshop.customer-desk.bookmark.search",
+      "args": {
+        "filters": {
+          "audience": "{{context.caller.contract_id}}"
+        },
+        "sort": "-_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all",
+      "fail_on": "{{step.mine.next_cursor}} is_not_empty",
+      "fail_reason": "The list is too large to show in full. No partial list was loaded."
+    },
+    {
+      "id": "items",
+      "op": "recued-workshop.customer-desk.entry.search",
+      "args": {
+        "filters": {
+          "assignee": "{{context.caller.contract_id}}",
+          "kind": "job",
+          "archived": false
+        },
+        "sort": "-_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all",
+      "fail_on": "{{step.items.next_cursor}} is_not_empty",
+      "fail_reason": "The list is too large to show in full. No partial list was loaded."
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "who": "{{context.caller.contract_id}}",
+          "items": "{{step.items.records}}",
+          "preferences": "{{step.options.record}}",
+          "mine": "{{step.mine.records}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

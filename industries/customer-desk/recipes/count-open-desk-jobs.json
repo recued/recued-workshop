@@ -1,0 +1,91 @@
+{
+  "recipe_id": "count-open-desk-jobs",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Count open jobs",
+    "description": "Use “Count open jobs” in Recued. Read a count of unfinished service work for a display without publishing any personal information.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/customer-desk",
+    "tags": [
+      "pack:customer-desk",
+      "shop",
+      "contacts",
+      "staff"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.customer-desk",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {},
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Use your personal code for Customer Desk."
+    },
+    {
+      "id": "jobs",
+      "op": "recued-workshop.customer-desk.entry.search",
+      "args": {
+        "filters": {
+          "kind": "job",
+          "archived": false
+        },
+        "sort": "-_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all",
+      "fail_on": "{{step.jobs.next_cursor}} is_not_empty",
+      "fail_reason": "The list is too large to show in full. No partial list was loaded."
+    },
+    {
+      "id": "open_jobs",
+      "transform": "filter",
+      "array": "{{step.jobs.records}}",
+      "conditions": [
+        {
+          "field": "state",
+          "operator": "not_equal",
+          "value": "Completed"
+        },
+        {
+          "field": "state",
+          "operator": "not_equal",
+          "value": "Cancelled"
+        }
+      ]
+    },
+    {
+      "id": "count",
+      "transform": "count",
+      "input": "{{step.open_jobs}}"
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "number": "{{step.count}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

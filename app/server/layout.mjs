@@ -6,6 +6,7 @@ import { WORDS } from '../page/words.js';
 
 /** Each block: the recipes it cannot do without, the ones it can use, what else it has to say and what it may. */
 export const BLOCKS = {
+  register: { needs: ['from'], uses: ['creates', 'edits', 'adds', 'changes', 'settings', 'saves', 'history', 'opensJob', 'progress', 'notes', 'attach', 'download'], says: ['view'], may: [] },
   album: { needs: ['lists', 'from'], uses: ['creates', 'registers', 'changes', 'records', 'closes', 'reviews', 'dismisses', 'suggests', 'scans', 'savesScan', 'contacts', 'publishes', 'emails',
     'library', 'profile', 'addsProfile', 'replacesProfile', 'retiresProfile', 'enrols', 'roster', 'directory', 'addsStaff', 'editsStaff', 'leavesStaff', 'returnsStaff', 'staffEvents'], says: ['view'], may: [] },
   signup: { needs: ['from', 'runs'], uses: [], says: [], may: [] },
@@ -201,6 +202,7 @@ export const layoutProblems = (raw, { pack = null, recipes = null, strict = fals
     if (block === undefined) { wrong.push(`${where} uses the block "${screen.block}", which the app does not have. It has: ${Object.keys(BLOCKS).join(', ')}.`); continue; }
     for (const name of [...block.needs, ...block.says]) if (screen[name] === undefined) wrong.push(`${where} is a ${screen.block} and has to say "${name}".`);
     for (const size of screen.on) if (!SIZES.includes(size)) wrong.push(`${where} is for "${size}". It can be for ${SIZES.join(', ')}.`);
+    if (screen.block === 'register' && !['office', 'field'].includes(screen.view)) wrong.push(`${where} needs a view of office or field.`);
     if (screen.block === 'album' && screen.view === 'review' && !screen.reviews) wrong.push(`${where} needs a review recipe.`);
     if (screen.block === 'album' && !['people', 'review', 'share'].includes(screen.view)) wrong.push(`${where} needs a view of people, review or share.`);
     opens(screen.opens, where);
@@ -263,7 +265,9 @@ export const appNeeds = (layouts) => {
 /** The layout as one key may use it: the screens whose recipes it has, and in them only the buttons it can press. */
 export const layoutFor = (layout, tools) => {
   const has = (recipe) => recipe !== undefined && tools.has(recipe);
-  const open = layout.screens.filter((screen) => BLOCKS[screen.block] !== undefined && needsOf(screen).every((name) => has(screen[name])));
+  const allowed = layout.screens.filter((screen) => BLOCKS[screen.block] !== undefined && needsOf(screen).every((name) => has(screen[name])));
+  const office = allowed.some((s) => s.block === 'register' && s.view === 'office');
+  const open = allowed.filter((s) => !(office && s.block === 'register' && s.view === 'field'));
   const shown = new Set(open.map((screen) => screen.id));
   const screens = open.map((screen) => {
     const mine = { ...screen };
@@ -275,7 +279,8 @@ export const layoutFor = (layout, tools) => {
     if (mine.answers !== undefined && !has(mine.answers.runs)) delete mine.answers;
     return mine;
   });
-  const pictures = layout.pictures && has(layout.pictures.runs) ? { ...layout.pictures, ...(has(layout.pictures.changes) ? {} : { changes: undefined }) } : null;
+  const upload = screens.find((screen) => screen.block === 'register')?.attach ?? layout.pictures?.runs;
+  const pictures = layout.pictures && has(upload) ? { ...layout.pictures, runs: upload, ...(has(layout.pictures.changes) ? {} : { changes: undefined }) } : null;
   // Whoever may take no pictures still sees them, and which of them are papers.
   return { ...layout, screens, pictures, papers: layout.pictures?.papers ?? {} };
 };

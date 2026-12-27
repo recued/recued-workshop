@@ -1,0 +1,196 @@
+/** A staff register. Every request runs under the current person's key.
+ * Changes from another screen only trigger a read. They never supply row data. */
+import { newTap } from '../fields.js';
+import { button, group, h, note, sheet } from '../ui.js';
+import { day, finished, join, prepare, record, selectRows, showDate, valuesOf } from './register-model.js';
+import { choose, edit, filter, line, newRecord, saveView, settings } from './register-editor.js';
+import { importRows } from './register-import.js';
+import { profile, quiet, results, today, work } from './register-views.js';
+
+const primary = {
+  personal: ['Today', 'Contacts', 'Activity', 'Calendar'],
+  sales: ['Today', 'Contacts', 'Sales', 'Follow-ups'],
+  service: ['Today', 'Contacts', 'Jobs', 'Dispatch'],
+  field: ['Today', 'My jobs', 'Calendar', 'Map'],
+};
+const all = ['Today', 'Contacts', 'Activity', 'Calendar', 'Follow-ups', 'Jobs', 'My jobs', 'Dispatch', 'Sales', 'Map', 'Gallery', 'Reports'];
+const kinds = { Contacts: 'contact', Activity: 'log', 'Follow-ups': 'reminder', Jobs: 'job', Dispatch: 'job', Sales: 'sale' };
+const formats = (tab) => tab === 'Calendar' ? ['Week', 'Day', 'Month'] :
+  ['Sales', 'Jobs', 'My jobs'].includes(tab) ? ['List', 'Board', 'Table'] :
+    ['Activity', 'Contacts', 'Follow-ups'].includes(tab) ? ['List', 'Table'] : [];
+const menu = (d) => sheet('More', (close) => {
+  const action = (title, run, options) => button(title, () => { close(); run(); }, options);
+  return h('div', {}, h('div', { class: 'rg-grid' }, d.tabs.map((tab) => action(tab, () => d.go({ tab }), { kind: tab === d.page.tab ? 'main' : 'plain' }))),
+    d.db.views.length > 0 && group('Saved views', d.db.views.map((v) => line(
+      action(join(v.data.name, v.audience === 'office' && 'Shared'), () => d.go(v.data.page)),
+      action(d.pin === v.id ? 'Unpin' : 'Pin', () => d.pinView(v.id), { kind: 'quiet' })))),
+    !d.field && line(d.ctx.screen.settings && action('Custom fields', () => settings(d)),
+      action('Import contacts', () => d.import(false)), action('Import activities', () => d.import(true))),
+    action('Refresh', d.load));
+});
+function list(d) {
+  const { page, db } = d, { tab, filters } = page;
+  const body = h('div', { class: 'rg-stack' }), count = h('span', { class: 'help' });
+  const draw = () => {
+    const rows = selectRows(db, page);
+    count.textContent = rows.length === 1 ? '1 record' : rows.length + ' records';
+    body.replaceChildren(results(d, rows));
+  };
+  const search = h('input', { type: 'search', placeholder: 'Search ' + tab.toLowerCase(), value: filters.q ?? '', 'aria-label': 'Search',
+    oninput: () => { filters.q = search.value; draw(); } });
+  draw();
+  const fmt = formats(tab), active = Object.entries(filters).some(([key, value]) => key !== 'q' && value);
+  const change = (e) => d.go({ ...page, format: e.target.value });
+  return [h('div', { class: 'row rg-tools' }, search, button('Filters', () => filter(d), { kind: active ? 'main' : 'plain' }),
+    fmt.length > 0 && choose(fmt, page.format, { 'aria-label': 'Display', onchange: change }),
+    d.ctx.screen.saves && button('Save view', () => saveView(d), { kind: 'quiet' }), count,
+    active && button('Reset', () => d.go({ ...page, filters: {} }), { kind: 'quiet' })),
+    filters.archived && quiet('Showing archived records only.'), body];
+}
+function team(d) {
+  const log = d.history;
+  if (!log) return quiet('Reading team history…');
+  return group('Recent changes', log.more && quiet('Showing the latest 200 changes.'),
+    !log.rows.length && quiet('No changes yet.'), log.rows.map((row) => {
+      const contact = d.db.clients.get(row.thing);
+      const item = d.db.entries.get(row.thing) ?? d.db.entries.get([...d.db.notes, ...d.db.files].find((x) => x.id === row.thing)?.entry);
+      return h('div', { class: 'rg-history' }, h('div', {}, h('strong', {}, row.who), ' · ', row.what, quiet(showDate(row._record.created_at))),
+        (contact || item) && button(contact?.name ?? item.subject, () => d.open(row.thing === contact?.id ? row.thing : item.id, !!contact), { kind: 'quiet' }));
+    }));
+}
+
+export function register(ctx) {
+  const { app, screen } = ctx, field = screen.view === 'field';
+  const el = h('div', { class: 'rg' }, quiet('Opening your work…'));
+  const prefix = `register/${ctx.layoutId}/${app.me.id}/`;
+  const tabs = field ? [...primary.field, 'Follow-ups'] : [...all, ...screen.history ? ['Team history'] : []];
+  let stopped = false, changed, busy = false, pending = false, version = 0, last = '', timer;
+  const previous = [];
+  const d = { ctx, field, tabs, page: { tab: 'Today', filters: {} }, db: null, draft: null, pin: null };
+  const stored = (name) => app.store.get('kept', prefix + name).catch(() => null);
+  const store = async (name, value) => {
+    if (!app.store.lasting) { note('Storage is unavailable on this device. Keep this page open until you save to Recued.', 'danger'); return false; }
+    try {
+      if (value) await app.store.put('kept', value, prefix + name);
+      else await app.store.remove('kept', prefix + name);
+      return true;
+    } catch { note('This device could not save your changes.', 'danger'); return false; }
+  };
+  d.keep = async (value) => {
+    if (!await store('draft', value)) return false;
+    d.draft = value; render(); return true;
+  };
+  d.pinView = async (id) => {
+    const next = id === d.pin ? null : id;
+    if (await store('pin', next)) { d.pin = next; render(); }
+  };
+  d.import = (entry) => importRows(d, entry);
+  d.write = async (key, args, what) => {
+    if (!ctx.can(screen[key])) { note('This action needs another staff role.', 'danger'); return false; }
+    const result = await ctx.tap({ recipe: screen[key], args, what });
+    if (!result.done) d.refresh();
+    return result.done;
+  };
+  d.change = async (row, patch) => {
+    if (busy) return;
+    if (!row.kind && patch.archived && d.db.items.some((x) => x.client === row.id && !x.archived && !finished(x) && (x.kind !== 'log' || x.bell))) {
+      note('Finish or archive open work for this contact first.', 'danger'); return;
+    }
+    const args = { id: row.id, tap: newTap(), seen: row._record.revision };
+    busy = true;
+    try {
+      if (await d.write(field ? 'progress' : row.kind ? 'changes' : 'edits',
+        { ...args, ...field ? { state: patch.state } : valuesOf({ ...row, ...patch }) }, 'Update record')) await d.load();
+    } finally { busy = false; }
+  };
+  d.go = (next, back = false) => {
+    if (!d.tabs.includes(next.tab)) return;
+    if (!back && next.id) previous.push(d.page);
+    else if (!back) previous.length = 0;
+    const filters = ['Dispatch', 'Map', 'Follow-ups'].includes(next.tab) ? { state: 'active' } : { reverse: next.tab === 'Activity' };
+    const fmt = ['Sales', 'Jobs'].includes(next.tab) ? 'Board' : formats(next.tab)[0];
+    d.page = { ...next, format: formats(next.tab).includes(next.format) ? next.format : fmt, filters: { ...next.filters ?? filters } };
+    d.opened = null;
+    if (next.tab === 'Team history' || (next.id && field)) void d.load();
+    render(); el.closest('main')?.scrollTo(0, 0);
+  };
+  d.open = (id, contact = false) => {
+    if (d.page.id !== id) d.go({ ...d.page, id, contact });
+  };
+  const resume = () => {
+    const draft = d.draft, row = (draft.kind === 'contact' ? d.db.clients : d.db.entries).get(draft.id);
+    if (row && draft.revision == null) return note('Already saved. Check the record and discard this draft.', 'danger');
+    return edit(d, draft.kind, { draft, row, person: d.db.clients.get(draft.value.client) });
+  };
+  function render() {
+    if (stopped || !d.db) return;
+    const { page, db } = d, { tab, id } = page;
+    const active = document.activeElement, search = el.contains(active) && active.type === 'search' ? [active.selectionStart, active.selectionEnd] : null;
+    const pinned = db.views.find((v) => v.id === d.pin);
+    const nav = primary[field ? 'field' : db.preset] ?? primary.personal;
+    const row = id && (page.contact ? db.clients : db.entries).get(id);
+    const from = previous.at(-1);
+    const navButton = (label, run, current) => h('button', { type: 'button', onclick: run, 'aria-current': current ? 'page' : null }, label);
+    const links = h('nav', { class: 'rg-tabs', 'aria-label': 'Workspace' },
+      nav.map((name) => navButton(name, () => d.go({ tab: name }), name === tab)),
+      navButton('More', () => menu(d), !nav.includes(tab)));
+    const heading = id ? button('Back', () => d.go(previous.pop() ?? { tab }, true), { kind: 'quiet', icon: 'back', title: from?.tab }) :
+      h('div', {}, tab === 'Today' && quiet(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })), h('h2', {}, tab));
+    const kind = kinds[tab];
+    const main = h('div', { class: 'row rg-heading' }, heading, h('span', { class: 'rg-grow' }),
+      pinned && !id && button(pinned.data.name, () => d.go(pinned.data.page), { kind: 'quiet' }),
+      field ? button('Refresh', () => d.load(), { kind: 'quiet' }) : !id && button(kind ? { contact: 'Add contact', log: 'Log activity', reminder: 'Add follow-up', job: 'Add job', sale: 'Add sale' }[kind] : 'Add',
+        () => kind ? edit(d, kind) : newRecord(d), { kind: 'main', icon: 'plus' }));
+    let content;
+    if (id) {
+      if (!row || (field && d.opened === false)) content = group('No longer available', quiet('Return to the current list to check your work.'));
+      else if (page.contact) content = profile(d, row);
+      else content = field && d.opened?.item?.id !== id ? quiet('Checking assignment…') :
+        work(d, field ? record(d.opened.item) : row, field ? d.opened : db);
+    } else if (tab === 'Today') content = today(d);
+    else if (tab === 'Team history') content = team(d);
+    else content = list(d);
+    el.replaceChildren(links, h('div', { class: 'rg-content' }, main, d.stale && quiet('Could not refresh. Check your connection, then refresh.'),
+      !field && d.draft && line(button('Resume draft', resume), button('Discard draft', () => { if (confirm('Discard this draft?')) void d.keep(null); }, { kind: 'quiet' })),
+      content));
+    if (search) {
+      const input = el.querySelector('input[type=search]');
+      input?.focus({ preventScroll: true }); input?.setSelectionRange(...search);
+    }
+  }
+  const load = async () => {
+    const round = ++version;
+    const { id, tab } = d.page;
+    const data = await ctx.look(screen.from, {});
+    if (round !== version || stopped) return;
+    if (!Array.isArray(data?.items)) {
+      last = ''; d.stale = true;
+      if (!d.db || field) { d.db = null; el.replaceChildren(group('Could not open your work', button('Try again', load))); }
+      else render();
+      return;
+    }
+    const opened = field && id && data.items.some((x) => x.id === id) ? await ctx.look(screen.opensJob, { id }) : null;
+    const history = tab === 'Team history' && screen.history ? await ctx.look(screen.history, {}) : null;
+    if (round !== version || stopped) return;
+    const snapshot = JSON.stringify([data, opened, history, day()]);
+    if (last === snapshot && !pending) return;
+    pending = false; last = snapshot; d.stale = false;
+    d.db = prepare(data); d.opened = opened ?? false; d.history = history;
+    render();
+  };
+  d.load = () => { pending = true; return load(); };
+  d.refresh = () => { clearTimeout(changed); changed = setTimeout(load, 180); };
+  const visible = () => { if (!document.hidden) d.refresh(); };
+  const start = async () => {
+    [d.draft, d.pin] = await Promise.all([field ? null : stored('draft'), stored('pin')]);
+    if (stopped) return;
+    if (ctx.preview) { el.inert = true; await load(); return; }
+    document.addEventListener('visibilitychange', visible);
+    timer = setInterval(visible, 45_000);
+    await load();
+  };
+  void start();
+  return { el, refresh: d.refresh, leave: () => {
+    stopped = true; clearTimeout(changed); clearInterval(timer); document.removeEventListener('visibilitychange', visible);
+  } };
+}

@@ -1,0 +1,1161 @@
+{
+  "manifest_version": 2,
+  "min_recued_version": "26.12.26",
+  "slug": "customer-desk",
+  "publisher": "recued-workshop",
+  "name": "Customer Desk",
+  "description": "Use Customer Desk in Recued with Workshop to keep customer histories, remember follow-ups, track sales and assign service jobs. Staff can update their own jobs on the move.",
+  "version": 1,
+  "recipes": [],
+  "requires": [
+    "install_bulk_pack"
+  ],
+  "tags": [
+    "pack:customer-desk",
+    "contacts",
+    "service",
+    "shop",
+    "staff",
+    "workflow"
+  ],
+  "pack_kind": "app_pack",
+  "service_kind": "workflow",
+  "dependencies": [
+    {
+      "type": "pack",
+      "slug": "shop-app",
+      "min_version": 1
+    }
+  ],
+  "contents": [
+    {
+      "type": "composition",
+      "composition": {
+        "schema_version": 1,
+        "slug": "customer-desk",
+        "ingredients": [
+          {
+            "slug": "customer-desk-records",
+            "kind": "storage",
+            "entities": {
+              "client": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "client.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "name",
+                    "field_path": "s1",
+                    "type": "string",
+                    "source_operation": "client.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "category",
+                    "field_path": "s2",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "client.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "mobile",
+                    "field_path": "s3",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "client.get",
+                    "pii": "phone"
+                  },
+                  {
+                    "maps_to": "email",
+                    "field_path": "s4",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "client.get",
+                    "pii": "email"
+                  },
+                  {
+                    "maps_to": "details",
+                    "field_path": "t1",
+                    "type": "string",
+                    "source_operation": "client.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "archived",
+                    "field_path": "b1",
+                    "type": "boolean",
+                    "source_operation": "client.get"
+                  },
+                  {
+                    "maps_to": "external_source",
+                    "field_path": "s5",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "client.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "external_account_id",
+                    "field_path": "s6",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "client.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "external_id",
+                    "field_path": "s7",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "client.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "changed_by",
+                    "field_path": "s8",
+                    "type": "string",
+                    "source_operation": "client.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "changed_by_id",
+                    "field_path": "s9",
+                    "type": "string",
+                    "source_operation": "client.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "last_tap",
+                    "field_path": "s10",
+                    "type": "string",
+                    "source_operation": "client.get",
+                    "pii": "external_id"
+                  }
+                ]
+              },
+              "entry": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "entry.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "client",
+                    "field_path": "s1",
+                    "type": "string",
+                    "source_operation": "entry.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "kind",
+                    "field_path": "s2",
+                    "type": "string",
+                    "source_operation": "entry.get"
+                  },
+                  {
+                    "maps_to": "state",
+                    "field_path": "s3",
+                    "type": "string",
+                    "source_operation": "entry.get"
+                  },
+                  {
+                    "maps_to": "assignee",
+                    "field_path": "s4",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "entry.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "subject",
+                    "field_path": "t1",
+                    "type": "string",
+                    "source_operation": "entry.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "details",
+                    "field_path": "t2",
+                    "type": "string",
+                    "source_operation": "entry.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "archived",
+                    "field_path": "b1",
+                    "type": "boolean",
+                    "source_operation": "entry.get"
+                  },
+                  {
+                    "maps_to": "when_at",
+                    "field_path": "dt1",
+                    "type": "datetime",
+                    "optional": true,
+                    "date_granularity": "datetime",
+                    "source_operation": "entry.get"
+                  },
+                  {
+                    "maps_to": "bell",
+                    "field_path": "dt2",
+                    "type": "datetime",
+                    "optional": true,
+                    "date_granularity": "datetime",
+                    "source_operation": "entry.get"
+                  },
+                  {
+                    "maps_to": "duration",
+                    "field_path": "n1",
+                    "type": "number",
+                    "optional": true,
+                    "source_operation": "entry.get"
+                  },
+                  {
+                    "maps_to": "amount",
+                    "field_path": "n2",
+                    "type": "number",
+                    "optional": true,
+                    "source_operation": "entry.get"
+                  },
+                  {
+                    "maps_to": "external_source",
+                    "field_path": "s5",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "entry.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "external_account_id",
+                    "field_path": "s6",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "entry.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "external_id",
+                    "field_path": "s7",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "entry.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "changed_by",
+                    "field_path": "s8",
+                    "type": "string",
+                    "source_operation": "entry.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "changed_by_id",
+                    "field_path": "s9",
+                    "type": "string",
+                    "source_operation": "entry.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "last_tap",
+                    "field_path": "s10",
+                    "type": "string",
+                    "source_operation": "entry.get",
+                    "pii": "external_id"
+                  }
+                ]
+              },
+              "options": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "options.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "details",
+                    "field_path": "t1",
+                    "type": "string",
+                    "source_operation": "options.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "changed_by",
+                    "field_path": "s8",
+                    "type": "string",
+                    "source_operation": "options.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "changed_by_id",
+                    "field_path": "s9",
+                    "type": "string",
+                    "source_operation": "options.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "last_tap",
+                    "field_path": "s10",
+                    "type": "string",
+                    "source_operation": "options.get",
+                    "pii": "external_id"
+                  }
+                ]
+              },
+              "bookmark": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "bookmark.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "audience",
+                    "field_path": "s1",
+                    "type": "string",
+                    "source_operation": "bookmark.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "details",
+                    "field_path": "t1",
+                    "type": "string",
+                    "source_operation": "bookmark.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "changed_by",
+                    "field_path": "s8",
+                    "type": "string",
+                    "source_operation": "bookmark.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "changed_by_id",
+                    "field_path": "s9",
+                    "type": "string",
+                    "source_operation": "bookmark.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "last_tap",
+                    "field_path": "s10",
+                    "type": "string",
+                    "source_operation": "bookmark.get",
+                    "pii": "external_id"
+                  }
+                ]
+              },
+              "remark": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "remark.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "entry",
+                    "field_path": "s1",
+                    "type": "string",
+                    "source_operation": "remark.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "message",
+                    "field_path": "t1",
+                    "type": "string",
+                    "source_operation": "remark.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "changed_by",
+                    "field_path": "s8",
+                    "type": "string",
+                    "source_operation": "remark.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "changed_by_id",
+                    "field_path": "s9",
+                    "type": "string",
+                    "source_operation": "remark.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "last_tap",
+                    "field_path": "s10",
+                    "type": "string",
+                    "source_operation": "remark.get",
+                    "pii": "external_id"
+                  }
+                ]
+              },
+              "attachment": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "attachment.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "entry",
+                    "field_path": "s1",
+                    "type": "string",
+                    "source_operation": "attachment.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "kind",
+                    "field_path": "s2",
+                    "type": "string",
+                    "source_operation": "attachment.get"
+                  },
+                  {
+                    "maps_to": "caption",
+                    "field_path": "t1",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "attachment.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "purpose",
+                    "field_path": "s3",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "attachment.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "fingerprint",
+                    "field_path": "s4",
+                    "type": "string",
+                    "source_operation": "attachment.get"
+                  },
+                  {
+                    "maps_to": "changed_by",
+                    "field_path": "s8",
+                    "type": "string",
+                    "source_operation": "attachment.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "changed_by_id",
+                    "field_path": "s9",
+                    "type": "string",
+                    "source_operation": "attachment.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "last_tap",
+                    "field_path": "s10",
+                    "type": "string",
+                    "source_operation": "attachment.get",
+                    "pii": "external_id"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "operations": [
+          {
+            "op": "client.get",
+            "ingredient": "customer-desk-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read one client record by its reference.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "client"
+            }
+          },
+          {
+            "op": "client.create",
+            "ingredient": "customer-desk-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Store a new client record with the staff member who added it.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string"
+              },
+              {
+                "key": "values",
+                "type": "object",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "create",
+              "entity": "client"
+            }
+          },
+          {
+            "op": "client.update",
+            "ingredient": "customer-desk-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Change a client record if its revision still matches.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              },
+              {
+                "key": "expected_version",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "expected_revision",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "set",
+                "type": "object"
+              },
+              {
+                "key": "unset",
+                "type": "array"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "update",
+              "entity": "client"
+            }
+          },
+          {
+            "op": "client.search",
+            "ingredient": "customer-desk-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read a page of client records for the staff app.",
+            "args": [
+              {
+                "key": "filters",
+                "type": "object"
+              },
+              {
+                "key": "sort",
+                "type": "string"
+              },
+              {
+                "key": "cursor",
+                "type": "string"
+              },
+              {
+                "key": "limit",
+                "type": "number"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "search",
+              "entity": "client",
+              "filter_fields": [
+                "archived"
+              ],
+              "sort_fields": [
+                "_record.created_at"
+              ]
+            }
+          },
+          {
+            "op": "entry.get",
+            "ingredient": "customer-desk-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read one entry record by its reference.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "entry"
+            }
+          },
+          {
+            "op": "entry.create",
+            "ingredient": "customer-desk-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Store a new entry record with the staff member who added it.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string"
+              },
+              {
+                "key": "values",
+                "type": "object",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "create",
+              "entity": "entry"
+            }
+          },
+          {
+            "op": "entry.update",
+            "ingredient": "customer-desk-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Change a entry record if its revision still matches.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              },
+              {
+                "key": "expected_version",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "expected_revision",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "set",
+                "type": "object"
+              },
+              {
+                "key": "unset",
+                "type": "array"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "update",
+              "entity": "entry"
+            }
+          },
+          {
+            "op": "entry.search",
+            "ingredient": "customer-desk-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read a page of entry records for the staff app.",
+            "args": [
+              {
+                "key": "filters",
+                "type": "object"
+              },
+              {
+                "key": "sort",
+                "type": "string"
+              },
+              {
+                "key": "cursor",
+                "type": "string"
+              },
+              {
+                "key": "limit",
+                "type": "number"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "search",
+              "entity": "entry",
+              "filter_fields": [
+                "client",
+                "kind",
+                "assignee",
+                "archived"
+              ],
+              "sort_fields": [
+                "_record.created_at"
+              ]
+            }
+          },
+          {
+            "op": "options.get",
+            "ingredient": "customer-desk-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read one options record by its reference.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "options"
+            }
+          },
+          {
+            "op": "options.create",
+            "ingredient": "customer-desk-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Store a new options record with the staff member who added it.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string"
+              },
+              {
+                "key": "values",
+                "type": "object",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "create",
+              "entity": "options"
+            }
+          },
+          {
+            "op": "options.update",
+            "ingredient": "customer-desk-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Change a options record if its revision still matches.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              },
+              {
+                "key": "expected_version",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "expected_revision",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "set",
+                "type": "object"
+              },
+              {
+                "key": "unset",
+                "type": "array"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "update",
+              "entity": "options"
+            }
+          },
+          {
+            "op": "bookmark.get",
+            "ingredient": "customer-desk-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read one bookmark record by its reference.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "bookmark"
+            }
+          },
+          {
+            "op": "bookmark.create",
+            "ingredient": "customer-desk-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Store a new bookmark record with the staff member who added it.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string"
+              },
+              {
+                "key": "values",
+                "type": "object",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "create",
+              "entity": "bookmark"
+            }
+          },
+          {
+            "op": "bookmark.search",
+            "ingredient": "customer-desk-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read a page of bookmark records for the staff app.",
+            "args": [
+              {
+                "key": "filters",
+                "type": "object"
+              },
+              {
+                "key": "sort",
+                "type": "string"
+              },
+              {
+                "key": "cursor",
+                "type": "string"
+              },
+              {
+                "key": "limit",
+                "type": "number"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "search",
+              "entity": "bookmark",
+              "filter_fields": [
+                "audience"
+              ],
+              "sort_fields": [
+                "_record.created_at"
+              ]
+            }
+          },
+          {
+            "op": "remark.get",
+            "ingredient": "customer-desk-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read one remark record by its reference.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "remark"
+            }
+          },
+          {
+            "op": "remark.create",
+            "ingredient": "customer-desk-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Store a new remark record with the staff member who added it.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string"
+              },
+              {
+                "key": "values",
+                "type": "object",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "create",
+              "entity": "remark"
+            }
+          },
+          {
+            "op": "remark.search",
+            "ingredient": "customer-desk-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read a page of remark records for the staff app.",
+            "args": [
+              {
+                "key": "filters",
+                "type": "object"
+              },
+              {
+                "key": "sort",
+                "type": "string"
+              },
+              {
+                "key": "cursor",
+                "type": "string"
+              },
+              {
+                "key": "limit",
+                "type": "number"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "search",
+              "entity": "remark",
+              "filter_fields": [
+                "entry"
+              ],
+              "sort_fields": [
+                "_record.created_at"
+              ]
+            }
+          },
+          {
+            "op": "attachment.get",
+            "ingredient": "customer-desk-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read one attachment record by its reference.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "attachment"
+            }
+          },
+          {
+            "op": "attachment.create",
+            "ingredient": "customer-desk-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Store a new attachment record with the staff member who added it.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string"
+              },
+              {
+                "key": "values",
+                "type": "object",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "create",
+              "entity": "attachment"
+            }
+          },
+          {
+            "op": "attachment.search",
+            "ingredient": "customer-desk-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read a page of attachment records for the staff app.",
+            "args": [
+              {
+                "key": "filters",
+                "type": "object"
+              },
+              {
+                "key": "sort",
+                "type": "string"
+              },
+              {
+                "key": "cursor",
+                "type": "string"
+              },
+              {
+                "key": "limit",
+                "type": "number"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "search",
+              "entity": "attachment",
+              "filter_fields": [
+                "entry"
+              ],
+              "sort_fields": [
+                "_record.created_at"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "recipe",
+      "slug": "customer-desk-require-records-runtime",
+      "version": 1,
+      "visible": false
+    },
+    {
+      "type": "recipe",
+      "slug": "customer-desk-layout",
+      "version": 1,
+      "visible": false
+    },
+    {
+      "type": "recipe",
+      "slug": "count-open-desk-jobs",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "read-customer-desk",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "read-assigned-jobs",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "open-assigned-job",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "read-desk-history",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "set-desk-fields",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "report-job-progress",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "add-desk-contact",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "edit-desk-contact",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "attach-desk-file",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "open-desk-file",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "note-desk-entry",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "save-desk-view",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "add-desk-entry",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "edit-desk-entry",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "attach-job-file",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "open-job-file",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "note-assigned-job",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "save-personal-view",
+      "version": 1,
+      "visible": true
+    }
+  ]
+}

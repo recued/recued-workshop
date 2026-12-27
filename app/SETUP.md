@@ -1,6 +1,6 @@
 # Workshop setup and troubleshooting
 
-[Back to the three apps](../README.md) · [Start or stop](#open-setup-again-start-or-stop) · [Staff access](#people-and-screens) · [Remote staff](#remote-staff-access) · [Customer links](#an-address-for-your-customers) · [Backups](#pictures)
+[Back to the four apps](../README.md) · [Start or stop](#open-setup-again-start-or-stop) · [Staff access](#people-and-screens) · [Remote staff](#remote-staff-access) · [Customer links](#an-address-for-your-customers) · [Backups](#pictures)
 
 ## Open Workshop for the first time
 
@@ -76,6 +76,7 @@ as Recued answers. Setup lists any that are still active. Installed packs and st
 - **[Auto Repair](../industries/auto-repair/README.md)** starts with weekday booking times and five services.
   Choose **Small garage**, **Full-service workshop** or **Online bookings**. Enter your rates, then select
   **Check my setup**. You can [bring your prices and customer list](../industries/auto-repair/README.md#bring-your-spreadsheets).
+- **[Customer Desk](../industries/customer-desk/README.md)** starts with a personal contact log. Choose **Sales Office** or **Home Services** for quick access to the pipeline or dispatch.
 - **[Queue Desk](../industries/queue-desk/README.md)** starts with **General** and **Counter 1**.
   Choose **Single counter**, **Multiple counters** or **Multiple services** and select **Check my setup**.
   Give someone a number and call it. You can [add more lines and counters](../industries/queue-desk/README.md#open-your-desk) later.
@@ -127,11 +128,11 @@ The AI in your Recued can also use the installed packs. Change that under **Cont
 After a pack update, Recued may ask whether its recipes can keep running without asking each time.
 Until you answer, the next use of each action may wait for your approval.
 
-### Staff in Auto Repair and Queue Desk
+### Staff in Auto Repair, Customer Desk and Queue Desk
 
 Use **Staff** in setup to add a person or choose **Import staff**. The example spreadsheet has columns for
-**Employee number**, **Name** and **Role**. Use text for numbers like 001. Choose **Front desk** in either app,
-**Mechanic** in Auto Repair or **Counter** in Queue Desk. Wall screens have their own codes in **People and screens**.
+**Employee number**, **Name** and **Role**. Use text for numbers like 001. Choose **Front desk** in Auto Repair or Queue Desk,
+**Mechanic** in Auto Repair or **Counter** in Queue Desk. In Customer Desk, choose **Office** for dispatch or **Service worker** for assigned jobs. Wall screens have their own codes in **People and screens**.
 
 - Review the proposed changes. Only ticked rows are saved. A missing row never removes an employee.
 - Select **Link existing access** to connect a staff entry to a code you already issued, or **Give access**
@@ -237,6 +238,7 @@ Local staff access still works.
 | App | Staff address on an example Recued name | Customers |
 | --- | --- | --- |
 | Auto Repair | `https://myshop.recued.net/staff/repair/` | `/reception/repair` for a new Recued address |
+| Customer Desk | `https://myshop.recued.net/staff/customers/` | Staff only |
 | Event Photos | `https://myshop.recued.net/staff/photos/` | `/reception/photos` for a new Recued address |
 | Queue Desk | `https://myshop.recued.net/staff/queue/` | Recued’s own queue form |
 

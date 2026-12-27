@@ -1,0 +1,141 @@
+{
+  "recipe_id": "set-desk-fields",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Set up custom fields",
+    "description": "Use “Set up custom fields” in Recued. Save the names, field types, order, visibility and categories shared by people using this register.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/customer-desk",
+    "tags": [
+      "pack:customer-desk",
+      "shop",
+      "contacts",
+      "staff"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.customer-desk",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "id": {
+      "type": "string",
+      "label": "Record reference"
+    },
+    "details": {
+      "type": "string",
+      "label": "Additional fields"
+    },
+    "seen": {
+      "type": "number",
+      "label": "Revision displayed"
+    },
+    "tap": {
+      "type": "string",
+      "label": "Change reference"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Use your personal code for Customer Desk."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "one",
+      "guard": "{{config.id}} not_equal settings",
+      "fail_reason": "Choose the shared settings."
+    },
+    {
+      "id": "before",
+      "op": "recued-workshop.customer-desk.options.get",
+      "args": {
+        "id": "settings"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "revision",
+      "transform": "all",
+      "conditions": [
+        "{{step.before.record}} is_not_null",
+        "{{step.before.record._record.revision}} not_equal {{config.seen}}"
+      ],
+      "fail_on": "{{step.revision}} equal true",
+      "fail_reason": "Refresh before changing the fields again."
+    },
+    {
+      "id": "first",
+      "op": "recued-workshop.customer-desk.options.create",
+      "args": {
+        "id": "settings",
+        "values": {
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}",
+          "last_tap": "{{config.tap}}",
+          "details": "{{config.details}}"
+        }
+      },
+      "skip_when": "{{step.before.record}} is_not_null"
+    },
+    {
+      "id": "saved",
+      "op": "recued-workshop.customer-desk.options.update",
+      "args": {
+        "id": "{{config.id}}",
+        "expected_version": 1,
+        "expected_revision": "{{config.seen}}",
+        "set": {
+          "details": "{{config.details}}",
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}",
+          "last_tap": "{{config.tap}}"
+        }
+      },
+      "skip_when": "{{step.before.record}} is_null"
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

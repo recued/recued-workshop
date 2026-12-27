@@ -4,7 +4,7 @@ import { leavePass } from '../../app/server/pass.mjs';
 import { start } from '../helpers/setup.mjs';
 import { fits, makeDevice } from '../helpers/browser.mjs';
 
-it('rehearses all three businesses before setup without calling Recued or submitting any data', async (t) => {
+it('rehearses all four businesses before setup without calling Recued or submitting any data', async (t) => {
   const at = await start({ local: null, address: async () => null }), device = makeDevice();
   t.after(async () => { await device.end(); await at.end(); });
   const page = await device.open(leavePass(at.folder, at.port).link);
@@ -26,6 +26,12 @@ it('rehearses all three businesses before setup without calling Recued or submit
   };
   await tryIt('Auto Repair', ['Try a practice repair', 'Receive the car', 'Record worn brakes', 'Share $280 quotation', 'Switch to driver’s view', 'Approve $280']);
   await finish('$280 agreed');
+  await tryIt('Customer Desk', ['Try a practice business', 'Personal Contact Log', 'Log the call', 'Remind me tomorrow']);
+  await finish('Tomorrow · Call Robin');
+  await tryIt('Customer Desk', ['Try a practice business', 'Sales Office', 'Record $450 offer', 'Mark won']);
+  await finish('Won · $450');
+  await tryIt('Customer Desk', ['Try a practice business', 'Home Services', 'Assign to Alex', 'Start job', 'Keep working']);
+  await finish('Working · Alex');
   await tryIt('Queue Desk', ['Try a practice queue', 'Give A-1', 'Give A-2', 'Call A-1 to Counter 1']);
   await page.getByText('A-1 → Counter 1').waitFor();
   await click('Return to Counter 1'); await click('Set A-1 aside');

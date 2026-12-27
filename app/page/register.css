@@ -1,0 +1,80 @@
+/* The register uses the shop's type and colours. Its navigation stays in reach on a phone. */
+.register-pane { padding: 0; }
+.rg, .rg-form { min-width: 0; overflow-wrap: anywhere; }
+.rg { display: flex; flex-direction: column; min-height: 100%; }
+.rg-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; width: min(100%, 82rem); margin-inline: auto; padding: 1.25rem clamp(.8rem, 3vw, 2.5rem) 2rem; }
+.rg-content h2 { font-size: 1.7rem; font-weight: 680; letter-spacing: -.035em; }
+.rg .group { align-content: start; gap: .7rem; }
+.rg .group-name { font-size: 1.04rem; letter-spacing: -.012em; }
+.rg-grow { flex: 1; }
+.rg-tabs { position: sticky; top: 0; z-index: 2; display: flex; justify-content: center; gap: 1rem; border-bottom: 1px solid var(--color-border-secondary); background: var(--color-background-primary); }
+.rg-tabs button { border: none; border-bottom: 3px solid transparent; background: transparent; padding: .9rem 1.25rem; font-size: .96rem; font-weight: 600; color: var(--color-text-secondary); }
+.rg-tabs button[aria-current] { color: var(--accent-text); border-bottom-color: var(--accent); }
+.rg-stack, .rg-grid, .rg-definition, .rg-columns, .rg-stats, .rg-facts, .rg-files { display: grid; min-width: 0; align-content: start; gap: .8rem; }
+.rg-stack { gap: .65rem; }
+.rg-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr); align-items: start; gap: 1.1rem; }
+.rg-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rg-stat { position: relative; display: grid; text-align: left; align-content: center; gap: .2rem; min-height: 7rem; padding: 1.1rem; font-size: .89rem; font-weight: 580; border-radius: var(--border-radius-md); background: var(--color-background-primary); border: 1px solid var(--color-border-secondary); }
+.rg-stat:first-child { background: var(--accent); color: var(--accent-on); border-color: transparent; }
+.rg-stat strong { font-size: 2rem; line-height: 1.1; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
+.rg-stat .icon { position: absolute; right: .8rem; top: 1.25rem; }
+.rg-card { display: flex; align-items: center; gap: .7rem; width: 100%; min-width: 0; padding: .9rem; color: inherit; background: var(--color-background-primary); border: 1px solid var(--color-border-secondary); border-radius: var(--border-radius-sm); text-align: start; }
+.rg-card .rg-stack { flex: 1; gap: .16rem; }
+.rg-card .icon { width: 1rem; color: var(--color-text-secondary); }
+.rg-card .chip { max-width: 40%; white-space: normal; }
+.rg-avatar { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; color: var(--accent-text); background: var(--accent-soft); font-weight: 700; }
+.rg-form input:not([type="checkbox"]) { background: var(--color-background-primary); width: 100%; min-width: 0; min-height: 2.75rem; padding: .6rem .7rem; border: 1px solid var(--color-border-primary); border-radius: var(--border-radius-sm); }
+.rg-grid, .rg-files { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.rg-definition { grid-template-columns: 2fr repeat(2, 1fr) auto auto auto; align-items: end; }
+.rg-form .field, .rg-form select, .rg-form .field > * { min-width: 0; max-width: 100%; }
+.rg summary, .rg-form summary { color: var(--accent-text); cursor: pointer; padding-block: .5rem; font-weight: 580; }
+.rg-text { white-space: pre-line; }
+.rg-tools input { flex: 1 1 15rem; }
+.rg-tools select, .rg input[type="date"] { width: auto; }
+.rg .button { max-width: 100%; }
+.rg .button.quiet { padding-inline: .6rem; }
+.rg a { color: var(--accent-text); text-decoration: none; }
+.rg-facts { grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr)); }
+.rg-facts:empty, .rg-files:empty { display: none; }
+.rg-facts dt { color: var(--color-text-secondary); font-size: .82rem; }
+.rg-files img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--border-radius-sm); margin-bottom: .4rem; }
+.rg-history { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; justify-content: space-between; padding: .65rem 0; border-top: 1px solid var(--color-border-secondary); }
+.rg-board { display: flex; align-items: start; gap: .85rem; overflow-x: auto; padding-bottom: .75rem; scroll-snap-type: x proximity; }
+.rg-board > .group { flex: 1 0 min(18rem, 90%); scroll-snap-align: start; }
+.rg-board .rg-card { flex-wrap: wrap; }
+.rg-board .rg-card > .icon { display: none; }
+.rg-table { overflow: auto; max-height: 63vh; border: 1px solid var(--color-border-secondary); border-radius: var(--border-radius-md); }
+.rg-table table { border-collapse: separate; border-spacing: 0; width: 100%; white-space: nowrap; text-align: left; font-size: .92rem; }
+.rg-table td, .rg-table th { padding: .6rem 1rem; background: var(--color-background-primary); border-bottom: 1px solid var(--color-border-secondary); }
+.rg-table th { position: sticky; top: 0; background: var(--accent-soft); z-index: 1; }
+.rg-table tr > :first-child { position: sticky; left: 0; max-width: 13rem; white-space: normal; }
+.rg-table th:first-child { z-index: 2; }
+.rg-calendar { display: grid; gap: .35rem; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.rg-calendar.Day { grid-template-columns: 1fr; }
+.rg-calendar section { min-height: 7rem; padding: .4rem; border-radius: var(--border-radius-sm); background: var(--color-background-primary); border: 1px solid var(--color-border-secondary); }
+.rg-calendar .rg-now { border-color: var(--accent); }
+.rg-day, .rg-event { display: block; width: 100%; border: 0; text-align: left; font-size: .84rem; border-radius: var(--border-radius-sm); }
+.rg-day { background: none; font-weight: 650; padding-block: .6rem; }
+.rg-event { margin-bottom: .3rem; padding: .55rem; background: var(--accent-soft); color: var(--accent-text); }
+.rg-plot { position: relative; height: 21rem; background-color: var(--accent-soft); background-image: linear-gradient(to right, var(--color-border-secondary) 1px, transparent 1px), linear-gradient(to bottom, var(--color-border-secondary) 1px, transparent 1px); background-size: 10% 10%; border-radius: var(--border-radius-md); }
+.rg-plot button { position: absolute; transform: translate(-50%,-50%); border-radius: 100%; background: var(--accent); color: var(--accent-on); border: 2px solid var(--color-background-primary); min-width: 2.7rem; min-height: 2.7rem; }
+@media (hover: hover) {
+  .rg-card:hover, .rg-stat:hover { border-color: var(--accent); }
+  .rg-day:hover, .rg-tabs button:hover { background: var(--accent-soft); color: var(--accent-text); }
+}
+@media (max-width: 850px) {
+  .register-pane { scroll-padding-bottom: calc(4rem + env(safe-area-inset-bottom)); }
+  .rg-columns { grid-template-columns: minmax(0, 1fr); }
+  .rg-definition { grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid var(--color-border-secondary); padding-top: .6rem; }
+  .rg-calendar { grid-template-columns: minmax(0, 1fr); }
+  .rg-calendar section { min-height: 0; }
+  .rg-calendar.Month { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rg-content { flex: 1; align-content: start; }
+  .rg-tabs { order: 2; top: auto; bottom: 0; gap: 0; border-top: 1px solid var(--color-border-secondary); padding-bottom: env(safe-area-inset-bottom); }
+  .rg-tabs button { flex: 1; padding: .6rem .18rem; min-height: 3.5rem; font-size: clamp(.72rem, 3.3vw, .95rem); }
+  .rg-stat { padding: .7rem; min-height: 5.75rem; font-size: .8rem; }
+  .rg-stats { gap: .4rem; }
+  .rg-stat .icon { display: none; }
+  .rg-stat strong { font-size: 1.65rem; }
+  .rg-tools input { flex-basis: 100%; }
+}

@@ -1,0 +1,125 @@
+/** Keep the stable keys of custom fields separate from their editable display names. */
+export const stages = {
+  log: ['Recorded'], reminder: ['Open', 'Done'], job: ['Pending', 'Scheduled', 'Working', 'Completed', 'Cancelled'],
+  sale: ['Enquiry', 'Quoted', 'Won', 'Lost'],
+};
+export const labels = { contact: 'Contact', log: 'Activity', reminder: 'Follow-up', sale: 'Sale', job: 'Job' };
+export const finished = (row) => ['Done', 'Completed', 'Cancelled', 'Won', 'Lost'].includes(row.state);
+export const due = (row) => finished(row) ? '' : row.bell || (row.kind === 'reminder' ? row.when_at : '') || '';
+export const dated = (row) => row.when_at || row.bell || '';
+export const price = (row) => row.data?.priced || row.amount ? (row.amount / 100).toFixed(2) : '';
+export const parse = (value) => {
+  try { const obj = JSON.parse(value); if (obj && typeof obj === 'object' && !Array.isArray(obj)) return obj; } catch { /* Empty extra fields. */ }
+  return {};
+};
+export const record = (row) => ({ ...row, data: parse(row.details) });
+export function prepare(answer) {
+  const clients = new Map((answer.clients ?? []).map((item) => [item.id, record(item)]));
+  const items = (answer.items ?? []).map((item) => ({ ...record(item), person: clients.get(item.client) }));
+  const entries = new Map(items.map((item) => [item.id, item]));
+  const settings = parse(answer.preferences?.details);
+  const fields = Array.isArray(settings.fields) ? settings.fields.filter((x) => x?.id && x.label) : [];
+  for (let i = 1; i <= 10; i++) {
+    const id = 's' + i;
+    if (!fields.some((x) => x.id === id) && items.some((x) => x.data.values?.[id] !== undefined)) fields.push({ id, label: 'Field ' + i, for: 'entry', type: 'text' });
+  }
+  const categories = Array.isArray(settings.categories) ? settings.categories : [];
+  const people = new Map((answer.people ?? []).map((p) => [p.id, p.name]));
+  if (!people.has(answer.who)) people.set(answer.who, 'Me');
+  const views = [...(answer.mine ?? []), ...(answer.shared ?? [])].map(record).filter((v) => v.data.name && v.data.page);
+  return { ...answer, views, people, clients, entries, items, settings, fields, categories, files: answer.files ?? [], notes: answer.notes ?? [] };
+}
+export const custom = (db, type, includeHidden = false) => db.fields.filter((x) =>
+  (includeHidden || x.enabled !== false) && (x.for === 'contact' ? type === 'contact' : type !== 'contact' && (!x.for || x.for === 'entry' || x.for === type)));
+export const pad = (n) => String(n).padStart(2, '0');
+export function local(value = new Date()) {
+  const d = new Date(value);
+  return value && !Number.isNaN(d.valueOf()) ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}` : '';
+}
+export const day = (value) => local(value).slice(0, 10);
+export const showDate = (value) => local(value) ? new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
+export const iso = (value) => value ? new Date(value).toISOString() : '';
+export function move(date, days) {
+  const d = new Date(date + 'T12:00');
+  d.setDate(d.getDate() + days);
+  return day(d);
+}
+export function calendarRange(date, mode) {
+  const start = mode === 'Month' ? date.slice(0, 8) + '01' : date;
+  if (mode === 'Day') return [start];
+  const first = move(start, -(new Date(start + 'T12:00').getDay() + 6) % 7);
+  const n = mode === 'Week' ? 7 : new Date(start + 'T12:00').getMonth() === new Date(move(first, 35) + 'T12:00').getMonth() ? 42 : 35;
+  return Array.from({ length: n }, (_, i) => move(first, i));
+}
+export function events(rows) {
+  return rows.flatMap((row) => {
+    const alarm = due(row);
+    return [...(row.when_at ? [{ at: row.when_at, row }] : []),
+      ...(alarm && alarm !== row.when_at ? [{ at: alarm, alarm: true, row }] : [])];
+  }).sort((a, b) => new Date(a.at) - new Date(b.at));
+}
+export const address = (row) => row.data.address ?? row.person?.data.address ?? '';
+export const position = (row) => {
+  // A different work address must never send someone to the contact's old coordinates.
+  const data = row.data.lat || row.data.lon || row.data.address ? row.data : row.person?.data;
+  if (!data || !String(data.lat ?? '').trim() || !String(data.lon ?? '').trim()) return null;
+  const lat = Number(data.lat), lon = Number(data.lon);
+  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null;
+};
+export const join = (...pieces) => pieces.filter(Boolean).join(' · ');
+export const personName = (row) => row.name ?? row.person?.name ?? '';
+export const who = (db, row) => row.assignee ? db.people.get(row.assignee) ?? 'Former staff' : 'Unassigned';
+export const activity = (row) => row.data.channel || labels[row.kind];
+export const dateOf = (row, tab) => tab === 'Follow-ups' ? due(row) : dated(row);
+const contains = (str, search) => String(str ?? '').toLowerCase().includes(search.toLowerCase());
+
+/** Views hold a query, never a snapshot of records or permission to see them. */
+export function selectRows(db, page) {
+  const { tab, filters: f = {} } = page;
+  const contacts = tab === 'Contacts';
+  const rows = contacts ? [...db.clients.values()] : db.items;
+  const found = rows.filter((row) => {
+    if (Boolean(row.archived) !== Boolean(f.archived)) return false;
+    if (['Jobs', 'My jobs', 'Dispatch'].includes(tab) && row.kind !== 'job') return false;
+    if (tab === 'My jobs' && row.assignee !== db.who) return false;
+    if (tab === 'Sales' && row.kind !== 'sale') return false;
+    if (tab === 'Follow-ups' && !due(row) && row.kind !== 'reminder') return false;
+    if (tab === 'Map' && row.kind !== 'job') return false;
+    const person = contacts ? row : row.person;
+    if (f.category && person?.category !== f.category) return false;
+    if (f.kind && f.kind !== row.kind) return false;
+    if (f.state === 'active' ? finished(row) : f.state && row.state !== f.state) return false;
+    if (f.assignee && (row.assignee || '-') !== (f.assignee === 'me' ? db.who : f.assignee)) return false;
+    const date = day(dateOf(row, tab));
+    if ((f.from && date < f.from) || (f.to && (!date || date > f.to))) return false;
+    if (f.field && !contains(row.data.values?.[f.field], f.value ?? '')) return false;
+    if (!f.q) return true;
+    return [person?.name, person?.category, person?.email, person?.mobile, person?.data.company, person?.data.work, person?.data.home,
+      person?.data.fax, person?.data.notes, row.external_id, row.subject, row.state, row.data.notes, address(row), activity(row),
+      ...Object.values(row.data.values ?? {})].some((v) => contains(v, f.q));
+  });
+  const value = (row) => {
+    if (f.sort === 'name' || (contacts && !f.sort)) return personName(row);
+    if (f.sort === 'amount') return row.amount ?? 0;
+    if (f.sort === 'stage') return row.state ?? '';
+    if (f.sort?.startsWith('field-')) return row.data.values?.[f.sort.slice(6)] ?? '';
+    return new Date(dateOf(row, tab) || row._record?.created_at || 0).valueOf();
+  };
+  const numeric = db.fields.some((x) => x.type === 'number' && 'field-' + x.id === f.sort);
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+  return found.sort((a, b) => {
+    const x = value(a), y = value(b);
+    const order = numeric && x !== '' && y !== '' ? Number(x) - Number(y) : collator.compare(x, y);
+    return order * (f.reverse ? -1 : 1);
+  });
+}
+
+/** Writes carry the whole original extra-fields object so extensions survive staff edits. */
+export function valuesOf(row) {
+  const data = { details: JSON.stringify(row.data), archived: Boolean(row.archived) };
+  const fields = row.kind ? ['client', 'kind', 'state', 'subject', 'assignee', 'when_at', 'bell'] : ['name', 'category', 'mobile', 'email'];
+  for (const field of [...fields, 'external_source', 'external_account_id', 'external_id']) data[field] = row[field] ?? '';
+  if (row.kind) for (const name of ['when_at', 'bell']) data[name] = iso(data[name]);
+  if (row.kind) Object.assign(data, { duration: row.duration ?? 0, amount: row.amount ?? 0 });
+  return data;
+}

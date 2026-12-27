@@ -1,0 +1,185 @@
+{
+  "recipe_id": "attach-job-file",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Attach to my job",
+    "description": "Use “Attach to my job” in Recued. Record a photo or document kept on the Workshop computer for this job or activity, with the staff member who attached it.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/customer-desk",
+    "tags": [
+      "pack:customer-desk",
+      "shop",
+      "contacts",
+      "staff"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.customer-desk",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "id": {
+      "type": "string",
+      "label": "Record reference"
+    },
+    "picture": {
+      "type": "string",
+      "label": "File reference"
+    },
+    "kind": {
+      "type": "string",
+      "label": "Kind of file"
+    },
+    "of": {
+      "type": "string",
+      "label": "Purpose",
+      "default": ""
+    },
+    "caption": {
+      "type": "string",
+      "label": "Caption",
+      "default": ""
+    },
+    "fingerprint": {
+      "type": "string",
+      "label": "Fingerprint"
+    },
+    "file": {
+      "type": "string",
+      "label": "File"
+    },
+    "bytes": {
+      "type": "number",
+      "label": "Size"
+    },
+    "shown": {
+      "type": "boolean",
+      "default": false,
+      "label": "Show"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Use your personal code for Customer Desk."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "before",
+      "op": "recued-workshop.customer-desk.entry.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.before.record}} is_null",
+      "fail_reason": "This record is no longer available."
+    },
+    {
+      "id": "job_only",
+      "guard": "{{step.before.record.kind}} not_equal job",
+      "fail_reason": "Choose a job in My jobs."
+    },
+    {
+      "id": "active",
+      "guard": "{{step.before.record.archived}} equal true",
+      "fail_reason": "This job has been archived."
+    },
+    {
+      "id": "mine",
+      "guard": "{{step.before.record.assignee}} not_equal {{context.caller.contract_id}}",
+      "fail_reason": "This job is no longer assigned to you."
+    },
+    {
+      "id": "has_file",
+      "guard": "{{config.file}} is_empty",
+      "fail_reason": "Choose a file first."
+    },
+    {
+      "id": "has_bytes",
+      "guard": "{{config.bytes}} less 1",
+      "fail_reason": "Choose a file with content."
+    },
+    {
+      "id": "private",
+      "guard": "{{config.shown}} equal true",
+      "fail_reason": "Keep staff files private."
+    },
+    {
+      "id": "saved",
+      "op": "recued-workshop.customer-desk.attachment.create",
+      "args": {
+        "id": "{{config.picture}}",
+        "values": {
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}",
+          "last_tap": "{{config.picture}}",
+          "entry": "{{config.id}}",
+          "kind": "{{config.kind}}",
+          "fingerprint": "{{config.fingerprint}}",
+          "purpose": "{{config.of}}",
+          "caption": "{{config.caption}}"
+        }
+      }
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "desk-attachment-{{step.saved.record.id}}-{{step.saved.record._record.revision}}",
+        "values": {
+          "who": "{{step.saved.record.changed_by}}",
+          "person_id": "{{step.saved.record.changed_by_id}}",
+          "industry": "customer-desk",
+          "thing": "{{step.saved.record.id}}",
+          "title": "Customer Desk",
+          "what": "Attached a file"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "id": "{{step.saved.record.id}}",
+          "revision": "{{step.saved.record._record.revision}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

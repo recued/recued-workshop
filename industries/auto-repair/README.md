@@ -10,7 +10,7 @@ share a $280 quotation and answer it from the driver’s view. Try the other ans
 After installation, enter your rates. Choose **Small garage** for the front desk, **Full-service workshop**
 for mechanics and a wall screen, or **Online bookings** for the driver’s page. Select **Check my setup**.
 It remembers your choices. Only you can grant access or turn on email. Use **Staff** to
-[manage employees](../../app/SETUP.md#staff-in-auto-repair-and-queue-desk).
+[manage employees](../../app/SETUP.md#staff-in-auto-repair-customer-desk-and-queue-desk).
 
 The staff board shows **Awaiting approval**, **Overdue work** and **Ready to collect**. Tap one to filter
 the cards. Tap it again to see the whole board.

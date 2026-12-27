@@ -209,6 +209,21 @@ fingerprint of the customer's link, for the thing with this `id` or the one this
 
 An industry's own layout can be handed over by a recipe whose id ends in `-layout` and that answers with it.
 
+### Customer and work registers
+
+A `register` screen reads a staff member's data with `from`. Its `view` is `office` or `field`. When a person has both
+grants, the office screen includes **My jobs**. Use [Customer Desk](../industries/customer-desk/layout.json)
+as the reference layout. The register uses its own data contract and expects the corresponding recipes.
+
+- Office reads include `clients`, `items`, `files`, `notes`, `preferences`, `mine`, `shared` and `who`. The server adds
+  the selected setup preset and staff names and IDs. `creates` and `edits` write contacts. `adds` and `changes`
+  write linked work. A manager uses `settings` and `history`.
+- Field reads return only the caller's jobs, their saved views, the shared field settings and their ID.
+  `opensJob` checks assignment before returning the contact details for a job. `progress` changes its stage.
+- Both views use `saves`, `notes`, `attach` and `download`. Use a separate permission check for each view.
+  The file handler checks the download recipe for every original and thumbnail. Field recipes check the caller
+  and current job on every request. A saved view stores filters and display preferences only.
+
 ### Albums and private links
 
 An `album` tab has one of three views. `lists` gives `albums` with an `id`, `title`, `open` flag and revision

@@ -18,7 +18,7 @@ the wall screen and decide what to do if the visitor hasn’t arrived.
 
 After installation, choose **Single counter**, **Multiple counters** or **Multiple services**.
 Select the wall screen option if you use one, then **Check my setup**. Follow the missing steps.
-You can [import staff or link existing codes](../../app/SETUP.md#staff-in-auto-repair-and-queue-desk).
+You can [import staff or link existing codes](../../app/SETUP.md#staff-in-auto-repair-customer-desk-and-queue-desk).
 
 - **Import service lines** takes a **Name** and an unused **Code** such as Collections and B.
 - **Import counters** takes a **Name** such as Counter 2. Review and select what to add.

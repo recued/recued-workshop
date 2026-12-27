@@ -63,7 +63,7 @@ const scan = async (device, link) => { const on = await device.open(link); await
 const fits = (what, on = page) => fitsIn(on, what);
 
 it('⛔ a Recued that nobody has opened yet is told what to do first, and nothing is left there', async () => {
-  await page.waitForSelector('.kits'); await fits('the choice'); assert.deepEqual(await page.locator('.pick-kit strong').allTextContents(), ['Auto Repair', 'Event Photos', 'Queue Desk']);
+  await page.waitForSelector('.kits'); await fits('the choice'); assert.deepEqual(await page.locator('.pick-kit strong').allTextContents(), ['Auto Repair', 'Customer Desk', 'Event Photos', 'Queue Desk']);
   assert.deepEqual(await page.evaluate(() => [location.origin, location.hash, document.cookie]), [shop.base, '', ''], 'the pass has left the address, and there is no cookie');
   await page.click('.go .button'); await says(page, 'keep the 24 words', '.banner'); await fits('what is wrong'); assert.ok(!existsSync(shop.file), 'no settings'); await page.click('text=Go back');
   // Its owner does that now. Before, nobody could have looked.
@@ -362,4 +362,25 @@ it('installs Event Photos and can turn on the optional scan reader without givin
     assert.deepEqual([device.problems, staff.problems], [[], []]);
     assert.equal(await at.end(), 0);
   } finally { booth.stop(); await device.end(); await staff.end(); }
+});
+
+it('installs Customer Desk as a staff-only app and opens the chosen business view', async () => {
+  const office = await makeComputer(folder, 'customers', floor.bin), device = makeDevice({ size: 'desk' }), owner = makeDevice();
+  try {
+    const at = office.start(), on = await device.open(await at.link());
+    await on.click('.pick-kit >> text=Customer Desk');
+    await on.click('.go .button');
+    await says(on, 'Customer Desk is ready', 'h1', 90_000);
+    await on.getByLabel('Sales Office', { exact: true }).check();
+    await on.getByRole('button', { name: 'Check my setup' }).click();
+    await says(on, '1 of 1 settings ready', '#business-setup', 10_000);
+    const page = await scan(owner, await codeNow(on));
+    await page.fill('#your-name', 'Robin');
+    await page.click('text=Start');
+    await page.getByRole('button', { name: 'Sales', exact: true }).click();
+    await page.getByRole('button', { name: 'Add sale', exact: true }).waitFor();
+    assert.equal(office.kept().page_key, '');
+    assert.deepEqual([device.problems, owner.problems], [[], []]);
+    assert.equal(await at.end(), 0);
+  } finally { office.stop(); await device.end(); await owner.end(); }
 });
