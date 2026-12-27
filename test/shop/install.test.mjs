@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { after, before, it } from 'node:test';
+import { commands } from '../../app/server/config.mjs';
 import { readKits } from '../../app/server/kits.mjs';
 import { hands } from '../../industries/auto-repair/test/hands.mjs';
 import { QUICKBOOKS, connectionTo } from '../../industries/auto-repair/test/made-up-books.ts';
@@ -155,12 +156,12 @@ it('⛔ the key of the screens, revoked in Recued, is made anew on the page, and
 });
 
 it('⛔ closed, the setup is gone from the owner’s devices, and “npm run setup” opens the page of the app that runs', async () => {
-  assert.equal((await setups()).length, 1); await page.locator('button', { hasText: 'Close the setup' }).click(); await says(page, 'no longer among the devices', '.lead'); assert.deepEqual(await setups(), []); await page.reload(); await says(page, 'npm run setup', 'main');
+  assert.equal((await setups()).length, 1); await page.locator('button', { hasText: 'Close the setup' }).click(); await says(page, 'no longer among the devices', '.lead'); assert.deepEqual(await setups(), []); await page.reload(); await says(page, commands.setup, 'main');
   // A browser is handed the file and never the link. Safari's engine and Chrome's both go on from it.
   const again = async () => { const one = shop.start('--setup'), link = await one.link(); assert.equal(await one.over, 0); return link; }, door = pathToFileURL(join(shop.file, '..', 'setup.html')).href;
   await again(); const safari = makeDevice({ engine: 'webkit', size: 'desk' }); try { const own = await safari.open(door); await says(own, 'People and screens', '.fold'); assert.equal(await own.evaluate(() => location.href), `${shop.base}/setup`); assert.deepEqual(safari.problems, []); } finally { await safari.end(); }
   const link = await again(); await page.goto(door); await says(page, 'People and screens', '.fold');
-  const second = makeDevice({ size: 'desk' }); try { const other = await second.open(link); await other.reload(); await says(other, 'npm run setup', 'main'); assert.equal(await other.locator('.fold', { hasText: 'People and screens' }).count(), 0, 'a link works once'); } finally { await second.end(); }
+  const second = makeDevice({ size: 'desk' }); try { const other = await second.open(link); await other.reload(); await says(other, commands.setup, 'main'); assert.equal(await other.locator('.fold', { hasText: 'People and screens' }).count(), 0, 'a link works once'); } finally { await second.end(); }
 });
 
 it('⛔ after the computer was off, the phones are still signed in, and the people are still there', async () => {

@@ -103,6 +103,16 @@ describe('the file it writes to when it has no window', () => {
   it('⛔ one that cannot be written ends nothing', () => { const folder = join(newHome(), 'app.log'); mkdirSync(folder); makeLog(folder)('Something'); });
 });
 
+it('a launcher that reaches the app through a folder link actually runs the command', () => {
+  const home = newHome(), link = join(home, 'Recued Workshop'), file = join(home, 'settings', 'config.json');
+  symlinkSync(dirname(import.meta.dirname), link, 'junction');
+  writeConfig({ ...DEFAULTS, staff_listen: { host: '127.0.0.1', port: 0 } }, file);
+  const said = execFileSync(process.execPath, [join(link, 'app/server/main.mjs'), '--stop'], {
+    encoding: 'utf8', env: { HOME: home, USERPROFILE: home, WORKSHOP_CONFIG: file, PATH: '', SystemRoot: process.env.SystemRoot },
+  });
+  assert.match(said, /The app does not run/);
+});
+
 /** A closed window and an ended program are signals here. Windows has none that a test could send: there it was tried by hand, with a real window. */
 describe('the program', { skip: process.platform === 'win32' }, () => {
   const isFree = (port) => new Promise((done) => { const server = createServer(); server.once('error', () => done(false)); server.listen(port, '127.0.0.1', () => server.close(() => done(true))); });

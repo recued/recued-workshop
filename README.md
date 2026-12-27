@@ -26,17 +26,36 @@ one, and the shop changes what it likes.
 
 ## What it needs
 
-A computer in the shop that stays on, with [Node.js](https://nodejs.org) 22 or newer and Recued on it. Recued has to be
-26.12.26 or newer, and its owner has to have opened it once.
+A computer in the shop that stays on, and Recued 26.12.26 or newer. Its owner has to have opened Recued once.
+Workshop uses [Node.js 24.x](https://nodejs.org/dist/latest-v24.x/). On Windows the installer can get it for you.
+The copy of Node.js inside Recued runs Recued itself.
 
 The setup page takes the packs from [Recued's marketplace](https://recued.com/publishers/recued-workshop) by itself.
 
 ## Set it up
 
+### Windows
+
+Open **Windows PowerShell 5.1** or **PowerShell 7** in the account that will run the shop. Paste this one line.
+
+```powershell
+Invoke-RestMethod https://raw.githubusercontent.com/recued/recued-workshop/main/install.ps1 | Invoke-Expression
+```
+
+This runs [the installer](install.ps1) and downloads Workshop from this repository's `main` branch. It puts the app in
+`%LOCALAPPDATA%\Recued Workshop`. If it cannot find Node.js 24.x with npm, it downloads and checks a private copy for
+Workshop (x64 or ARM64). It leaves other programs' Node.js, your PATH and PowerShell's execution policy alone.
+
+### Mac or Linux
+
+Install Node.js 24.x with npm. In the Workshop folder, run
+
 ```sh
 npm install
 npm start
 ```
+
+### In the browser
 
 A page opens in the browser. If it does not, open the link in the terminal, on this computer: it works once, for ten minutes, and it is
 for you alone. **Choose your industry and press Install.** The page says beforehand what the press does:
@@ -53,12 +72,22 @@ still on. The packs stay, with anything the install had filled in for the first 
 
 Then scan the code with your phone. That is all: there is nothing else to fill in before the first car, or the first number.
 
-**From then on the app starts by itself,** as soon as you sign in to this computer, and needs no window: you can close the one you started
-it in. Every phone stays signed in. In the app's folder, `npm stop` ends it, and `npm start` starts it again.
+**From then on the app starts by itself** as soon as you sign in to this computer. When the page says so, you can close the window you
+started it in. Every phone stays signed in.
+
+### Open setup again, start or stop
+
+Run these in the app's folder. On Windows, open PowerShell and run `Set-Location -LiteralPath "$env:LOCALAPPDATA\Recued Workshop"` first.
+
+| What you want | Windows PowerShell | Mac or Linux |
+|:--|:--|:--|
+| Open the setup page | `.\workshop.cmd setup` | `npm run setup` |
+| Start the app | `.\workshop.cmd start` | `npm start` |
+| Stop the app | `.\workshop.cmd stop` | `npm stop` |
 
 ## Make it yours
 
-`npm run setup` opens the same page again, whenever you like. Nothing on it is needed to start.
+[Open setup again](#open-setup-again-start-or-stop) whenever you like. Nothing else on the page is needed to start.
 
 | On the page | What it does |
 |:--|:--|
@@ -105,8 +134,10 @@ The computer starts the app as soon as you sign in to the account you installed 
 | **Windows** | has it in its Startup folder, as “Recued Workshop” |
 | **Linux** | has it as a service of your account: `systemctl --user status recued-workshop`. On a computer that nobody signs in to, `sudo loginctl enable-linger $USER` starts it with the computer. Without systemd the app runs as long as its window is open |
 
-- **After an update of the app,** run `npm install` and `npm start` in its folder. The new one takes the place of the one that runs.
-- **After you moved its folder, or changed to another Node.js,** run `npm start` there once. Before you delete the folder, turn this off on
+- **To update a Windows install,** stop Workshop, open PowerShell outside its folder and run the installer again. It keeps the old folder
+  beside the new one and tells you where it is. Your settings stay in your account.
+- **After updating a source checkout,** run `npm install` and `npm start` in its folder.
+- **After you moved its folder, or changed to another Node.js,** [start the app](#open-setup-again-start-or-stop) there once. Before you delete the folder, turn this off on
   the setup page.
 - Without a window, the app writes what it has to say to `app.log`, beside its settings.
 
@@ -226,13 +257,16 @@ yet, the page says what, and turns it on when you agree.
 - **When you update a pack, Recued asks you once for everybody** whether its recipes may go on running without asking. Answer it, or
   the next tap of each kind waits for you.
 - **When your router gives the computer another address,** the phones no longer find it. The app says so when it starts, and
-  `npm run setup` puts it right. A fixed address in the router saves you that.
+  [the setup page](#open-setup-again-start-or-stop) puts it right. A fixed address in the router saves you that.
 - The app keeps no records. What it writes beside its settings are the last layouts that worked, which picture belongs to what,
   and what customers sent that waits for your yes, without their names. If you lose those three, the app reads the layouts again,
   old videos stay until you delete them, and a customer who waits is not told what you decided. With a name of your own, the folder `caddy`
   is there too, with that program, its certificate and its log. Without it, the app fetches the program anew.
 
 ## For developers
+
+Use Node.js 24.x. In a Windows checkout, `npm.cmd ci` and `npm.cmd start` run the app in place. Use `npm.cmd` for the commands
+below in PowerShell too. To try the installer with this checkout's files, run `.\install.ps1` from it.
 
 ```sh
 npm test              # the app by itself, and the packs' files. A few seconds

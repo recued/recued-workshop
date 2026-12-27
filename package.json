@@ -5,7 +5,7 @@
   "description": "Ready-made setups of Recued, one for each industry: an app for a shop's staff and its customers, and the packs that keep the shop's records.",
   "license": "AGPL-3.0-only",
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": { "node": "24.x" },
   "scripts": {
     "setup": "node app/server/main.mjs --setup",
     "start": "node app/server/main.mjs",

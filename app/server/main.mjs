@@ -10,12 +10,12 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeLog, makeStarter, takeGiven } from './by-itself.mjs';
 import { makeCaddy } from './caddy.mjs';
-import { configFile, readConfig, saver } from './config.mjs';
+import { commands, configFile, readConfig, saver } from './config.mjs';
 import { makeCustomer } from './customer.mjs';
 import { makeDoor } from './door.mjs';
 import { Refused, askedHere, fromOwnPage, handler, json, makeFiles } from './http.mjs';
@@ -41,6 +41,7 @@ const SETUP = ['shell.css', 'ui.js', 'words.js', 'look.js', 'format.js', 'setup.
 const STAFF = [...SHARED, 'index.html', 'app.js', 'store.js', 'things.js', 'send.js', 'camera.js', 'pictures.js', 'share.js', 'fill.js', 'setup.html', 'setup.js', 'sw.js', 'icon.svg', 'app.webmanifest',
   'blocks/board.js', 'blocks/number.js', 'blocks/page.js', 'blocks/form.js', 'blocks/checklist.js', 'blocks/lines.js', 'blocks/message.js', 'blocks/draft.js'];
 const CUSTOMER = [...SHARED, 'customer.html', 'customer.js', 'answers.js', 'icon.svg'];
+const withSetup = (names) => makeFiles(PAGE, names, { 'setup.html': (html) => html.replace('__COMMANDS__', JSON.stringify(commands)) });
 const FORMAT = readFileSync(resolve(PAGE, '../LAYOUT.md'), 'utf8');
 
 /** How long an idle connection stays open. A proxy lets go of its own after two minutes (Caddy), and has to be first: one that
@@ -66,7 +67,7 @@ export const startApp = async (config, { log = print, folder = dirname(configFil
   };
   /** Staff are in the shop. Whoever knocks from further away gets no answer at all, also on a computer that is open to the internet. */
   const near = (route) => (req, res, url) => { if (!isInside(req)) { req.socket.destroy(); return undefined; } return route(req, res, url); };
-  const staff = createServer(KEPT, handler(near(both('staff', makeStaff({ shop, door, pictures, secrets, config, files: makeFiles(PAGE, STAFF), old, sample, format: FORMAT, setup, standIns }))), log));
+  const staff = createServer(KEPT, handler(near(both('staff', makeStaff({ shop, door, pictures, secrets, config, files: withSetup(STAFF), old, sample, format: FORMAT, setup, standIns }))), log));
   const customer = createServer(KEPT, handler(both('customer', makeCustomer({ shop, door, pictures, secrets, config, files: makeFiles(PAGE, CUSTOMER), waiting: join(folder, 'waiting.json') })), log));
   const ports = { staff: await listen(staff, config.staff_listen) };
   try { ports.customer = await listen(customer, config.customer_listen); } catch (error) { await end(staff); throw error; }
@@ -79,7 +80,7 @@ export const startApp = async (config, { log = print, folder = dirname(configFil
 /** The setup page by itself, until there is an app to start. Only this computer can reach it, and only by its own address: a website can call
  *  itself by any name, also by one that leads here. */
 export const startSetup = async ({ setup, port, log = print }) => {
-  const files = makeFiles(PAGE, SETUP);
+  const files = withSetup(SETUP);
   const server = createServer(KEPT, handler((req, res, url) => {
     if (!askedHere(req) || (req.method !== 'GET' && !fromOwnPage(req))) throw new Refused(403, { why: 'page' });
     if (url.pathname.startsWith('/api/setup')) return setup.route(req, res, url);
@@ -115,7 +116,7 @@ const openPage = (file) => {
   const child = spawn(command, args, { stdio: 'ignore', detached: true }); child.once('error', () => undefined); child.unref();
 };
 const show = ({ link, file }) => { openPage(file); console.log(`This page sets it up. If it does not open by itself, or shows an error, open it here, on this computer:\n\n  ${link}\n\nThe link is for you alone: it works once, for ten minutes.`); };
-const ALONE = 'It needs no window, so you can close this one. “npm stop” ends it.';
+const ALONE = `It needs no window, so you can close this one. “${commands.stop}” ends it.`;
 
 /** `given`: what stands in for the computer's own list, in a test. */
 export const run = async (args = process.argv.slice(2), given = {}) => {
@@ -146,15 +147,15 @@ export const run = async (args = process.argv.slice(2), given = {}) => {
     const one = await running();
     if (args.includes('--stop')) {
       if (one === undefined) { dropPass(folder); console.log('The app does not run.'); return; }
-      await ended(one); console.log(starter.isOn() ? 'The app has stopped. It starts again when you sign in to this computer, or with “npm start”.' : 'The app has stopped.'); return;
+      await ended(one); console.log(starter.isOn() ? `The app has stopped. It starts again when you sign in to this computer, or with “${commands.start}”.` : 'The app has stopped.'); return;
     }
     // It may run already. Then only its page is wanted, and never a second one beside it with the same settings.
     if (setsUp && one !== undefined) { show(leavePass(folder, one.port)); return; }
-    if (one?.by_itself === false) { dropPass(folder); console.error('The app runs already, in another window. “npm run setup” opens its page, “npm stop” ends it.'); process.exitCode = 1; return; }
+    if (one?.by_itself === false) { dropPass(folder); console.error(`The app runs already, in another window. “${commands.setup}” opens its page, “${commands.stop}” ends it.`); process.exitCode = 1; return; }
     if (one !== undefined) await ended(one); else dropPass(folder);
     if (settings.current !== null && starter.isOn()) {
       const { staff_listen: { port } } = settings.current; let up = await starter.start().catch((error) => { console.log(error.message); return false; }); for (let i = 0; up && !(await isOurs(settings.current)); i += 1) { await wait(100); if (i > 150) up = false; }
-      if (up) { where(settings.current); console.log(`The app runs. ${ALONE}`); if (setsUp) show(leavePass(folder, port)); else console.log('To add people or change something: npm run setup'); return; }
+      if (up) { where(settings.current); console.log(`The app runs. ${ALONE}`); if (setsUp) show(leavePass(folder, port)); else console.log(`To add people or change something: ${commands.setup}`); return; }
       console.log(`The app did not start by itself, so it runs in this window now. If it got that far, ${log} says why.`);
     }
   }
@@ -169,7 +170,7 @@ export const run = async (args = process.argv.slice(2), given = {}) => {
   const end = (stays) => { over ??= (async () => {
     // What lets customers in from the internet goes first. Whoever starts the app anew waits for its two doors, and finds the ports free then.
     await Promise.all([named.stop(), setup.stop()]); await Promise.all([app?.stop(), only?.stop()]);
-    if (stays && !by_itself && settings.current !== null && starter.isOn()) console.log(await starter.start(8, false).catch(() => false) ? `The app goes on by itself. ${ALONE}` : 'The app did not start by itself. “npm start” starts it again.');
+    if (stays && !by_itself && settings.current !== null && starter.isOn()) console.log(await starter.start(8, false).catch(() => false) ? `The app goes on by itself. ${ALONE}` : `The app did not start by itself. “${commands.start}” starts it again.`);
     process.exit(0);
   })(); };
   // For a computer on several networks, or one the shop knows by a name: WORKSHOP_ADDRESS says what the phones use.
@@ -189,10 +190,17 @@ export const run = async (args = process.argv.slice(2), given = {}) => {
     console.error(by_itself ? `Another program has port ${error.port}. The app tries again in a moment.` : `Port ${error.port} is taken by another program. Close that, or give the app another port in ${file}.`); process.exitCode = 1; return;
   }
   void named.start(); where(config); const state = app.shop.status().recued;
-  if (state !== 'ok') console.log(state === 'board_key_off' ? 'The key of the screens was revoked in Recued. “npm run setup” makes a new one.' : `Recued does not answer at ${config.recued} yet. The app keeps trying.`);
+  if (state !== 'ok') console.log(state === 'board_key_off' ? `The key of the screens was revoked in Recued. “${commands.setup}” makes a new one.` : `Recued does not answer at ${config.recued} yet. The app keeps trying.`);
   const here = await address(), at = new URL(config.staff_url);
-  if (at.protocol === 'http:' && here !== null && here !== at.hostname) console.log(`This computer is now at ${here}, and the phones still look for it at ${at.hostname}. Run “npm run setup”.`);
+  if (at.protocol === 'http:' && here !== null && here !== at.hostname) console.log(`This computer is now at ${here}, and the phones still look for it at ${at.hostname}. Run “${commands.setup}”.`);
   if (by_itself) return;
-  if (setsUp) show(leavePass(folder, app.ports.staff)); else console.log('To add people or change something: npm run setup');
+  if (setsUp) show(leavePass(folder, app.ports.staff)); else console.log(`To add people or change something: ${commands.setup}`);
 };
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await run();
+// A launcher can reach this file through a link. Node 24.0 and 24.1 lack import.meta.main.
+if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === import.meta.filename)) {
+  // An older installation must still be able to stop before switching Node.js.
+  if (!process.versions.node.startsWith('24.') && !process.argv.includes('--stop')) {
+    console.error(`Workshop needs Node.js 24.x. This computer is using ${process.version}. Switch to Node.js 24 and try again.`);
+    process.exitCode = 1;
+  } else await run();
+}

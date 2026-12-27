@@ -1,7 +1,14 @@
 # What others have made
 
 The app itself is under the [GNU Affero General Public License 3.0](LICENSE). It is made with programs of others, each under a license of its
-own. None of them is in this repository: `npm install` fetches the packages, and the app fetches Caddy when an owner wants it.
+own. npm fetches the packages, the Windows installer can fetch Node.js, and the app fetches Caddy when an owner wants it.
+
+## Node.js
+
+Workshop runs on [Node.js](https://nodejs.org) 24.x. The Windows installer uses a local copy with npm when one is available.
+Otherwise it downloads the official [Node.js 24.24.0 Windows archive](https://nodejs.org/dist/v24.24.0/) for x64 or ARM64
+and checks its SHA-256 digest. It uses npm during installation and keeps `node.exe` with its [MIT license and third-party
+notices](https://github.com/nodejs/node/blob/v24.24.0/LICENSE) in the app's `runtime` folder.
 
 ## Caddy
 
@@ -73,5 +80,5 @@ The app's own tests also use this one, which `npm install --omit=dev` leaves out
 
 ## What you bring yourself
 
-[Recued](https://recued.com) and [Node.js](https://nodejs.org) have to be on the computer before the app is. [Tailscale](https://tailscale.com) and
+[Recued](https://recued.com) needs to be running when you set up your shop. [Tailscale](https://tailscale.com) and
 [Cloudflare](https://www.cloudflare.com) are services of others with terms of their own. The app uses them only when you choose to.

@@ -186,7 +186,7 @@ driver's yes is kept with a typed name and the time. What counts as a signed ord
 | Your own invoices as files in an email | “Send your own invoices as files by email”. It needs a mailbox in Recued too |
 | Invoices in QuickBooks or Xero, which account or product they name, and the days to pay | “Invoices in QuickBooks” or “Invoices in Xero” |
 
-`npm run setup` opens that page. The first quotation needs the rates, and so does the first price of a service. The same form has the shop's name and
+[Open the setup page](../../README.md#open-setup-again-start-or-stop) to enter the rates before the first quotation or the first price of a service. The same form has the shop's name and
 phone number that drivers see where they book. Nothing else is needed to start: booking begins with usual times and five services, for you to change.
 
 ## What is here

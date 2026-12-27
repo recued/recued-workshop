@@ -7,6 +7,11 @@ import { dirname, join } from 'node:path';
 
 export const configFile = () => process.env.WORKSHOP_CONFIG ?? join(homedir(), '.recued-workshop', 'config.json');
 
+/** The commands belong to the computer that runs the app, even when the setup is open on a phone. */
+export const commands = process.platform === 'win32'
+  ? { start: '.\\workshop.cmd start', setup: '.\\workshop.cmd setup', stop: '.\\workshop.cmd stop' }
+  : { start: 'npm start', setup: 'npm run setup', stop: 'npm stop' };
+
 export const DEFAULTS = {
   recued: 'http://127.0.0.1:7717',
   board_key: '', page_key: '',
@@ -19,7 +24,7 @@ export const DEFAULTS = {
 export const readConfig = (file = configFile()) => {
   if (!existsSync(file)) return null;
   const config = { ...DEFAULTS, ...JSON.parse(readFileSync(file, 'utf8')) };
-  if (typeof config.secret !== 'string' || config.secret.length < 40) throw new Error(`${file} has no secret. Run "npm run setup" again.`);
+  if (typeof config.secret !== 'string' || config.secret.length < 40) throw new Error(`${file} has no secret. Run "${commands.setup}" again.`);
   return config;
 };
 

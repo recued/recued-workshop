@@ -42,8 +42,11 @@ export const cookieOf = (req, name) => (req.headers.cookie ?? '').split(';').map
 
 const printOf = (bytes) => createHash('sha256').update(bytes).digest('hex').slice(0, 16);
 /** The page's files, read once at the start. `build` names this set of them, so a phone knows when it has an older one. */
-export const makeFiles = (folder, names) => {
-  const files = new Map(names.map((name) => { const bytes = readFileSync(join(folder, name)); return [`/${name}`, { bytes, type: TYPES[extname(name)], print: printOf(bytes) }]; }));
+export const makeFiles = (folder, names, prepare = {}) => {
+  const files = new Map(names.map((name) => {
+    const source = readFileSync(join(folder, name)), bytes = prepare[name] ? Buffer.from(prepare[name](source.toString('utf8'))) : source;
+    return [`/${name}`, { bytes, type: TYPES[extname(name)], print: printOf(bytes) }];
+  }));
   const build = createHash('sha256').update([...files].map(([name, file]) => `${name} ${file.print}`).join('\n')).digest('hex').slice(0, 12);
   return {
     build, names: [...files.keys()],

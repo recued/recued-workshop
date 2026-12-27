@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, afterEach, it } from 'node:test';
+import { commands } from '../../app/server/config.mjs';
 import { OwnerError } from '../../app/server/owner.mjs';
 import { codeOn, fits, makeDevice, says as saysSoon } from '../helpers/browser.mjs';
 import { NAME, PRO, US, makeNames } from '../helpers/named.mjs';
@@ -71,7 +72,7 @@ it('⛔ starting by itself is listed before the press, and what did not work whe
   const computer = makeComputer({ comes: false, asks: ['background', 'folder', 'network'] }), { at, page } = await opened({ more: { starter: computer.starter, by_itself: true, said: '/there/app.log' } }), own = page.locator('.fold', { hasText: 'Starts by itself' }); await says(page, 'Starts the app whenever you sign in to this computer.', '.does'); await says(page, 'Allow that, or move that folder', '.does'); await fits(page, 'before the press');
   await page.click('.go .button'); await page.locator('.code').waitFor(); assert.equal(await own.getAttribute('open'), ''); await says(page, 'It did not start when this was tried', '.fold summary'); await says(page, 'Login Items & Extensions', '.fold .banner'); await none(page, 'You can close the window'); await fits(page, 'it did not start');
   computer.comes = true; await press(page, 'Try again', '.fold'); await says(page, 'Turned on'); await says(page, 'On: whenever you sign in to this computer', '.fold summary'); assert.equal(await own.getAttribute('open'), ''); await says(page, 'What it has to say is in /there/app.log.', '.fold'); await fits(page, 'it starts by itself');
-  await press(page, 'Turn it off', '.fold'); await says(page, 'Turned off'); await says(page, 'The app still runs, until “npm stop”', '.fold'); computer.refuses = 'Unit is masked.'; await press(page, 'Turn it on', '.fold'); await says(page, 'This computer did not let the app do that. It says: Unit is masked.'); assert.equal(computer.on, false);
+  await press(page, 'Turn it off', '.fold'); await says(page, 'Turned off'); await says(page, `The app still runs, until “${commands.stop}”`, '.fold'); computer.refuses = 'Unit is masked.'; await press(page, 'Turn it on', '.fold'); await says(page, 'This computer did not let the app do that. It says: Unit is masked.'); assert.equal(computer.on, false);
   // One that works needs no word more than that.
   const good = makeComputer(), other = await start({ shop: () => running(), more: { starter: good.starter } }); await page.goto(other.link()); await page.click('.go .button'); await page.locator('.code').waitFor(); await says(page, 'You can close the window you started it in.', '.help'); assert.equal(await own.getAttribute('open'), null); assert.ok(at.logged.length >= 0);
 });
