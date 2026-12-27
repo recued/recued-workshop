@@ -1,0 +1,259 @@
+{
+  "recipe_id": "match-event-pictures",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "See suggestions for an event",
+    "description": "Use “See suggestions for an event” in Recued. Only for staff in the shop app. Read Photo Attribution suggestions for pictures in this event folder and people who agreed here. No match sends or approves a photo.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/event-photos-matches",
+    "tags": [
+      "pack:event-photos-matches",
+      "staff",
+      "shop",
+      "event",
+      "photos"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.event-photos",
+    "recued-workshop.shop-app",
+    "recued-core.photo-attribution"
+  ],
+  "variables": {
+    "album": {
+      "type": "string",
+      "label": "Event id"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Run Scan an event folder in Recued."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} equal gone",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "event",
+      "op": "recued-workshop.event-photos.occasion.get",
+      "args": {
+        "id": "{{config.album}}"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.event.record.source}} is_empty",
+      "fail_reason": "Choose an event first."
+    },
+    {
+      "id": "people",
+      "op": "recued-workshop.event-photos.attendee.search",
+      "args": {
+        "filters": {
+          "album": "{{config.album}}",
+          "active": true
+        },
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all",
+      "fail_on": "{{step.people.next_cursor}} is_not_empty",
+      "fail_reason": "Too many results to show all the matches. Check the scan in Recued."
+    },
+    {
+      "id": "ids",
+      "transform": "pluck",
+      "array": "{{step.people.records}}",
+      "field": "id"
+    },
+    {
+      "id": "files",
+      "op": "recued-workshop.event-photos.picture.search",
+      "args": {
+        "filters": {
+          "album": "{{config.album}}"
+        },
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all",
+      "fail_on": "{{step.files.next_cursor}} is_not_empty",
+      "fail_reason": "Too many results to show all the matches. Check the scan in Recued."
+    },
+    {
+      "id": "names",
+      "transform": "map",
+      "array": "{{step.files.records}}",
+      "expression": "{{item.id}}.jpg"
+    },
+    {
+      "id": "scan",
+      "op": "recued-core.photo-attribution.photo.search",
+      "args": {
+        "filters": {
+          "event_key": "{{step.event.record.source}}"
+        },
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all",
+      "fail_on": "{{step.scan.next_cursor}} is_not_empty",
+      "fail_reason": "Too many results to show all the matches. Check the scan in Recued."
+    },
+    {
+      "id": "mine",
+      "transform": "filter",
+      "array": "{{step.scan.records}}",
+      "conditions": [
+        {
+          "field": "filename",
+          "operator": "in",
+          "value": "{{step.names}}"
+        },
+        {
+          "field": "status",
+          "operator": "not_equal",
+          "value": "skipped"
+        }
+      ]
+    },
+    {
+      "id": "photos",
+      "transform": "map",
+      "array": "{{step.mine}}",
+      "expression": {
+        "ref": "photo/{{item.id}}",
+        "file": "{{item.filename}}",
+        "caption": "{{item.sentence}}",
+        "at": "{{item.scanned_at}}"
+      }
+    },
+    {
+      "id": "refs",
+      "transform": "pluck",
+      "array": "{{step.photos}}",
+      "field": "ref"
+    },
+    {
+      "id": "profiles",
+      "op": "recued-core.photo-attribution.face_profile.search",
+      "args": {
+        "filters": {
+          "roster_key": {
+            "op": "in",
+            "value": "{{step.ids}}"
+          },
+          "status": "active"
+        },
+        "limit": 200
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.ids}} is_empty",
+      "pages": "all",
+      "fail_on": "{{step.profiles.next_cursor}} is_not_empty",
+      "fail_reason": "Too many results to show all the matches. Check the scan in Recued."
+    },
+    {
+      "id": "found",
+      "transform": "default",
+      "value": "{{step.profiles.records}}",
+      "fallback": []
+    },
+    {
+      "id": "keys",
+      "transform": "map",
+      "array": "{{step.found}}",
+      "expression": {
+        "ref": "face_profile/{{item.id}}",
+        "person": "{{item.roster_key}}"
+      }
+    },
+    {
+      "id": "pairs",
+      "op": "recued-core.photo-attribution.attributed_result.search",
+      "args": {
+        "filters": {
+          "photo_ref": {
+            "op": "in",
+            "value": "{{step.refs}}"
+          },
+          "status": "pending"
+        },
+        "limit": 200
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.refs}} is_empty",
+      "pages": "all",
+      "fail_on": "{{step.pairs.next_cursor}} is_not_empty",
+      "fail_reason": "Too many results to show all the matches. Check the scan in Recued."
+    },
+    {
+      "id": "links",
+      "transform": "default",
+      "value": "{{step.pairs.records}}",
+      "fallback": []
+    },
+    {
+      "id": "joined",
+      "transform": "enrich_by",
+      "array": "{{step.links}}",
+      "with": "{{step.keys}}",
+      "key": "profile_ref",
+      "with_key": "ref",
+      "fields": {
+        "person": "person"
+      }
+    },
+    {
+      "id": "known",
+      "transform": "filter",
+      "array": "{{step.joined}}",
+      "field": "person",
+      "operator": "is_not_empty"
+    },
+    {
+      "id": "matches",
+      "transform": "map",
+      "array": "{{step.known}}",
+      "expression": {
+        "ref": "{{item.photo_ref}}",
+        "person": "{{item.person}}"
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "photos": "{{step.photos}}",
+          "matches": "{{step.matches}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

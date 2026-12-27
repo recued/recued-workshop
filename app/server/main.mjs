@@ -36,10 +36,10 @@ import { makeStandIns } from './stand-ins.mjs';
 import { logoIn } from './yours.mjs';
 
 const PAGE = resolve(dirname(fileURLToPath(import.meta.url)), '../page');
-const SHARED = ['shell.css', 'ui.js', 'steady.js', 'words.js', 'look.js', 'format.js', 'fields.js', 'times.js', 'screens.js', 'blocks/offer.js', 'blocks/book.js'];
+const SHARED = ['shell.css', 'ui.js', 'steady.js', 'words.js', 'look.js', 'format.js', 'fields.js', 'times.js', 'screens.js', 'blocks/offer.js', 'blocks/book.js', 'blocks/signup.js'];
 const SETUP = ['shell.css', 'ui.js', 'words.js', 'look.js', 'format.js', 'setup.html', 'setup.js', 'icon.svg'];
 const STAFF = [...SHARED, 'index.html', 'app.js', 'store.js', 'things.js', 'send.js', 'camera.js', 'pictures.js', 'share.js', 'fill.js', 'setup.html', 'setup.js', 'sw.js', 'icon.svg', 'app.webmanifest',
-  'blocks/board.js', 'blocks/number.js', 'blocks/page.js', 'blocks/form.js', 'blocks/checklist.js', 'blocks/lines.js', 'blocks/message.js', 'blocks/draft.js'];
+  'blocks/album.js', 'blocks/collection.js', 'blocks/board.js', 'blocks/number.js', 'blocks/page.js', 'blocks/form.js', 'blocks/checklist.js', 'blocks/lines.js', 'blocks/message.js', 'blocks/draft.js'];
 const CUSTOMER = [...SHARED, 'customer.html', 'customer.js', 'answers.js', 'icon.svg'];
 const withSetup = (names) => makeFiles(PAGE, names, { 'setup.html': (html) => html.replace('__COMMANDS__', JSON.stringify(commands)) });
 const FORMAT = readFileSync(resolve(PAGE, '../LAYOUT.md'), 'utf8');

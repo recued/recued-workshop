@@ -1,0 +1,88 @@
+{
+  "recipe_id": "event-photo-mailbox",
+  "chat_exposed": true,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Event photo mailbox",
+    "description": "Use “Event photo mailbox” in Recued. Set the mailbox that the organiser can send private links from. Choose one that you have connected to Recued. This sends nothing.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/event-photos",
+    "tags": [
+      "pack:event-photos",
+      "shop",
+      "event",
+      "photos"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.event-photos"
+  ],
+  "variables": {
+    "mailbox": {
+      "type": "string",
+      "label": "Send emails from"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "needs_mailbox",
+      "guard": "{{config.mailbox}} is_empty",
+      "fail_reason": "Choose a sending mailbox."
+    },
+    {
+      "id": "was",
+      "op": "recued-workshop.event-photos.sender.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "new_sender",
+      "op": "recued-workshop.event-photos.sender.create",
+      "args": {
+        "id": "shop",
+        "values": {
+          "mailbox": "{{config.mailbox}}"
+        }
+      },
+      "skip_when": "{{step.was.record}} is_not_null"
+    },
+    {
+      "id": "update_sender",
+      "op": "recued-workshop.event-photos.sender.update",
+      "args": {
+        "id": "shop",
+        "expected_version": 1,
+        "expected_revision": "{{step.was.record._record.revision}}",
+        "set": {
+          "mailbox": "{{config.mailbox}}"
+        }
+      },
+      "skip_when": "{{step.was.record}} is_null"
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "say": "Saved the sending mailbox."
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

@@ -1,5 +1,6 @@
-/** The pages customers see: the one where anybody books a time, and the one behind their own link. Each finds its way from where it was opened. */
+/** Customers can book, sign up or follow a personal link to an offer or gallery. The address selects the page. */
 import { makeBooker, makeTurns } from './answers.js';
+import { gallery, signup } from './blocks/signup.js';
 import { book } from './blocks/book.js';
 import { offer } from './blocks/offer.js';
 import { newTap } from './fields.js';
@@ -104,7 +105,17 @@ const loadVisit = async ({ keep_told = false } = {}) => {
 };
 /** While something is under way at the shop, the page looks again by itself: soon when the shop is about to answer, else now and then. */
 const soon = (wait = 10_000) => { clearTimeout(timer); timer = setTimeout(() => { if (document.hidden) soon(wait); else void loadVisit({ keep_told: true }); }, wait); };
-const load = books ? loadBook : loadVisit;
+const area = here.slice(base.length + 1).split('/')[0];
+const loadPictures = async () => {
+  const got = await ask('open');
+  if (!got.ok) { alone(got.why); return; }
+  dress(got);
+  if (area === 'join' && block) return;
+  block = area === 'join' ? signup(got, (values) => ask('submit', values)) : gallery(got, here);
+  show(got.look, got.title, got.title);
+  read = Date.now();
+};
+const load = area === 'join' || area === 'gallery' ? loadPictures : books ? loadBook : loadVisit;
 
 wear({}, say);
 /** Somebody comes back to the page after a while. Until it was read once, the first look is still under way. */

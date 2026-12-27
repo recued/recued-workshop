@@ -1,0 +1,883 @@
+{
+  "manifest_version": 2,
+  "min_recued_version": "26.12.26",
+  "slug": "event-photos",
+  "publisher": "recued-workshop",
+  "name": "Event Photos",
+  "description": "Use Event Photos in Recued with the shop app to check in guests who opt in, see who needs another shot, review names and captions and give each guest a private link to approved pictures. Only organisers can share or email a link.",
+  "version": 1,
+  "recipes": [],
+  "requires": [
+    "install_bulk_pack",
+    "mail_send"
+  ],
+  "tags": [
+    "pack:event-photos",
+    "event",
+    "photography",
+    "shop",
+    "staff",
+    "workflow"
+  ],
+  "pack_kind": "app_pack",
+  "service_kind": "workflow",
+  "dependencies": [
+    {
+      "type": "pack",
+      "slug": "shop-app",
+      "min_version": 1
+    }
+  ],
+  "contents": [
+    {
+      "type": "composition",
+      "composition": {
+        "schema_version": 1,
+        "slug": "event-photos",
+        "ingredients": [
+          {
+            "slug": "event-photos-records",
+            "kind": "storage",
+            "entities": {
+              "occasion": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "occasion.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "title",
+                    "field_path": "s1",
+                    "type": "string",
+                    "source_operation": "occasion.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "invite",
+                    "field_path": "s2",
+                    "type": "string",
+                    "source_operation": "occasion.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "open",
+                    "field_path": "b1",
+                    "type": "boolean",
+                    "source_operation": "occasion.get"
+                  },
+                  {
+                    "maps_to": "source",
+                    "field_path": "t1",
+                    "type": "string",
+                    "source_operation": "occasion.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "changed_by",
+                    "field_path": "s8",
+                    "type": "string",
+                    "source_operation": "occasion.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "changed_by_id",
+                    "field_path": "s9",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "occasion.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "last_tap",
+                    "field_path": "s10",
+                    "type": "string",
+                    "source_operation": "occasion.get",
+                    "pii": "external_id"
+                  }
+                ]
+              },
+              "attendee": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "attendee.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "album",
+                    "field_path": "s1",
+                    "type": "string",
+                    "source_operation": "attendee.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "name",
+                    "field_path": "s2",
+                    "type": "string",
+                    "source_operation": "attendee.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "email",
+                    "field_path": "s3",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "attendee.get",
+                    "pii": "email"
+                  },
+                  {
+                    "maps_to": "reference",
+                    "field_path": "b1",
+                    "type": "boolean",
+                    "source_operation": "attendee.get"
+                  },
+                  {
+                    "maps_to": "active",
+                    "field_path": "b2",
+                    "type": "boolean",
+                    "source_operation": "attendee.get"
+                  },
+                  {
+                    "maps_to": "consented",
+                    "field_path": "dt1",
+                    "type": "datetime",
+                    "date_granularity": "datetime",
+                    "source_operation": "attendee.get"
+                  },
+                  {
+                    "maps_to": "notice",
+                    "field_path": "s4",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "attendee.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "marked",
+                    "field_path": "dt3",
+                    "type": "datetime",
+                    "optional": true,
+                    "date_granularity": "datetime",
+                    "source_operation": "attendee.get"
+                  },
+                  {
+                    "maps_to": "share",
+                    "field_path": "s5",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "attendee.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "release",
+                    "field_path": "s6",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "attendee.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "selection",
+                    "field_path": "t1",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "attendee.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "sent",
+                    "field_path": "dt2",
+                    "type": "datetime",
+                    "optional": true,
+                    "date_granularity": "datetime",
+                    "source_operation": "attendee.get"
+                  },
+                  {
+                    "maps_to": "attempting",
+                    "field_path": "b3",
+                    "type": "boolean",
+                    "optional": true,
+                    "source_operation": "attendee.get"
+                  },
+                  {
+                    "maps_to": "changed_by",
+                    "field_path": "s8",
+                    "type": "string",
+                    "source_operation": "attendee.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "changed_by_id",
+                    "field_path": "s9",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "attendee.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "last_tap",
+                    "field_path": "s10",
+                    "type": "string",
+                    "source_operation": "attendee.get",
+                    "pii": "external_id"
+                  }
+                ]
+              },
+              "picture": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "picture.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "album",
+                    "field_path": "s1",
+                    "type": "string",
+                    "source_operation": "picture.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "suggestion",
+                    "field_path": "s2",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "picture.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "state",
+                    "field_path": "s3",
+                    "type": "string",
+                    "source_operation": "picture.get"
+                  },
+                  {
+                    "maps_to": "fingerprint",
+                    "field_path": "s4",
+                    "type": "string",
+                    "source_operation": "picture.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "recipients",
+                    "field_path": "t1",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "picture.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "caption",
+                    "field_path": "t2",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "picture.get",
+                    "pii": "content"
+                  },
+                  {
+                    "maps_to": "changed_by",
+                    "field_path": "s8",
+                    "type": "string",
+                    "source_operation": "picture.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "changed_by_id",
+                    "field_path": "s9",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "picture.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "last_tap",
+                    "field_path": "s10",
+                    "type": "string",
+                    "source_operation": "picture.get",
+                    "pii": "external_id"
+                  }
+                ]
+              },
+              "sender": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "sender.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "mailbox",
+                    "field_path": "s1",
+                    "type": "string",
+                    "source_operation": "sender.get"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "operations": [
+          {
+            "op": "occasion.get",
+            "ingredient": "event-photos-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read one occasion by its id.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "occasion"
+            }
+          },
+          {
+            "op": "occasion.create",
+            "ingredient": "event-photos-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Keep a new occasion in Event Photos.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string"
+              },
+              {
+                "key": "values",
+                "type": "object",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "create",
+              "entity": "occasion"
+            }
+          },
+          {
+            "op": "occasion.update",
+            "ingredient": "event-photos-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Change one occasion only if the version on the screen is still current.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              },
+              {
+                "key": "expected_version",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "expected_revision",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "set",
+                "type": "object"
+              },
+              {
+                "key": "unset",
+                "type": "array"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "update",
+              "entity": "occasion"
+            }
+          },
+          {
+            "op": "occasion.search",
+            "ingredient": "event-photos-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Find the occasion records for one event or one link.",
+            "args": [
+              {
+                "key": "filters",
+                "type": "object"
+              },
+              {
+                "key": "sort",
+                "type": "string"
+              },
+              {
+                "key": "cursor",
+                "type": "string"
+              },
+              {
+                "key": "limit",
+                "type": "number"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "search",
+              "entity": "occasion",
+              "filter_fields": [
+                "invite",
+                "open"
+              ],
+              "sort_fields": [
+                "_record.created_at"
+              ]
+            }
+          },
+          {
+            "op": "attendee.get",
+            "ingredient": "event-photos-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read one attendee by its id.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "attendee"
+            }
+          },
+          {
+            "op": "attendee.create",
+            "ingredient": "event-photos-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Keep a new attendee in Event Photos.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string"
+              },
+              {
+                "key": "values",
+                "type": "object",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "create",
+              "entity": "attendee"
+            }
+          },
+          {
+            "op": "attendee.update",
+            "ingredient": "event-photos-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Change one attendee only if the version on the screen is still current.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              },
+              {
+                "key": "expected_version",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "expected_revision",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "set",
+                "type": "object"
+              },
+              {
+                "key": "unset",
+                "type": "array"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "update",
+              "entity": "attendee"
+            }
+          },
+          {
+            "op": "attendee.search",
+            "ingredient": "event-photos-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Find the attendee records for one event or one link.",
+            "args": [
+              {
+                "key": "filters",
+                "type": "object"
+              },
+              {
+                "key": "sort",
+                "type": "string"
+              },
+              {
+                "key": "cursor",
+                "type": "string"
+              },
+              {
+                "key": "limit",
+                "type": "number"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "search",
+              "entity": "attendee",
+              "filter_fields": [
+                "album",
+                "share",
+                "active"
+              ],
+              "sort_fields": [
+                "_record.created_at"
+              ]
+            }
+          },
+          {
+            "op": "picture.get",
+            "ingredient": "event-photos-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read one picture by its id.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "picture"
+            }
+          },
+          {
+            "op": "picture.create",
+            "ingredient": "event-photos-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Keep a new picture in Event Photos.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string"
+              },
+              {
+                "key": "values",
+                "type": "object",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "create",
+              "entity": "picture"
+            }
+          },
+          {
+            "op": "picture.update",
+            "ingredient": "event-photos-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Change one picture only if the version on the screen is still current.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              },
+              {
+                "key": "expected_version",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "expected_revision",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "set",
+                "type": "object"
+              },
+              {
+                "key": "unset",
+                "type": "array"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "update",
+              "entity": "picture"
+            }
+          },
+          {
+            "op": "picture.search",
+            "ingredient": "event-photos-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Find the picture records for one event or one link.",
+            "args": [
+              {
+                "key": "filters",
+                "type": "object"
+              },
+              {
+                "key": "sort",
+                "type": "string"
+              },
+              {
+                "key": "cursor",
+                "type": "string"
+              },
+              {
+                "key": "limit",
+                "type": "number"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "search",
+              "entity": "picture",
+              "filter_fields": [
+                "album",
+                "state"
+              ],
+              "sort_fields": [
+                "_record.created_at"
+              ]
+            }
+          },
+          {
+            "op": "sender.get",
+            "ingredient": "event-photos-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read one sender by its id.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "sender"
+            }
+          },
+          {
+            "op": "sender.create",
+            "ingredient": "event-photos-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Keep a new sender in Event Photos.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string"
+              },
+              {
+                "key": "values",
+                "type": "object",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "create",
+              "entity": "sender"
+            }
+          },
+          {
+            "op": "sender.update",
+            "ingredient": "event-photos-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Change one sender only if the version on the screen is still current.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              },
+              {
+                "key": "expected_version",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "expected_revision",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "set",
+                "type": "object"
+              },
+              {
+                "key": "unset",
+                "type": "array"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "update",
+              "entity": "sender"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "recipe",
+      "slug": "event-photos-require-records-runtime",
+      "version": 1,
+      "visible": false
+    },
+    {
+      "type": "recipe",
+      "slug": "event-photos-layout",
+      "version": 1,
+      "visible": false
+    },
+    {
+      "type": "recipe",
+      "slug": "start-photo-event",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "close-photo-check-in",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "list-photo-events",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "count-event-check-ins",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "open-event-check-in",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "join-photo-event",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "check-in-person",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "mark-photo-needed",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "change-event-contact",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "see-event-coverage",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "see-event-deliveries",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "add-event-photo",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "review-event-photo",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "share-event-photos",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "my-event-photos",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "event-photo-mailbox",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "email-event-photos",
+      "version": 1,
+      "visible": true
+    }
+  ]
+}

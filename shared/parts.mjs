@@ -104,7 +104,12 @@ const clashes = (steps) => {
   const ids = new Set(steps.map((s) => s.id));
   return steps.filter((s) => s.transform === 'defaults').flatMap((s) => Object.keys(s.fields).filter((f) => ids.has(f)).map((f) => `${s.id}.${f}`));
 };
-const checked = (id, steps) => {
+const checked = (id, steps, prefetch) => {
+  const ids = new Set();
+  for (const step of [...prefetch, ...steps]) {
+    if (ids.has(step.id)) throw new Error(`${id}: step ${step.id} is declared twice.`);
+    ids.add(step.id);
+  }
   const found = clashes(steps);
   if (found.length > 0) throw new Error(`${id}: a filled field is named like a step and would overwrite it: ${found.join(', ')}`);
   if (steps.length > 64) throw new Error(`${id}: ${steps.length} steps; a key may be given a recipe of at most 64`);
@@ -131,7 +136,7 @@ export const recipe = ({ id, version = 1, pack, name, description, tags, variabl
   variables,
   requires,
   prefetch_steps: prefetch,
-  steps: checked(id, steps),
+  steps: checked(id, steps, prefetch),
   output: { render: answered(output, steps) },
 });
 

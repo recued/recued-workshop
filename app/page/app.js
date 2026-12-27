@@ -1,5 +1,6 @@
 /** The shell: signs a device in, keeps it up to date, and shows the screens its layout and its key allow. What is on them is
  *  in `blocks/`; which there are, and every word of the industry, comes from the layout. */
+import { album } from './blocks/album.js';
 import { board } from './blocks/board.js';
 import { checklist } from './blocks/checklist.js';
 import { draft } from './blocks/draft.js';
@@ -18,7 +19,7 @@ import { makeThings, nameOf } from './things.js';
 import { button, h, icon, logo, note, sheet, tick, timeOf, wear, working } from './ui.js';
 import { makeSay } from './words.js';
 
-const BLOCKS = { board, checklist, form, lines, message, number, page };
+const BLOCKS = { album, board, checklist, form, lines, message, number, page };
 const root = document.querySelector('#app'), wide = matchMedia('(min-width: 1000px)');
 const store = await openStore();
 /** This page, among all that are open: what it changed itself it need not be told. */
@@ -174,8 +175,9 @@ const contextOf = (layoutId, layout, screen, id, query) => {
     offer: async (does, args, what) => settle(await post('/api/offer', { layout: layoutId, screen: screen.id, does, args }), what),
     link: (thing) => post('/api/offer', { layout: layoutId, screen: screen.id, does: 'link', args: { id: thing } }),
     reload: () => things.again(layoutId, id),
-    /** What a field's choices or its free times come from, or null when it cannot be read now. */
-    look: async (recipe) => { const reply = await post('/api/run', { layout: layoutId, recipe, args: id ? { id } : {}, reads: true }); return reply.ok ? reply.answer : null; },
+    settle,
+    /** Read a screen's data with this person's key, or return null when it cannot be read now. */
+    look: async (recipe, args = id ? { id } : {}) => { const reply = await post('/api/run', { layout: layoutId, recipe, args, reads: true }); return reply.ok ? reply.answer : null; },
   };
   if (ofThing(screen)) {
     ctx.reads = nameOf(layoutId, screen.from, id);

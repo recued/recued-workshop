@@ -53,7 +53,7 @@ const scan = async (device, link) => { const on = await device.open(link); await
 const fits = (what, on = page) => fitsIn(on, what);
 
 it('⛔ a Recued that nobody has opened yet is told what to do first, and nothing is left there', async () => {
-  await page.waitForSelector('.kits'); await fits('the choice'); assert.deepEqual(await page.locator('.pick-kit strong').allTextContents(), ['Auto Repair', 'Queue Desk']);
+  await page.waitForSelector('.kits'); await fits('the choice'); assert.deepEqual(await page.locator('.pick-kit strong').allTextContents(), ['Auto Repair', 'Event Photos', 'Queue Desk']);
   assert.deepEqual(await page.evaluate(() => [location.origin, location.hash, document.cookie]), [shop.base, '', ''], 'the pass has left the address, and there is no cookie');
   await page.click('.go .button'); await says(page, 'keep the 24 words', '.banner'); await fits('what is wrong'); assert.ok(!existsSync(shop.file), 'no settings'); await page.click('text=Go back');
   // Its owner does that now. Before, nobody could have looked.
@@ -199,4 +199,30 @@ it('another industry goes on the same Recued, with its first line and counter, a
     assert.deepEqual([two.problems, hers.problems], [[], []]); assert.equal(office.kept().industry, QUEUE(kits).id); assert.equal(await at.end(), 0);
   } finally { office.stop(); await two.end(); await hers.end(); }
   await anna.page.reload(); await anna.page.locator('.card', { hasText: '1234 ONE' }).waitFor();
+});
+
+it('installs Event Photos and can turn on the optional scan reader without giving staff the owner’s scanner', async () => {
+  const booth = await makeComputer(folder, 'photobooth', floor.bin), device = makeDevice({ size: 'desk' }), staff = makeDevice();
+  try {
+    const at = booth.start(), on = await device.open(await at.link());
+    await on.click('.pick-kit >> text=Event Photos');
+    await on.click('.go .button');
+    await says(on, 'Event Photos is ready', 'h1', 90_000);
+    const sender = await fold('Event photo mailbox', on);
+    await sender.locator('input').first().fill('taller');
+    await sender.locator('text="Save"').click();
+    await says(on, 'Saved');
+    const option = await fold('Use Photo Attribution suggestions', on);
+    await option.locator('text="Turn it on"').click();
+    await says(on, 'Turned on', '.note', 90_000);
+    const { grants } = await floor.owner('contract.grant.read', { contract_id: booth.kept().people[0].contract_id });
+    const has = (name) => grants.some((one) => one.granted && one.entry_key.endsWith('/' + name));
+    assert.ok(has('match-event-pictures'));
+    assert.ok(!has('scan-folder') && !has('send-to-person') && !has('email-event-photos'));
+    const start = await scan(staff, await codeNow(on));
+    await start.fill('#your-name', 'Ari'); await start.click('text=Start');
+    await start.getByText('New event', { exact: true }).waitFor();
+    assert.deepEqual([device.problems, staff.problems], [[], []]);
+    assert.equal(await at.end(), 0);
+  } finally { booth.stop(); await device.end(); await staff.end(); }
 });

@@ -1,0 +1,135 @@
+{
+  "recipe_id": "start-photo-event",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Start a photo event",
+    "description": "Use “Start a photo event” in Recued. Only for the organiser in the shop app. Start a guest list and a separate folder of pictures, with a check-in link for this event alone.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/event-photos",
+    "tags": [
+      "pack:event-photos",
+      "shop",
+      "event",
+      "photos"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.event-photos",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "tap": {
+      "type": "string",
+      "label": "This tap"
+    },
+    "title": {
+      "type": "string",
+      "label": "Event name"
+    },
+    "link": {
+      "type": "string",
+      "label": "Link fingerprint"
+    },
+    "source": {
+      "type": "string",
+      "label": "Picture folder"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Open Event Photos with your own key."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "needs_title",
+      "guard": "{{config.title}} is_empty",
+      "fail_reason": "Give the event a name."
+    },
+    {
+      "id": "needs_tap",
+      "guard": "{{config.tap}} is_empty",
+      "fail_reason": "Choose a new event id."
+    },
+    {
+      "id": "needs_link",
+      "guard": "{{config.link}} is_empty",
+      "fail_reason": "This event needs a check-in link."
+    },
+    {
+      "id": "saved",
+      "op": "recued-workshop.event-photos.occasion.create",
+      "args": {
+        "id": "{{config.tap}}",
+        "values": {
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}",
+          "last_tap": "{{config.tap}}",
+          "title": "{{config.title}}",
+          "invite": "{{config.link}}",
+          "source": "{{config.source}}",
+          "open": true
+        }
+      }
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "event-photos-occasion-{{step.saved.record.id}}-r{{step.saved.record._record.revision}}",
+        "values": {
+          "who": "{{step.saved.record.changed_by}}",
+          "person_id": "{{step.saved.record.changed_by_id}}",
+          "industry": "event-photos",
+          "thing": "{{step.saved.record.id}}",
+          "title": "Event Photos",
+          "what": "Started a photo event"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "id": "{{step.saved.record.id}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

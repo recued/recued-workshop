@@ -1,0 +1,289 @@
+{
+  "recipe_id": "review-event-photo",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Review an event photo",
+    "description": "Use “Review an event photo” in Recued. Only for reviewers. Choose the people in this picture by hand, correct the caption and approve or hold it. Every recipient must have opted in here.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/event-photos",
+    "tags": [
+      "pack:event-photos",
+      "shop",
+      "event",
+      "photos"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.event-photos",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "album": {
+      "type": "string",
+      "label": "Event id"
+    },
+    "id": {
+      "type": "string",
+      "label": "Record id"
+    },
+    "tap": {
+      "type": "string",
+      "label": "This tap"
+    },
+    "seen": {
+      "type": "number",
+      "label": "Version on the screen"
+    },
+    "recipients": {
+      "label": "Recipients",
+      "type": "array",
+      "default": []
+    },
+    "caption": {
+      "type": "string",
+      "label": "Caption",
+      "default": ""
+    },
+    "approve": {
+      "label": "Approve",
+      "type": "boolean"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Open Event Photos with your own key."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "before",
+      "op": "recued-workshop.event-photos.picture.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.before.record}} is_null",
+      "fail_reason": "This item is no longer here."
+    },
+    {
+      "id": "same_event",
+      "guard": "{{step.before.record.album}} not_equal {{config.album}}",
+      "fail_reason": "This item belongs to another event."
+    },
+    {
+      "id": "needs_tap",
+      "guard": "{{config.tap}} is_empty",
+      "fail_reason": "Try that again with a new tap."
+    },
+    {
+      "id": "repeated",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "id": "{{config.id}}",
+          "already": true
+        }
+      ],
+      "skip_when": "{{step.before.record.last_tap}} not_equal {{config.tap}}",
+      "stop_when": "{{step.before.record.last_tap}} equal {{config.tap}}"
+    },
+    {
+      "id": "revision",
+      "guard": "{{step.before.record._record.revision}} not_equal {{config.seen}}",
+      "fail_reason": "Somebody changed this. Refresh and check the new version first."
+    },
+    {
+      "id": "people",
+      "op": "recued-workshop.event-photos.attendee.search",
+      "args": {
+        "filters": {
+          "album": "{{config.album}}",
+          "active": true
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all",
+      "fail_on": "{{step.people.next_cursor}} is_not_empty",
+      "fail_reason": "There are too many records to show a complete list. Ask the organiser to start a new event."
+    },
+    {
+      "id": "withdrawn",
+      "op": "recued-workshop.event-photos.attendee.search",
+      "args": {
+        "filters": {
+          "album": "{{config.album}}",
+          "active": false
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all",
+      "fail_on": "{{step.withdrawn.next_cursor}} is_not_empty",
+      "fail_reason": "There are too many records to show a complete list. Ask the organiser to start a new event."
+    },
+    {
+      "id": "terms",
+      "transform": "map",
+      "array": "{{step.withdrawn.records}}",
+      "expression": "|{{item.id}}|"
+    },
+    {
+      "id": "checked",
+      "transform": "map",
+      "array": [
+        "{{step.before.record}}"
+      ],
+      "apply": "contains_any",
+      "field": "recipients",
+      "terms": "{{step.terms}}",
+      "output_field": "blocked"
+    },
+    {
+      "id": "permitted",
+      "guard": "{{step.checked.0.blocked}} equal true",
+      "fail_reason": "Someone in that picture has withdrawn. Keep it on hold."
+    },
+    {
+      "id": "selected",
+      "transform": "filter",
+      "array": "{{step.people.records}}",
+      "field": "id",
+      "operator": "in",
+      "value": "{{config.recipients}}"
+    },
+    {
+      "id": "count",
+      "transform": "count",
+      "input": "{{step.selected}}"
+    },
+    {
+      "id": "asked",
+      "transform": "count",
+      "input": "{{config.recipients}}"
+    },
+    {
+      "id": "eligible",
+      "guard": "{{step.count}} not_equal {{step.asked}}",
+      "fail_reason": "Choose only people who agreed at this event."
+    },
+    {
+      "id": "somebody",
+      "transform": "all",
+      "conditions": [
+        "{{config.approve}} equal true",
+        "{{step.count}} equal 0"
+      ],
+      "fail_on": "{{step.somebody}} equal true",
+      "fail_reason": "Select at least one person first."
+    },
+    {
+      "id": "ids",
+      "transform": "pluck",
+      "array": "{{step.selected}}",
+      "field": "id"
+    },
+    {
+      "id": "joined",
+      "transform": "join",
+      "array": "{{step.ids}}",
+      "separator": "|"
+    },
+    {
+      "id": "names",
+      "transform": "template",
+      "template": "|{{step.joined}}|"
+    },
+    {
+      "id": "state",
+      "transform": "ternary",
+      "if": "{{config.approve}}",
+      "then": "approved",
+      "else": "held"
+    },
+    {
+      "id": "saved",
+      "op": "recued-workshop.event-photos.picture.update",
+      "args": {
+        "id": "{{config.id}}",
+        "expected_version": 1,
+        "expected_revision": "{{config.seen}}",
+        "set": {
+          "state": "{{step.state}}",
+          "caption": "{{config.caption}}",
+          "recipients": "{{step.names}}",
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}",
+          "last_tap": "{{config.tap}}"
+        }
+      }
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "event-photos-picture-{{step.saved.record.id}}-r{{step.saved.record._record.revision}}",
+        "values": {
+          "who": "{{step.saved.record.changed_by}}",
+          "person_id": "{{step.saved.record.changed_by_id}}",
+          "industry": "event-photos",
+          "thing": "{{step.saved.record.id}}",
+          "title": "Event Photos",
+          "what": "Saved the review"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "id": "{{config.id}}",
+          "say": "Saved the review"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.repeated"
+      },
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

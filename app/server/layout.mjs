@@ -6,6 +6,9 @@ import { WORDS } from '../page/words.js';
 
 /** Each block: the recipes it cannot do without, the ones it can use, what else it has to say and what it may. */
 export const BLOCKS = {
+  album: { needs: ['lists', 'from'], uses: ['creates', 'registers', 'changes', 'records', 'closes', 'reviews', 'suggests', 'contacts', 'publishes', 'emails'], says: ['view'], may: [] },
+  signup: { needs: ['from', 'runs'], uses: [], says: [], may: [] },
+  gallery: { needs: ['from'], uses: [], says: [], may: [] },
   board: { needs: ['from'], uses: [], says: [], may: ['card', 'stages', 'every', 'counts', 'empty'] },
   number: { needs: ['from'], uses: [], says: [], may: [] },
   form: { needs: ['runs'], uses: [], says: [], may: ['from', 'groups', 'pictures', 'button', 'keeps'] },
@@ -17,9 +20,9 @@ export const BLOCKS = {
   book: { needs: ['from', 'runs'], uses: [], says: ['groups'], may: ['fields'] },
 };
 /** The recipes one screen cannot do without. A form reads something only where it is about one thing. */
-const needsOf = (screen) => [...BLOCKS[screen.block].needs, ...(screen.block === 'form' && ofThing(screen) ? ['from'] : [])];
+const needsOf = (screen) => [...BLOCKS[screen.block].needs, ...(screen.block === 'form' && ofThing(screen) ? ['from'] : []), ...(screen.block === 'album' && screen.view === 'review' ? ['reviews'] : [])];
 /** These are the customers': nobody at the shop opens them. */
-const OF_CUSTOMERS = ['offer', 'book'];
+const OF_CUSTOMERS = ['offer', 'book', 'signup', 'gallery'];
 /** What each part of a layout can say. Anything else is a slip, which a draft is told about. */
 const CAN_SAY = {
   layout: ['layout', 'name', 'words', 'look', 'fields', 'stages', 'pictures', 'screens', 'checklists'], look: ['accent', 'colors', 'corners', 'font', 'spacing', 'logo'], stage: ['id', 'name', 'after', 'hide', 'by_hand', 'tells'],
@@ -197,6 +200,8 @@ export const layoutProblems = (raw, { pack = null, recipes = null, strict = fals
     if (block === undefined) { wrong.push(`${where} uses the block "${screen.block}", which the app does not have. It has: ${Object.keys(BLOCKS).join(', ')}.`); continue; }
     for (const name of [...block.needs, ...block.says]) if (screen[name] === undefined) wrong.push(`${where} is a ${screen.block} and has to say "${name}".`);
     for (const size of screen.on) if (!SIZES.includes(size)) wrong.push(`${where} is for "${size}". It can be for ${SIZES.join(', ')}.`);
+    if (screen.block === 'album' && screen.view === 'review' && !screen.reviews) wrong.push(`${where} needs a review recipe.`);
+    if (screen.block === 'album' && !['people', 'review', 'share'].includes(screen.view)) wrong.push(`${where} needs a view of people, review or share.`);
     opens(screen.opens, where);
     if (screen.block === 'checklist' && screen.checklist !== undefined && layout.checklists[screen.checklist] === undefined) wrong.push(`${where} uses the checklist "${screen.checklist}", which the layout does not have.`);
     if (screen.block === 'checklist') for (const mark of list(screen.marks)) if (typeof mark.value !== 'string' || typeof mark.name !== 'string') wrong.push(`${where}: each mark needs a value and a name.`);

@@ -13,7 +13,7 @@ const run = async (kit, owner, told = []) => { const steps = []; return { keys: 
 const mayOf = (kit, one) => [...one.may].map((entry) => { assert.ok(entry.startsWith(`recipe.${kit.publisher}/`), entry); return entry.split('/')[1]; }).sort();
 
 describe('what an industry says about itself', () => {
-  it('there is more than one to choose from', () => { assert.deepEqual(kits.map((kit) => kit.id), ['auto-repair', 'queue-desk']); });
+  it('there is more than one to choose from', () => { assert.deepEqual(kits.map((kit) => kit.id), ['auto-repair', 'event-photos', 'queue-desk']); });
   for (const kit of kits) {
     it(`${kit.name}: every recipe it names has a name of its own, so the page can say what a key may do`, () => {
       for (const id of [...kit.keys.screens, ...kit.keys.customers, ...kit.jobs.flatMap((job) => job.recipes)]) assert.notEqual(kit.nameOf(id), id, id);

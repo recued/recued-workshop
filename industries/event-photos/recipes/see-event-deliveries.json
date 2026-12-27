@@ -1,0 +1,179 @@
+{
+  "recipe_id": "see-event-deliveries",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Review photo deliveries",
+    "description": "Use “Review photo deliveries” in Recued. Only for organisers. Check addresses and see which approved pictures are ready for each guest in this event.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/event-photos",
+    "tags": [
+      "pack:event-photos",
+      "shop",
+      "event",
+      "photos"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.event-photos",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "album": {
+      "type": "string",
+      "label": "Event id"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Open Event Photos with your own key."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} equal gone",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "event",
+      "op": "recued-workshop.event-photos.occasion.get",
+      "args": {
+        "id": "{{config.album}}"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.event.record}} is_null",
+      "fail_reason": "Choose an event first."
+    },
+    {
+      "id": "people",
+      "op": "recued-workshop.event-photos.attendee.search",
+      "args": {
+        "filters": {
+          "album": "{{config.album}}",
+          "active": true
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all",
+      "fail_on": "{{step.people.next_cursor}} is_not_empty",
+      "fail_reason": "There are too many records to show a complete list. Ask the organiser to start a new event."
+    },
+    {
+      "id": "pictures",
+      "op": "recued-workshop.event-photos.picture.search",
+      "args": {
+        "filters": {
+          "album": "{{config.album}}"
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all",
+      "fail_on": "{{step.pictures.next_cursor}} is_not_empty",
+      "fail_reason": "There are too many records to show a complete list. Ask the organiser to start a new event."
+    },
+    {
+      "id": "withdrawn",
+      "op": "recued-workshop.event-photos.attendee.search",
+      "args": {
+        "filters": {
+          "album": "{{config.album}}",
+          "active": false
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all",
+      "fail_on": "{{step.withdrawn.next_cursor}} is_not_empty",
+      "fail_reason": "There are too many records to show a complete list. Ask the organiser to start a new event."
+    },
+    {
+      "id": "terms",
+      "transform": "map",
+      "array": "{{step.withdrawn.records}}",
+      "expression": "|{{item.id}}|"
+    },
+    {
+      "id": "checked",
+      "transform": "map",
+      "array": "{{step.pictures.records}}",
+      "apply": "contains_any",
+      "field": "recipients",
+      "terms": "{{step.terms}}",
+      "output_field": "blocked"
+    },
+    {
+      "id": "roster",
+      "transform": "map",
+      "array": "{{step.people.records}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "name": "{{item.name}}",
+        "reference": "{{item.reference}}",
+        "notice": "{{item.notice}}",
+        "marked": "{{item.marked}}",
+        "seen": "{{item._record.revision}}",
+        "email": "{{item.email}}",
+        "selection": "{{item.selection}}",
+        "release": "{{item.release}}",
+        "sent": "{{item.sent}}",
+        "attempting": "{{item.attempting}}"
+      }
+    },
+    {
+      "id": "shots",
+      "transform": "map",
+      "array": "{{step.checked}}",
+      "expression": {
+        "blocked": "{{item.blocked}}",
+        "updated": "{{item._record.updated_at}}",
+        "id": "{{item.id}}",
+        "state": "{{item.state}}",
+        "suggestion": "{{item.suggestion}}",
+        "recipients": "{{item.recipients}}",
+        "caption": "{{item.caption}}",
+        "seen": "{{item._record.revision}}"
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "people": "{{step.roster}}",
+          "pictures": "{{step.shots}}",
+          "open": "{{step.event.record.open}}",
+          "seen": "{{step.event.record._record.revision}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

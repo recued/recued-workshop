@@ -1,0 +1,130 @@
+{
+  "recipe_id": "event-photos-layout",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Event Photos layout",
+    "description": "Use “Event Photos layout” in Recued. Read the screens, words and colours of Event Photos in the shop app before making your own changes to them.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/event-photos",
+    "tags": [
+      "pack:event-photos",
+      "shop",
+      "event",
+      "photos"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.event-photos"
+  ],
+  "variables": {},
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "layout": 1,
+          "name": "Event Photos",
+          "look": {
+            "accent": "#08685f",
+            "corners": "round",
+            "colors": {
+              "light": {
+                "background": "#f5f6f3",
+                "text": "#172c30",
+                "accent": "#08685f"
+              },
+              "dark": {
+                "background": "#112025",
+                "text": "#f1f7f6",
+                "accent": "#8ee3ca"
+              }
+            }
+          },
+          "fields": {
+            "album": "Event",
+            "create": "New event",
+            "title": "Event name",
+            "example": "Annual awards night",
+            "join": "Guest check-in",
+            "consent": "I agree to the organiser using my reference picture to match me in photos from this event and sharing approved photos with me and others in the same picture. I can ask staff to withdraw me.",
+            "confirm": "I checked this person's identity, contact details and permission to share these pictures.",
+            "welcome": "You're checked in. Ask the organiser to change your details or withdraw. You'll get a personal link once your photos are ready.",
+            "scan": "In Recued, open Photo Attribution and run “Scan an event folder” with these two folders. To suggest captions, run “Write the photo lines” with your chosen model. Refresh to see the results."
+          },
+          "screens": [
+            {
+              "id": "people",
+              "name": "People",
+              "block": "album",
+              "view": "people",
+              "lists": "list-photo-events",
+              "from": "see-event-coverage",
+              "creates": "start-photo-event",
+              "registers": "check-in-person",
+              "changes": "mark-photo-needed",
+              "records": "add-event-photo",
+              "closes": "close-photo-check-in",
+              "suggests": "match-event-pictures"
+            },
+            {
+              "id": "review",
+              "name": "Review",
+              "block": "album",
+              "view": "review",
+              "lists": "list-photo-events",
+              "from": "see-event-coverage",
+              "reviews": "review-event-photo",
+              "changes": "mark-photo-needed",
+              "suggests": "match-event-pictures"
+            },
+            {
+              "id": "delivery",
+              "name": "Delivery",
+              "block": "album",
+              "view": "share",
+              "lists": "list-photo-events",
+              "from": "see-event-deliveries",
+              "contacts": "change-event-contact",
+              "publishes": "share-event-photos",
+              "emails": "email-event-photos"
+            },
+            {
+              "id": "wall",
+              "name": "Checked in",
+              "block": "number",
+              "from": "count-event-check-ins"
+            },
+            {
+              "id": "check-in",
+              "name": "Guest check-in",
+              "block": "signup",
+              "from": "open-event-check-in",
+              "runs": "join-photo-event"
+            },
+            {
+              "id": "collection",
+              "name": "Your photos",
+              "block": "gallery",
+              "from": "my-event-photos"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

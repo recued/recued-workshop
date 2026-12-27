@@ -401,3 +401,68 @@ input[type="color"] { width: 5rem; height: 2.75rem; padding: .2rem; border: 1px 
 .slot:empty { display: none; }
 /* On the page, but nobody sees it: only what is rendered can be copied. */
 .unseen { position: fixed; top: 0; left: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; }
+
+/* Album, review and private collection */
+.album, .album-list, .album-panel, .album-signup, .album-link { display: grid; gap: var(--gap); align-content: start; grid-template-columns: minmax(0, 1fr); }
+.album { max-width: 68rem; margin-inline: auto; padding-bottom: var(--gap); }
+.album-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
+.album-title { flex: 1 1 14rem; min-width: 0; }
+.album-title select { width: auto; max-width: 100%; font-size: 1.35rem; font-weight: 680; padding-left: 0; background-color: transparent; border: 0; text-overflow: ellipsis; }
+.album-head .row { gap: .25rem; }
+.album-head .quiet { padding-inline: .4rem; }
+.album-tools { display: flex; align-items: center; gap: .65rem; }
+.album-tools .button { flex-shrink: 0; }
+.album-tools input { min-width: 0; }
+.album-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(6rem, 30%), 1fr)); gap: .5rem; }
+.album-stat, .album-item, .album-tile, .album-signup, .album-gallery figure { background: var(--color-background-primary); color: var(--color-text-primary); border: 1px solid var(--color-border-secondary); border-radius: var(--border-radius-md); }
+.album-summary.share { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.album-stat { display: grid; text-align: left; gap: .15rem; padding: .7rem; align-content: start; cursor: pointer; font-size: .85rem; }
+.album-stat strong { font-size: 1.65rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.album-stat[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
+.album-stat.warning strong { color: var(--color-text-warning); }
+.album-stat.success strong { color: var(--color-text-success); }
+.album-stat.info strong { color: var(--color-text-info); }
+.album-stat.danger strong, .album-error { color: var(--color-text-danger); }
+.album-empty { display: grid; justify-items: center; text-align: center; gap: .8rem; padding: 2.5rem var(--gap); }
+.album-empty > .icon, .album-signup > .icon { width: 3rem; height: 3rem; color: var(--accent-text); }
+.album-list h3 { font-size: 1rem; }
+.album-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: .5rem; }
+.album-item, .album-person, .album-choice, .album-choice label { display: flex; align-items: center; gap: .65rem; }
+.album-item { padding: .55rem; }
+.album-who, .album-choice label { flex: 1; min-width: 0; text-align: left; cursor: pointer; color: inherit; border: 0; padding: 0; background: none; }
+.album-person, .album-choice label, .album-legend, .album-link a, .album-gallery figcaption { overflow-wrap: anywhere; }
+.album-item .button { padding-inline: .5rem; }
+.album-avatar { flex: none; width: 2.8rem; height: 2.8rem; object-fit: cover; border-radius: 50%; display: grid; place-items: center; background: var(--color-background-info); color: var(--color-text-info); font-size: .9rem; font-weight: 650; }
+.album-reference { width: min(100%, 14rem); max-height: 14rem; object-fit: contain; justify-self: center; border-radius: var(--border-radius-md); }
+.album-grid, .album-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: .8rem; align-items: start; }
+.album-tile, .album-focus { cursor: pointer; text-align: left; overflow: hidden; padding: 0; }
+.album-tile img, .album-gallery img { width: 100%; display: block; aspect-ratio: 4 / 3; object-fit: cover; }
+.album-legend { display: grid; justify-items: start; gap: .4rem; padding: .6rem; font-size: .92rem; }
+.album-legend:empty { display: none; }
+.album-focus { background: #12191b; border: none; border-radius: var(--border-radius-md); align-self: start; }
+.album-focus img, .album-full img { display: block; width: 100%; max-height: 70vh; object-fit: contain; }
+.album-inspect { grid-template-columns: minmax(0, 1fr); }
+.album-choices { display: grid; gap: .4rem; max-height: 15rem; overflow: auto; }
+.album-choice { padding-block: .2rem; }
+.album-code { width: min(100%, 21rem); justify-self: center; }
+.album-signup { max-width: 30rem; margin: var(--gap) auto; padding: calc(1.3 * var(--gap)); }
+.album-signup input[type="file"] { width: 100%; min-width: 0; padding-block: .65rem; }
+.album-signup .field.check { align-items: start; }
+.album-signup h1, .album h1 { font-size: 1.35rem; }
+.album-error:empty { display: none; }
+.album-gallery figure { overflow: hidden; display: grid; }
+.album-gallery img { object-fit: contain; }
+.album-gallery figcaption, .album-gallery .button { margin: .75rem; }
+@media (min-width: 50rem) {
+  .album-inspect { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+  .album-focus { position: sticky; top: 4rem; }
+}
+@media (max-width: 34rem) {
+  .album-summary.people, .album-summary.share { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .4rem; }
+  .album-summary.people .album-stat, .album-summary.share .album-stat { grid-column: span 2; }
+  .album-summary.people .album-stat:nth-child(n+4) { grid-column: span 3; display: flex; align-items: center; gap: .5rem; }
+  .album-summary.people .album-stat:nth-child(n+4) strong { font-size: 1.25rem; }
+  .album-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .album-focus img { max-height: 34vh; }
+  .album-stat { font-size: .78rem; padding: .6rem .45rem; }
+}

@@ -1,0 +1,258 @@
+/** One album at a time, shared across the three tabs of this layout. A role sees only
+ *  the tools on its own screen. Reads stay in memory and never enter the offline store. */
+import { newTap } from '../fields.js';
+import { button, copyText, h, icon, note, sheet, working } from '../ui.js';
+import { collection } from './collection.js';
+
+const selected = new WeakMap();
+const row = (...children) => h('div', { class: 'row' }, children);
+const help = (text) => h('p', { class: 'help' }, text);
+const field = (label, input) => h('label', { class: 'field' }, h('span', { class: 'label' }, label), input);
+const check = (input, label) => h('label', { class: 'field check' }, input, h('span', {}, label));
+const input = (props = {}) => h('input', { type: 'text', ...props });
+const action = (label, task, options = {}) => {
+  const el = button(label, () => void working(el, task), options);
+  return el;
+};
+const primary = (label, task, name) => action(label, task, { kind: 'main', icon: name });
+const chip = (text, tone = '') => h('span', { class: `chip ${tone}` }, text);
+const status = {
+  missing: ['No match', 'warning'], again: ['Retake', 'danger'], taken: ['Awaiting import', 'info'], pending: ['To review', 'info'], covered: ['Covered', 'success'],
+  new: ['To review', 'info'], held: ['On hold', 'warning'], approved: ['Approved', 'success'], empty: ['Needs photos', 'warning'], sent: ['Emailed', 'success'],
+  check: ['Check email', 'danger'], address: ['Missing email', 'warning'], shared: ['Link ready', 'info'], ready: ['Ready', 'success'],
+};
+const search = (label, oninput) => input({ type: 'search', 'aria-label': label, placeholder: label, oninput });
+const address = (url) => h('div', { class: 'album-link' }, h('a', { href: url, target: '_blank', rel: 'noreferrer' }, url),
+  action('Copy link', async () => { if (await copyText(url)) note('Copied', 'success'); else note('Select the link to copy it.', 'danger'); }, { icon: 'share' }));
+const initials = (name) => name.split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase();
+
+export const album = (ctx) => {
+  const { layout, layoutId, screen, app, say } = ctx, words = layout.fields;
+  const el = h('section', { class: 'album' }, help(say('wait')));
+  const sharing = screen.view === 'share', reviewing = screen.view === 'review';
+  const draft = ctx.preview === true;
+  let current, data, timer, left = false, started = false, generation = 0, filter = '', query = '', last = '', uploading = false;
+  const api = (options) => `/api/album?${new URLSearchParams({ layout: layoutId, album: current.id, ...options })}`;
+  const file = (id, small = true, part = 'photos') => api({ part, file: id, ...(small ? { small: '1' } : {}) });
+  const portrait = (p) => p.reference && !draft ? h('img', { class: 'album-avatar', src: file(p.id, true, 'people'), alt: '', loading: 'lazy' }) : h('span', { class: 'album-avatar' }, initials(p.name));
+  const img = (shot, small = true) => draft ? icon('picture') : h('img', { src: file(shot.id, small), alt: shot.caption || 'Photo', loading: small ? 'lazy' : 'eager' });
+  const show = (shot) => sheet('Full picture', () => h('div', { class: 'album-full' }, img(shot, false), shot.caption && help(shot.caption)), { wide: true });
+  const contactSheet = (shots, click) => h('div', { class: 'album-grid' }, shots.map((shot, index) =>
+    h('button', { type: 'button', class: 'album-tile', 'aria-label': `Photo ${index + 1} · ${status[shot.state][0]}`, onclick: () => click(shot) }, img(shot),
+      h('span', { class: 'album-legend' }, reviewing && chip(...status[shot.state]), h('span', {}, reviewing ? shot.names.map((id) => data.roster.get(id).name).join(', ') || 'Choose people' : shot.caption)))));
+  const request = async (action, options = {}, bytes) => {
+    if (draft) { note(say('draft')); return null; }
+    const reply = await app.post(api({ action, ...options }), bytes ?? {});
+    if (reply.ok) return reply;
+    if (reply.asked && ctx.settle) { const did = await ctx.settle(reply, 'Photo'); return did.done ? did : null; }
+    note(reply.why === 'no_address' ? 'Set a customer address in setup first.' : reply.say || app.reason(reply.why), 'danger');
+    return null;
+  };
+  const save = async (recipe, values, close, what) => {
+    const tap = newTap(), args = { ...(current ? { album: current.id } : {}), tap, ...values };
+    const result = await ctx.tap({ recipe, args, what });
+    if (result.done) {
+      if (recipe === screen.creates) { selected.set(layout, tap); filter = ''; query = ''; }
+      close?.();
+    }
+    if (!draft && !left) await load(true);
+    return result.done;
+  };
+  const edit = (item) => ({ id: item.id, seen: item.seen });
+  const addAlbum = () => sheet(words.create, (close) => {
+    const title = input({ placeholder: words.example, required: true, maxlength: 96, autofocus: true });
+    return h('div', {}, field(words.title, title), primary('Start', () => title.reportValidity() && title.value.trim() && save(screen.creates, { title: title.value.trim() }, close, words.create), 'plus'));
+  });
+  const register = () => sheet('Add a person', (close) => {
+    const name = input({ required: true, maxlength: 100, autofocus: true }), email = input({ type: 'email', maxlength: 254 }), consent = input({ type: 'checkbox', required: true });
+    return h('div', {}, field('Name', name), field('Email (optional)', email), help(words.consent), check(consent, 'They agreed to this.'),
+      primary('Check in', () => [name, email, consent].every((f) => f.reportValidity()) && name.value.trim() && save(screen.registers, { name: name.value.trim(), email: email.value.trim(), consent: true }, close, 'Check in'), 'check'));
+  });
+  const invite = async () => {
+    const got = await request('invite'); if (!got) return;
+    void sheet(words.join, () => h('div', {}, help(current.title), h('img', { class: 'album-code', src: `data:image/svg+xml,${encodeURIComponent(got.svg)}`, alt: words.join }), address(got.url)));
+  };
+  const folders = async () => {
+    const got = await request('folders'); if (!got) return;
+    void sheet('Scan folders', () => h('div', {}, help(words.scan), got.paths.map((path, i) => field(i ? 'Known faces' : 'Event folder', input({ value: path, readonly: true, onclick: (e) => e.target.select() })))));
+  };
+  const mark = (person) => sheet(person.name, (close) => {
+    const reason = input({ maxlength: 120, value: person.status === 'again' ? person.notice : '', placeholder: 'Eyes closed, group only…', required: true });
+    const record = (notice) => save(screen.changes, { ...edit(person), notice }, close, 'Shot list');
+    return h('div', {}, person.reference && h('img', { class: 'album-reference', src: file(person.id, false, 'people'), alt: person.name }),
+      primary('Taken · awaiting import', () => record('taken'), 'camera'), field('Why another shot?', reason),
+      row(action('Request retake', () => reason.reportValidity() && record(reason.value.trim())), person.notice && action('Clear note', () => record(''))));
+  });
+  const take = (person) => {
+    if (uploading || draft) return;
+    const chooser = input({ type: 'file', accept: 'image/jpeg,image/png,image/webp', ...(person ? { capture: 'environment' } : { multiple: true }) });
+    chooser.onchange = async () => {
+      const files = [...chooser.files];
+      if (!files.length || left || uploading) return;
+      uploading = true;
+      const progress = h('p', { class: 'banner info', role: 'status' });
+      el.prepend(progress);
+      let n = 0;
+      try {
+        for (const file of files) {
+          if (left) break;
+          progress.textContent = `Adding ${n + 1} of ${files.length}…`;
+          if (file.size > 40_000_000) { note(`${file.name} is over 40 MB.`, 'danger'); break; }
+          if (!await request('add', person ? { suggestion: person.id } : {}, await file.arrayBuffer())) break;
+          n += 1;
+        }
+        if (left) return;
+        if (n === files.length) note(`${n} added for review`, 'success');
+        else note(`${n} of ${files.length} added. Keep the originals and retry the rest as JPEG, PNG or WebP.`, 'danger');
+      } finally { progress.remove(); uploading = false; if (!left) await load(true); }
+    };
+    chooser.click();
+  };
+  const review = (shot) => shot.blocked ? sheet('On hold', () => help('Someone in this picture has withdrawn. It is no longer available to share.')) : sheet('Review photo', (close) => {
+    const caption = h('textarea', { rows: 2, maxlength: 600, value: shot.caption });
+    const chosen = new Set(shot.names), list = h('div', { class: 'album-choices' }), count = h('strong');
+    const find = search('Find a person', () => choices());
+    const choices = () => {
+      count.textContent = `${chosen.size} selected`;
+      list.replaceChildren(...[...data.people].sort((a, b) => Number(chosen.has(b.id)) - Number(chosen.has(a.id)))
+        .filter((p) => p.name.toLowerCase().includes(find.value.toLowerCase())).map((p) => {
+          const box = input({ type: 'checkbox', checked: chosen.has(p.id), onchange: () => {
+            if (box.checked) chosen.add(p.id); else chosen.delete(p.id);
+            count.textContent = `${chosen.size} selected`;
+          } });
+          return h('div', { class: 'album-choice' }, h('label', {}, box, portrait(p), p.name),
+            screen.changes && button('Shot list', () => mark(p), { kind: 'quiet' }));
+        }));
+    };
+    choices();
+    const decide = (approve) => {
+      if (approve && chosen.size === 0) { note('Select the people who may receive this picture.', 'danger'); return; }
+      return save(screen.reviews, { ...edit(shot), caption: caption.value.trim(), recipients: [...chosen], approve }, close, 'Review photo');
+    };
+    return h('div', { class: 'album-inspect' },
+      h('button', { type: 'button', class: 'album-focus', 'aria-label': 'See full picture', onclick: () => show(shot) }, img(shot, false)),
+      h('div', { class: 'album-panel' }, row(chip(...status[shot.state]), count), help('Check every name. Only select people who may receive the whole picture. Hold it if you are unsure.'),
+        find, list, field('Caption', caption), row(primary('Approve', () => decide(true), 'check'), action('Hold', () => decide(false)))));
+  }, { wide: true });
+  const details = (p) => sheet(p.name, (close) => {
+    const email = input({ type: 'email', value: p.email || '', maxlength: 254 });
+    const change = (withdraw) => save(screen.contacts, { ...edit(p), email: withdraw ? '' : email.value.trim(), withdraw }, close, 'Change details');
+    return h('div', {}, field('Email', email), help('Changing the address closes any previous link.'),
+      primary('Save email', () => email.reportValidity() && change(false)),
+      action('Withdraw person', () => { if (confirm('Stop matching and sharing with this person, remove their reference and close their link?')) return change(true); }));
+  });
+  const preview = (p) => sheet(`For ${p.name}`, (close) => {
+    const box = input({ type: 'checkbox', required: true });
+    const target = h('div', {}), link = async () => {
+      const got = await request('link', { id: p.id, release: p.release });
+      if (got) target.replaceChildren(address(got.url));
+    };
+    const send = async (email) => {
+      if (!box.reportValidity()) return;
+      if (email && !confirm(`Email this private link to ${p.email}?`)) return;
+      const values = { ...edit(p), selection: p.preview, verified: true, ...(email ? { release: p.release } : {}) };
+      if (await save(email ? screen.emails : screen.publishes, values, close, email ? 'Email' : 'Share')) {
+        const fresh = data.roster.get(p.id);
+        if (!email && fresh?.current) void preview(fresh);
+      }
+    };
+    if (p.current && screen.publishes) void link();
+    const canEmail = screen.emails && p.email && !p.sent;
+    return h('div', {}, row(portrait(p), h('strong', {}, p.email || 'No email'), chip(...status[p.delivery])),
+      help(`${p.approved.length} approved · ${current.title}`), contactSheet(p.approved, show), target,
+      p.current && help(p.sent ? 'This link has been emailed.' : p.attempting ? 'Email started, but sending is unconfirmed. Check the mailbox before trying again.' : 'Only give this link to the person above.'),
+      p.preview && (!p.current || canEmail) && check(box, words.confirm), row(
+        p.preview && screen.publishes && !p.current && primary('Make private link', () => send(false), 'share'),
+        p.current && canEmail && primary('Send email', () => send(true), 'share'),
+        screen.contacts && action('Edit details', () => { close(); void details(p); })));
+  }, { wide: true });
+
+  const render = (albums, failed) => {
+    const create = screen.creates && action(words.create, addAlbum, { icon: 'plus' });
+    if (!current) {
+      el.replaceChildren(h('div', { class: 'album-empty' }, icon('camera'), h('h2', {}, 'No albums yet'), help(create ? 'Start one to check people in and add pictures.' : 'An organiser can start one.'), create, action('Refresh', () => load(true))));
+      return;
+    }
+    const select = h('select', { 'aria-label': words.album, disabled: uploading, onchange: () => {
+      if (uploading) { select.value = current.id; return; }
+      selected.set(layout, select.value); filter = ''; query = ''; el.replaceChildren(help(say('wait'))); void load(true);
+    } }, albums.map((a) => h('option', { value: a.id, selected: current.id === a.id }, a.title)));
+    const head = h('header', { class: 'album-head' }, h('div', { class: 'album-title' }, select,
+      h('p', { class: 'help' }, `${data.people.length} checked in · ${data.shots.length} photos`,
+        screen.suggests && (data.latest ? ` · Latest match ${new Date(data.latest).toLocaleString()}` : ' · No scan results'))),
+      row(create, action('Refresh', () => load(true), { kind: 'quiet' })));
+    const controls = row(
+      screen.registers && current.open && action('Add person', register, { icon: 'plus' }),
+      screen.creates && current.open && action(words.join, invite, { icon: 'share' }),
+      screen.creates && screen.suggests && action('Scan folders', folders),
+      screen.closes && current.open && action('Close check-in', () => {
+        if (confirm('Stop new check-ins? Existing pictures and private links will stay available.')) return save(screen.closes, edit(current), null, 'Close check-in');
+      }, { kind: 'quiet' }), !current.open && chip('Check-in closed'));
+    const groups = reviewing ? ['new', 'held', 'approved'] : sharing ? ['check', 'ready', 'address', 'empty', 'shared', 'sent'] : ['missing', 'again', 'pending', 'taken', 'covered'];
+    const info = h('div', { class: 'album-summary ' + screen.view }), body = h('div', { class: 'album-list' });
+    const state = (p) => reviewing ? p.state : sharing ? p.delivery : p.status;
+    const rows = reviewing ? data.shots : data.people;
+    const find = search('Search people', () => { query = find.value; paint(); });
+    find.value = query;
+    const paint = () => {
+      const visible = rows.filter((p) => (!filter || filter === state(p)) && (reviewing || p.name.toLowerCase().includes(query.trim().toLowerCase())));
+      const sections = groups.flatMap((key) => {
+        const items = visible.filter((p) => state(p) === key);
+        if (items.length === 0) return [];
+        const heading = h('h3', {}, ({ missing: 'Still need a photo', again: 'Retakes' })[key] ?? status[key][0], h('span', { class: 'count' }, ` · ${items.length}`));
+        if (reviewing) return [heading, contactSheet(items, review)];
+        return [heading, h('div', { class: 'album-rows' }, items.map((p) => {
+          const label = sharing ? [p.email, `${p.approved.length} approved`].filter(Boolean).join(' · ')
+            : p.status === 'missing' ? 'No match yet' : p.status === 'again' ? p.notice : p.status === 'covered' ? `${p.approved.length} approved` : p.status === 'pending' ? `${p.pending.length} suggested` : status[key][0];
+          const title = h('span', { class: 'album-person' }, portrait(p), h('span', {}, h('strong', {}, p.name), help(label)));
+          return h('div', { class: 'album-item' }, h('button', { type: 'button', class: 'album-who', disabled: !sharing && !screen.changes, onclick: () => sharing ? preview(p) : mark(p) }, title),
+            sharing ? button('Preview', () => preview(p), { icon: 'next' })
+              : screen.records && button('Take photo', () => take(p), { icon: 'camera', kind: 'quiet' }));
+        }))];
+      });
+      const empty = filter || query ? 'No results here.' : reviewing ? 'Photos will appear here after import.' : 'Check people in to start the list.';
+      body.replaceChildren(...(sections.length ? sections : [h('div', { class: 'album-empty' }, icon('picture'), help(empty))]));
+    };
+    const totals = () => info.replaceChildren(...groups.map((key) => {
+      const [name, tone] = status[key], count = rows.filter((p) => state(p) === key).length;
+      return h('button', { type: 'button', class: `album-stat ${tone}`, 'aria-pressed': String(key === filter), onclick: () => { filter = filter === key ? '' : key; totals(); paint(); } }, h('strong', {}, count), h('span', {}, name));
+    }));
+    paint(); totals();
+    const tools = h('div', { class: 'album-tools' }, screen.records && primary('Add photos', () => take(), 'camera'), !reviewing && rows.length > 0 && find);
+    const hint = reviewing ? 'Open a picture to check its names and caption.' : sharing ? 'Preview a person’s pictures before sharing their private link.' : 'Tap a name to mark a shot taken or request a retake.';
+    el.replaceChildren(head, info, ...(controls.childElementCount ? [controls] : []), ...(failed ? [h('p', { class: 'banner warning' }, 'Suggestions unavailable. Check the scan in Recued.')] : []),
+      ...(tools.childElementCount ? [tools] : []), help(hint), body);
+  };
+  const load = async (force = false) => {
+    if (left || uploading) return;
+    const turn = ++generation;
+    clearTimeout(timer);
+    try {
+      if (!force && (document.hidden || document.querySelector('dialog[open]') || el.contains(document.activeElement) && document.activeElement.matches('input,select'))) return;
+      const result = await ctx.look(screen.lists);
+      if (!result?.albums) throw new Error('list');
+      const albums = [...result.albums].reverse(), choice = albums.find((one) => one.id === selected.get(layout)) ?? albums[0];
+      let got, scan;
+      if (choice) {
+        const args = { album: choice.id };
+        [got, scan] = await Promise.all([ctx.look(screen.from, args), screen.suggests && ctx.look(screen.suggests, args)]);
+        if (!got) throw new Error('read');
+      }
+      if (left || turn !== generation || uploading || (!force && document.querySelector('dialog[open]'))) return;
+      const version = JSON.stringify([albums, choice, got, scan]);
+      if (last === version && !force) return;
+      current = choice && { ...choice, seen: got.seen, open: got.open };
+      if (current) selected.set(layout, current.id);
+      data = collection(got ?? {}, scan);
+      render(albums, !!screen.suggests && scan === null);
+      last = version;
+    } catch (error) {
+      if (left || generation !== turn) return;
+      last = '';
+      el.replaceChildren(h('p', { class: 'banner warning' }, 'Could not refresh. Check the connection to Recued.'), action('Try again', () => load(true)));
+    } finally {
+      if (!left && !draft && generation === turn) timer = setTimeout(() => void load(), 15_000);
+    }
+  };
+  return { el, update: () => { if (!started) { started = true; void load(true); } }, leave: () => { left = true; clearTimeout(timer); } };
+};

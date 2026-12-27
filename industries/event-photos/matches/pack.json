@@ -1,0 +1,57 @@
+{
+  "manifest_version": 2,
+  "min_recued_version": "26.12.26",
+  "slug": "event-photos-matches",
+  "publisher": "recued-workshop",
+  "name": "Event Photos matches",
+  "description": "Use Event Photos matches in Recued with Photo Attribution. Staff in the shop app can see candidate names and captions from the owner’s local scan. Every picture still needs a person to review it before it can be shared.",
+  "version": 1,
+  "recipes": [],
+  "requires": [
+    "install_bulk_pack"
+  ],
+  "tags": [
+    "pack:event-photos-matches",
+    "shop",
+    "event",
+    "photography",
+    "workflow"
+  ],
+  "pack_kind": "app_pack",
+  "service_kind": "workflow",
+  "dependencies": [
+    {
+      "type": "pack",
+      "slug": "event-photos",
+      "min_version": 1
+    },
+    {
+      "type": "pack",
+      "slug": "shop-app",
+      "min_version": 1
+    },
+    {
+      "type": "pack",
+      "slug": "face-recognition",
+      "min_version": 1
+    },
+    {
+      "type": "pack",
+      "slug": "photo-derive",
+      "min_version": 1
+    },
+    {
+      "type": "pack",
+      "slug": "photo-attribution",
+      "min_version": 1
+    }
+  ],
+  "contents": [
+    {
+      "type": "recipe",
+      "slug": "match-event-pictures",
+      "version": 1,
+      "visible": true
+    }
+  ]
+}

@@ -1,0 +1,138 @@
+{
+  "recipe_id": "join-photo-event",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Join this photo event",
+    "description": "Use “Join this photo event” in Recued. Register one person who agreed to matching and sharing for this event. Keep their name, email and the time they agreed. This never approves a picture.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/event-photos",
+    "tags": [
+      "pack:event-photos",
+      "shop",
+      "event",
+      "photos"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.event-photos"
+  ],
+  "variables": {
+    "link": {
+      "type": "string",
+      "label": "Link fingerprint"
+    },
+    "tap": {
+      "type": "string",
+      "label": "This tap"
+    },
+    "name": {
+      "type": "string",
+      "label": "Name"
+    },
+    "email": {
+      "type": "string",
+      "label": "Email",
+      "default": ""
+    },
+    "consent": {
+      "type": "boolean",
+      "label": "Agreed to matching and sharing"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "page_only",
+      "transform": "template",
+      "template": "page",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This works only behind the customer page of the shop app."
+    },
+    {
+      "id": "needs_link",
+      "guard": "{{config.link}} is_empty",
+      "fail_reason": "Open the check-in link."
+    },
+    {
+      "id": "invited",
+      "op": "recued-workshop.event-photos.occasion.search",
+      "args": {
+        "filters": {
+          "invite": "{{config.link}}",
+          "open": true
+        },
+        "limit": 1
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.invited.records.0.id}} is_null",
+      "fail_reason": "This check-in link has closed."
+    },
+    {
+      "id": "needs_name",
+      "guard": "{{config.name}} is_empty",
+      "fail_reason": "Give a name."
+    },
+    {
+      "id": "needs_tap",
+      "guard": "{{config.tap}} is_empty",
+      "fail_reason": "Choose a new check-in id."
+    },
+    {
+      "id": "permission",
+      "guard": "{{config.consent}} not_equal true",
+      "fail_reason": "Only check in with permission."
+    },
+    {
+      "id": "needs_email",
+      "guard": "{{config.email}} is_empty",
+      "fail_reason": "Give an email address."
+    },
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "saved",
+      "op": "recued-workshop.event-photos.attendee.create",
+      "args": {
+        "id": "{{config.tap}}",
+        "values": {
+          "changed_by": "Guest",
+          "changed_by_id": "{{context.caller.contract_id}}",
+          "last_tap": "{{config.tap}}",
+          "album": "{{step.invited.records.0.id}}",
+          "name": "{{config.name}}",
+          "email": "{{config.email}}",
+          "active": true,
+          "reference": true,
+          "consented": "{{step.now}}"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

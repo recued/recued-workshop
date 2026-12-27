@@ -1,0 +1,96 @@
+/** Use real keys and the real records store. Neither a check-in nor a suggestion grants access to a picture. */
+import { afterAll, expect, it } from 'vitest';
+import { closeComposedServers } from '../helpers/composed-server.js';
+import { shippedPack } from '../helpers/shipped-pack.js';
+import { closeShopFloors, shopFloor } from '../helpers/shop-floor.js';
+
+afterAll(async () => { await closeShopFloors(); await closeComposedServers(); });
+it('checks a group, publishes only this event and these revisions, and honours withdrawal', async () => {
+  const floor = await shopFloor(['shop-app', 'event-photos'].map(shippedPack));
+  const staff = await floor.member('Staff', ['set-up-shop-phone', 'list-photo-events', 'start-photo-event', 'close-photo-check-in', 'check-in-person', 'see-event-coverage', 'see-event-deliveries', 'add-event-photo', 'review-event-photo', 'mark-photo-needed', 'change-event-contact', 'share-event-photos']);
+  const page = await floor.member('Page', ['open-event-check-in', 'join-photo-event', 'my-event-photos']);
+  const wall = await floor.member('Wall', ['count-event-check-ins']);
+  const use = async (who: typeof staff, recipe: string, args: Record<string, unknown> = {}) => {
+    const got = await who.tap(recipe, args);
+    expect(got.ok, recipe + ' ' + JSON.stringify(got.errors) + got.raw.slice(-800)).toBe(true);
+    return got.answer;
+  };
+  await use(staff, 'set-up-shop-phone', { name: 'Lee' });
+  expect((await use(wall, 'count-event-check-ins')).number).toBe(0);
+  const album = 'event-one', link = 'a'.repeat(64), guest = 'guest-0001', id = 'photo-0001', other = 'event-two';
+  for (const tap of [other, album]) await use(staff, 'start-photo-event', { tap, title: tap, link: tap === album ? link : 'b'.repeat(64), source: '/albums/' + tap });
+  expect((await use(staff, 'list-photo-events')).albums).toHaveLength(2);
+  expect(await use(page, 'open-event-check-in', { link })).toEqual({ id: album, title: album });
+  const join = { tap: guest, link, name: 'Jules', email: 'jules@example.org', consent: true };
+  expect((await page.tap('join-photo-event', { ...join, consent: false })).ok).toBe(false);
+  await use(page, 'join-photo-event', join);
+  await use(staff, 'check-in-person', { album, tap: 'guest-0002', name: 'Jo', consent: true });
+  await use(staff, 'check-in-person', { album: other, tap: 'guest-0003', name: 'Jules', consent: true });
+  expect(await use(wall, 'count-event-check-ins')).toMatchObject({ number: 2, at: album });
+  const roster = await use(staff, 'see-event-coverage', { album });
+  expect(roster.people).toHaveLength(2);
+  expect(JSON.stringify(roster)).not.toContain('@');
+  expect((await use(staff, 'see-event-deliveries', { album })).people[0].email).toBe(join.email);
+  await use(staff, 'add-event-photo', { album, tap: id, suggestion: guest, fingerprint: 'abc' });
+  const approve = { id, album, seen: 0, tap: 'review-001', approve: true, caption: 'A good day', recipients: [guest, 'guest-0002'] };
+  const publish = { album, id: guest, seen: 0, verified: true, selection: id + '-r1', link: 'c'.repeat(64), tap: 'release-001' };
+  expect((await staff.tap('share-event-photos', publish)).ok).toBe(false);
+  expect((await staff.tap('review-event-photo', { ...approve, recipients: ['guest-0003'] })).ok).toBe(false);
+  await use(staff, 'review-event-photo', approve);
+  expect((await use(staff, 'review-event-photo', approve)).already).toBe(true);
+  expect((await staff.tap('review-event-photo', { ...approve, tap: 'other-tap' })).ok).toBe(false);
+  expect((await staff.tap('share-event-photos', { ...publish, selection: id + '-r0' })).ok).toBe(false);
+  await use(staff, 'share-event-photos', publish);
+  const mine = () => use(page, 'my-event-photos', { link: publish.link });
+  expect((await page.call('my-event-photos', { link })).ok).toBe(false);
+  expect((await mine()).pictures).toEqual([{ id, key: id + '-r1', caption: 'A good day' }]);
+  await use(staff, 'add-event-photo', { album, tap: 'photo-0002', fingerprint: 'def' });
+  await use(staff, 'review-event-photo', { ...approve, id: 'photo-0002' });
+  expect((await mine()).pictures).toHaveLength(1);
+  await use(staff, 'review-event-photo', { ...approve, approve: false, seen: 1, tap: 'hold-0001' });
+  expect((await mine()).pictures).toHaveLength(0);
+  const also = { ...publish, id: 'guest-0002', selection: 'photo-0002-r1', tap: 'release-002', link: 'e'.repeat(64) };
+  await use(staff, 'share-event-photos', also);
+  const second = () => use(page, 'my-event-photos', { link: also.link });
+  expect((await second()).pictures).toHaveLength(1);
+  await use(staff, 'change-event-contact', { album, id: guest, seen: 1, tap: 'opt-out-01', withdraw: true });
+  expect((await page.call('my-event-photos', { link: publish.link })).ok).toBe(false);
+  expect((await second()).pictures).toHaveLength(0);
+  const remaining = await use(staff, 'see-event-coverage', { album });
+  expect(remaining.people).toHaveLength(1);
+  expect(remaining.pictures[1].blocked).toBe(true);
+  expect((await staff.tap('review-event-photo', { ...approve, id: 'photo-0002', seen: 1, tap: 'override-001', recipients: ['guest-0002'] })).ok).toBe(false);
+  await use(staff, 'close-photo-check-in', { album, id: album, tap: 'close-001', seen: 0 });
+  expect((await page.tap('join-photo-event', { ...join, tap: 'late-0001' })).ok).toBe(false);
+}, 240_000);
+
+it('reads only matching event files and opted-in roster keys from Photo Attribution', async () => {
+  const floor = await shopFloor(['shop-app', 'event-photos', 'face-recognition', 'photo-derive', 'photo-attribution', 'event-photos-matches'].map(shippedPack));
+  const person = await floor.member('Reviewer', ['set-up-shop-phone', 'start-photo-event', 'check-in-person', 'add-event-photo', 'match-event-pictures']);
+  const use = async (recipe: string, args: Record<string, unknown>) => {
+    const got = await person.tap(recipe, args);
+    expect(got.ok, recipe + ' ' + JSON.stringify(got.errors)).toBe(true);
+    return got.answer;
+  };
+  await use('set-up-shop-phone', { name: 'Kai' });
+  const album = 'event-0001', source = '/shop/one/photos', tap = 'guest-001', file = 'shot-0001';
+  await use('start-photo-event', { tap: album, title: 'Day out', source, link: 'd'.repeat(64) });
+  expect(await use('match-event-pictures', { album })).toEqual({ photos: [], matches: [] });
+  await use('check-in-person', { album, tap, name: 'Sam', consent: true });
+  await use('add-event-photo', { album, tap: file, fingerprint: 'abcdef' });
+  const owner = { publisher: 'recued-core', pack_slug: 'photo-attribution' };
+  const create = async (entity: string, values: Record<string, unknown>) => {
+    const saved = await floor.write(owner, entity + '.create', { values }) as { record: { id: string } };
+    return entity + '/' + saved.record.id;
+  };
+  const known = await create('face_profile', { roster_key: tap, status: 'active' });
+  const other = await create('face_profile', { roster_key: 'not-here', status: 'active' });
+  const photo = (event_key: string, filename: string) => create('photo', { source_path: event_key + '/' + filename, event_key, filename, status: 'scanned', sentence: 'Out in the sun' });
+  const shot = await photo(source, file + '.jpg');
+  for (const photo_ref of [shot, await photo('/shop/two/photos', file + '.jpg'), await photo(source, 'unknown.jpg')]) {
+    for (const profile_ref of [known, other]) await create('attributed_result', { photo_ref, profile_ref, status: 'pending' });
+  }
+  const result = await use('match-event-pictures', { album });
+  expect(result.photos).toMatchObject([{ ref: shot, file: file + '.jpg', caption: 'Out in the sun' }]);
+  expect(result.matches).toEqual([{ ref: shot, person: tap }]);
+}, 240_000);

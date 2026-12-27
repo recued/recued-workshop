@@ -1,0 +1,174 @@
+{
+  "recipe_id": "my-event-photos",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Open my event photos",
+    "description": "Use “Open my event photos” in Recued. Only for the page behind a private link. Show the photos released to this guest which still have the same approval. Return no roster or contact details.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/event-photos",
+    "tags": [
+      "pack:event-photos",
+      "shop",
+      "event",
+      "photos"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.event-photos"
+  ],
+  "variables": {
+    "link": {
+      "type": "string",
+      "label": "Link fingerprint"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "page_only",
+      "transform": "template",
+      "template": "page",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This works only behind the customer page of the shop app."
+    },
+    {
+      "id": "needs_link",
+      "guard": "{{config.link}} is_empty",
+      "fail_reason": "Open your personal link."
+    },
+    {
+      "id": "found",
+      "op": "recued-workshop.event-photos.attendee.search",
+      "args": {
+        "filters": {
+          "share": "{{config.link}}",
+          "active": true
+        },
+        "limit": 1
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.found.records.0.id}} is_null",
+      "fail_reason": "This link is closed."
+    },
+    {
+      "id": "event",
+      "op": "recued-workshop.event-photos.occasion.get",
+      "args": {
+        "id": "{{step.found.records.0.album}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "approved",
+      "op": "recued-workshop.event-photos.picture.search",
+      "args": {
+        "filters": {
+          "album": "{{step.event.record.id}}",
+          "state": "approved"
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all",
+      "fail_on": "{{step.approved.next_cursor}} is_not_empty",
+      "fail_reason": "There are too many records to show a complete list. Ask the organiser to start a new event."
+    },
+    {
+      "id": "withdrawn",
+      "op": "recued-workshop.event-photos.attendee.search",
+      "args": {
+        "filters": {
+          "album": "{{step.event.record.id}}",
+          "active": false
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all",
+      "fail_on": "{{step.withdrawn.next_cursor}} is_not_empty",
+      "fail_reason": "There are too many records to show a complete list. Ask the organiser to start a new event."
+    },
+    {
+      "id": "terms",
+      "transform": "map",
+      "array": "{{step.withdrawn.records}}",
+      "expression": "|{{item.id}}|"
+    },
+    {
+      "id": "checked",
+      "transform": "map",
+      "array": "{{step.approved.records}}",
+      "apply": "contains_any",
+      "field": "recipients",
+      "terms": "{{step.terms}}",
+      "output_field": "blocked"
+    },
+    {
+      "id": "mine",
+      "transform": "filter",
+      "array": "{{step.checked}}",
+      "conditions": [
+        {
+          "field": "blocked",
+          "operator": "equal",
+          "value": false
+        },
+        {
+          "field": "recipients",
+          "operator": "contains",
+          "value": "|{{step.found.records.0.id}}|"
+        }
+      ]
+    },
+    {
+      "id": "versions",
+      "transform": "map",
+      "array": "{{step.mine}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "key": "{{item.id}}-r{{item._record.revision}}",
+        "caption": "{{item.caption}}"
+      }
+    },
+    {
+      "id": "keys",
+      "transform": "split",
+      "input": "{{step.found.records.0.selection}}",
+      "delimiter": ","
+    },
+    {
+      "id": "released",
+      "transform": "filter",
+      "array": "{{step.versions}}",
+      "field": "key",
+      "operator": "in",
+      "value": "{{step.keys}}"
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "album": "{{step.event.record.id}}",
+          "title": "{{step.event.record.title}}",
+          "pictures": "{{step.released}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

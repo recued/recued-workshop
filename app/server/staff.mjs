@@ -1,5 +1,6 @@
 /** What a phone, a desk or a wall screen can ask of this app. Every tap runs with the key of the person who made it. */
 import QRCode from 'qrcode';
+import { albumArgs, removeReference, staffAlbum } from './albums.mjs';
 import { bookedIn } from './book.mjs';
 import { OPENED, TAP, untilSettled } from './door.mjs';
 import { isPaper, ofThing, papersIn } from '../page/screens.js';
@@ -59,11 +60,15 @@ export const makeStaff = ({ shop, door, pictures, secrets, config, files, old, s
    *  has. It is the same whether the owner had to say yes first. */
   const letGo = async (person, id, recipe, picture, outcome) => {
     const layout = shop.layoutsFor(person).find((one) => one.id === id)?.layout, gone = outcome.ok ? outcome.answer?.gone : undefined; if (layout === undefined) return;
+    if (outcome.ok && outcome.answer?.withdrawn && layout.screens.some((s) => s.block === 'album' && s.contacts === recipe)) {
+      await removeReference(pictures, id, outcome.answer.album, outcome.answer.id);
+    }
     for (const one of Array.isArray(gone) ? gone : gone === true && recipe === layout.pictures?.changes ? [picture] : []) if (isId(one)) await pictures.remove(id, one);
   };
   const reply = (res, outcome) => (outcome.why === 'out' ? signedOut(res) : json(res, STATUS[outcome.why] ?? 200, outcome));
   const customers = () => config.customer_url.replace(/\/+$/, ''), linkOf = (layout, thing) => `${customers()}/q/${secrets.linkFor(layout, thing)}`;
 
+  const albums = staffAlbum({ config, pictures, secrets, layoutOf, run, reply, after });
   const api = {
     /** Swaps the stand-in from the QR code, or a key itself, for a cookie no script can read. */
     'POST /api/in': async (req, res) => {
@@ -109,7 +114,9 @@ export const makeStaff = ({ shop, door, pictures, secrets, config, files, old, s
     'POST /api/run': async (req, res) => {
       const me = await whoIs(req, res); if (me === null) return;
       const { layout, recipe, args = {}, reads = false } = await jsonOf(req, 1_000_000);
-      const outcome = await run(me.person, recipe, withLink(me.person, layout, recipe, args ?? {}), reads === true ? OPENED : TAP);
+      const own = shop.layoutsFor(me.person).find((one) => one.id === layout)?.layout;
+      const values = withLink(me.person, layout, recipe, args ?? {});
+      const outcome = await run(me.person, recipe, own ? albumArgs(config, secrets, own, layout, recipe, values) : values, reads === true ? OPENED : TAP);
       if (reads !== true) { after(req, outcome, layout, args.id, recipe, args.picture); await letGo(me.person, layout, recipe, args.picture, outcome); }
       reply(res, outcome);
     },
@@ -207,6 +214,10 @@ export const makeStaff = ({ shop, door, pictures, secrets, config, files, old, s
     const path = url.pathname, changes = req.method !== 'GET' && req.method !== 'HEAD';
     if (changes && !fromOwnPage(req)) throw new Refused(403, { why: 'page' });
     if (setup !== undefined && path.startsWith('/api/setup')) return setup.route(req, res, url);
+    if (path === '/api/album') {
+      const me = await whoIs(req, res); if (me === null) return;
+      return albums(req, res, url, me.person);
+    }
     const route = api[`${req.method} ${path}`];
     if (route) return route(req, res, url);
     const [, area, a, b, c] = path.split('/');

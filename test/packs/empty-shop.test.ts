@@ -8,7 +8,7 @@ import { closeComposedServers } from '../helpers/composed-server.js';
 import { shippedPack } from '../helpers/shipped-pack.js';
 import { closeShopFloors, shopFloor } from '../helpers/shop-floor.js';
 
-const PACKS = ['shop-app', 'auto-repair', 'queue-desk', 'queue-desk-staff'].map(shippedPack);
+const PACKS = ['shop-app', 'auto-repair', 'queue-desk', 'queue-desk-staff', 'event-photos'].map(shippedPack);
 type Step = { op?: string; fail_on?: unknown; fail_reason?: string };
 const stepsOf = (recipe: RecipeDefinition) => (recipe as unknown as { steps: Step[] }).steps;
 const forAKey = (recipe: RecipeDefinition): boolean => stepsOf(recipe)[0]?.fail_on === '{{context.caller.contract_id}} is_null';

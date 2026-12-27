@@ -1,0 +1,384 @@
+{
+  "recipe_id": "email-event-photos",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Email a private photo link",
+    "description": "Use “Email a private photo link” in Recued. Only for organisers. Send the reviewed link to the address on this guest’s record, from the owner’s mailbox. A second tap cannot send the same release again.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/event-photos",
+    "tags": [
+      "pack:event-photos",
+      "shop",
+      "event",
+      "photos"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.event-photos",
+    "recued-workshop.shop-app",
+    "recued"
+  ],
+  "variables": {
+    "album": {
+      "type": "string",
+      "label": "Event id"
+    },
+    "id": {
+      "type": "string",
+      "label": "Record id"
+    },
+    "tap": {
+      "type": "string",
+      "label": "This tap"
+    },
+    "seen": {
+      "type": "number",
+      "label": "Version on the screen"
+    },
+    "selection": {
+      "type": "string",
+      "label": "Previewed photos"
+    },
+    "verified": {
+      "type": "boolean",
+      "label": "Checked the recipient and pictures"
+    },
+    "url": {
+      "type": "string",
+      "label": "Personal link"
+    },
+    "secret": {
+      "type": "string",
+      "label": "Link token"
+    },
+    "release": {
+      "type": "string",
+      "label": "Release id"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Open Event Photos with your own key."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "before",
+      "op": "recued-workshop.event-photos.attendee.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.before.record}} is_null",
+      "fail_reason": "This item is no longer here."
+    },
+    {
+      "id": "same_event",
+      "guard": "{{step.before.record.album}} not_equal {{config.album}}",
+      "fail_reason": "This item belongs to another event."
+    },
+    {
+      "id": "needs_tap",
+      "guard": "{{config.tap}} is_empty",
+      "fail_reason": "Try that again with a new tap."
+    },
+    {
+      "id": "repeated",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "id": "{{config.id}}",
+          "already": true
+        }
+      ],
+      "skip_when": "{{step.before.record.last_tap}} not_equal {{config.tap}}",
+      "stop_when": "{{step.before.record.last_tap}} equal {{config.tap}}"
+    },
+    {
+      "id": "revision",
+      "guard": "{{step.before.record._record.revision}} not_equal {{config.seen}}",
+      "fail_reason": "Somebody changed this. Refresh and check the new version first."
+    },
+    {
+      "id": "active",
+      "guard": "{{step.before.record.active}} not_equal true",
+      "fail_reason": "This person has withdrawn."
+    },
+    {
+      "id": "approved",
+      "op": "recued-workshop.event-photos.picture.search",
+      "args": {
+        "filters": {
+          "album": "{{config.album}}",
+          "state": "approved"
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all",
+      "fail_on": "{{step.approved.next_cursor}} is_not_empty",
+      "fail_reason": "There are too many records to show a complete list. Ask the organiser to start a new event."
+    },
+    {
+      "id": "withdrawn",
+      "op": "recued-workshop.event-photos.attendee.search",
+      "args": {
+        "filters": {
+          "album": "{{config.album}}",
+          "active": false
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all",
+      "fail_on": "{{step.withdrawn.next_cursor}} is_not_empty",
+      "fail_reason": "There are too many records to show a complete list. Ask the organiser to start a new event."
+    },
+    {
+      "id": "terms",
+      "transform": "map",
+      "array": "{{step.withdrawn.records}}",
+      "expression": "|{{item.id}}|"
+    },
+    {
+      "id": "checked",
+      "transform": "map",
+      "array": "{{step.approved.records}}",
+      "apply": "contains_any",
+      "field": "recipients",
+      "terms": "{{step.terms}}",
+      "output_field": "blocked"
+    },
+    {
+      "id": "mine",
+      "transform": "filter",
+      "array": "{{step.checked}}",
+      "conditions": [
+        {
+          "field": "blocked",
+          "operator": "equal",
+          "value": false
+        },
+        {
+          "field": "recipients",
+          "operator": "contains",
+          "value": "|{{step.before.record.id}}|"
+        }
+      ]
+    },
+    {
+      "id": "versions",
+      "transform": "map",
+      "array": "{{step.mine}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "key": "{{item.id}}-r{{item._record.revision}}",
+        "caption": "{{item.caption}}"
+      }
+    },
+    {
+      "id": "keys",
+      "transform": "pluck",
+      "array": "{{step.versions}}",
+      "field": "key"
+    },
+    {
+      "id": "actual",
+      "transform": "join",
+      "array": "{{step.keys}}",
+      "separator": ",",
+      "fail_on": "{{step.actual}} is_empty",
+      "fail_reason": "There are no approved pictures for this person."
+    },
+    {
+      "id": "same",
+      "guard": "{{step.actual}} not_equal {{config.selection}}",
+      "fail_reason": "The approved photos changed. Preview them again."
+    },
+    {
+      "id": "verify_recipient",
+      "guard": "{{config.verified}} not_equal true",
+      "fail_reason": "Check the recipient and pictures before sharing."
+    },
+    {
+      "id": "delivered",
+      "guard": "{{step.before.record.sent}} is_not_empty",
+      "fail_reason": "This link has already been emailed."
+    },
+    {
+      "id": "published",
+      "guard": "{{step.before.record.selection}} not_equal {{step.actual}}",
+      "fail_reason": "Make a link for these pictures first."
+    },
+    {
+      "id": "version",
+      "guard": "{{step.before.record.release}} not_equal {{config.release}}",
+      "fail_reason": "The private link has changed."
+    },
+    {
+      "id": "needs_url",
+      "guard": "{{config.url}} is_empty",
+      "fail_reason": "Set a customer address first."
+    },
+    {
+      "id": "needs_secret",
+      "guard": "{{config.secret}} is_empty",
+      "fail_reason": "Make a private link first."
+    },
+    {
+      "id": "hash",
+      "transform": "sha256",
+      "input": "{{config.secret}}",
+      "fail_on": "{{step.hash}} not_equal {{step.before.record.share}}",
+      "fail_reason": "This link is no longer current."
+    },
+    {
+      "id": "recipient",
+      "guard": "{{step.before.record.email}} is_empty",
+      "fail_reason": "Enter an email address first."
+    },
+    {
+      "id": "sender",
+      "op": "recued-workshop.event-photos.sender.get",
+      "args": {
+        "id": "shop"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.sender.record.mailbox}} is_empty",
+      "fail_reason": "Choose a sending mailbox in Event photo mailbox in Recued."
+    },
+    {
+      "id": "attempt",
+      "op": "recued-workshop.event-photos.attendee.update",
+      "args": {
+        "id": "{{config.id}}",
+        "expected_version": 1,
+        "expected_revision": "{{config.seen}}",
+        "set": {
+          "attempting": true,
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}"
+        }
+      }
+    },
+    {
+      "id": "attempt_log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "event-photos-attendee-{{step.attempt.record.id}}-r{{step.attempt.record._record.revision}}",
+        "values": {
+          "who": "{{step.attempt.record.changed_by}}",
+          "person_id": "{{step.attempt.record.changed_by_id}}",
+          "industry": "event-photos",
+          "thing": "{{step.attempt.record.id}}",
+          "title": "Event Photos",
+          "what": "Started an email"
+        }
+      }
+    },
+    {
+      "id": "sent",
+      "op": "core.mail.send",
+      "args": {
+        "sender_mail_instance": "{{step.sender.record.mailbox}}",
+        "to": [
+          "{{step.before.record.email}}"
+        ],
+        "subject": "Your event photos",
+        "body": "Your pictures are ready. This link is personal. Please keep it private.\n\n{{config.url}}",
+        "body_format": "text",
+        "reconciliation_id": "event-photos-{{config.id}}-{{config.release}}"
+      }
+    },
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "saved",
+      "op": "recued-workshop.event-photos.attendee.update",
+      "args": {
+        "id": "{{config.id}}",
+        "expected_version": 1,
+        "expected_revision": "{{step.attempt.record._record.revision}}",
+        "set": {
+          "sent": "{{step.now}}",
+          "attempting": false,
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}",
+          "last_tap": "{{config.tap}}"
+        }
+      }
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "event-photos-attendee-{{step.saved.record.id}}-r{{step.saved.record._record.revision}}",
+        "values": {
+          "who": "{{step.saved.record.changed_by}}",
+          "person_id": "{{step.saved.record.changed_by_id}}",
+          "industry": "event-photos",
+          "thing": "{{step.saved.record.id}}",
+          "title": "Event Photos",
+          "what": "Emailed the private link"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "id": "{{config.id}}",
+          "say": "Emailed the private link"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.repeated"
+      },
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

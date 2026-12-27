@@ -1,7 +1,7 @@
 /** Photos and videos, as ordinary files in the shop's own folder. A phone sends each in pieces, so nothing is ever whole in
  *  memory there or here. This computer makes a photo smaller, makes the small preview, and takes out where it was taken.
  *  A paper can be a PDF, which is kept as it came. */
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, open, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -71,11 +71,12 @@ export const makePictures = ({ folder, now = Date.now }) => {
   const exists = (path) => stat(path).then((s) => (s.isFile() ? s : null), () => null);
 
   /** A photo made to fit 2000 by 2000, upright, with nothing in it but the picture, and its small preview. */
-  const keepPhoto = (from, to, small) => inTurn(async () => {
+  const writePhoto = async (from, to, small) => {
     const photo = sharp(from, { limitInputPixels: 120_000_000 }).rotate();
     await photo.clone().resize({ width: 2000, height: 2000, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 82, mozjpeg: true }).toFile(to);
     await sharp(to).resize({ width: 480, height: 480, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 72 }).toFile(small);
-  });
+  };
+  const keepPhoto = (...args) => inTurn(() => writePhoto(...args));
 
   const find = async (layout, id) => {
     for (const ext of Object.keys(TYPES)) { const path = at(layout, `${id}.${ext}`), found = await exists(path); if (found) return { path, ext, type: TYPES[ext], bytes: found.size, name: `${layout}/${id}.${ext}` }; }
@@ -86,6 +87,24 @@ export const makePictures = ({ folder, now = Date.now }) => {
   return {
     find,
     remove,
+    // Album previews live outside the folder a scanner reads. Decode and re-encode everything,
+    // including a reference supplied by a customer. Never leave its original in the album.
+    albumPhoto: (dir, id, bytes) => inTurn(async () => {
+      const preview = `${dir}-previews`, existing = await find(dir, id);
+      if (existing) return { fresh: false, fingerprint: await fingerprint(existing.path) };
+      if (bytes.length < 12 || kindOf(bytes.subarray(0, HEAD)).kind !== 'photo') return null;
+      for (const path of [dir, preview, '.arriving']) await mkdir(join(folder, path), { recursive: true, mode: 0o700 });
+      const temp = partsOf(randomUUID()), small = `${temp}.small`;
+      try {
+        try { await writePhoto(bytes, temp, small); } catch { return null; }
+        await settled(temp);
+        const print = await fingerprint(temp);
+        await rename(small, at(preview, `${id}.small.jpg`));
+        await rename(temp, at(dir, `${id}.jpg`));
+        return { fresh: true, fingerprint: print };
+      } finally { await Promise.all([temp, small].map((path) => rm(path, { force: true }))); }
+    }),
+    removeAlbumPhoto: (dir, id) => inTurn(async () => { await remove(dir, id); await remove(`${dir}-previews`, id); }),
     small: async (layout, id) => { const path = at(layout, `${id}.small.jpg`), found = await exists(path); return found && { path, type: TYPES.jpg, bytes: found.size }; },
     /** One piece of a picture. The same piece again takes the place of the first, so a phone may send it twice. */
     part: async (id, number, bytes) => {

@@ -6,10 +6,11 @@ and for their customers, the packs that keep its records in Recued, and settings
 | Industry | For |
 |:--|:--|
 | **[Auto Repair](industries/auto-repair)** | a garage that repairs its customers' cars |
+| **[Event Photos](industries/event-photos)** | a team checking who needs a photo, reviewing matches and sharing personal galleries |
 | **[Queue Desk](industries/queue-desk)** | a front desk where people take a number and wait |
 
-Staff use the app on a phone, at a desk and on a wall screen. A customer books a time by themselves, gets one page behind a link that
-shows how far their thing is, and says yes line by line. The people at the shop see whom to write to or call, with the message ready to send.
+Staff use the app on a phone, at a desk and on a wall screen. A customer can book a repair and approve work line by line,
+take a number at a desk, or check in to an event and receive a private link to approved pictures.
 Every record is in Recued, and every tap runs with the key of the person who made it, so nobody can do more than the owner turned on.
 
 ## What is here
@@ -238,6 +239,9 @@ folder in yours,** and `~/.recued-workshop` with it. Recued keeps each file's na
 Where a picture was taken is removed from it. A photo is made to fit 2000 by 2000. A video is kept as the phone made it. Videos
 are deleted 90 days after the thing has left the board and photos are kept; the layout can change both (`pictures`).
 
+Event Photos keeps each event in a separate folder. Its imports and guest check-ins need a connection.
+See [Event Photos](industries/event-photos) for consent, optional local matching, private links and withdrawal.
+
 ## Change how it looks
 
 Under **Words, stages and lists**, write a few words about your shop: *"a small place, four stages, green."* Copy the text it makes into
@@ -251,7 +255,7 @@ yet, the page says what, and turns it on when you agree.
 
 - **On an iPhone, use the page in Safari.** Put on the Home Screen, it is a separate copy with storage of its own, and has to be
   set up once more.
-- **A phone keeps what it could not send,** pictures and marks, until the network is back, also when the page was closed. A move
+- **For work with checklists, a phone keeps what it could not send,** pictures and marks, until the network is back, also when the page was closed. A move
   to another stage does not wait, because someone else may have made one since.
 - **When Recued is paused or does not answer,** the board stays and says when it was read.
 - **When you update a pack, Recued asks you once for everybody** whether its recipes may go on running without asking. Answer it, or

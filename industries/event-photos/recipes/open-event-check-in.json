@@ -1,0 +1,77 @@
+{
+  "recipe_id": "open-event-check-in",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Open guest check-in",
+    "description": "Use “Open guest check-in” in Recued. Only for the check-in page. Show the title behind this link while it is open, without revealing any other guest.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/event-photos",
+    "tags": [
+      "pack:event-photos",
+      "shop",
+      "event",
+      "photos"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.event-photos"
+  ],
+  "variables": {
+    "link": {
+      "type": "string",
+      "label": "Link fingerprint"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "page_only",
+      "transform": "template",
+      "template": "page",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This works only behind the customer page of the shop app."
+    },
+    {
+      "id": "needs_link",
+      "guard": "{{config.link}} is_empty",
+      "fail_reason": "Open the check-in link."
+    },
+    {
+      "id": "invited",
+      "op": "recued-workshop.event-photos.occasion.search",
+      "args": {
+        "filters": {
+          "invite": "{{config.link}}",
+          "open": true
+        },
+        "limit": 1
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.invited.records.0.id}} is_null",
+      "fail_reason": "This check-in link has closed."
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "id": "{{step.invited.records.0.id}}",
+          "title": "{{step.invited.records.0.title}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

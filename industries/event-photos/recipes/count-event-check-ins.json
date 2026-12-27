@@ -1,0 +1,107 @@
+{
+  "recipe_id": "count-event-check-ins",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Count checked-in guests",
+    "description": "Use “Count checked-in guests” in Recued. Only for the wall screen. Show how many people have opted into the newest open event. It never lists their names or pictures.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/event-photos",
+    "tags": [
+      "pack:event-photos",
+      "shop",
+      "event",
+      "photos"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.event-photos",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {},
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Open Event Photos with your own key."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} equal gone",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "latest",
+      "op": "recued-workshop.event-photos.occasion.search",
+      "args": {
+        "filters": {
+          "open": true
+        },
+        "sort": "-_record.created_at",
+        "limit": 1
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "attending",
+      "op": "recued-workshop.event-photos.attendee.search",
+      "args": {
+        "filters": {
+          "album": "{{step.latest.records.0.id}}",
+          "active": true
+        },
+        "sort": "_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all",
+      "fail_on": "{{step.attending.next_cursor}} is_not_empty",
+      "fail_reason": "There are too many records to show a complete list. Ask the organiser to start a new event.",
+      "skip_when": "{{step.latest.records.0.id}} is_null"
+    },
+    {
+      "id": "present",
+      "transform": "default",
+      "value": "{{step.attending.records}}",
+      "fallback": []
+    },
+    {
+      "id": "count",
+      "transform": "count",
+      "input": "{{step.present}}"
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "number": "{{step.count}}",
+          "at": "{{step.latest.records.0.title}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

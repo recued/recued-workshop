@@ -2,6 +2,7 @@
 import { makeFormat } from '../format.js';
 import { button, copyText, h, logo, note, wear, working } from '../ui.js';
 import { makeSay } from '../words.js';
+import { gallery, signup } from './signup.js';
 import { book } from './book.js';
 import { offer } from './offer.js';
 
@@ -32,8 +33,10 @@ export const draft = async (app, root, name, blocks) => {
   const made_up = { ...app, say: words, fmt, waiting: { checks: [], pictures: [] }, screens: [], title: () => {}, cameBack: () => undefined, waitingChanged: async () => {}, sender: { kick: () => {} }, back: () => {},
     store: { get: async () => undefined, all: async () => [], keys: async () => [], put: async () => {}, update: async () => {}, remove: async () => {} } };
   const shown = layout.screens.map((screen) => {
-    const ctx = { app: made_up, layoutId: one.id, layout, screen, id: 'sample-1', query: new URLSearchParams(), say: words, fmt, can: (recipe) => Object.hasOwn(tools, recipe), tool: (recipe) => tools[recipe], go: () => {}, board: () => ({ data: answers[screen.from], at: Date.now() }),
+    const ctx = { preview: true, app: made_up, layoutId: one.id, layout, screen, id: 'sample-1', query: new URLSearchParams(), say: words, fmt, can: (recipe) => Object.hasOwn(tools, recipe), tool: (recipe) => tools[recipe], go: () => {}, board: () => ({ data: answers[screen.from], at: Date.now() }),
       waiting: () => ({ checks: [], pictures: [] }), tap: nothing, offer: nothing, link: async () => ({ ok: false, why: 'app' }), reload: async () => {}, look: async (recipe) => answers[recipe] ?? null, thing: () => answers[screen.from], problem: () => null, again: () => block.update?.() };
+    if (screen.block === 'signup') return { screen, el: signup(layout.fields, nothing).el };
+    if (screen.block === 'gallery') return { screen, el: gallery({ pictures: [] }, '').el };
     if (screen.block === 'offer') { const block = offer({ say: words, fmt, name: layout.name, asks: screen.asks !== undefined, src: () => '', answer: nothing, ask: nothing, ...(screen.changes && screen.times ? { change: nothing, times: async () => answers[screen.times] ?? null } : {}) }); block.show(answers[screen.from]); return { screen, el: block.el }; }
     if (screen.block === 'book') { const { el } = book({ say: words, fmt, name: layout.name, form: forms[screen.id], times: answers[screen.from], send: nothing }); return { screen, el }; }
     const block = blocks[screen.block](ctx); block.update?.();

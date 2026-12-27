@@ -100,6 +100,9 @@ reads, `runs` the one it writes with. Name a recipe by its id, without its publi
 | `message` | One customer to write to or call, with the shop's message filled in | `from`, `runs` | `emails`, `carries` |
 | `offer` | The customer's own page, behind a link | `from`, `runs` | `asks`, `changes`, `times` |
 | `book` | The page where anybody books a time | `from`, `runs`, `groups` | `fields` |
+| `album` | People, picture review or personal delivery | `lists`, `from`, `view` | `creates`, `registers`, `changes`, `records`, `closes`, `reviews`, `suggests`, `contacts`, `publishes`, `emails` |
+| `signup` | An opt-in form behind a shared link | `from`, `runs` | |
+| `gallery` | Approved pictures behind a personal link | `from` | |
 | `number` | One big number for a wall | `from` | |
 
 - **`opens`**: the `id` of a `page`, `checklist`, `lines` or `message` screen, or of a `form` with `from`. On a board it is what a card opens. On a form it is what is
@@ -205,6 +208,26 @@ fingerprint of the customer's link, for the thing with this `id` or the one this
   it changes nothing and answers `"why": "first"`. `times` gives the free times for it.
 
 An industry's own layout can be handed over by a recipe whose id ends in `-layout` and that answers with it.
+
+### Albums and private links
+
+An `album` tab has one of three views. `lists` gives `albums` with an `id`, `title`, `open` flag and revision
+`seen`. Given the selected `album`, `from` returns `open`, `seen`, `people` and `pictures`. Each row has an `id` and
+`seen`. A person has a `name`, `reference` flag and optional `notice` and `marked` time. A picture has `state`
+(`new`, `held` or `approved`), `updated`, `caption`, a suggested id in `suggestion`, confirmed ids in `recipients`
+(`|id|id|`) and a `blocked` flag. `suggests` can add `photos` by file name and `matches` by photo reference and person id.
+
+- `people` uses `creates` for albums, `registers` to add a person, `records` to record a picture, `changes` for a
+  shot note and `closes` to close signup. Each album gets separate picture and reference folders.
+- `review` needs `reviews`. It takes the picture id, version seen, chosen recipient ids, caption and approval.
+- `share` reads a separate `from` with email, released selection, release id and send status. `contacts` corrects
+  an address or withdraws a person. `publishes` checks the exact revisions in the preview before making a personal
+  link. `emails` sends that link to the saved address.
+
+The customer key alone runs `signup` and `gallery`. The former takes a name, email, opt-in and reference image
+at `/join/<link>`. Its `from` returns only an album id and title. The latter takes a separate `/gallery/<link>`
+and its `from` returns only the released pictures, checked again for every download. The layout's `fields` supply
+the album label, creation prompts, invitation, consent text, confirmation, welcome and scan instructions.
 
 ## The words
 
