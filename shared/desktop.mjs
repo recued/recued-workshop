@@ -79,6 +79,7 @@ await writeFile(join(folder, 'Start here.txt'), [
   'Already have headshots? As organiser, start an event and open People Library.', '',
   'To change settings, double-click Open Workshop again.',
   'Stop Workshop takes all staff and guest pages offline until the app restarts.', '',
-  'More help and licenses are in Workshop files.', '',
+  'Workshop uses the MIT License. See LICENSE in Workshop files.',
+  'Third-party components keep their own licenses. See THIRD-PARTY.md in the same folder.', '',
 ].join(windows ? '\r\n' : '\n'));
 console.log(`Ready to zip: ${folder}`);

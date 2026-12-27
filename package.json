@@ -1,9 +1,9 @@
 {
   "name": "recued-workshop",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Ready-made setups of Recued, one for each industry: an app for a shop's staff and its customers, and the packs that keep the shop's records.",
-  "license": "AGPL-3.0-only",
+  "license": "MIT",
   "type": "module",
   "engines": { "node": "24.x" },
   "scripts": {

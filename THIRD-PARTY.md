@@ -1,7 +1,11 @@
 # What others have made
 
-The app itself is under the [GNU Affero General Public License 3.0](LICENSE). It is made with programs of others, each under a license of its
-own. npm fetches the packages, the Windows installer can fetch Node.js, and the app fetches Caddy when an owner wants it.
+The [MIT License](LICENSE) covers Recued Workshop’s own code, industry apps, packs, recipes and documentation
+starting with v0.1.1. The [v0.1.0 release](https://github.com/recued/recued-workshop/blob/v0.1.0/LICENSE)
+remains available under AGPL-3.0-only.
+
+The components below keep their own licenses and notices. npm fetches the packages, the Windows installer can
+fetch Node.js, and the app fetches Caddy when an owner wants it.
 
 ## Practice photos
 

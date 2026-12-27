@@ -54,4 +54,13 @@ email or [local face matching](industries/event-photos/README.md#local-face-matc
 - [Prepare for a photo event](industries/event-photos/README.md#event-checklist) or [manage staff photos](industries/event-photos/README.md#staff-directory)
 - [Back up your photos and settings](app/SETUP.md#pictures)
 
-[Setup and troubleshooting](app/SETUP.md) · [Developer guide](shared/DEVELOPMENT.md) · [AGPL-3.0 license](LICENSE) · [Third-party licenses](THIRD-PARTY.md)
+[Setup and troubleshooting](app/SETUP.md) · [Developer guide](shared/DEVELOPMENT.md)
+
+## License
+
+You can adapt Workshop for your business or sell a version to clients. The [MIT License](LICENSE) covers
+Workshop’s own code, industry apps, packs and recipes. Include the copyright and permission notices
+with copies or substantial portions.
+
+[Recued itself](https://github.com/recued/recued/blob/main/LICENSE) remains under AGPL-3.0-only.
+[Third-party components](THIRD-PARTY.md) keep their own licenses.
