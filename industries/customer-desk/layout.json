@@ -13,7 +13,7 @@
   "pictures": { "runs": "attach-desk-file", "papers": { "document": "Document" } },
   "screens": [
     {
-      "id": "office", "name": "Customer Desk", "block": "register", "view": "office",
+      "id": "office", "name": "Customer Desk", "block": "register", "view": "office", "merge": "merge-desk-contacts", "progress": "report-desk-progress",
       "from": "read-customer-desk", "creates": "add-desk-contact", "edits": "edit-desk-contact",
       "adds": "add-desk-entry", "changes": "edit-desk-entry", "settings": "set-desk-fields",
       "saves": "save-desk-view", "history": "read-desk-history",

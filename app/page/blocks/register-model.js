@@ -1,11 +1,18 @@
+import { day, iso, move } from './register-clock.js';
+export { day, iso, local, move, showDate } from './register-clock.js';
+
 /** Keep the stable keys of custom fields separate from their editable display names. */
 export const stages = {
-  log: ['Recorded'], reminder: ['Open', 'Done'], job: ['Pending', 'Scheduled', 'Working', 'Completed', 'Cancelled'],
+  log: ['Recorded'], reminder: ['Open', 'Done'], job: ['Pending', 'Scheduled', 'Working', 'Waiting for parts', 'Waiting for customer', 'Waiting for approval', 'Return visit', 'Completed', 'Cancelled'],
   sale: ['Enquiry', 'Quoted', 'Won', 'Lost'],
 };
 export const labels = { contact: 'Contact', log: 'Activity', reminder: 'Follow-up', sale: 'Sale', job: 'Job' };
 export const finished = (row) => ['Done', 'Completed', 'Cancelled', 'Won', 'Lost'].includes(row.state);
 export const due = (row) => finished(row) ? '' : row.bell || (row.kind === 'reminder' ? row.when_at : '') || '';
+export function overdue(row, now = Date.now()) {
+  const at = due(row);
+  return !row.archived && Boolean(at) && new Date(at).valueOf() < now;
+}
 export const dated = (row) => row.when_at || row.bell || '';
 export const price = (row) => row.data?.priced || row.amount ? (row.amount / 100).toFixed(2) : '';
 export const parse = (value) => {
@@ -26,24 +33,12 @@ export function prepare(answer) {
   const categories = Array.isArray(settings.categories) ? settings.categories : [];
   const people = new Map((answer.people ?? []).map((p) => [p.id, p.name]));
   if (!people.has(answer.who)) people.set(answer.who, 'Me');
+  const zone = (answer.mine ?? []).map(record).find((v) => typeof v.data.zone === 'string')?.data.zone ?? '';
   const views = [...(answer.mine ?? []), ...(answer.shared ?? [])].map(record).filter((v) => v.data.name && v.data.page);
-  return { ...answer, views, people, clients, entries, items, settings, fields, categories, files: answer.files ?? [], notes: answer.notes ?? [] };
+  return { ...answer, views, zone, people, clients, entries, items, settings, fields, categories, files: answer.files ?? [], notes: answer.notes ?? [] };
 }
 export const custom = (db, type, includeHidden = false) => db.fields.filter((x) =>
   (includeHidden || x.enabled !== false) && (x.for === 'contact' ? type === 'contact' : type !== 'contact' && (!x.for || x.for === 'entry' || x.for === type)));
-export const pad = (n) => String(n).padStart(2, '0');
-export function local(value = new Date()) {
-  const d = new Date(value);
-  return value && !Number.isNaN(d.valueOf()) ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}` : '';
-}
-export const day = (value) => local(value).slice(0, 10);
-export const showDate = (value) => local(value) ? new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
-export const iso = (value) => value ? new Date(value).toISOString() : '';
-export function move(date, days) {
-  const d = new Date(date + 'T12:00');
-  d.setDate(d.getDate() + days);
-  return day(d);
-}
 export function calendarRange(date, mode) {
   const start = mode === 'Month' ? date.slice(0, 8) + '01' : date;
   if (mode === 'Day') return [start];
@@ -87,6 +82,9 @@ export function selectRows(db, page) {
     if (tab === 'Map' && row.kind !== 'job') return false;
     const person = contacts ? row : row.person;
     if (f.category && person?.category !== f.category) return false;
+    if (f.overdue && !overdue(row)) return false;
+    if (f.series && row.data.series?.id !== f.series) return false;
+    if (f.step && (row.data.step !== f.step || db.settings.jobSteps?.find((s) => s.id === f.step)?.state !== row.state)) return false;
     if (f.kind && f.kind !== row.kind) return false;
     if (f.state === 'active' ? finished(row) : f.state && row.state !== f.state) return false;
     if (f.assignee && (row.assignee || '-') !== (f.assignee === 'me' ? db.who : f.assignee)) return false;
@@ -95,7 +93,7 @@ export function selectRows(db, page) {
     if (f.field && !contains(row.data.values?.[f.field], f.value ?? '')) return false;
     if (!f.q) return true;
     return [person?.name, person?.category, person?.email, person?.mobile, person?.data.company, person?.data.work, person?.data.home,
-      person?.data.fax, person?.data.notes, row.external_id, row.subject, row.state, row.data.notes, address(row), activity(row),
+      person?.data.fax, person?.data.notes, row.external_id, row.subject, row.state, row.data.notes, row.data.action, row.data.equipmentName, row.data.siteName, address(row), activity(row),
       ...Object.values(row.data.values ?? {})].some((v) => contains(v, f.q));
   });
   const value = (row) => {

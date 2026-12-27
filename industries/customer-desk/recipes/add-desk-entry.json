@@ -1,7 +1,7 @@
 {
   "recipe_id": "add-desk-entry",
   "chat_exposed": false,
-  "version": 1,
+  "version": 2,
   "ttl": 0,
   "metadata": {
     "name": "Add a Customer Desk entry",
@@ -171,6 +171,18 @@
           },
           {
             "value": "Working"
+          },
+          {
+            "value": "Waiting for parts"
+          },
+          {
+            "value": "Waiting for customer"
+          },
+          {
+            "value": "Waiting for approval"
+          },
+          {
+            "value": "Return visit"
           },
           {
             "value": "Completed"

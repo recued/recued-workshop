@@ -6,7 +6,7 @@ import { WORDS } from '../page/words.js';
 
 /** Each block: the recipes it cannot do without, the ones it can use, what else it has to say and what it may. */
 export const BLOCKS = {
-  register: { needs: ['from'], uses: ['creates', 'edits', 'adds', 'changes', 'settings', 'saves', 'history', 'opensJob', 'progress', 'notes', 'attach', 'download'], says: ['view'], may: [] },
+  register: { needs: ['from'], uses: ['creates', 'edits', 'adds', 'changes', 'settings', 'saves', 'history', 'merge', 'opensJob', 'progress', 'notes', 'attach', 'download'], says: ['view'], may: [] },
   album: { needs: ['lists', 'from'], uses: ['creates', 'registers', 'changes', 'records', 'closes', 'reviews', 'dismisses', 'suggests', 'scans', 'savesScan', 'contacts', 'publishes', 'emails',
     'library', 'profile', 'addsProfile', 'replacesProfile', 'retiresProfile', 'enrols', 'roster', 'directory', 'addsStaff', 'editsStaff', 'leavesStaff', 'returnsStaff', 'staffEvents'], says: ['view'], may: [] },
   signup: { needs: ['from', 'runs'], uses: [], says: [], may: [] },

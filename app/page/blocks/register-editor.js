@@ -1,6 +1,8 @@
+import { zone } from './register-clock.js';
+import { nextDay, occurrences } from './register-work.js';
 import { newTap } from '../fields.js';
 import { button, group, h, note, sheet, working } from '../ui.js';
-import { custom, day, iso, labels, local, move, price, stages, valuesOf } from './register-model.js';
+import { custom, iso, labels, local, price, stages, valuesOf } from './register-model.js';
 
 export const line = (...children) => h('div', { class: 'row' }, children);
 export const field = (label, input) => {
@@ -16,7 +18,7 @@ const text = (value, type = 'text', props) => h('input', { type, value, ...props
 const grid = (...children) => h('div', { class: 'rg-grid' }, children);
 const save = (label, run) => button(label, (event) => working(event.currentTarget, run), { kind: 'main' });
 const boxes = (title, render, wide = false) => sheet(title, (close) => h('div', { class: 'rg-form' }, render(close)), { wide });
-const tomorrow = () => move(day(), 1) + 'T09:00';
+const tomorrow = () => iso(nextDay());
 const valid = (controls) => controls.every((el) => !el.reportValidity || el.reportValidity());
 const how = (type) => ({ contact: 'Add contact', log: 'Log activity', job: 'Add job', reminder: 'Add follow-up', sale: 'Add sale' })[type];
 const kinds = ['contact', 'log', 'reminder', 'job', 'sale'];
@@ -26,7 +28,7 @@ export async function newRecord(d, person) {
     (!person || key !== 'contact') && button(how(key), () => close(key), { icon: 'plus' }))));
   if (kind) return edit(d, kind, { person });
 }
-export function edit(d, kind, { row, person = row?.person, from, draft } = {}) {
+export function edit(d, kind, { row, person = row?.person, from, draft, siteId, equipmentId } = {}) {
   const { db } = d, contact = kind === 'contact', old = draft?.value ?? row ?? {}, data = old.data ?? {};
   const title = row ? 'Edit ' + labels[kind].toLowerCase() : how(kind);
   const id = row?.id ?? draft?.id ?? newTap(), tap = draft?.tap ?? newTap();
@@ -35,6 +37,14 @@ export function edit(d, kind, { row, person = row?.person, from, draft } = {}) {
   const customers = [...db.clients.values()].filter((c) => !c.archived || c.id === row?.client).sort((a, b) => a.name.localeCompare(b.name));
   if (!contact && !customers.length) { note('Add a contact first, then choose an activity on their page.'); return edit(d, 'contact'); }
   return boxes(title, (close) => {
+    const repeats = !row && ['job', 'reminder'].includes(kind);
+    const frequency = choose([['', 'Once'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['yearly', 'Yearly']], draft?.frequency);
+    const count = text(draft?.count ?? 3, 'number', { min: 2, max: 52, step: 1 });
+    const times = field('Total occurrences', count);
+    frequency.onchange = () => { times.hidden = !frequency.value; };
+    frequency.onchange();
+    const awaiting = h('input', { type: 'checkbox', checked: data.awaiting });
+    const site = choose([]), equipment = choose([]);
     const controls = {}, extras = {}, values = {}, fields = custom(db, kind);
     const input = (key, name, type = 'text', props, fallback = '') => {
       const extra = key.startsWith('.'), k = extra ? key.slice(1) : key;
@@ -71,24 +81,47 @@ export function edit(d, kind, { row, person = row?.person, from, draft } = {}) {
       if (old.assignee && !people.has(old.assignee)) people.set(old.assignee, 'Former staff');
       const client = input('client', 'Contact', [['', 'Select a contact'], ...customers.map((c) => [c.id, [c.name, c.data.company, c.mobile].filter(Boolean).join(' · ')])],
         { required: true, disabled: Boolean(row || from || draft?.value.data.from) }, person?.id);
-      if (job) controls.client.onchange = () => {
-        const chosen = db.clients.get(controls.client.value);
-        for (const key of ['address', 'lat', 'lon']) extras[key].value = chosen?.data[key] ?? '';
+      const locations = () => db.clients.get(controls.client.value)?.data.sites ?? [];
+      const chosen = () => locations().find((s) => s.id === site.value);
+      const fillSite = (pick, initial) => {
+        const place = chosen();
+        equipment.replaceChildren(...choose([['', 'No equipment'], ...(place?.equipment ?? []).map((x) => [x.id, x.name])], pick).children);
+        if (!initial) {
+          const source = place ?? db.clients.get(controls.client.value)?.data;
+          for (const key of ['address', 'lat', 'lon']) extras[key].value = source?.[key] ?? '';
+        }
       };
+      const fillLocations = (initial) => {
+        site.replaceChildren(...choose([['', 'Primary address'], ...locations().map((s) => [s.id, s.name])], initial ? data.site ?? siteId : '').children);
+        fillSite(initial ? data.equipment ?? equipmentId : '', initial && !siteId);
+      };
+      if (job) {
+        site.onchange = () => fillSite('');
+        controls.client.onchange = () => fillLocations(false);
+      }
       const money = job || kind === 'sale';
       if (money) controls.amount = text(price(old), 'number', { min: 0, step: '0.01', placeholder: 'Unpriced' });
       if (log || job) controls.duration = text(old.duration || data.timed ? old.duration : '', 'number', { min: 0, step: 1 });
       const time = reminder ? dateTime('bell', 'Follow up at', tomorrow(), true) :
         dateTime('when_at', job ? 'Scheduled for' : 'Date and time', job ? '' : new Date(), log && !row);
-      const stage = log ? input('.channel', 'Activity type', [['', 'Activity'], 'Call', 'Email', 'Meeting', 'Message', 'Note', 'Visit'], {}, row || draft ? '' : 'Call') :
-        input('state', 'Stage', stages[kind]);
-      const staff = !log && input('assignee', 'Assigned to', [['', 'Unassigned'], ...people], {}, reminder ? db.who : '');
-      return [client, input('subject', 'Summary', 'long', { rows: 2, required: true }, from?.subject),
+      const channels = new Set(['Call', 'Email', 'Meeting', 'Message', 'Note', 'Visit', ...db.settings.channels ?? [], data.channel].filter(Boolean));
+      const special = db.settings.jobSteps?.find((s) => s.id === data.step && s.state === old.state);
+      const stage = log ? input('.channel', 'Activity type', [['', 'Activity'], ...channels], {}, row || draft ? '' : 'Call') :
+        input('state', 'Stage', [...stages[kind], ...job ? (db.settings.jobSteps ?? []).map((s) => [s.id, s.label + ' · ' + s.state]) : []]);
+      if (job && special) controls.state.value = special.id;
+      const staff = input('assignee', log ? 'Follow-up owner' : 'Assigned to', [['', 'Unassigned'], ...people], {}, reminder ? db.who : '');
+      const fields = [client, input('subject', 'Summary', 'long', { rows: 2, required: true }, from?.subject),
         grid(stage, time, staff, controls.duration && field('Duration in minutes', controls.duration),
           money && field('Amount', controls.amount), !reminder && dateTime('bell', 'Follow up at')),
+        h('p', { class: 'help' }, 'Times in ' + zone()),
+        !reminder && grid(input('.action', 'Next action'), check('Awaiting reply', awaiting)),
+        repeats && grid(field('Repeat', frequency), times),
+        job && grid(field('Service location', site), field('Equipment', equipment)),
         ...job ? places() : [],
         job && h('p', { class: 'help' }, 'The assigned worker can read this job, its notes and files. Keep private customer notes on the contact.'),
       ];
+      if (job) fillLocations(true);
+      return fields;
     };
     const body = contact ? contactFields() : activityFields();
     if (extras.address) extras.address.addEventListener('input', () => {
@@ -109,6 +142,16 @@ export function edit(d, kind, { row, person = row?.person, from, draft } = {}) {
       if (from) next.data.from = from.id;
       if (!contact) {
         next.kind = kind;
+        if (kind !== 'reminder') next.data.awaiting = awaiting.checked;
+        if (kind === 'job') {
+          const custom = db.settings.jobSteps?.find((s) => s.id === next.state);
+          next.data.step = custom?.id;
+          if (custom) next.state = custom.state;
+          next.data.site = site.value;
+          next.data.equipment = equipment.value;
+          next.data.siteName = site.value ? site.selectedOptions[0].text : '';
+          next.data.equipmentName = equipment.value ? equipment.selectedOptions[0].text : '';
+        }
         next.state ??= stages[kind][0];
         for (const key of ['when_at', 'bell']) if (controls[key]) next[key] = old[key] && next[key] === local(old[key]) ? iso(old[key]) : iso(next[key]);
         if (controls.amount) { next.data.priced = next.amount !== ''; next.amount = Math.round(Number(next.amount) * 100); }
@@ -116,20 +159,34 @@ export function edit(d, kind, { row, person = row?.person, from, draft } = {}) {
       }
       return { ...valuesOf(next), data: next.data };
     };
+    const collectSafely = () => {
+      try { return collect(); } catch (error) { note(error.message, 'danger'); return null; }
+    };
     return [...body, notes, customFields.length > 0 && group('Custom fields', grid(customFields)),
       line(save(row ? 'Save changes' : 'Save ' + labels[kind].toLowerCase(), async () => {
         if (!valid(Object.values({ ...controls, ...extras, ...values }))) return;
-        const value = collect();
+        const value = collectSafely(); if (!value) return;
         if (!(value.name || value.subject)) return note('Enter a name or summary.', 'danger');
         if (value.state === 'Scheduled' && !value.when_at) return note('Choose a time for scheduled work.', 'danger');
-        if (!await d.write(contact ? row ? 'edits' : 'creates' : row ? 'changes' : 'adds',
-          { id, tap, ...valuesOf(value), ...row && { seen: revision } }, title)) return;
+        if (value.data.action && !value.bell) return note('Choose when to follow up on the next action.', 'danger');
+        let series;
+        try { series = occurrences(value, frequency.value, Number(count.value), id); }
+        catch (error) { return note(error.message, 'danger'); }
+        if (series.length > 1 && !confirm(`Schedule ${series.length} occurrences through ${local(series.at(-1).when_at || series.at(-1).bell).slice(0, 10)}?`)) return;
+        for (const [i, one] of series.entries()) {
+          if (!await d.write(contact ? row ? 'edits' : 'creates' : row ? 'changes' : 'adds',
+            { id: i ? id + '-' + i : id, tap: i ? tap + '-' + i : tap, ...valuesOf(one), ...row && { seen: revision } }, title)) {
+            if (i) { await d.load(); close(); note(`Saved ${i} of ${series.length}. Check the calendar before adding the remaining dates.`, 'danger'); }
+            return;
+          }
+        }
         close();
         if (draft) await d.keep(null);
         await d.load(); d.open(id, contact);
       }), button('Save draft', async () => {
         if (d.draft && !draft && !confirm('Replace the existing draft on this device?')) return;
-        if (await d.keep({ id, tap, kind, revision, value: collect() })) { close(); note('Draft saved on this device.'); }
+        const value = collectSafely(); if (!value) return;
+        if (await d.keep({ id, tap, kind, revision, frequency: frequency.value, count: count.value, value })) { close(); note('Draft saved on this device.'); }
       }))];
   }, true);
 }
@@ -207,19 +264,24 @@ export function filter(d) {
     const select = (key, name, choices) => field(name, controls[key] = choose(choices, f[key]));
     const fields = db.fields.filter((x) => x.enabled !== false && (x.for === 'contact') === contacts);
     const categories = [...new Set([...db.clients.values()].map((x) => x.category).filter(Boolean))].sort();
+    const late = h('input', { type: 'checkbox', checked: f.overdue });
+    const series = h('input', { type: 'checkbox', checked: Boolean(f.series) });
     const reverse = h('input', { type: 'checkbox', checked: f.reverse }), archived = h('input', { type: 'checkbox', checked: f.archived });
     return [grid(categories.length > 0 && select('category', 'Category', [['', 'Any category'], ...categories]),
       !contacts && [
         !['Sales', 'Jobs', 'My jobs', 'Dispatch', 'Map'].includes(page.tab) && select('kind', 'Kind', [['', 'All types'], ...Object.entries(labels).slice(1)]),
         select('state', 'Stage', [['', 'Any stage'], ['active', 'Unfinished'], ...Object.values(stages).flat()]),
+        db.settings.jobSteps?.length > 0 && select('step', 'Business stage', [['', 'All stages'], ...db.settings.jobSteps.map((s) => [s.id, s.label])]),
         !d.field && select('assignee', 'Assigned to', [['', 'Anyone'], ['-', 'Unassigned'], ['me', 'Me'], ...db.people]),
         field('From', controls.from = text(f.from, 'date')), field('Through', controls.to = text(f.to, 'date')),
       ],
       fields.length > 0 && [select('field', 'Custom field', [['', 'Any field'], ...fields.map((x) => [x.id, x.label])]), field('Contains', controls.value = text(f.value))],
       select('sort', 'Sort by', [...contacts ? [] : [['', 'Date'], ['stage', 'Stage'], ['amount', 'Amount']], ['name', 'Contact name'], ...fields.map((x) => ['field-' + x.id, x.label])]),
+      !contacts && check('Overdue follow-ups only', late), f.series && check('Only this series', series),
       check('Reverse order', reverse), !d.field && check('Archived only', archived)),
       line(button('Apply', () => {
-        close(); d.go({ ...page, filters: { q: f.q, ...Object.fromEntries(Object.entries(controls).map(([k, v]) => [k, v.value])), reverse: reverse.checked, archived: archived.checked } });
+        close(); d.go({ ...page, filters: { q: f.q, overdue: late.checked, series: series.checked ? f.series : '',
+          ...Object.fromEntries(Object.entries(controls).map(([k, v]) => [k, v.value])), reverse: reverse.checked, archived: archived.checked } });
       }, { kind: 'main' }), button('Clear filters', () => { close(); d.go({ ...page, filters: {} }); }))];
   });
 }

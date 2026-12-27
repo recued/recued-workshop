@@ -1,7 +1,7 @@
 {
   "recipe_id": "edit-desk-contact",
   "chat_exposed": false,
-  "version": 1,
+  "version": 2,
   "ttl": 0,
   "metadata": {
     "name": "Edit a Customer Desk contact",
@@ -140,6 +140,11 @@
       "fail_reason": "Someone changed this record. Check the latest version before saving."
     },
     {
+      "id": "original",
+      "guard": "{{step.before.record.merged_into}} is_not_empty",
+      "fail_reason": "This contact has been merged. Open the retained contact."
+    },
+    {
       "id": "label",
       "guard": "{{config.name}} is_empty",
       "fail_reason": "Give this record a name."
@@ -149,7 +154,7 @@
       "op": "recued-workshop.customer-desk.client.update",
       "args": {
         "id": "{{config.id}}",
-        "expected_version": 1,
+        "expected_version": 2,
         "expected_revision": "{{config.seen}}",
         "set": {
           "name": "{{config.name}}",

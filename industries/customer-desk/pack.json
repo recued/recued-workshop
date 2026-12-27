@@ -5,10 +5,11 @@
   "publisher": "recued-workshop",
   "name": "Customer Desk",
   "description": "Use Customer Desk in Recued with Workshop to keep customer histories, remember follow-ups, track sales and assign service jobs. Staff can update their own jobs on the move.",
-  "version": 1,
+  "version": 2,
   "recipes": [],
   "requires": [
-    "install_bulk_pack"
+    "install_bulk_pack",
+    "notification_send"
   ],
   "tags": [
     "pack:customer-desk",
@@ -77,6 +78,14 @@
                     "optional": true,
                     "source_operation": "client.get",
                     "pii": "email"
+                  },
+                  {
+                    "maps_to": "merged_into",
+                    "field_path": "t2",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "client.get",
+                    "pii": "external_id"
                   },
                   {
                     "maps_to": "details",
@@ -1027,6 +1036,39 @@
                 "_record.created_at"
               ]
             }
+          },
+          {
+            "op": "entry.batch",
+            "ingredient": "customer-desk-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Move linked work between contacts or log progress and the visit together in one transaction.",
+            "args": [
+              {
+                "key": "ops",
+                "type": "array",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "batch",
+              "entity": "entry",
+              "allow": [
+                {
+                  "entity": "entry",
+                  "action": "update"
+                },
+                {
+                  "entity": "client",
+                  "action": "update"
+                },
+                {
+                  "entity": "remark",
+                  "action": "create"
+                }
+              ]
+            }
           }
         ]
       }
@@ -1040,121 +1082,139 @@
     {
       "type": "recipe",
       "slug": "customer-desk-layout",
-      "version": 1,
+      "version": 2,
       "visible": false
     },
     {
       "type": "recipe",
       "slug": "count-open-desk-jobs",
-      "version": 1,
+      "version": 2,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "daily-desk-briefing",
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "read-customer-desk",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "read-assigned-jobs",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "open-assigned-job",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "read-desk-history",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "set-desk-fields",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "report-job-progress",
-      "version": 1,
+      "version": 2,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "report-desk-progress",
+      "version": 2,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "merge-desk-contacts",
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "add-desk-contact",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "edit-desk-contact",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "attach-desk-file",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "open-desk-file",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "note-desk-entry",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "save-desk-view",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "add-desk-entry",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "edit-desk-entry",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "attach-job-file",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "open-job-file",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "note-assigned-job",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "save-personal-view",
-      "version": 1,
+      "version": 2,
       "visible": true
     }
   ]

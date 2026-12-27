@@ -43,6 +43,33 @@ the main tabs. Your contacts and history stay together. Open **More** to find th
 Opening **Directions** sends the location to Google Maps. Reminders appear in the app while you use it.
 **Save draft** keeps one unfinished form on this device. Connect to save it to Recued.
 
+## Start the day
+
+Open **Today** to see visits and callbacks. Two shortcuts appear when there’s something to review.
+You can also find them in **More**.
+
+- **Needs attention** flags overdue follow-ups, jobs without a worker or time, missed visits, waiting
+  work and sales without a next step. Open an activity to add a **Next action**, choose who owns it and
+  set the follow-up time. Tick **Awaiting reply** to keep it on the list while you wait.
+- **What changed** shows the latest updates from colleagues since you last used this device. For a
+  longer history, managers can open **Team history**.
+
+For a daily reminder, turn on **Customer Desk morning briefing** in Workshop setup. Choose a time
+or keep 7 am. Recued sends counts of overdue follow-ups, waiting or return visits and unassigned jobs
+to your notification channels. Customer names, addresses and notes stay out of the message.
+
+## Plan return visits and regular service
+
+- Open a contact and choose **Add location**. Give each site an address and add equipment such as a boiler
+  with its serial number. Open the location to see previous work or choose **Schedule service** for that unit.
+- For a job that needs another visit, choose **Pause or return** after starting work. Choose what’s
+  missing or select **Return visit**. The office can edit the next visit time and reassign the job.
+  Choose **Resume job** on arrival. Work notes show who started, paused, resumed or completed the job.
+- For regular work, set **Repeat** on a new job or follow-up. Choose weekly, monthly or yearly and
+  include the first date in the count of 2 to 52. Check the last date before saving. Each occurrence is
+  a separate record. **View series** groups them so you can change selected dates individually or
+  use **Bulk edit** to reassign the remaining work. If saving stops, check the calendar before adding more.
+
 ## Who sees what
 
 Use **People and screens** in setup to issue a personal code for each staff member. See
@@ -51,8 +78,8 @@ Customer Desk has no public customer page.
 
 | Role | Access |
 | --- | --- |
-| Manager | All office views, custom fields and the latest 200 changes in Team history. |
-| Office | All contacts, activities, jobs, dispatch, sales, files, reports and shared office views. |
+| Manager | All office views, business terms, custom fields, contact merges, import undo and the latest 200 changes in Team history. |
+| Office | All contacts, activities, jobs, dispatch, sales, files, reports, imports, exports and shared office views. |
 | Service worker | Assigned jobs, including amounts, job notes and attachments, plus contact name, mobile and email while opening a job. No contact list or unrelated history. |
 | Wall screen | One count of unfinished jobs. |
 
@@ -62,23 +89,43 @@ Back up both Recued and the [Workshop files](../../app/SETUP.md#pictures).
 
 ## Make it yours
 
+- Times follow your device. Choose **More → Time zone** to use one time zone across devices with
+  your staff account. Everyone sees the same appointment in their own time. Birthdays stay on the same date.
+- Managers can open **More → Business terms** to rename the main tabs, add activity types and name
+  their own job stages. Choose what each stage counts as so reports and staff actions still work.
 - Use **More → Custom fields** to add, rename, reorder or hide details. Hidden values survive later edits.
   Add suggested categories there or type a category on a contact.
 - Use **Filters** to narrow a list. Select **Table** for columns, **Board** to see stages, or **Day**,
   **Week** and **Month** in Calendar. Use **Save view** to keep the filters for yourself or the office.
   **Pin** in More keeps a shortcut on this device.
+- To update a group, filter the list and choose **Edit categories** in Contacts or **Bulk edit** on a
+  work list. Select the records to change and check the count before confirming.
 - **Sales** groups enquiries, offers and outcomes. **Reports** totals priced sales by stage, minutes and jobs.
   Use one currency for the business. Blank amounts stay unpriced.
 
 ## Bring a spreadsheet
 
-Start with a small sample. In **More**, choose **Import contacts**, then **Import activities**.
-Download the example CSV in each window. Use CSV, TSV or the first sheet of an Excel workbook, up to
-200 data rows at a time. Format dates, phone numbers and IDs as text. Review the names before pressing
-**Import rows**. Each successful row stays saved if the import stops.
+Start with a small sample. Download the example CSV in each import window. Use CSV, TSV or the first
+sheet of an Excel workbook, up to 200 data rows at a time. Format dates, phone numbers and IDs as text.
+
+1. If your old contact log has custom fields, a manager can use **More → Import field settings**.
+   Review one account’s field names and visibility before applying them to the whole business.
+2. In **More**, choose **Import contacts**, then **Import activities**. If your old app saved plain
+   dates and times in UTC, tick **Times without an offset are UTC in this file** before choosing the
+   activities file. Review the names and counts before pressing **Import rows**.
+3. Check **Import history** for skipped or missing rows. Each successful row stays saved if the import
+   stops. A manager can **Undo import** to archive untouched rows. Edited records, work with files or
+   notes and contacts with active links stay in place. Undo activities before contacts.
+4. In **Possible duplicates**, a manager can compare matches by name, phone or email. Confirm only
+   when both records belong to the same person. The selected contact keeps its details and gains missing
+   values, notes, locations and history. The other contact stays in the archive. There’s no undo for a merge.
 
 For linked history, supply a stable source, account and record ID. Repeat imports with these IDs skip
 existing rows, even if the spreadsheet has changed. Rows without identifiers can only be imported as
 standalone contacts and will be added again if repeated. Keep one person in charge of importing.
+
+For a copy of your records, choose **More → Export**. Download all six sheets in one Excel workbook
+or a single sheet as CSV. Keep the file private. It includes archived records and hidden fields.
+Attachments stay in Workshop, so keep your usual backups.
 
 See [field mapping for an exporter](IMPORT.md) for precise column names, dates and custom values.

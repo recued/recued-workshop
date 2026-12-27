@@ -1,14 +1,16 @@
 /** Small spreadsheets, reviewed on the device. No connection to the source system. */
+import { sqlUTC } from './register-clock.js';
+import { importBatches, undoValues } from './register-work.js';
 import { newTap } from '../fields.js';
 import { mappedRows, workbook } from '../spreadsheet.js';
-import { button, h, note, sheet, working } from '../ui.js';
-import { iso, stages, valuesOf } from './register-model.js';
+import { button, group, h, note, sheet, working } from '../ui.js';
+import { iso, showDate, stages, valuesOf } from './register-model.js';
 
 const slots = Array.from({ length: 10 }, (_, i) => 's' + (i + 1));
 const source = ['Source', 'UserID', 'SyncID', 'ID', 'DateUpdate', 'isDeleted'];
 const contacts = ['Name', 'FirstName', 'LastName', 'Company', 'Category', 'CategoryID', 'Mobile', 'Email', 'Work', 'Home', 'Fax',
   'Address', 'Birthday', 'Gender', 'CreateDate', 'Notes', 'Latitude', 'Longitude'];
-const entries = ['ClientID', 'Description', 'Date', 'Duration', 'BellTime', 'Kind', 'Stage', 'Notes', 'Address', ...slots];
+const entries = ['ClientID', 'Description', 'Date', 'Duration', 'BellTime', 'Kind', 'Stage', 'Notes', 'Address', 'ActivityType', 'NextAction', 'Amount', ...slots];
 const aliases = {
   Source: ['external_source'], UserID: ['external_account_id', 'User ID'], SyncID: ['external_id', 'Sync ID'],
   Name: ['Display name', 'Full name'], FirstName: ['First name'], LastName: ['Last name'], CategoryID: ['Category ID'],
@@ -35,8 +37,9 @@ function timestamp(value, index) {
   }
   return iso(value);
 }
-export function preview(grid, db, entry) {
-  const format = spec(entry), existing = new Set([...(entry ? db.items : db.clients.values())].map(keyOf));
+export function preview(grid, db, entry, utc = false) {
+  const format = spec(entry), existing = new Map([...(entry ? db.items : db.clients.values())].map((x) => [keyOf(x), x]));
+  const stamp = (value) => utc ? sqlUTC(value) : value;
   const clients = new Map([...db.clients.values()].map((c) => [keyOf(c), c]));
   const seen = new Set(), rows = [];
   let skipped = 0;
@@ -48,8 +51,13 @@ export function preview(grid, db, entry) {
     if (!['', '0', '1'].includes(r.isDeleted)) throw new Error(`Check isDeleted on row ${n}. Use 0 or 1.`);
     if (key && seen.has(key)) throw new Error(`Row ${n} repeats an external ID in this file.`);
     if (key) seen.add(key);
-    if (key && existing.has(key)) { skipped++; continue; }
+    const prior = key && existing.get(key);
+    const undo = prior?.data?.imported;
+    const restore = prior?.archived && undo?.undone && undo.undoTap && prior.last_tap === undo.undoTap;
+    if (prior && !restore) { skipped++; continue; }
+    if (restore) common.replace = { id: prior.id, seen: prior._record.revision };
     const data = { sourceId: r.ID, syncId: r.SyncID, sourceUpdated: present(r.DateUpdate), notes: r.Notes, address: r.Address };
+    if (restore) data.previousImports = [...prior.data.previousImports ?? [], prior.data.imported];
     if (!entry) {
       const name = r.Name || [r.FirstName, r.LastName].filter(Boolean).join(' ') || r.Company;
       if (!name) throw new Error(`Row ${n} needs a name or company.`);
@@ -59,17 +67,21 @@ export function preview(grid, db, entry) {
         lastName: r.LastName, categoryId: r.CategoryID, company: r.Company, birthday, gender: r.Gender, sourceCreated: present(r.CreateDate),
         work: r.Work, home: r.Home, fax: r.Fax, lat: r.Latitude, lon: r.Longitude } });
     } else {
-      const person = clients.get(keyOf({ ...common, external_id: r.ClientID }));
-      if (!r.ClientID || !person || person.archived) throw new Error(`Row ${n} needs a matching active contact. Check ClientID, Source and UserID.`);
+      let person = clients.get(keyOf({ ...common, external_id: r.ClientID }));
+      const walked = new Set();
+      while (person?.merged_into && !walked.has(person.id)) { walked.add(person.id); person = db.clients.get(person.merged_into); }
+      if (!r.ClientID || !person || person.archived || (restore && prior.client !== person.id)) throw new Error(`Row ${n} needs a matching active contact. Check ClientID, Source and UserID.`);
       const kind = r.Kind || 'log', state = r.Stage || stages[kind]?.[0];
       if (!Object.hasOwn(stages, kind) || !stages[kind].includes(state) || !r.Description) throw new Error(`Check Kind, Stage and Description on row ${n}.`);
       if (r.Duration && (!/^\d+$/.test(r.Duration) || !Number.isSafeInteger(Number(r.Duration)))) throw new Error(`Use whole minutes on row ${n}.`);
-      const when_at = timestamp(r.Date, n), bell = timestamp(r.BellTime, n);
-      if ((state === 'Scheduled' && !when_at) || (kind === 'reminder' && !bell)) throw new Error(`Row ${n} needs a scheduled or follow-up time.`);
+      const when_at = timestamp(stamp(r.Date), n), bell = timestamp(stamp(r.BellTime), n);
+      if (r.Amount && (!/^\d+(\.\d{1,2})?$/.test(r.Amount) || !Number.isSafeInteger(Math.round(Number(r.Amount) * 100)))) throw new Error(`Check Amount on row ${n}.`);
+      data.priced = Boolean(r.Amount); data.channel = r.ActivityType; data.action = r.NextAction;
+      if ((state === 'Scheduled' && !when_at) || ((kind === 'reminder' || data.action) && !bell)) throw new Error(`Row ${n} needs a scheduled or follow-up time.`);
       if (kind === 'job' && !data.address) {
         for (const k of ['address', 'lat', 'lon']) data[k] = person.data[k] ?? '';
       }
-      rows.push({ ...common, client: person.id, kind, state, subject: r.Description, duration: Number(r.Duration), when_at, bell,
+      rows.push({ ...common, client: person.id, kind, state, amount: Math.round(Number(r.Amount) * 100), subject: r.Description, duration: Number(r.Duration), when_at, bell,
         data: { ...data, timed: Boolean(r.Duration), sourceClient: r.ClientID, values: Object.fromEntries(slots.filter((k) => r[k]).map((k) => [k, r[k]])) } });
     }
   }
@@ -79,14 +91,21 @@ export function importRows(d, entry) {
   const format = spec(entry);
   return sheet(format.name, (close) => {
     const feedback = h('p', { role: 'status' }), list = h('div', { class: 'rg-stack' });
+    const utc = h('input', { type: 'checkbox' });
     const file = workbook(format, (grid) => {
-      const { rows, skipped } = preview(grid, d.db, entry);
-      const jobs = rows.map((row) => ({ id: newTap(), tap: newTap(), ...valuesOf(row) }));
+      const { rows, skipped } = preview(grid, d.db, entry, utc.checked);
+      const batch = { id: newTap(), at: Date.now(), total: rows.length + skipped, skipped, type: entry ? 'Activities' : 'Contacts' };
+      const jobs = rows.map((row) => {
+        const tap = newTap();
+        row.data.imported = { ...batch, tap };
+        return { id: newTap(), ...row.replace, tap, ...valuesOf(row) };
+      });
       feedback.textContent = `${jobs.length} new · ${skipped} already imported · ${rows.filter((r) => r.archived).length} archived`;
       const confirm = button('Import rows', (e) => working(e.currentTarget, async () => {
-        file.hidden = true;
+        file.hidden = true; utc.disabled = true;
         while (jobs.length) {
-          if (!await d.write(entry ? 'adds' : 'creates', jobs[0], format.name)) {
+          const edit = jobs[0].seen !== undefined;
+          if (!await d.write(entry ? edit ? 'changes' : 'adds' : edit ? 'edits' : 'creates', jobs[0], format.name)) {
             feedback.textContent = `Stopped with ${jobs.length} left. Check the saved rows before retrying.`;
             await d.load(); return;
           }
@@ -98,6 +117,92 @@ export function importRows(d, entry) {
       list.replaceChildren(h('div', { class: 'sheet-rows' }, rows.map((r) => h('p', {}, r.archived && 'Archived · ', r.name ?? r.subject,
         entry && ' · ' + d.db.clients.get(r.client).name))), confirm);
     }, (message) => { feedback.textContent = message; }, () => list.replaceChildren());
-    return h('div', {}, file, feedback, list);
+    utc.onchange = () => { list.replaceChildren(); feedback.textContent = 'Choose the spreadsheet again to check its times.'; };
+    return h('div', {}, entry && h('label', { class: 'field check' }, utc, 'Times without an offset are UTC in this file'), file, feedback, list);
+  });
+}
+
+const legacy = {
+  name: 'Import field settings', columns: [...source, ...slots, ...slots.map((_, i) => 'sn' + (i + 1))],
+  example: ['contacts', '07', 'pref01', '', '', '0', '1', ...Array(9).fill('0'), 'Technician', ...Array(9).fill('')],
+  help: 'Choose one account’s settings. The field names and visibility apply to the whole business. Only the ten original activity fields change.',
+};
+export function readSettings(grid, db) {
+  const [cells] = mappedRows(grid, legacy, 1);
+  const r = Object.fromEntries(legacy.columns.map((name, i) => [name, cells[i]]));
+  if (r.isDeleted && r.isDeleted !== '0') throw new Error('Choose an active settings row.');
+  if (!slots.some((k, i) => r[k] || r['sn' + (i + 1)])) throw new Error('Provide at least one field label or visibility flag.');
+  const fields = db.fields.filter((f) => !slots.includes(f.id));
+  for (const [i, id] of slots.entries()) {
+    if (!['0', '1', ''].includes(r[id])) throw new Error(`Use 0 or 1 for ${id}.`);
+    const prior = db.fields.find((x) => x.id === id);
+    const label = r['sn' + (i + 1)] || prior?.label || 'Field ' + (i + 1);
+    const enabled = r[id] ? r[id] === '1' : prior?.enabled ?? !!r['sn' + (i + 1)];
+    fields.push({ ...prior, id, type: 'text', for: 'entry', label, enabled });
+  }
+  if (new Set(fields.map((x) => x.label.toLowerCase())).size !== fields.length) throw new Error('Choose distinct names for the fields.');
+  return { fields, fieldSource: { source: r.Source, account: r.UserID, id: r.ID, syncId: r.SyncID, updated: present(r.DateUpdate) } };
+}
+export function fieldImport(d) {
+  return sheet(legacy.name, (close) => {
+    const checked = h('div', { class: 'rg-stack' }), db = d.db;
+    const file = workbook(legacy, (grid) => {
+      const next = readSettings(grid, db);
+      const save = button('Apply field settings', (e) => working(e.currentTarget, async () => {
+        const details = JSON.stringify({ ...db.settings, ...next });
+        if (await d.write('settings', { id: 'settings', tap: newTap(), seen: db.preferences?._record.revision ?? 0, details }, legacy.name)) {
+          await d.load(); close();
+        }
+      }), { kind: 'main' });
+      checked.replaceChildren(...next.fields.filter((f) => slots.includes(f.id)).map((f) =>
+        h('p', {}, `${f.id} · ${f.label} · ${f.enabled ? 'Visible' : 'Hidden'}`)), save);
+    }, (message) => { checked.textContent = message; }, () => checked.replaceChildren());
+    return h('div', {}, file, checked);
+  });
+}
+export function importHistory(d) {
+  const batches = importBatches(d.db);
+  return sheet('Import history', (close) => h('div', {}, !batches.length && h('p', {}, 'No tracked imports yet.'),
+    batches.map((batch) => {
+      const saved = batch.total, skipped = batch.skipped, missing = batch.expected - saved - skipped;
+      const result = h('p', { role: 'status' });
+      const undo = button('Undo import', (e) => working(e.currentTarget, async () => {
+        if (!confirm(`Archive ${batch.safe.length} untouched records from this import? Changes to other records stay in place.`)) return;
+        await d.load();
+        if (d.stale || !d.db) return note('Refresh the register before undoing an import.', 'danger');
+        const latest = importBatches(d.db).find((b) => b.id === batch.id);
+        const checked = new Set(batch.safe.map((r) => r.id));
+        const safe = (latest?.safe ?? []).filter((row) => checked.has(row.id));
+        let n = 0;
+        for (const row of safe) {
+          const tap = newTap();
+          if (!await d.write(row.kind ? 'changes' : 'edits', { id: row.id, tap, seen: row._record.revision, ...undoValues(row, tap) }, 'Undo import')) break;
+          n++; result.textContent = `Archived ${n} of ${batch.safe.length}`;
+        }
+        await d.load(); close(); note(`Archived ${n} of ${batch.safe.length} records.`);
+      }));
+      return group(batch.type + ' · ' + showDate(batch.at),
+        h('p', {}, `${batch.expected} source rows · ${saved} saved · ${skipped} already present · ${missing} missing`),
+        h('p', { class: 'help' }, `${batch.undone.length} undone · ${batch.protected.length} protected by edits or linked work. Undo archives untouched rows.`),
+        d.ctx.screen.settings && batch.safe.length > 0 && undo, result);
+    })));
+}
+export function exportSheet(d) {
+  return sheet('Export', (close) => {
+    const format = h('select', { 'aria-label': 'Download format' },
+      h('option', { value: 'all' }, 'Excel workbook · All sheets'),
+      ...['Contacts', 'Activities', 'Locations', 'Notes', 'Settings', 'Fields'].map((name) => h('option', { value: name }, 'CSV · ' + name)));
+    return h('div', {}, h('p', {}, 'Includes archived records and personal information. Keep the downloaded file private. Attachments stay in Workshop.'),
+      format, button('Download', (e) => working(e.currentTarget, async () => {
+        try {
+          const reply = await fetch('./api/register/export', { method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ layout: d.ctx.layoutId, sheet: format.value }) });
+          if (!reply.ok) throw new Error();
+          const url = URL.createObjectURL(await reply.blob());
+          const a = h('a', { download: format.value === 'all' ? 'register.xlsx' : format.value + '.csv', href: url });
+          document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60_000);
+          close();
+        } catch { note('Export unavailable. Check your access and connection.', 'danger'); }
+      }), { kind: 'main' }));
   });
 }

@@ -77,6 +77,8 @@ as Recued answers. Setup lists any that are still active. Installed packs and st
   Choose **Small garage**, **Full-service workshop** or **Online bookings**. Enter your rates, then select
   **Check my setup**. You can [bring your prices and customer list](../industries/auto-repair/README.md#bring-your-spreadsheets).
 - **[Customer Desk](../industries/customer-desk/README.md)** starts with a personal contact log. Choose **Sales Office** or **Home Services** for quick access to the pipeline or dispatch.
+  You can [bring in contacts and past calls](../industries/customer-desk/README.md#bring-a-spreadsheet) from the staff app.
+  Turn on **Customer Desk morning briefing** in setup if you want Recued to send daily counts of outstanding work.
 - **[Queue Desk](../industries/queue-desk/README.md)** starts with **General** and **Counter 1**.
   Choose **Single counter**, **Multiple counters** or **Multiple services** and select **Check my setup**.
   Give someone a number and call it. You can [add more lines and counters](../industries/queue-desk/README.md#open-your-desk) later.

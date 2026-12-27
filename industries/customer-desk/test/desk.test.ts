@@ -8,7 +8,7 @@ it('links history by reference, checks assignment on each request and refuses a 
   const floor = await shopFloor(['shop-app', 'customer-desk'].map(shippedPack));
   const setup = 'set-up-shop-phone';
   const office = await floor.member('Desk', [setup, 'add-desk-contact', 'edit-desk-contact', 'add-desk-entry', 'edit-desk-entry',
-    'read-customer-desk', 'set-desk-fields', 'save-desk-view', 'read-desk-history', 'attach-desk-file']);
+    'read-customer-desk', 'merge-desk-contacts', 'set-desk-fields', 'save-desk-view', 'read-desk-history', 'attach-desk-file']);
   const tech = [setup, 'read-assigned-jobs', 'open-assigned-job', 'report-job-progress', 'note-assigned-job', 'open-job-file'];
   const lee = await floor.member('Lee', tech), sam = await floor.member('Sam', tech);
   const call = async (actor: typeof office, name: string, args: Record<string, unknown> = {}) => {
@@ -23,7 +23,7 @@ it('links history by reference, checks assignment on each request and refuses a 
   await call(office, 'save-desk-view', { tap: 'bookmark1', details: '{"name":"Today"}', shared: true });
   const job = { id: 'visit0001', tap: 'add-visit', client: contact.id, kind: 'job', state: 'Scheduled', subject: 'Visit', details: '{}', assignee: lee.contract_id, when_at: '2026-12-28T12:30:00.000Z' };
   await call(office, 'add-desk-entry', job);
-  const log = { ...job, id: 'call00001', kind: 'log', state: 'Recorded', tap: 'log-staff', subject: 'Call', assignee: '', when_at: '', bell: job.when_at };
+  const log = { ...job, id: 'call00001', kind: 'log', state: 'Recorded', tap: 'log-staff', subject: 'Call', assignee: '', when_at: '', bell: '2020-12-28T12:30:00Z' };
   await call(office, 'add-desk-entry', log);
   const read = await call(office, 'read-customer-desk');
   expect(read.clients).toMatchObject([{ external_id: '0099', details: contact.details }]);
@@ -44,11 +44,31 @@ it('links history by reference, checks assignment on each request and refuses a 
   expect((await lee.tap('report-job-progress', { ...start, state: 'Completed' })).ok).toBe(false);
   const started = await call(lee, 'report-job-progress', start);
   expect((await call(lee, 'report-job-progress', start)).already).toBe(true);
-  const assign = { ...job, tap: 'reassign', assignee: sam.contract_id, seen: start.seen };
+  const assign = { ...job, tap: 'reassign', state: 'Working', assignee: sam.contract_id, seen: start.seen };
   expect((await office.tap('edit-desk-entry', assign)).ok).toBe(false);
   const moved = await call(office, 'edit-desk-entry', { ...assign, seen: started.revision });
   expect((await lee.tap('open-job-file', { id: file.picture })).ok).toBe(false);
   expect((await lee.tap('report-job-progress', { ...start, tap: 'next', seen: moved.revision })).ok).toBe(false);
   expect((await call(sam, 'open-assigned-job', { id })).item.assignee).toBe(sam.contract_id);
+  const next = await call(sam, 'report-job-progress', { id, tap: 'wait-for-part', seen: moved.revision, state: 'Waiting for parts' });
+  const resumed = await call(sam, 'report-job-progress', { id, tap: 'resume', seen: next.revision, state: 'Working' });
+  await call(sam, 'report-job-progress', { id, tap: 'return', seen: resumed.revision, state: 'Return visit' });
+  expect((await call(sam, 'open-assigned-job', { id })).notes).toHaveLength(5);
+  const told: unknown[] = [];
+  floor.storage.eventBus!.subscribe('the owner', { kinds: ['notification.notify'] }, (event) => { told.push(event); });
+  expect((await floor.owner('daily-desk-briefing')).errors).toEqual([]);
+  expect(told).toMatchObject([{ text: expect.stringContaining('Overdue follow-ups · 1\nWaiting or due back · 1\nUnassigned jobs · 0') }]);
+  expect(JSON.stringify(told)).not.toContain(contact.name);
+  const primary = { id: 'other', tap: 'add-other', name: 'Taylor', details: '{}' };
+  const added = await call(office, 'add-desk-contact', primary);
+  const contacts = (await call(office, 'read-customer-desk')).clients;
+  const revision = contacts.find((x: any) => x.id === contact.id)._record.revision;
+  const join = { ...primary, tap: 'merge-tap', seen: added.revision, other: contact.id, revision };
+  expect((await office.tap('merge-desk-contacts', { ...join, revision: revision + 1 })).ok).toBe(false);
+  await call(office, 'merge-desk-contacts', join);
+  const merged = await call(office, 'read-customer-desk');
+  expect(merged.items.map((r: any) => r.client)).toEqual([primary.id, primary.id]);
+  expect(merged.clients.find((r: any) => r.id === contact.id)).toMatchObject({ archived: true, merged_into: primary.id });
+  expect((await call(sam, 'open-assigned-job', { id })).name).toBe('Taylor');
   expect((await call(office, 'read-desk-history')).rows).toContainEqual(expect.objectContaining({ who: 'Lee', thing: id }));
 }, 180_000);

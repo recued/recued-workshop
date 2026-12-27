@@ -1,0 +1,203 @@
+{
+  "recipe_id": "daily-desk-briefing",
+  "chat_exposed": false,
+  "version": 2,
+  "ttl": 0,
+  "metadata": {
+    "name": "Customer Desk morning briefing",
+    "description": "Use “Customer Desk morning briefing” in Recued. Send one morning notification with counts of overdue follow-ups, jobs waiting for someone or something, and unassigned work. No contact names, locations or notes are included.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/customer-desk",
+    "tags": [
+      "pack:customer-desk",
+      "shop",
+      "notification"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.customer-desk"
+  ],
+  "variables": {
+    "channels": {
+      "label": "Where to",
+      "type": "array",
+      "options": [
+        "@notification_channels"
+      ],
+      "optional": true
+    }
+  },
+  "requires": [
+    "notification_send"
+  ],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "rows",
+      "op": "recued-workshop.customer-desk.entry.search",
+      "args": {
+        "filters": {
+          "archived": false
+        },
+        "sort": "-_record.created_at",
+        "limit": 200
+      },
+      "cache": "fresh",
+      "pages": "all",
+      "fail_on": "{{step.rows.next_cursor}} is_not_empty",
+      "fail_reason": "The list is too large to show in full. No partial list was loaded."
+    },
+    {
+      "id": "now",
+      "transform": "date_add",
+      "date": "now",
+      "amount": 0,
+      "unit": "seconds"
+    },
+    {
+      "id": "now_ms",
+      "transform": "date_parse",
+      "input": "{{step.now}}"
+    },
+    {
+      "id": "open",
+      "transform": "filter",
+      "array": "{{step.rows.records}}",
+      "conditions": [
+        {
+          "field": "state",
+          "operator": "not_equal",
+          "value": "Done"
+        },
+        {
+          "field": "state",
+          "operator": "not_equal",
+          "value": "Completed"
+        },
+        {
+          "field": "state",
+          "operator": "not_equal",
+          "value": "Cancelled"
+        },
+        {
+          "field": "state",
+          "operator": "not_equal",
+          "value": "Won"
+        },
+        {
+          "field": "state",
+          "operator": "not_equal",
+          "value": "Lost"
+        }
+      ]
+    },
+    {
+      "id": "unassigned",
+      "transform": "filter",
+      "array": "{{step.open}}",
+      "conditions": [
+        {
+          "field": "kind",
+          "operator": "equal",
+          "value": "job"
+        },
+        {
+          "field": "assignee",
+          "operator": "is_empty"
+        }
+      ]
+    },
+    {
+      "id": "waiting",
+      "transform": "filter",
+      "array": "{{step.open}}",
+      "mode": "any",
+      "conditions": [
+        {
+          "field": "state",
+          "operator": "equal",
+          "value": "Waiting for parts"
+        },
+        {
+          "field": "state",
+          "operator": "equal",
+          "value": "Waiting for customer"
+        },
+        {
+          "field": "state",
+          "operator": "equal",
+          "value": "Waiting for approval"
+        },
+        {
+          "field": "state",
+          "operator": "equal",
+          "value": "Return visit"
+        }
+      ]
+    },
+    {
+      "id": "times",
+      "transform": "map",
+      "array": "{{step.open}}",
+      "expression": {
+        "at": "{{item.bell | date_ms}}"
+      }
+    },
+    {
+      "id": "late",
+      "transform": "filter",
+      "array": "{{step.times}}",
+      "conditions": [
+        {
+          "field": "at",
+          "operator": "greater",
+          "value": 0
+        },
+        {
+          "field": "at",
+          "operator": "less",
+          "value": "{{step.now_ms}}"
+        }
+      ]
+    },
+    {
+      "id": "unassigned_count",
+      "transform": "count",
+      "input": "{{step.unassigned}}"
+    },
+    {
+      "id": "waiting_count",
+      "transform": "count",
+      "input": "{{step.waiting}}"
+    },
+    {
+      "id": "late_count",
+      "transform": "count",
+      "input": "{{step.late}}"
+    },
+    {
+      "id": "summary",
+      "transform": "template",
+      "template": "Overdue follow-ups · {{step.late_count}}\nWaiting or due back · {{step.waiting_count}}\nUnassigned jobs · {{step.unassigned_count}}"
+    },
+    {
+      "id": "sent",
+      "op": "core.notification.send",
+      "args": {
+        "title": "Customer Desk today",
+        "channels": "{{config.channels}}",
+        "text": "{{step.summary}}"
+      }
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "summary",
+        "source": "step.summary"
+      }
+    ]
+  }
+}

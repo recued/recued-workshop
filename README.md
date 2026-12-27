@@ -5,7 +5,7 @@ Workshop sets up the screens and staff roles for you. Recued keeps the records a
 
 - **[Auto Repair](industries/auto-repair/README.md)** comes with weekday booking hours and five services.
   Book a car in and send the driver a quote for approval.
-- **[Customer Desk](industries/customer-desk/README.md)** keeps a customer’s calls, reminders, sales and service visits together.
+- **[Customer Desk](industries/customer-desk/README.md)** brings in your contacts and call history, tracks follow-ups and helps a team schedule repeat service visits.
   Turn a call into a job and follow it from the office to the worker’s phone.
 - **[Event Photos](industries/event-photos/README.md)** helps you match photos to guests and approve each private gallery.
   Start with two sample photos.

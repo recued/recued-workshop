@@ -1,7 +1,7 @@
 {
   "recipe_id": "edit-desk-entry",
   "chat_exposed": false,
-  "version": 1,
+  "version": 2,
   "ttl": 0,
   "metadata": {
     "name": "Edit a Customer Desk entry",
@@ -220,6 +220,18 @@
             "value": "Working"
           },
           {
+            "value": "Waiting for parts"
+          },
+          {
+            "value": "Waiting for customer"
+          },
+          {
+            "value": "Waiting for approval"
+          },
+          {
+            "value": "Return visit"
+          },
+          {
             "value": "Completed"
           },
           {
@@ -287,7 +299,7 @@
       "op": "recued-workshop.customer-desk.entry.update",
       "args": {
         "id": "{{config.id}}",
-        "expected_version": 1,
+        "expected_version": 2,
         "expected_revision": "{{config.seen}}",
         "set": {
           "client": "{{config.client}}",

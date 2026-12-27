@@ -1,10 +1,13 @@
 /** A staff register. Every request runs under the current person's key.
  * Changes from another screen only trigger a read. They never supply row data. */
+import { useZone, zone } from './register-clock.js';
+import { attention, changes, terms, touch } from './register-work.js';
+import { bulk, chooseZone, duplicates, vocabulary } from './register-tools.js';
 import { newTap } from '../fields.js';
 import { button, group, h, note, sheet } from '../ui.js';
-import { day, finished, join, prepare, record, selectRows, showDate, valuesOf } from './register-model.js';
+import { day, finished, join, overdue, prepare, record, selectRows, showDate, valuesOf } from './register-model.js';
 import { choose, edit, filter, line, newRecord, saveView, settings } from './register-editor.js';
-import { importRows } from './register-import.js';
+import { importRows, fieldImport, importHistory, exportSheet } from './register-import.js';
 import { profile, quiet, results, today, work } from './register-views.js';
 
 const primary = {
@@ -13,26 +16,32 @@ const primary = {
   service: ['Today', 'Contacts', 'Jobs', 'Dispatch'],
   field: ['Today', 'My jobs', 'Calendar', 'Map'],
 };
-const all = ['Today', 'Contacts', 'Activity', 'Calendar', 'Follow-ups', 'Jobs', 'My jobs', 'Dispatch', 'Sales', 'Map', 'Gallery', 'Reports'];
+const all = ['Today', 'Contacts', 'Activity', 'Calendar', 'Follow-ups', 'Jobs', 'My jobs', 'Dispatch', 'Sales', 'Map', 'Gallery', 'Reports', 'Needs attention', 'What changed'];
 const kinds = { Contacts: 'contact', Activity: 'log', 'Follow-ups': 'reminder', Jobs: 'job', Dispatch: 'job', Sales: 'sale' };
 const formats = (tab) => tab === 'Calendar' ? ['Week', 'Day', 'Month'] :
   ['Sales', 'Jobs', 'My jobs'].includes(tab) ? ['List', 'Board', 'Table'] :
     ['Activity', 'Contacts', 'Follow-ups'].includes(tab) ? ['List', 'Table'] : [];
 const menu = (d) => sheet('More', (close) => {
   const action = (title, run, options) => button(title, () => { close(); run(); }, options);
-  return h('div', {}, h('div', { class: 'rg-grid' }, d.tabs.map((tab) => action(tab, () => d.go({ tab }), { kind: tab === d.page.tab ? 'main' : 'plain' }))),
+  return h('div', {}, h('div', { class: 'rg-grid' }, d.tabs.map((tab) => action(terms(d.db, tab), () => d.go({ tab }), { kind: tab === d.page.tab ? 'main' : 'plain' }))),
     d.db.views.length > 0 && group('Saved views', d.db.views.map((v) => line(
       action(join(v.data.name, v.audience === 'office' && 'Shared'), () => d.go(v.data.page)),
       action(d.pin === v.id ? 'Unpin' : 'Pin', () => d.pinView(v.id), { kind: 'quiet' })))),
     !d.field && line(d.ctx.screen.settings && action('Custom fields', () => settings(d)),
       action('Import contacts', () => d.import(false)), action('Import activities', () => d.import(true))),
-    action('Refresh', d.load));
+    !d.field && line(
+      d.ctx.screen.settings && action('Import field settings', () => fieldImport(d)),
+      d.ctx.screen.settings && action('Business terms', () => vocabulary(d)),
+      d.ctx.screen.merge && action('Possible duplicates', () => duplicates(d)),
+      action('Import history', () => importHistory(d)), action('Export', () => exportSheet(d))),
+    line(action('Time zone', () => chooseZone(d)), action('Refresh', d.load)));
 });
 function list(d) {
   const { page, db } = d, { tab, filters } = page;
   const body = h('div', { class: 'rg-stack' }), count = h('span', { class: 'help' });
+  const selected = () => selectRows(db, page).filter((r) => tab !== 'Needs attention' || attention(r).length);
   const draw = () => {
-    const rows = selectRows(db, page);
+    const rows = selected();
     count.textContent = rows.length === 1 ? '1 record' : rows.length + ' records';
     body.replaceChildren(results(d, rows));
   };
@@ -45,7 +54,10 @@ function list(d) {
     fmt.length > 0 && choose(fmt, page.format, { 'aria-label': 'Display', onchange: change }),
     d.ctx.screen.saves && button('Save view', () => saveView(d), { kind: 'quiet' }), count,
     active && button('Reset', () => d.go({ ...page, filters: {} }), { kind: 'quiet' })),
-    filters.archived && quiet('Showing archived records only.'), body];
+    filters.archived && quiet('Showing archived records only.'),
+    !d.field && !filters.archived && ['Contacts', 'Activity', 'Sales', 'Jobs', 'Dispatch', 'Follow-ups'].includes(tab) &&
+      line(button(tab === 'Contacts' ? 'Edit categories' : 'Bulk edit', () => bulk(d, selected()), { kind: 'quiet' })),
+    body];
 }
 function team(d) {
   const log = d.history;
@@ -63,7 +75,7 @@ export function register(ctx) {
   const { app, screen } = ctx, field = screen.view === 'field';
   const el = h('div', { class: 'rg' }, quiet('Opening your work…'));
   const prefix = `register/${ctx.layoutId}/${app.me.id}/`;
-  const tabs = field ? [...primary.field, 'Follow-ups'] : [...all, ...screen.history ? ['Team history'] : []];
+  const tabs = field ? [...primary.field, 'Follow-ups', 'Needs attention', 'What changed'] : [...all, ...screen.history ? ['Team history'] : []];
   let stopped = false, changed, busy = false, pending = false, version = 0, last = '', timer;
   const previous = [];
   const d = { ctx, field, tabs, page: { tab: 'Today', filters: {} }, db: null, draft: null, pin: null };
@@ -93,14 +105,17 @@ export function register(ctx) {
   };
   d.change = async (row, patch) => {
     if (busy) return;
-    if (!row.kind && patch.archived && d.db.items.some((x) => x.client === row.id && !x.archived && !finished(x) && (x.kind !== 'log' || x.bell))) {
+    if (!row.kind && patch.archived && d.db.items.some((x) => x.client === row.id && !x.archived && !finished(x) && (x.kind !== 'log' || x.bell || x.data.awaiting))) {
       note('Finish or archive open work for this contact first.', 'danger'); return;
     }
     const args = { id: row.id, tap: newTap(), seen: row._record.revision };
     busy = true;
     try {
-      if (await d.write(field ? 'progress' : row.kind ? 'changes' : 'edits',
-        { ...args, ...field ? { state: patch.state } : valuesOf({ ...row, ...patch }) }, 'Update record')) await d.load();
+      const visit = field || (row.kind === 'job' && patch.state);
+      const ok = await d.write(visit ? 'progress' : row.kind ? 'changes' : 'edits',
+        { ...args, ...visit ? { state: patch.state } : valuesOf({ ...row, ...patch }) }, 'Update record');
+      if (ok) await d.load();
+      return ok;
     } finally { busy = false; }
   };
   d.go = (next, back = false) => {
@@ -132,10 +147,10 @@ export function register(ctx) {
     const from = previous.at(-1);
     const navButton = (label, run, current) => h('button', { type: 'button', onclick: run, 'aria-current': current ? 'page' : null }, label);
     const links = h('nav', { class: 'rg-tabs', 'aria-label': 'Workspace' },
-      nav.map((name) => navButton(name, () => d.go({ tab: name }), name === tab)),
+      nav.map((name) => navButton(terms(db, name), () => d.go({ tab: name }), name === tab)),
       navButton('More', () => menu(d), !nav.includes(tab)));
     const heading = id ? button('Back', () => d.go(previous.pop() ?? { tab }, true), { kind: 'quiet', icon: 'back', title: from?.tab }) :
-      h('div', {}, tab === 'Today' && quiet(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })), h('h2', {}, tab));
+      h('div', {}, tab === 'Today' && quiet(new Date().toLocaleDateString(undefined, { timeZone: zone(), weekday: 'long', month: 'long', day: 'numeric' })), h('h2', {}, terms(db, tab)));
     const kind = kinds[tab];
     const main = h('div', { class: 'row rg-heading' }, heading, h('span', { class: 'rg-grow' }),
       pinned && !id && button(pinned.data.name, () => d.go(pinned.data.page), { kind: 'quiet' }),
@@ -149,6 +164,11 @@ export function register(ctx) {
         work(d, field ? record(d.opened.item) : row, field ? d.opened : db);
     } else if (tab === 'Today') content = today(d);
     else if (tab === 'Team history') content = team(d);
+    else if (tab === 'What changed') content = group('Updates from colleagues',
+      quiet('Latest changes to your records since the last time this device opened the register.'),
+      d.updates.length ? d.updates.map(({ row, by, at, text }) => h('div', { class: 'rg-history' },
+        h('div', {}, by, ' · ', text, quiet(showDate(at))),
+        button(row.name || row.subject, () => d.open(row.id, !row.kind), { kind: 'quiet' }))) : quiet('You are up to date.'));
     else content = list(d);
     el.replaceChildren(links, h('div', { class: 'rg-content' }, main, d.stale && quiet('Could not refresh. Check your connection, then refresh.'),
       !field && d.draft && line(button('Resume draft', resume), button('Discard draft', () => { if (confirm('Discard this draft?')) void d.keep(null); }, { kind: 'quiet' })),
@@ -172,17 +192,25 @@ export function register(ctx) {
     const opened = field && id && data.items.some((x) => x.id === id) ? await ctx.look(screen.opensJob, { id }) : null;
     const history = tab === 'Team history' && screen.history ? await ctx.look(screen.history, {}) : null;
     if (round !== version || stopped) return;
-    const snapshot = JSON.stringify([data, opened, history, day()]);
+    // Only redraw an unchanged register when the day rolls over or another callback becomes overdue.
+    const now = Date.now();
+    const snapshot = JSON.stringify([data, opened, history, day(now), data.items.filter((row) => overdue(row, now)).length]);
     if (last === snapshot && !pending) return;
     pending = false; last = snapshot; d.stale = false;
-    d.db = prepare(data); d.opened = opened ?? false; d.history = history;
+    d.db = prepare(data);
+    useZone(d.db.zone);
+    const latest = [...d.db.clients.values(), ...d.db.items, ...d.db.notes, ...d.db.files].reduce((max, row) => Math.max(max, touch(row)), 0);
+    d.since ??= latest;
+    d.updates = changes(d.db, d.since);
+    if (!ctx.preview && app.store.lasting && !document.hidden) void store('seen', latest || 1);
+    d.opened = opened ?? false; d.history = history;
     render();
   };
   d.load = () => { pending = true; return load(); };
   d.refresh = () => { clearTimeout(changed); changed = setTimeout(load, 180); };
   const visible = () => { if (!document.hidden) d.refresh(); };
   const start = async () => {
-    [d.draft, d.pin] = await Promise.all([field ? null : stored('draft'), stored('pin')]);
+    [d.draft, d.pin, d.since] = await Promise.all([field ? null : stored('draft'), stored('pin'), stored('seen')]);
     if (stopped) return;
     if (ctx.preview) { el.inert = true; await load(); return; }
     document.addEventListener('visibilitychange', visible);

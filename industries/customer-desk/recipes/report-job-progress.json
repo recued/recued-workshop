@@ -1,11 +1,11 @@
 {
   "recipe_id": "report-job-progress",
   "chat_exposed": false,
-  "version": 1,
+  "version": 2,
   "ttl": 0,
   "metadata": {
     "name": "Update my job",
-    "description": "Use “Update my job” in Recued. Mark a job in progress or finished only when it is assigned to this person and the revision matches the one they saw.",
+    "description": "Use “Update my job” in Recued. Start, pause or complete work and save the visit history in the same transaction. A return visit keeps the original job open.",
     "author": "recued-workshop",
     "supported_platforms": [],
     "recipe_bundle": "recued-workshop/customer-desk",
@@ -39,6 +39,10 @@
       "label": "Stage",
       "options": [
         "Working",
+        "Waiting for parts",
+        "Waiting for customer",
+        "Waiting for approval",
+        "Return visit",
         "Completed"
       ]
     }
@@ -120,50 +124,94 @@
       "fail_reason": "Someone changed this record. Check the latest version before saving."
     },
     {
+      "id": "closed_0",
+      "guard": "{{step.before.record.state}} equal Completed",
+      "fail_reason": "This job has already closed."
+    },
+    {
+      "id": "closed_1",
+      "guard": "{{step.before.record.state}} equal Cancelled",
+      "fail_reason": "This job has already closed."
+    },
+    {
       "id": "valid_start",
       "transform": "all",
       "conditions": [
         "{{config.state}} equal Working",
-        "{{step.before.record.state}} not_equal Pending",
-        "{{step.before.record.state}} not_equal Scheduled"
+        "{{step.before.record.state}} equal Working"
       ],
       "fail_on": "{{step.valid_start}} equal true",
-      "fail_reason": "This job cannot be started now."
+      "fail_reason": "This visit is in progress."
     },
     {
       "id": "valid_finish",
       "transform": "all",
       "conditions": [
-        "{{config.state}} equal Completed",
+        "{{config.state}} not_equal Working",
         "{{step.before.record.state}} not_equal Working"
       ],
       "fail_on": "{{step.valid_finish}} equal true",
-      "fail_reason": "Start the job before completing it."
+      "fail_reason": "Start the visit first."
     },
     {
       "id": "valid_step",
       "transform": "all",
       "conditions": [
         "{{config.state}} not_equal Working",
+        "{{config.state}} not_equal Waiting for parts",
+        "{{config.state}} not_equal Waiting for customer",
+        "{{config.state}} not_equal Waiting for approval",
+        "{{config.state}} not_equal Return visit",
         "{{config.state}} not_equal Completed"
       ],
       "fail_on": "{{step.valid_step}} equal true",
-      "fail_reason": "Choose start or complete."
+      "fail_reason": "Choose a valid visit change."
+    },
+    {
+      "id": "commit",
+      "op": "recued-workshop.customer-desk.entry.batch",
+      "args": {
+        "ops": [
+          {
+            "entity": "entry",
+            "action": "update",
+            "args": {
+              "id": "{{config.id}}",
+              "expected_version": 2,
+              "expected_revision": "{{config.seen}}",
+              "set": {
+                "state": "{{config.state}}",
+                "changed_by": "{{step.person.record.name}}",
+                "changed_by_id": "{{step.person.record.id}}",
+                "last_tap": "{{config.tap}}"
+              }
+            }
+          },
+          {
+            "entity": "remark",
+            "action": "create",
+            "args": {
+              "id": "visit-{{config.tap}}",
+              "values": {
+                "entry": "{{config.id}}",
+                "message": "Visit · {{config.state}}",
+                "changed_by": "{{step.person.record.name}}",
+                "changed_by_id": "{{step.person.record.id}}",
+                "last_tap": "{{config.tap}}"
+              }
+            }
+          }
+        ]
+      }
     },
     {
       "id": "saved",
-      "op": "recued-workshop.customer-desk.entry.update",
-      "args": {
-        "id": "{{config.id}}",
-        "expected_version": 1,
-        "expected_revision": "{{config.seen}}",
-        "set": {
-          "state": "{{config.state}}",
-          "changed_by": "{{step.person.record.name}}",
-          "changed_by_id": "{{step.person.record.id}}",
-          "last_tap": "{{config.tap}}"
+      "transform": "merge",
+      "sources": [
+        {
+          "record": "{{step.commit.results.0.record}}"
         }
-      }
+      ]
     },
     {
       "id": "log",

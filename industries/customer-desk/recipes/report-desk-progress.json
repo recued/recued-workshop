@@ -1,0 +1,250 @@
+{
+  "recipe_id": "report-desk-progress",
+  "chat_exposed": false,
+  "version": 2,
+  "ttl": 0,
+  "metadata": {
+    "name": "Record visit progress",
+    "description": "Use “Record visit progress” in Recued. Start, pause or complete work and save the visit history in the same transaction. A return visit keeps the original job open.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/customer-desk",
+    "tags": [
+      "pack:customer-desk",
+      "shop",
+      "contacts",
+      "staff"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.customer-desk",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "id": {
+      "type": "string",
+      "label": "Record reference"
+    },
+    "tap": {
+      "type": "string",
+      "label": "Change reference"
+    },
+    "seen": {
+      "type": "number",
+      "label": "Revision displayed"
+    },
+    "state": {
+      "type": "enum",
+      "label": "Stage",
+      "options": [
+        "Working",
+        "Waiting for parts",
+        "Waiting for customer",
+        "Waiting for approval",
+        "Return visit",
+        "Completed"
+      ]
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Use your personal code for Customer Desk."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "before",
+      "op": "recued-workshop.customer-desk.entry.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.before.record}} is_null",
+      "fail_reason": "This record is no longer available."
+    },
+    {
+      "id": "job_only",
+      "guard": "{{step.before.record.kind}} not_equal job",
+      "fail_reason": "Choose a job in My jobs."
+    },
+    {
+      "id": "active",
+      "guard": "{{step.before.record.archived}} equal true",
+      "fail_reason": "This job has been archived."
+    },
+    {
+      "id": "has_tap",
+      "guard": "{{config.tap}} is_empty",
+      "fail_reason": "Open the record again before saving."
+    },
+    {
+      "id": "repeated",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "id": "{{config.id}}",
+          "already": true
+        }
+      ],
+      "skip_when": "{{step.before.record.last_tap}} not_equal {{config.tap}}",
+      "stop_when": "{{step.before.record.last_tap}} equal {{config.tap}}"
+    },
+    {
+      "id": "revision",
+      "guard": "{{step.before.record._record.revision}} not_equal {{config.seen}}",
+      "fail_reason": "Someone changed this record. Check the latest version before saving."
+    },
+    {
+      "id": "closed_0",
+      "guard": "{{step.before.record.state}} equal Completed",
+      "fail_reason": "This job has already closed."
+    },
+    {
+      "id": "closed_1",
+      "guard": "{{step.before.record.state}} equal Cancelled",
+      "fail_reason": "This job has already closed."
+    },
+    {
+      "id": "valid_start",
+      "transform": "all",
+      "conditions": [
+        "{{config.state}} equal Working",
+        "{{step.before.record.state}} equal Working"
+      ],
+      "fail_on": "{{step.valid_start}} equal true",
+      "fail_reason": "This visit is in progress."
+    },
+    {
+      "id": "valid_finish",
+      "transform": "all",
+      "conditions": [
+        "{{config.state}} not_equal Working",
+        "{{step.before.record.state}} not_equal Working"
+      ],
+      "fail_on": "{{step.valid_finish}} equal true",
+      "fail_reason": "Start the visit first."
+    },
+    {
+      "id": "valid_step",
+      "transform": "all",
+      "conditions": [
+        "{{config.state}} not_equal Working",
+        "{{config.state}} not_equal Waiting for parts",
+        "{{config.state}} not_equal Waiting for customer",
+        "{{config.state}} not_equal Waiting for approval",
+        "{{config.state}} not_equal Return visit",
+        "{{config.state}} not_equal Completed"
+      ],
+      "fail_on": "{{step.valid_step}} equal true",
+      "fail_reason": "Choose a valid visit change."
+    },
+    {
+      "id": "commit",
+      "op": "recued-workshop.customer-desk.entry.batch",
+      "args": {
+        "ops": [
+          {
+            "entity": "entry",
+            "action": "update",
+            "args": {
+              "id": "{{config.id}}",
+              "expected_version": 2,
+              "expected_revision": "{{config.seen}}",
+              "set": {
+                "state": "{{config.state}}",
+                "changed_by": "{{step.person.record.name}}",
+                "changed_by_id": "{{step.person.record.id}}",
+                "last_tap": "{{config.tap}}"
+              }
+            }
+          },
+          {
+            "entity": "remark",
+            "action": "create",
+            "args": {
+              "id": "visit-{{config.tap}}",
+              "values": {
+                "entry": "{{config.id}}",
+                "message": "Visit · {{config.state}}",
+                "changed_by": "{{step.person.record.name}}",
+                "changed_by_id": "{{step.person.record.id}}",
+                "last_tap": "{{config.tap}}"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "saved",
+      "transform": "merge",
+      "sources": [
+        {
+          "record": "{{step.commit.results.0.record}}"
+        }
+      ]
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "desk-entry-{{step.saved.record.id}}-{{step.saved.record._record.revision}}",
+        "values": {
+          "who": "{{step.saved.record.changed_by}}",
+          "person_id": "{{step.saved.record.changed_by_id}}",
+          "industry": "customer-desk",
+          "thing": "{{step.saved.record.id}}",
+          "title": "Customer Desk",
+          "what": "Job · {{config.state}}"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "id": "{{step.saved.record.id}}",
+          "revision": "{{step.saved.record._record.revision}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.repeated"
+      },
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

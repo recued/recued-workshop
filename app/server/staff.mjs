@@ -1,4 +1,6 @@
 /** What a phone, a desk or a wall screen can ask of this app. Every tap runs with the key of the person who made it. */
+import { pipeline } from 'node:stream/promises';
+import { csv, tables, workbook } from './register-export.mjs';
 import QRCode from 'qrcode';
 import { albumArgs, removeReference, staffAlbum } from './albums.mjs';
 import { bookedIn } from './book.mjs';
@@ -95,6 +97,20 @@ export const makeStaff = ({ toolsFor, shop, door, pictures, scans, matches, secr
 
     /** The shop's words and look, for the pages where nobody is signed in. There is nothing about the shop's work in them. */
     'GET /api/look': async (req, res) => json(res, 200, { ok: true, ...shop.plain() }),
+    'POST /api/register/export': async (req, res) => {
+      const me = await whoIs(req, res); if (!me) return;
+      const { layout, sheet } = await jsonOf(req);
+      const screen = layoutOf(me.person, layout).screens.find((s) => s.block === 'register' && s.view === 'office');
+      if (!screen) throw new Refused(403, { why: 'off' });
+      const read = await run(me.person, screen.from, {}, OPENED);
+      if (!read.ok || !Array.isArray(read.answer?.clients)) throw new Refused(409, { why: 'busy' });
+      const sheets = tables({ ...read.answer, people: (config.people ?? []).map((p) => ({ id: p.contract_id, name: p.name })) });
+      if (sheet !== 'all' && !Object.hasOwn(sheets, sheet)) throw new Refused(400, { why: 'page' });
+      const type = sheet === 'all' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/csv; charset=utf-8';
+      res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store', 'content-disposition': 'attachment' });
+      if (sheet === 'all') return pipeline(workbook(sheets), res);
+      res.end(csv(sheets[sheet]));
+    },
     'GET /api/me': async (req, res) => {
       const me = await whoIs(req, res); if (me === null) return;
       const layouts = shop.layoutsFor(me.person).map((one) => {

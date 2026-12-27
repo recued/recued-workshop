@@ -60,6 +60,17 @@ it('an office call becomes an assigned job, with live notes, evidence and a hand
     await link.waitFor();
     const url = await link.evaluate((el) => el.href);
     assert.equal((await worker.request.get(url)).status(), 200);
+    await click(worker, 'Pause or return');
+    await click(worker, 'Waiting for parts');
+    await page.getByText('Waiting for parts', { exact: true }).waitFor();
+    await click(page, 'Today');
+    await click(page, 'Needs attention · 1');
+    await page.getByText('Change filter', { exact: true }).waitFor();
+    await click(page, 'Today');
+    await click(page, 'What changed · 1');
+    await page.getByText(/Alex · .*Waiting for parts/).waitFor();
+    await click(page, 'Change filter');
+    await click(worker, 'Resume job');
     await click(worker, 'Complete job');
     await page.getByText('Completed', { exact: true }).waitFor();
     await click(page, 'Edit job');
@@ -122,6 +133,113 @@ it('an office call becomes an assigned job, with live notes, evidence and a hand
     assert.deepEqual([...desk.problems, ...phone.problems], []);
   } catch (error) {
     for (const device of [desk, phone]) if (device.page) console.error(device.problems, (await device.page.textContent('body')).slice(-640));
+    throw error;
+  } finally {
+    await Promise.all([desk.end(), phone.end()]);
+    await shop.stop();
+  }
+});
+
+it('brings in a customer and field names, schedules repeat site visits and checks the migration from the office', { timeout: 210_000 }, async () => {
+  const people = { Lee: kit.jobs[0].recipes, Sam: kit.jobs[2].recipes, Board: kit.keys.screens };
+  const shop = await startShop({ packs: ['shop-app', kit.pack.slug], people });
+  const desk = makeDevice({ size: 'desk' }), phone = makeDevice();
+  try {
+    const { floor } = shop;
+    for (const name of Object.keys(people)) await floor.allowAhead(name);
+    shop.config.people = ['Lee', 'Sam'].map((name, i) => ({ name, job: i ? 'field' : 'manager', contract_id: floor.people[name].contract_id }));
+    shop.config.startPlan = { preset: 'service' };
+    const page = await signIn(desk, shop.staff, floor.people.Lee.key, { name: 'Lee' });
+    const worker = await signIn(phone, shop.staff, floor.people.Sam.key, { name: 'Sam' });
+    const dialog = page.locator('dialog[open]').last();
+    const more = async (name) => { await click(page, 'More'); await click(dialog, name); };
+    const upload = async (name, text, submit) => {
+      await more(name);
+      await dialog.locator('input[type=file]').setInputFiles({ name: 'legacy.csv', mimeType: 'text/csv', buffer: Buffer.from(text) });
+      await click(dialog, submit);
+      await page.locator('dialog').waitFor({ state: 'detached' });
+    };
+    await more('Time zone');
+    await label(dialog, 'Display times in').selectOption('America/Toronto');
+    await click(dialog, 'Save time zone');
+    await more('Business terms');
+    await label(dialog, 'Dispatch').fill('Daily route');
+    await label(dialog, 'Extra activity types, one per line').fill('Maintenance request');
+    await click(dialog, 'Add stage');
+    await label(dialog, 'Stage name').fill('Booked inspection');
+    await label(dialog, 'Counts as').selectOption('Scheduled');
+    await click(dialog, 'Save business terms');
+    await page.getByRole('button', { name: 'Daily route', exact: true }).waitFor();
+    await upload('Import field settings', 's1,sn1,s2,sn2\n1,Filter size,0,Old code', 'Apply field settings');
+    await upload('Import contacts', 'Source,UserID,SyncID,Name\nlegacy,09,a1,Jo Smith\nlegacy,09,a2,Extra', 'Import rows');
+    await click(page, 'Contacts');
+    await page.getByText('Jo Smith', { exact: true }).click();
+    await click(page, 'Add location');
+    await label(page, 'Location name').fill('West office');
+    await label(page, 'Service address').fill('15 Example Road');
+    await click(page, 'Add equipment');
+    await label(page, 'Equipment name').fill('Boiler');
+    await click(page, 'Save location');
+    await page.locator('summary', { hasText: 'West office' }).click();
+    await click(page, 'Schedule service');
+    assert.equal(await label(page, 'Visit address').inputValue(), '15 Example Road');
+    assert.equal(await label(page, 'Equipment').locator('option:checked').innerText(), 'Boiler');
+    await label(page, 'Summary').fill('Quarterly inspection');
+    await label(page, 'Scheduled for').fill('2030-01-31T09:00');
+    await label(page, 'Stage').selectOption({ label: 'Booked inspection · Scheduled' });
+    await label(page, 'Assigned to').selectOption({ label: 'Sam' });
+    await label(page, 'Filter size').fill('10');
+    assert.equal(await label(page, 'Old code').count(), 0);
+    await label(page, 'Repeat').selectOption('monthly');
+    page.once('dialog', (prompt) => prompt.accept());
+    await click(page, 'Save job');
+    await page.getByText('Booked inspection', { exact: true }).waitFor();
+    await click(page, 'View series');
+    await page.getByText('3 records', { exact: true }).waitFor();
+    await click(page, 'Bulk edit');
+    await dialog.getByLabel('Select all shown').check();
+    await label(dialog, 'Assign to').selectOption({ label: 'Lee' });
+    page.once('dialog', (prompt) => prompt.accept());
+    await click(dialog, 'Apply changes');
+    await page.locator('dialog').waitFor({ state: 'detached' });
+    await more('Import history');
+    await dialog.getByText(/1 protected/).waitFor();
+    page.once('dialog', (prompt) => prompt.accept());
+    await click(dialog, 'Undo import');
+    await page.locator('dialog').waitFor({ state: 'detached' });
+    await click(page, 'Contacts');
+    await page.getByText('1 record', { exact: true }).waitFor();
+    await page.getByText('Jo Smith', { exact: true }).waitFor();
+
+    // A corrected copy can be imported after undo. Its original key must still work after a merge.
+    await upload('Import contacts', 'Source,UserID,SyncID,Name,Mobile\nlegacy,09,a2,Jo Smith,555-0100', 'Import rows');
+    await more('Possible duplicates');
+    const first = await dialog.getByText(/Jo Smith.*a[12]/).first().textContent();
+    await click(dialog, first.includes('a1') ? 'Keep first' : 'Keep second');
+    await click(dialog, 'Merge contacts');
+    await page.getByRole('button', { name: 'Edit contact' }).waitFor();
+    await page.getByText('Call 555-0100', { exact: true }).waitFor();
+    await more('Import activities');
+    await dialog.getByLabel('Times without an offset are UTC in this file').check();
+    await dialog.locator('input[type=file]').setInputFiles({ name: 'calls.csv', mimeType: 'text/csv',
+      buffer: Buffer.from('Source,UserID,SyncID,ClientID,Description,Date,s1\nlegacy,09,c1,a2,Original call,2026-07-15 16:00:00,M10') });
+    await click(dialog, 'Import rows');
+    await page.locator('dialog').waitFor({ state: 'detached' });
+    await page.getByText('Original call', { exact: true }).click();
+    await page.getByText('M10', { exact: true }).waitFor();
+    await click(page, 'Edit activity');
+    assert.equal(await label(dialog, 'Date and time').inputValue(), '2026-07-15T12:00');
+    await click(dialog, 'Save changes');
+    await page.locator('dialog').waitFor({ state: 'detached' });
+    await more('Export');
+    const [file] = await Promise.all([page.waitForEvent('download'), click(dialog, 'Download')]);
+    assert.equal(file.suggestedFilename(), 'register.xlsx');
+    assert.equal(await file.failure(), null);
+    const refused = await worker.request.post(shop.staff + '/api/register/export', { headers: { origin: shop.staff }, data: { layout: 'customer-desk', sheet: 'all' } });
+    assert.equal(refused.status(), 403);
+    assert.deepEqual([...desk.problems, ...phone.problems], []);
+  } catch (error) {
+    if (desk.page) console.error(desk.problems, (await desk.page.textContent('body')).slice(-900));
     throw error;
   } finally {
     await Promise.all([desk.end(), phone.end()]);

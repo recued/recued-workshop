@@ -217,12 +217,14 @@ as the reference layout. The register uses its own data contract and expects the
 
 - Office reads include `clients`, `items`, `files`, `notes`, `preferences`, `mine`, `shared` and `who`. The server adds
   the selected setup preset and staff names and IDs. `creates` and `edits` write contacts. `adds` and `changes`
-  write linked work. A manager uses `settings` and `history`.
+  write linked work. A manager uses `settings` for shared choices, `merge` to combine a reviewed pair of contacts
+  and `history` for the team log. The export route reads the office screen again with the caller’s key.
 - Field reads return only the caller's jobs, their saved views, the shared field settings and their ID.
-  `opensJob` checks assignment before returning the contact details for a job. `progress` changes its stage.
-- Both views use `saves`, `notes`, `attach` and `download`. Use a separate permission check for each view.
+  `opensJob` checks assignment before returning the contact details for a job.
+- Both views use `progress` to save a visit stage and a dated note together. They also use `saves`, `notes`,
+  `attach` and `download`. Use a separate permission check for each view.
   The file handler checks the download recipe for every original and thumbnail. Field recipes check the caller
-  and current job on every request. A saved view stores filters and display preferences only.
+  and current job on every request. Personal bookmarks store views or the staff member’s time zone.
 
 ### Albums and private links
 
