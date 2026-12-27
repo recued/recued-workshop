@@ -38,7 +38,7 @@ const local = (req) => /^(::1$|127\.|::ffff:127\.)/.test(req.socket.remoteAddres
 /** A page under Recued's path has no origin of its own in the browser. Only a proxy on this computer can say it came that way. */
 const fromPath = (req) => local(req) && req.headers.origin === 'null' && [undefined, 'cross-site'].includes(req.headers['sec-fetch-site']) && /^\/reception\/[a-z][a-z0-9-]{0,39}$/.test(req.headers['x-forwarded-prefix']);
 
-export const makeCustomer = ({ shop, door, pictures, secrets, config, files, waiting, now = Date.now }) => {
+export const makeCustomer = ({ shop, door, pictures, scans, secrets, config, files, waiting, now = Date.now }) => {
   /** What each link showed last, so its pictures need no further question to Recued. */
   const opened = new Map();
   const calls = limits(60, 600, now), pictureCalls = limits(400, 4000, now), guesses = makeLimit(60, now), changes = makeLimit(20, now, 3_600_000);
@@ -58,7 +58,7 @@ export const makeCustomer = ({ shop, door, pictures, secrets, config, files, wai
     return screen === undefined ? { why: 'refused', layout } : { id, layout, screen, tools: read.person.tools };
   };
   const waits = makeWaits({ file: waiting, follow: (ref) => door.follow(config.page_key, ref, OPENED), over: (of, one) => { if (of === 'book' || of === 'change') book.changed(one.layout); shop.refresh(); } });
-  const albums = customerAlbums({ shop, door, pictures, secrets, config, files, screenIn, from, calls, guesses, now });
+  const albums = customerAlbums({ shop, door, pictures, scans, secrets, config, files, screenIn, from, calls, guesses, now });
   const book = makeBook({ shop, door, secrets, config, files, screenIn, refusal, told, from, may, waits, now });
   const pageOf = async (link, id) => ({ ...await screenIn(id, 'offer'), link, hash: hashOf(link) });
   const read = (page, recipe, args = {}) => door.run(config.page_key, page.tools.get(recipe), { ...args, link: page.hash }, OPENED);

@@ -298,6 +298,14 @@
                     "pii": "content"
                   },
                   {
+                    "maps_to": "dismissed",
+                    "field_path": "s5",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "picture.get",
+                    "pii": "external_id"
+                  },
+                  {
                     "maps_to": "changed_by",
                     "field_path": "s8",
                     "type": "string",
@@ -868,6 +876,12 @@
     {
       "type": "recipe",
       "slug": "review-event-photo",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "dismiss-event-match",
       "version": 1,
       "visible": true
     },

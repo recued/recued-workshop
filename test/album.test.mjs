@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { collection } from '../app/page/blocks/collection.js';
+import { collection, guestSection } from '../app/page/blocks/collection.js';
 
 const people = [{ id: 'a', name: 'Jo' }, { id: 'b', name: 'Jo' }, { id: 'c', name: 'Lee' }];
 const photo = { id: 'shot', suggestion: 'a', state: 'new', updated: 20, seen: 0 };
@@ -18,6 +18,24 @@ it('a rescan never puts a corrected name or a deliberately cleared caption back 
   const blocked = collection({ people, pictures: [{ ...approved, blocked: true }] }, scan);
   assert.deepEqual(blocked.people.map((p) => p.preview), ['', '', '']);
   assert.equal(blocked.shots[0].state, 'held');
+});
+
+it('only one strong, unambiguous face can join a guest selection, even after rejecting another name', () => {
+  const a = { box: [0.25, 0.25, 0.3, 0.4], people: ['a'], check: false };
+  const b = { ...a, people: ['b'] };
+  const scanned = (faces, matches = ['a'], dismissed = '') => collection({ people, pictures: [{ ...photo, dismissed }],
+    scan: JSON.stringify({ matches: { shot: matches }, regions: { shot: faces } }) }, scan);
+  const section = (...args) => guestSection(scanned(...args).shots[0], 'a');
+  assert.equal(section([a]), 'portrait');
+  assert.equal(section([{ ...a, check: true }]), 'check');
+  assert.equal(section(undefined), 'check');
+  assert.equal(section([a, { ...b, people: [] }]), 'group');
+  assert.equal(section([{ ...a, people: ['a', 'b'] }], ['a', 'b'], '|b|'), 'check');
+  const group = scanned([a, b], ['a', 'b'], '|a|');
+  assert.deepEqual(group.shots[0].names, ['b']);
+  assert.equal(guestSection(group.shots[0], 'b'), 'group');
+  assert.equal(group.roster.get('a').pending.length, 0);
+  assert.equal(group.roster.get('b').pending.length, 1);
 });
 
 it('a new shot resolves an import reminder, while a retake needs a new approval', () => {

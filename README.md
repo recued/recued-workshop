@@ -241,7 +241,9 @@ are deleted 90 days after the thing has left the board and photos are kept; the 
 
 **Event Photos** keeps each event in a separate folder. New imports retain a full-resolution JPEG for delivery
 alongside smaller working copies. Imports and guest check-ins need a connection to Workshop. The optional
-[local face scanner](industries/event-photos#local-face-matching) uses Python on the Workshop computer.
+[local face scanner](industries/event-photos#local-face-matching) checks consenting guests' selfies and matches
+camera batches using Python on the Workshop computer. Staff can [review by guest](industries/event-photos#review-by-guest),
+approve selected portraits together and check group photos individually.
 No AI service or model API key is needed. See [Event Photos](industries/event-photos) for setup and consent.
 
 ## Change how it looks

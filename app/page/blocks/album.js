@@ -2,7 +2,8 @@
  *  the tools on its own screen. Reads stay in memory and never enter the offline store. */
 import { newTap } from '../fields.js';
 import { button, copyText, h, icon, note, sheet, working } from '../ui.js';
-import { collection } from './collection.js';
+import { collection, guestSection } from './collection.js';
+import { guestReview, highlighted } from './guest-review.js';
 
 const selected = new WeakMap();
 const row = (...children) => h('div', { class: 'row' }, children);
@@ -35,12 +36,13 @@ export const album = (ctx) => {
   const canScan = screen.records && screen.scans && screen.savesScan;
   const reviewTab = layout.screens.find((one) => one.block === 'album' && one.view === 'review');
   let job, watching, report;
+  let byGuest = false, approving = false, guestState = { picks: new Set() };
   let current, data, timer, left = false, started = false, generation = 0, filter = '', query = '', last = '', uploading = false;
   const api = (options) => `/api/album?${new URLSearchParams({ layout: layoutId, album: current.id, ...options })}`;
   const file = (id, small = true, part = 'photos') => api({ part, file: id, ...(small ? { small: '1' } : {}) });
   const portrait = (p) => p.reference && !draft ? h('img', { class: 'album-avatar', src: file(p.id, true, 'people'), alt: '', loading: 'lazy' }) : h('span', { class: 'album-avatar' }, initials(p.name));
   const img = (shot, small = true) => draft ? icon('picture') : h('img', { src: file(shot.id, small), alt: shot.caption || 'Photo', loading: small ? 'lazy' : 'eager' });
-  const show = (shot) => sheet('Full picture', () => h('div', { class: 'album-full' }, img(shot, false), shot.caption && help(shot.caption)), { wide: true });
+  const show = (shot, focus) => sheet('Full picture', () => h('div', { class: 'album-full' }, highlighted(img(shot, false), shot, focus), shot.caption && help(shot.caption)), { wide: true });
   const contactSheet = (shots, click) => h('div', { class: 'album-grid' }, shots.map((shot, index) =>
     h('button', { type: 'button', class: 'album-tile', 'aria-label': `Photo ${index + 1} · ${status[shot.state][0]}`, onclick: () => click(shot) }, img(shot),
       h('span', { class: 'album-legend' }, reviewing && chip(...status[shot.state]), h('span', {}, reviewing ? shot.names.map((id) => data.roster.get(id).name).join(', ') || 'Choose people' : shot.caption),
@@ -58,6 +60,7 @@ export const album = (ctx) => {
     const tap = newTap(), args = { ...(current ? { album: current.id } : {}), tap, ...values };
     const result = await ctx.tap({ recipe, args, what });
     if (result.done) {
+      guestState.report = '';
       if (recipe === screen.creates) { selected.set(layout, tap); filter = ''; query = ''; }
       close?.();
     }
@@ -65,6 +68,32 @@ export const album = (ctx) => {
     return result.done;
   };
   const edit = (item) => ({ id: item.id, seen: item.seen });
+  // Keep each decision in the existing review recipe, with the photo and scan revisions
+  // the reviewer saw. A refusal or an unconfirmed write stops the remaining decisions.
+  const approvePortraits = async (p, shots, control) => {
+    if (draft) { note(say('draft')); return; }
+    if (left || approving || !shots.length) return;
+    approving = true; el.inert = true; generation++; clearTimeout(timer);
+    const event = current;
+    let done = 0;
+    try {
+      for (const shot of shots) {
+        if (left || event !== current || guestSection(shot, p.id) !== 'portrait') break;
+        control.querySelector('span').textContent = `Approving ${done + 1} of ${shots.length}…`;
+        const args = { album: event.id, ...edit(shot), scan_seen: event.seen, tap: newTap(), caption: shot.caption, approve: true, recipients: [p.id] };
+        const result = await ctx.tap({ recipe: screen.reviews, args, what: 'Review photo' });
+        if (!result.done) break;
+        done++;
+      }
+    } finally {
+      guestState.picks.clear();
+      guestState.problem = done !== shots.length;
+      guestState.report = guestState.problem ? `Confirmed ${done} of ${photos(shots.length)} for ${p.name}. Check the remaining photos before trying again.`
+        : `Approved ${photos(done)} for ${p.name}.`;
+      approving = false; el.inert = false;
+      if (!left) await load(true);
+    }
+  };
   const addAlbum = () => sheet(words.create, (close) => {
     const title = input({ placeholder: words.example, required: true, maxlength: 96, autofocus: true });
     return h('div', {}, field(words.title, title), primary('Start', () => title.reportValidity() && title.value.trim() && save(screen.creates, { title: title.value.trim() }, close, words.create), 'plus'));
@@ -82,11 +111,11 @@ export const album = (ctx) => {
     const got = await request('folders'); if (!got) return;
     void sheet('Scan folders', () => h('div', {}, help(words.scan), got.paths.map((path, i) => field(i ? 'Known faces' : 'Event folder', input({ value: path, readonly: true, onclick: (e) => e.target.select() })))));
   };
-  const mark = (person) => sheet(person.name, (close) => {
+  const mark = (person, retakeOnly = false) => sheet(person.name, (close) => {
     const reason = input({ maxlength: 120, value: person.status === 'again' ? person.notice : '', placeholder: 'Eyes closed, group only…', required: true });
     const record = (notice) => save(screen.changes, { ...edit(person), notice }, close, 'Shot list');
     return h('div', {}, person.reference && h('img', { class: 'album-reference', src: file(person.id, false, 'people'), alt: person.name }),
-      primary('Taken · awaiting import', () => record('taken'), 'camera'), field('Why another shot?', reason),
+      !retakeOnly && primary('Taken · awaiting import', () => record('taken'), 'camera'), field('Why another shot?', reason),
       row(action('Request retake', () => reason.reportValidity() && record(reason.value.trim())), person.notice && action('Clear note', () => record(''))));
   });
   const take = async (person, folder = false, attached = false) => {
@@ -191,9 +220,9 @@ export const album = (ctx) => {
         `Last scan · ${result.total === 1 ? (result.matched ? '1 photo matched' : 'No match in 1 photo') : `${result.matched} of ${photos(result.total)} matched`}`,
         result.unscanned > 0 && ` · ${result.unscanned} still to scan`));
   };
-  const review = (shot) => shot.blocked ? sheet('On hold', () => help('Someone in this picture has withdrawn. It is no longer available to share.')) : sheet('Review photo', (close) => {
+  const review = (shot, focus) => shot.blocked ? sheet('On hold', () => help('Someone in this picture has withdrawn. It is no longer available to share.')) : sheet('Review photo', (close) => {
     const caption = h('textarea', { rows: 2, maxlength: 600, value: shot.caption });
-    const suggested = new Set(shot.state === 'new' ? shot.names.filter((id) => id !== shot.suggestion) : []);
+    const suggested = new Set(shot.state === 'new' ? shot.names.filter((id) => focus || id !== shot.suggestion) : []);
     const chosen = new Set(shot.names.filter((id) => !suggested.has(id))), list = h('div', { class: 'album-choices' }), count = h('strong');
     const priority = (p) => chosen.has(p.id) ? 2 : suggested.has(p.id) ? 1 : 0;
     const find = search('Find a person', () => choices());
@@ -212,11 +241,12 @@ export const album = (ctx) => {
     choices();
     const decide = (approve) => {
       if (approve && chosen.size === 0) { note('Select the people who may receive this picture.', 'danger'); return; }
-      return save(screen.reviews, { ...edit(shot), caption: caption.value.trim(), recipients: [...chosen], approve }, close, 'Review photo');
+      return save(screen.reviews, { ...edit(shot), ...(screen.dismisses && { scan_seen: current.seen }), caption: caption.value.trim(), recipients: [...chosen], approve }, close, 'Review photo');
     };
     return h('div', { class: 'album-inspect' },
-      h('button', { type: 'button', class: 'album-focus', 'aria-label': 'See full picture', onclick: () => show(shot) }, img(shot, false)),
-      h('div', { class: 'album-panel' }, row(chip(...status[shot.state]), count, shot.warning && chip(shot.warning, 'warning')), help('Check every name. Only select people who may receive the whole picture. Hold it if you are unsure.'),
+      h('button', { type: 'button', class: 'album-focus', 'aria-label': 'See full picture', onclick: () => show(shot, focus) }, highlighted(img(shot, false), shot, focus)),
+      h('div', { class: 'album-panel' }, focus && h('strong', {}, `Checking ${data.roster.get(focus).name}`),
+        row(chip(...status[shot.state]), count, shot.warning && chip(shot.warning, 'warning')), help('Check every name. Only select people who may receive the whole picture. Hold it if you are unsure.'),
         find, list, field('Caption', caption), row(primary('Approve', () => decide(true), 'check'), action('Hold', () => decide(false)))));
   }, { wide: true });
   const details = (p) => sheet(p.name, (close) => {
@@ -267,6 +297,21 @@ export const album = (ctx) => {
       h('p', { class: 'help' }, `${data.people.length} checked in · ${photos(data.shots.length)}`,
         screen.suggests && (data.latest ? ` · Latest match ${new Date(data.latest).toLocaleString()}` : ' · No scan results'))),
       row(create, action('Refresh', () => load(true), { kind: 'quiet' })));
+    const changeMode = (guest, unmatched = false) => {
+      byGuest = guest; guestState.picks.clear(); guestState.report = ''; filter = unmatched ? 'unmatched' : '';
+      render(albums, failed);
+    };
+    const mode = (label, guest) => h('button', { type: 'button', 'aria-pressed': String(guest === byGuest), onclick: () => changeMode(guest) }, label);
+    const modes = reviewing && h('div', { class: 'guest-modes', role: 'group', 'aria-label': 'Review order' }, mode('By photo', false), mode('By guest', true));
+    const warning = failed ? [h('p', { class: 'banner warning' }, 'Suggestions unavailable. Check the scan in Recued.')] : [];
+    if (reviewing && byGuest) {
+      el.replaceChildren(head, modes, ...warning, guestReview({
+        data, state: guestState, portrait, img, inspect: review, approve: approvePortraits,
+        reject: screen.dismisses && ((p, shot) => save(screen.dismisses, { ...edit(shot), guest: p.id, scan_seen: current.seen }, null, 'Reject match')),
+        retake: screen.changes && ((p) => mark(p, true)), byPhoto: () => changeMode(false, true),
+      }));
+      return;
+    }
     const controls = row(
       screen.registers && current.open && action('Add person', register, { icon: 'plus' }),
       screen.creates && current.open && action(words.join, invite, { icon: 'share' }),
@@ -281,7 +326,8 @@ export const album = (ctx) => {
     const find = search('Search people', () => { query = find.value; paint(); });
     find.value = query;
     const paint = () => {
-      const visible = rows.filter((p) => (!filter || filter === state(p)) && (reviewing || p.name.toLowerCase().includes(query.trim().toLowerCase())));
+      const visible = rows.filter((p) => (filter === 'unmatched' ? p.state === 'new' && !p.names.length : !filter || filter === state(p))
+        && (reviewing || p.name.toLowerCase().includes(query.trim().toLowerCase())));
       const sections = groups.flatMap((key) => {
         const items = visible.filter((p) => state(p) === key);
         if (items.length === 0) return [];
@@ -297,7 +343,9 @@ export const album = (ctx) => {
         }))];
       });
       const empty = filter || query ? 'No results here.' : reviewing ? 'Photos will appear here after import.' : 'Check people in to start the list.';
-      body.replaceChildren(...(sections.length ? sections : [h('div', { class: 'album-empty' }, icon('picture'), help(empty))]));
+      body.replaceChildren(
+        ...(filter === 'unmatched' ? [button('Showing unmatched photos · Show all', () => changeMode(false), { kind: 'quiet' })] : []),
+        ...(sections.length ? sections : [h('div', { class: 'album-empty' }, icon('picture'), help(empty))]));
     };
     const totals = () => info.replaceChildren(...groups.map((key) => {
       const [name, tone] = status[key], count = rows.filter((p) => state(p) === key).length;
@@ -306,11 +354,11 @@ export const album = (ctx) => {
     paint(); totals();
     const tools = h('div', { class: 'album-tools' }, screen.records && primary('Add photos', () => take(), 'camera'), !reviewing && rows.length > 0 && find);
     const hint = reviewing ? 'Open a picture to check its names and caption.' : sharing ? 'Preview a person’s pictures before sharing their private link.' : 'Tap a name to mark a shot taken or request a retake.';
-    el.replaceChildren(head, info, ...(screen.records ? [batchTools()] : []), ...(controls.childElementCount ? [controls] : []), ...(failed ? [h('p', { class: 'banner warning' }, 'Suggestions unavailable. Check the scan in Recued.')] : []),
+    el.replaceChildren(head, ...(reviewing ? [modes] : []), info, ...(screen.records ? [batchTools()] : []), ...(controls.childElementCount ? [controls] : []), ...warning,
       ...(tools.childElementCount ? [tools] : []), help(hint), body);
   };
   const load = async (force = false) => {
-    if (left || uploading) return;
+    if (left || uploading || approving) return;
     const turn = ++generation;
     clearTimeout(timer);
     try {
@@ -329,7 +377,8 @@ export const album = (ctx) => {
       if (left || turn !== generation || uploading || (!force && document.querySelector('dialog[open]'))) return;
       const version = JSON.stringify([albums, choice, got, scan, state?.stage, state?.attached]);
       if (last === version && !force) return;
-      if (current?.id !== choice?.id) { job = null; report = ''; }
+      if (current?.id !== choice?.id) { job = null; report = ''; guestState = { picks: new Set() }; }
+      if (current?.seen !== got?.seen) guestState.picks.clear();
       if (state?.ok) job = state;
       current = choice && { ...choice, seen: got.seen, open: got.open };
       if (current) selected.set(layout, current.id);

@@ -1,17 +1,30 @@
 /** Run one local face_recognition job at a time. The CLI sees only ids in this event's
  *  snapshot, never a path from a browser. Only suggestions go back into Records. */
 import { spawn } from 'node:child_process';
-import { constants, existsSync } from 'node:fs';
+import { constants, existsSync, realpathSync } from 'node:fs';
 import { copyFile, link, mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
-import { isAbsolute, join } from 'node:path';
+import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { isId } from './pictures.mjs';
 import { makeCameraFolder } from './camera-folder.mjs';
 import { hashOf } from './secrets.mjs';
+import { makeSelfieChecks } from './selfies.mjs';
 
 const error = (say) => ({ ok: false, why: 'scan', say });
 const setup = 'Run npm run setup:faces on the Workshop computer or set WORKSHOP_FACE_RECOGNITION to the face_recognition executable, then restart Workshop.';
 const local = join(import.meta.dirname, '../../.venv-faces', process.platform === 'win32' ? 'Scripts/face_recognition.exe' : 'bin/face_recognition');
+const script = join(import.meta.dirname, 'faces.py');
+// A virtual environment gives us the library behind the command, including face
+// locations. A standalone command still works with the original per-photo review.
+const interpreter = (command) => {
+  const windows = process.platform === 'win32';
+  const exe = command || (existsSync(local) ? local : (process.env.PATH || '').split(delimiter)
+    .filter(isAbsolute).map((dir) => join(dir, windows ? 'face_recognition.exe' : 'face_recognition')).find(existsSync));
+  if (!exe || !isAbsolute(exe) || !existsSync(exe)) return undefined;
+  const bin = dirname(realpathSync(exe)), python = join(bin, windows ? 'python.exe' : 'python');
+  if (existsSync(join(bin, '../pyvenv.cfg')) && existsSync(python)) return python;
+  return undefined;
+};
 const retry = 'The local scan did not finish. Check the pictures and the Python face_recognition installation, then try again.';
 const incomplete = 'The scanner missed files or returned unreadable results. No suggestions were replaced.';
 
@@ -67,7 +80,37 @@ const stage = async (root, scratch, from, to, ids, signal, originals) => {
   }
 };
 
-const scan = async ({ root, command, dir, known, plan, progress, signal, originals }) => {
+export const readLocations = (plan, progress) => {
+  const people = new Set(plan.people), left = new Set(plan.photos);
+  const matches = {}, regions = {}, excluded = [], blank = [], unknown = [];
+  let invalid = false;
+  return {
+    line: (line) => {
+      try {
+        const row = JSON.parse(line);
+        if (row.excluded && people.delete(row.excluded)) { excluded.push(row.excluded); return; }
+        if (!left.delete(row.id) || !Array.isArray(row.faces)) throw new Error();
+        const names = new Set();
+        for (const { box, people: ids, check } of row.faces) {
+          if (box.length !== 4 || !box.every((n) => Number.isFinite(n) && n >= 0 && n <= 1) || !box[2] || !box[3] ||
+              box[0] + box[2] > 1.00002 || box[1] + box[3] > 1.00002 || !Array.isArray(ids) || typeof check !== 'boolean') throw new Error();
+          for (const id of ids) { if (!people.has(id)) throw new Error(); names.add(id); }
+        }
+        if (!row.faces.length) blank.push(row.id);
+        if (row.faces.some((one) => !one.people.length)) unknown.push(row.id);
+        matches[row.id] = [...names];
+        regions[row.id] = row.faces;
+        progress?.(plan.photos.length - left.size);
+      } catch { invalid = true; }
+    },
+    finish: () => {
+      if (invalid || left.size) throw new Error(incomplete);
+      return { matches, regions, excluded, blank, unknown };
+    },
+  };
+};
+
+const scan = async ({ root, command, python, dir, known, plan, progress, signal, originals }) => {
   // In case of a power loss the normal cleanup of interrupted arrivals also covers this folder.
   const temporary = join(root, '.arriving');
   await mkdir(temporary, { recursive: true, mode: 0o700 });
@@ -76,10 +119,10 @@ const scan = async ({ root, command, dir, known, plan, progress, signal, origina
     await stage(root, scratch, known, 'known', plan.people, signal);
     await stage(root, scratch, dir, 'photos', plan.photos, signal, originals);
     signal.throwIfAborted();
-    const reader = readMatches(plan, progress);
+    const reader = python ? readLocations(plan, progress) : readMatches(plan, progress);
     // Same strictness and single-worker setting as Recued's standalone scanner.
     // Relative folder arguments also make paths containing commas unambiguous in stdout.
-    const child = spawn(command, ['--cpus', '1', '--tolerance', '0.45', '--show-distance', 'true', 'known', 'photos'],
+    const child = spawn(python || command, python ? ['-I', '-u', script, 'scan'] : ['--cpus', '1', '--tolerance', '0.45', '--show-distance', 'true', 'known', 'photos'],
       { cwd: scratch, windowsHide: true, signal: AbortSignal.any([signal, AbortSignal.timeout(3_600_000)]), stdio: ['ignore', 'pipe', 'ignore'] });
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
     lines.on('line', reader.line);
@@ -95,6 +138,7 @@ const scan = async ({ root, command, dir, known, plan, progress, signal, origina
 
 export const makeFaceScans = ({ root, command = process.env.WORKSHOP_FACE_RECOGNITION } = {}) => {
   const jobs = new Map(), stop = new AbortController();
+  const python = interpreter(command), check = makeSelfieChecks({ python, script, signal: stop.signal });
   let active;
   const status = (dir, owner) => {
     const job = jobs.get(dir);
@@ -112,7 +156,7 @@ export const makeFaceScans = ({ root, command = process.env.WORKSHOP_FACE_RECOGN
     if (jobs.size >= 30) jobs.delete(jobs.keys().next().value);
     jobs.set(dir, job);
     const progress = (n) => { job.checked = n; };
-    active = scan({ root, command: command || (existsSync(local) ? local : 'face_recognition'), dir, known, plan, progress, signal: stop.signal, originals })
+    active = scan({ root, python, command: command || (existsSync(local) ? local : 'face_recognition'), dir, known, plan, progress, signal: stop.signal, originals })
       .then(async (result) => {
         stop.signal.throwIfAborted();
         job.stage = 'saving';
@@ -128,5 +172,5 @@ export const makeFaceScans = ({ root, command = process.env.WORKSHOP_FACE_RECOGN
       }).finally(() => { active = undefined; });
     return status(dir, owner);
   };
-  return { start, status, camera: makeCameraFolder(root), stop: async () => { stop.abort(); await active; } };
+  return { start, status, check: python && check, camera: makeCameraFolder(root), stop: async () => { stop.abort(); await active; } };
 };

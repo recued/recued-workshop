@@ -99,7 +99,7 @@ it('limits the local scan to consenting references and new photos and records su
   const floor = await shopFloor(['shop-app', 'event-photos'].map(shippedPack));
   const camera = await floor.member('Camera', ['set-up-shop-phone', 'start-photo-event', 'check-in-person', 'change-event-contact', 'add-event-photo', 'review-event-photo', 'scan-event-photos', 'save-event-scan']);
   const guest = await floor.member('Page', ['join-photo-event']);
-  const reviewer = await floor.member('Reviewer', ['set-up-shop-phone', 'see-event-coverage']);
+  const reviewer = await floor.member('Reviewer', ['set-up-shop-phone', 'see-event-coverage', 'review-event-photo', 'dismiss-event-match']);
   const use = async (who: typeof camera, recipe: string, args: Record<string, unknown>) => {
     const got = await who.tap(recipe, args);
     expect(got.ok, recipe + ' ' + JSON.stringify(got.errors)).toBe(true);
@@ -129,4 +129,14 @@ it('limits the local scan to consenting references and new photos and records su
   expect(coverage.scan).toBe(scan);
   expect(coverage.pictures.map((p: { state: string }) => p.state)).toEqual(['new', 'held']);
   expect((await use(reviewer, 'see-event-coverage', { album: 'event-two' })).scan).toBeFalsy();
+  const one = { album, id: 'event-one-shot', tap: 'reject-0001', seen: 0, scan_seen: coverage.seen, guest: 'guest-001' };
+  expect((await reviewer.tap('review-event-photo', { album, id: one.id, tap: 'old-scan', approve: true, recipients: [one.guest], seen: 0, scan_seen: 0 })).ok).toBe(false);
+  expect((await reviewer.tap('dismiss-event-match', { ...one, id: 'photo-001', seen: 1 })).ok).toBe(false);
+  expect((await reviewer.tap('dismiss-event-match', { ...one, guest: 'guest-002' })).ok).toBe(false);
+  await use(reviewer, 'dismiss-event-match', one);
+  expect((await use(reviewer, 'dismiss-event-match', one)).already).toBe(true);
+  await use(camera, 'save-event-scan', { ...result, tap: 'scan-0003', seen: coverage.seen });
+  const after = await use(reviewer, 'see-event-coverage', { album });
+  expect(after.pictures[0]).toMatchObject({ dismissed: '|guest-001|', state: 'new', seen: 1 });
+  await use(reviewer, 'review-event-photo', { album, id: one.id, tap: 'check-001', seen: 1, scan_seen: after.seen, recipients: ['no-selfie'], approve: true });
 }, 240_000);

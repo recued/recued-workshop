@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { it } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { makeCameraFolder } from '../app/server/camera-folder.mjs';
-import { makeFaceScans, readMatches } from '../app/server/face-scan.mjs';
+import { makeFaceScans, readLocations, readMatches } from '../app/server/face-scan.mjs';
 
 const plan = { people: ['guest-001', 'guest-002', 'guest-003'], photos: ['photo-001', 'photo-002'] };
 
@@ -18,6 +18,23 @@ it('keeps group matches once and discards ambiguous or missing reference faces f
     'photos/photo-001.jpg,unknown_person,None', 'photos/photo-002.jpg,no_persons_found,None',
   ]) reader.line(line);
   assert.deepEqual(reader.finish(), { matches: { 'photo-001': ['guest-001'], 'photo-002': [] }, excluded: ['guest-002', 'guest-003'], blank: ['photo-002'], unknown: ['photo-001'] });
+});
+
+it('keeps each face position with its candidate and refuses incomplete or inconsistent results', () => {
+  const region = { box: [0.1, 0.3, 0.2, 0.4], people: ['guest-001'], check: false };
+  const group = [region, { ...region, box: [0.5, 0.3, 0.2, 0.4], people: [], check: true }];
+  const scan = (faces) => {
+    const reader = readLocations(plan);
+    reader.line(JSON.stringify({ excluded: 'guest-003' }));
+    reader.line(JSON.stringify({ id: 'photo-001', faces }));
+    reader.line(JSON.stringify({ id: 'photo-002', faces: [] }));
+    return reader.finish();
+  };
+  assert.deepEqual(scan(group), { matches: { 'photo-001': ['guest-001'], 'photo-002': [] },
+    regions: { 'photo-001': group, 'photo-002': [] }, blank: ['photo-002'], unknown: ['photo-001'], excluded: ['guest-003'] });
+  for (const invalid of [undefined, [{ ...region, box: [0.9, 0.2, 0.4, 0.3] }], [{ ...region, people: ['guest-003'] }], [{ ...region, people: ['outside'] }]]) {
+    assert.throws(() => scan(invalid), /No suggestions were replaced/);
+  }
 });
 
 it('a truncated scan or an unexpected reference cannot replace an earlier batch', () => {

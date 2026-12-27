@@ -100,7 +100,7 @@ reads, `runs` the one it writes with. Name a recipe by its id, without its publi
 | `message` | One customer to write to or call, with the shop's message filled in | `from`, `runs` | `emails`, `carries` |
 | `offer` | The customer's own page, behind a link | `from`, `runs` | `asks`, `changes`, `times` |
 | `book` | The page where anybody books a time | `from`, `runs`, `groups` | `fields` |
-| `album` | People, picture review or personal delivery | `lists`, `from`, `view` | `creates`, `registers`, `changes`, `records`, `closes`, `reviews`, `suggests`, `scans`, `savesScan`, `contacts`, `publishes`, `emails` |
+| `album` | People, picture review or personal delivery | `lists`, `from`, `view` | `creates`, `registers`, `changes`, `records`, `closes`, `reviews`, `dismisses`, `suggests`, `scans`, `savesScan`, `contacts`, `publishes`, `emails` |
 | `signup` | An opt-in form behind a shared link | `from`, `runs` | |
 | `gallery` | Approved pictures behind a personal link | `from` | |
 | `number` | One big number for a wall | `from` | |
@@ -224,8 +224,14 @@ An `album` tab has one of three views. `lists` gives `albums` with an `id`, `tit
   The server runs the fixed local command and gives `savesScan` the album id, revision, tap and `scan` JSON text.
   Staff reads return `scanned` and that text, with a `matches` map from picture id to proposed person ids and
   lists of unusable references (`excluded`), photos with no detected face (`blank`) or an unfamiliar face (`unknown`).
+  Optional `regions` maps each picture id to detections. Each has `box` (left, top, width and height as fractions
+  of the upright photo), `people` (candidate ids) and `check` (individual review required).
   Only a tab with `creates` can also use the camera folder configured by the owner.
 - `review` needs `reviews`. It takes the picture id, version seen, chosen recipient ids, caption and approval.
+  Each selected portrait is reviewed separately with `scan_seen` for the album revision displayed. Group photos
+  and uncertain or unlocated matches require individual review. Optional `dismisses` takes `album`, `id`, `seen`,
+  `scan_seen`, `tap` and `guest`. The staff read returns `dismissed` ids (pipe-delimited) to suppress those
+  suggestions even after a new scan. Confirmed recipients always take precedence.
 - `share` reads a separate `from` with email, released selection, release id and send status. `contacts` corrects
   an address or withdraws a person. `publishes` checks the exact revisions in the preview before making a personal
   link. `emails` sends that link to the saved address.
@@ -234,6 +240,9 @@ The customer key alone runs `signup` and `gallery`. The former takes a name, ema
 at `/join/<link>`. Its `from` returns only an album id and title. The latter takes a separate `/gallery/<link>`
 and its `from` returns only the released pictures, checked again for every download. The layout's `fields` supply
 the album label, creation prompts, invitation, consent text, confirmation, welcome and scan instructions.
+When local scans and the Python helper are enabled, the join page advertises `selfieCheck`. After consent the
+page posts only `photo`, `tap` and `consent` to `/join/<link>/check` for a quality result. The server requires
+the same check on the exact submitted bytes before it saves a guest reference.
 
 ## The words
 

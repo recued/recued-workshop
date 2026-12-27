@@ -18,7 +18,7 @@ const entities = {
   attendee: entity('attendee', [pk, ['album', 's1', 'pii:external_id'], ['name', 's2', 'pii:name'], ['email', 's3', 'optional', 'pii:email'], ['reference', 'b1'], ['active', 'b2'], ['consented', 'dt1'],
     ['notice', 's4', 'optional', 'pii:content'], ['marked', 'dt3', 'optional'], ['share', 's5', 'optional', 'pii:external_id'], ['release', 's6', 'optional', 'pii:external_id'], ['selection', 't1', 'optional', 'pii:content'], ['sent', 'dt2', 'optional'], ['attempting', 'b3', 'optional'], ...by]),
   picture: entity('picture', [pk, ['album', 's1', 'pii:external_id'], ['suggestion', 's2', 'optional', 'pii:external_id'], ['state', 's3'], ['fingerprint', 's4', 'pii:external_id'],
-    ['recipients', 't1', 'optional', 'pii:content'], ['caption', 't2', 'optional', 'pii:content'], ...by]),
+    ['recipients', 't1', 'optional', 'pii:content'], ['caption', 't2', 'optional', 'pii:content'], ['dismissed', 's5', 'optional', 'pii:external_id'], ...by]),
   sender: entity('sender', [pk, ['mailbox', 's1']]),
 };
 const operations = Object.keys(entities).flatMap((kind) => [
@@ -114,7 +114,8 @@ const desk = (delivery) => define(delivery ? 'see-event-deliveries' : 'see-event
   { album }, [...looks, event, people, pictures, ...checkGroups('{{config.album}}', '{{step.pictures.records}}'),
     map('roster', '{{step.people.records}}', { id: '{{item.id}}', name: '{{item.name}}', reference: '{{item.reference}}', notice: '{{item.notice}}', marked: '{{item.marked}}', seen: '{{item._record.revision}}',
       ...(delivery ? { email: '{{item.email}}', selection: '{{item.selection}}', release: '{{item.release}}', sent: '{{item.sent}}', attempting: '{{item.attempting}}' } : {}) }),
-    map('shots', '{{step.checked}}', { blocked: '{{item.blocked}}', updated: '{{item._record.updated_at}}', id: '{{item.id}}', state: '{{item.state}}', suggestion: '{{item.suggestion}}', recipients: '{{item.recipients}}', caption: '{{item.caption}}', seen: '{{item._record.revision}}' }),
+    map('shots', '{{step.checked}}', { blocked: '{{item.blocked}}', updated: '{{item._record.updated_at}}', id: '{{item.id}}', state: '{{item.state}}', suggestion: '{{item.suggestion}}', recipients: '{{item.recipients}}', caption: '{{item.caption}}', seen: '{{item._record.revision}}',
+      ...(delivery ? {} : { dismissed: '{{item.dismissed}}' }) }),
     answer({ people: '{{step.roster}}', pictures: '{{step.shots}}', open: '{{step.event.record.open}}', seen: '{{step.event.record._record.revision}}',
       ...(delivery ? {} : { scan: '{{step.event.record.scan}}', scanned: '{{step.event.record.scanned}}' }) })]);
 const add = define('add-event-photo', 'Add an event photo', 'Only for staff. Record one picture in this event. A person chosen at capture is a suggestion until someone checks the picture.',
@@ -125,9 +126,20 @@ const add = define('add-event-photo', 'Add an event photo', 'Only for staff. Rec
     refuse('different', 'This photo has changed. Check the original.', '{{step.old.record}} is_not_null', '{{step.old.record.fingerprint}} not_equal {{config.fingerprint}}'),
     object('repeated', { done: true, id: '{{config.tap}}', already: true }, { skip_when: '{{step.old.record}} is_null', stop_when: '{{step.old.record}} is_not_null' }),
     create('picture', { album: '{{config.album}}', state: 'new', suggestion: '{{config.suggestion}}', fingerprint: '{{config.fingerprint}}' }), touch('picture', 'Added an event photo'), done], changed);
+// A new scan changes the event even when the picture itself has the same revision.
+const scanSeen = { type: 'number', label: 'Event version at review', default: -1 };
+const freshScan = [event, refuse('scan_changed', 'The event changed. Refresh and check the suggestions again.',
+  '{{config.scan_seen}} not_equal -1', '{{step.event.record._record.revision}} not_equal {{config.scan_seen}}')];
+const dismiss = define('dismiss-event-match', 'Reject a suggested name', 'Only for reviewers. Remove one incorrect suggestion from this picture, including on future scans. The picture stays open for other guests and for manual review.',
+  { ...edit, guest: string('Guest id'), scan_seen: scanSeen }, [...staff, ...current('picture'), ...freshScan,
+    guard('pending', '{{step.before.record.state}} not_equal new', 'This photo was already reviewed.'),
+    sure(get('guest', 'attendee', '{{config.guest}}'), '{{step.guest.record.active}} not_equal true', 'Choose a checked-in guest.'),
+    guard('same_guest_event', '{{step.guest.record.album}} not_equal {{config.album}}', 'Choose somebody in this event.'),
+    orElse('prior', '{{step.before.record.dismissed}}', ''), text('excluded', '{{step.prior}}|{{step.guest.record.id}}|'),
+    ...change('picture', { dismissed: '{{step.excluded}}' }, 'Rejected a suggested name')], changed);
 const review = define('review-event-photo', 'Review an event photo', 'Only for reviewers. Choose the people in this picture by hand, correct the caption and approve or hold it. Every recipient must have opted in here.',
-  { ...edit, recipients: { label: 'Recipients', type: 'array', default: [] }, caption: string('Caption', true), approve: { label: 'Approve', type: 'boolean' } },
-  [...staff, ...current('picture'), people,
+  { ...edit, scan_seen: scanSeen, recipients: { label: 'Recipients', type: 'array', default: [] }, caption: string('Caption', true), approve: { label: 'Approve', type: 'boolean' } },
+  [...staff, ...current('picture'), ...freshScan, people,
     ...checkGroups('{{config.album}}', ['{{step.before.record}}']),
     guard('permitted', '{{step.checked.0.blocked}} equal true', 'Someone in that picture has withdrawn. Keep it on hold.'),
     { id: 'selected', transform: 'filter', array: '{{step.people.records}}', field: 'id', operator: 'in', value: '{{config.recipients}}' },
@@ -189,7 +201,7 @@ const email = define('email-event-photos', 'Email a private photo link', 'Only f
 
 export const LAYOUT = JSON.parse(readFileSync(new URL('./layout.json', import.meta.url), 'utf8'));
 const layoutRecipe = define('event-photos-layout', 'Event Photos layout', 'Read the screens, words and colours of Event Photos in the shop app before making your own changes to them.', {}, [answer(LAYOUT)], { depends_on: [HOME] });
-export const recipes = [canary(SLUG), layoutRecipe, start, close, list, wall, openJoin, checkIn(true), checkIn(false), mark, contact, desk(false), desk(true), add, review, scan, saveScan, share, gallery, sender, email];
+export const recipes = [canary(SLUG), layoutRecipe, start, close, list, wall, openJoin, checkIn(true), checkIn(false), mark, contact, desk(false), desk(true), add, review, dismiss, scan, saveScan, share, gallery, sender, email];
 export const manifest = pack({
   slug: SLUG, name: 'Event Photos', version: VERSION, tags: ['event', 'photography', 'shop', 'staff', 'workflow'],
   description: 'Use Event Photos in Recued with the shop app to check in guests who opt in, see who needs another shot, review names and captions and give each guest a private link to approved pictures. Only organisers can share or email a link.',

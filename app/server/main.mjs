@@ -40,7 +40,7 @@ const PAGE = resolve(dirname(fileURLToPath(import.meta.url)), '../page');
 const SHARED = ['shell.css', 'ui.js', 'steady.js', 'words.js', 'look.js', 'format.js', 'fields.js', 'times.js', 'screens.js', 'blocks/offer.js', 'blocks/book.js', 'blocks/signup.js'];
 const SETUP = ['shell.css', 'ui.js', 'words.js', 'look.js', 'format.js', 'setup.html', 'setup.js', 'icon.svg'];
 const STAFF = [...SHARED, 'index.html', 'app.js', 'store.js', 'things.js', 'send.js', 'camera.js', 'pictures.js', 'share.js', 'fill.js', 'setup.html', 'setup.js', 'sw.js', 'icon.svg', 'app.webmanifest',
-  'blocks/album.js', 'blocks/collection.js', 'blocks/board.js', 'blocks/number.js', 'blocks/page.js', 'blocks/form.js', 'blocks/checklist.js', 'blocks/lines.js', 'blocks/message.js', 'blocks/draft.js'];
+  'blocks/album.js', 'blocks/collection.js', 'blocks/guest-review.js', 'blocks/board.js', 'blocks/number.js', 'blocks/page.js', 'blocks/form.js', 'blocks/checklist.js', 'blocks/lines.js', 'blocks/message.js', 'blocks/draft.js'];
 const CUSTOMER = [...SHARED, 'customer.html', 'customer.js', 'answers.js', 'icon.svg'];
 const withSetup = (names) => makeFiles(PAGE, names, { 'setup.html': (html) => html.replace('__COMMANDS__', JSON.stringify(commands)) });
 const FORMAT = readFileSync(resolve(PAGE, '../LAYOUT.md'), 'utf8');
@@ -70,7 +70,7 @@ export const startApp = async (config, { log = print, folder = dirname(configFil
   /** Staff are in the shop. Whoever knocks from further away gets no answer at all, also on a computer that is open to the internet. */
   const near = (route) => (req, res, url) => { if (!isInside(req)) { req.socket.destroy(); return undefined; } return route(req, res, url); };
   const staff = createServer(KEPT, handler(near(both('staff', makeStaff({ shop, door, pictures, scans, secrets, config, files: withSetup(STAFF), old, sample, format: FORMAT, setup, standIns }))), log));
-  const customer = createServer(KEPT, handler(both('customer', makeCustomer({ shop, door, pictures, secrets, config, files: makeFiles(PAGE, CUSTOMER), waiting: join(folder, 'waiting.json') })), log));
+  const customer = createServer(KEPT, handler(both('customer', makeCustomer({ shop, door, pictures, scans, secrets, config, files: makeFiles(PAGE, CUSTOMER), waiting: join(folder, 'waiting.json') })), log));
   const ports = { staff: await listen(staff, config.staff_listen) };
   try { ports.customer = await listen(customer, config.customer_listen); } catch (error) { await end(staff); throw error; }
   await shop.start();

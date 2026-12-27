@@ -10,9 +10,10 @@ It looks for `recued-dev` beside the Workshop folder, or you can set `RECUED_SOU
 
 For a real scan, set up [local face matching](#local-face-matching) first. Run `npm run preview:photos` in the
 Workshop folder. Open the printed address in a private window on this computer. Enter a staff name and press
-**Start**. Try **Attached folder → Import and scan → Review matches**. The sample portrait should suggest
-Sam Rivera, a fictional attendee. The scanner may flag a second face on the spacesuit patch in this public-domain
-test picture. This is a false positive. Check the reference before selecting Sam and approving the picture.
+**Start**. Try **Attached folder → Import and scan → Review matches → By guest**. The sample folder has two exports
+of one portrait and a wider photo. Compare the portraits with the reference for Sam Rivera, a fictional attendee.
+Try selecting both and pressing **Approve selected**. The detector may also flag a spacesuit patch in the wider
+public-domain photo. This false positive is a useful example of why staff review photos before sharing them.
 
 The preview uses a temporary Recued with five sample guests, a local test mailbox and local-only links. Its attached
 folder always points to the sample. Press Enter in the terminal to discard the preview.
@@ -36,14 +37,28 @@ folder always points to the sample. Press Enter in the terminal to discard the p
    **No match** means there is no suggestion or approved photo yet. Check for unimported or unreviewed shots.
    **Covered** requires at least one approved photo. Open tabs check for changes every 15 seconds. Use **Refresh**
    to check immediately.
-6. Choose **Review matches** or open **Review** with the reviewer's code. Compare the picture with the references, check or uncheck each recipient, and
-   edit the caption. **Approve** allows the selected people to receive the whole photo. **Hold** keeps it out of
-   delivery. Review group pictures carefully, including people the scanner missed.
+6. Choose **Review matches** or open **Review** with the reviewer's code. Work [by guest](#review-by-guest)
+   or **By photo**. Open any picture to check recipients and edit the caption. **Approve** allows the selected
+   people to receive the whole photo. **Hold** keeps it out of delivery.
 7. Under **Delivery**, preview the person's pictures. Verify identity, contact details and permission, then press
    **Make private link**. Give the link only to that person. Anyone with it can view and save those pictures.
    A customer address is required for links. The organiser can also turn on **Email private links** in setup and
    fill in **Event photo mailbox** with a sending mailbox from Recued. Each email takes a separate confirmation.
    **Emailed** records a successful send. If **Check email** appears, check the sending mailbox before retrying.
+
+## Review by guest
+
+Under **Review → By guest**, choose a guest or press **Next guest** to skip ahead. Compare the reference selfie
+with the detected face. The green outline marks the suggested face in the full photo. Look for anyone the scanner
+missed. Select each portrait you want to approve and press **Approve selected**. Nothing is preselected.
+Approvals are recorded one photo at a time. If one cannot be confirmed, the app stops and shows how many succeeded.
+Sharing still takes a separate step under **Delivery**.
+
+Open group photos, uncertain matches and suggestions without face locations individually. Check permission for
+each person who may receive the entire photo. **Wrong person** removes just that guest's suggestion for that picture
+and keeps it out of later scans. You can still choose names by hand. **Request retake** sends a reason to the
+staff shot list. When there are no more suggestions for a guest the next guest appears. **Check unmatched photos**
+opens the pictures that still need names.
 
 ## Local face matching
 
@@ -59,13 +74,25 @@ install the scanner on the computer running Workshop and turn on **Scan for face
 3. Restart Workshop after changing its environment. The explicit executable takes precedence, then the local
    environment, then the command on PATH.
 
+With **Scan for faces** enabled and the Python environment from `npm run setup:faces`, guests get feedback
+as soon as they choose a selfie and agree to matching. The event computer checks for a single, sufficiently large
+face, framing, lighting and blur. If prompted, press **Retake selfie**. Name and email stay on the phone until
+**Check in**. The server verifies the submitted image and saves a reference only at check-in. The check alone
+creates no guest record or image file. Staff can use **Add person** without a selfie if a guest needs help.
+
+The same Python environment supplies face locations for review. A standalone command without its virtual environment
+still works for batch matching. It skips selfie checks and supplies names for individual review. To add locations
+to earlier results, run a new scan with the Workshop environment.
+
 Recognition runs locally using Python's `face_recognition` with a match tolerance of 0.45 and one worker.
 It makes no calls to a hosted AI service, language model or caption generator. Only active guests who supplied
 a selfie qualify. The scanner checks every photo awaiting review in the selected event. It leaves approved and held
 photos alone. A reference with zero or multiple detected faces gets **Check selfie**. Choose names manually if needed.
 The scan summary counts photos with at least one proposed match. An unidentified face in a group can still require review.
 Suggested names appear first. Face matches leave recipient boxes unchecked until a reviewer selects them.
-New suggestions never approve a picture or send a message.
+New suggestions never approve a picture or send a message. The portrait selection requires a single detection
+and a unique match at distance 0.40 or below. Staff still need to verify the person's identity.
+The scan record includes suggested ids, face positions and review flags. Face encodings stay in Python memory.
 
 ## Camera folders and full-resolution delivery
 
@@ -132,5 +159,6 @@ npm run test:packs -- event-photos
 node --test "industries/event-photos/test/*.test.mjs"
 ```
 
-Set `WORKSHOP_FACE_RECOGNITION` to the full command path to include real Python matching in the browser test.
+The guest review test uses the Workshop Python environment. Set `WORKSHOP_FACE_RECOGNITION` to the full command
+path in that environment to also exercise real matching in the camera folder test.
 The [Workshop testing notes](../../README.md#for-developers) describe the Recued source checkout used by the tests.

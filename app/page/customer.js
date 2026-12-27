@@ -111,7 +111,7 @@ const loadPictures = async () => {
   if (!got.ok) { alone(got.why); return; }
   dress(got);
   if (area === 'join' && block) return;
-  block = area === 'join' ? signup(got, (values) => ask('submit', values)) : gallery(got, here);
+  block = area === 'join' ? signup(got, (values) => ask('submit', values), (values) => ask('check', values)) : gallery(got, here);
   show(got.look, got.title, got.title);
   read = Date.now();
 };

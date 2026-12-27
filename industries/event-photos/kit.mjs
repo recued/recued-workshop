@@ -1,13 +1,13 @@
 const common = ['set-up-shop-phone', 'list-photo-events', 'see-event-coverage', 'mark-photo-needed'];
 const camera = [...common, 'add-event-photo'];
-const review = [...common, 'review-event-photo'];
+const review = [...common, 'review-event-photo', 'dismiss-event-match'];
 
 export default {
   name: 'Event Photos', pack: 'event-photos',
   for: 'A photographer and a team making sure everyone at an event gets a good picture and their own private link.',
   jobs: [
     { id: 'organiser', name: 'Organiser', says: 'Starts events, checks people in, verifies contacts and shares approved photos. Can also take and review photos.',
-      recipes: [...camera, 'review-event-photo', 'start-photo-event', 'close-photo-check-in', 'check-in-person', 'see-event-deliveries', 'change-event-contact', 'share-event-photos'] },
+      recipes: [...camera, 'review-event-photo', 'dismiss-event-match', 'start-photo-event', 'close-photo-check-in', 'check-in-person', 'see-event-deliveries', 'change-event-contact', 'share-event-photos'] },
     { id: 'photographer', name: 'Photographer', says: 'Sees who still needs a photo, marks retakes, takes and imports photos.', recipes: camera },
     { id: 'reviewer', name: 'Reviewer', says: 'Checks suggested names, edits captions, flags retakes and approves or holds pictures.', recipes: review },
     { id: 'wall', name: 'Wall screen', as: 'wall', says: 'Shows the check-in count for the newest open event. No guest names or pictures.', recipes: ['count-event-check-ins'] },
@@ -15,7 +15,7 @@ export default {
   asks: [{ recipe: 'event-photo-mailbox', saved: { entity: 'sender', id: 'shop' }, fields: ['mailbox'], why: 'Choose a sending mailbox already set up in Recued if you want to email links.' }],
   extras: [
     { recipe: 'scan-event-photos', with: ['save-event-scan'], name: 'Scan for faces', jobs: ['organiser', 'photographer'],
-      needs: 'Install Python’s face_recognition command on the Workshop computer. Staff can match unreviewed photos against this event’s check-in selfies locally. No model service, caption generation or automatic sharing.' },
+      needs: 'Run npm run setup:faces on the Workshop computer. Check-in selfies are checked locally after consent. Staff can scan unreviewed photos and compare faces by guest. No model service or automatic sharing.' },
     { recipe: 'email-event-photos', name: 'Email private links', jobs: ['organiser'], also: ['data.mail'],
       needs: 'Choose a sending mailbox in Recued under “Event photo mailbox”. Set a customer address for private links. Each email needs an organiser to review the pictures and press Send.' },
     { recipe: 'match-event-pictures', name: 'Use Photo Attribution suggestions', jobs: ['organiser', 'photographer', 'reviewer'], pack: 'event-photos-matches',

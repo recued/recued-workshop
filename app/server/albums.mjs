@@ -100,8 +100,8 @@ export const staffAlbum = ({ config, pictures, scans, secrets, layoutOf, run, re
 const PRIVATE = { 'x-robots-tag': 'noindex, nofollow' };
 /** A shared signup code can only open a blank form. A separate personal link is checked
  *  against current approval on every file request, including the small version. */
-export const customerAlbums = ({ shop, door, pictures, secrets, config, files, screenIn, from, calls, guesses, now }) => {
-  const uploads = makeLimit(100, now, 3_600_000);
+export const customerAlbums = ({ shop, door, pictures, scans, secrets, config, files, screenIn, from, calls, guesses, now }) => {
+  const uploads = makeLimit(100, now, 3_600_000), checks = makeLimit(60, now);
   return async (req, res, [area, token, action, file, size, ...rest]) => {
     const who = from(req), layout = secrets.layoutOf(token, [...shop.layouts().keys()]);
     if (!layout || rest.length) refuse(guesses(who) ? 404 : 429);
@@ -112,8 +112,9 @@ export const customerAlbums = ({ shop, door, pictures, secrets, config, files, s
       return files.send(req, res, '/customer.html');
     }
     const submit = req.method === 'POST' && joinPage && action === 'submit' && !file;
+    const checking = req.method === 'POST' && joinPage && action === 'check' && !file;
     const image = req.method === 'GET' && !joinPage && action === 'p' && isId(file);
-    if (!submit && !image && !(req.method === 'GET' && action === 'open' && !file)) refuse();
+    if (!checking && !submit && !image && !(req.method === 'GET' && action === 'open' && !file)) refuse();
     const page = await screenIn(layout, joinPage ? 'signup' : 'gallery');
     if (page.why) refuse(503, 'refused');
     const link = hashOf(token), got = await door.run(config.page_key, page.tools.get(page.screen.from), { link }, OPENED);
@@ -124,11 +125,19 @@ export const customerAlbums = ({ shop, door, pictures, secrets, config, files, s
       return privateFile(req, res, pictures, layout, album, 'photos', file, size === 'small', { ...PRIVATE, ...named(`${title}-${file}.jpg`) });
     }
     const { fields, look } = page.layout;
-    if (!submit) return json(res, 200, { ok: true, title, look, ...(joinPage ? { consent: fields.consent, welcome: fields.welcome } : { pictures: visible.map(({ id, caption }) => ({ id, caption })) }) }, PRIVATE);
-    if (!uploads(who)) refuse(429, 'busy');
+    const selfieCheck = Boolean(joinPage && scans?.check && shop.layouts().get(layout).layout.screens.some((s) =>
+      s.block === 'album' && s.scans && config.extras?.includes(s.scans)));
+    if (!submit && !checking) return json(res, 200, { ok: true, title, look, ...(joinPage ? { selfieCheck, consent: fields.consent, welcome: fields.welcome } : { pictures: visible.map(({ id, caption }) => ({ id, caption })) }) }, PRIVATE);
+    if (checking && !selfieCheck) refuse(400, 'off');
+    if (!(checking ? checks : uploads)(who)) refuse(429, 'busy');
     const form = await jsonOf(req, 3_000_000);
-    if (form.consent !== true || !isId(form.tap) || !validEmail(form.email) || typeof form.name !== 'string' || !form.name.trim() || form.name.length > 100 || typeof form.photo !== 'string') refuse(400, 'form');
+    if (form.consent !== true || !isId(form.tap) || typeof form.photo !== 'string') refuse(400, 'form');
+    if (submit && (!validEmail(form.email) || typeof form.name !== 'string' || !form.name.trim() || form.name.length > 100)) refuse(400, 'form');
     const bytes = Buffer.from(form.photo, 'base64'), dir = folder(layout, id, 'people');
+    if (selfieCheck) {
+      const quality = await scans.check(token, bytes);
+      if (checking || quality !== 'ready') return json(res, 200, { ok: quality === 'ready', quality }, PRIVATE);
+    }
     const tap = secrets.thingFor(layout, `${token}/${form.tap}/${hashOf(bytes)}`);
     const kept = await pictures.albumPhoto(dir, tap, bytes);
     if (!kept) refuse(400, 'picture');

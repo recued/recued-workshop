@@ -38,6 +38,11 @@
       "type": "number",
       "label": "Version on the screen"
     },
+    "scan_seen": {
+      "type": "number",
+      "label": "Event version at review",
+      "default": -1
+    },
     "recipients": {
       "label": "Recipients",
       "type": "array",
@@ -118,6 +123,26 @@
       "id": "revision",
       "guard": "{{step.before.record._record.revision}} not_equal {{config.seen}}",
       "fail_reason": "Somebody changed this. Refresh and check the new version first."
+    },
+    {
+      "id": "event",
+      "op": "recued-workshop.event-photos.occasion.get",
+      "args": {
+        "id": "{{config.album}}"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.event.record}} is_null",
+      "fail_reason": "Choose an event first."
+    },
+    {
+      "id": "scan_changed",
+      "transform": "all",
+      "conditions": [
+        "{{config.scan_seen}} not_equal -1",
+        "{{step.event.record._record.revision}} not_equal {{config.scan_seen}}"
+      ],
+      "fail_on": "{{step.scan_changed}} equal true",
+      "fail_reason": "The event changed. Refresh and check the suggestions again."
     },
     {
       "id": "people",

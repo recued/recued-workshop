@@ -1,0 +1,222 @@
+{
+  "recipe_id": "dismiss-event-match",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Reject a suggested name",
+    "description": "Use “Reject a suggested name” in Recued. Only for reviewers. Remove one incorrect suggestion from this picture, including on future scans. The picture stays open for other guests and for manual review.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/event-photos",
+    "tags": [
+      "pack:event-photos",
+      "shop",
+      "event",
+      "photos"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.event-photos",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "album": {
+      "type": "string",
+      "label": "Event id"
+    },
+    "id": {
+      "type": "string",
+      "label": "Record id"
+    },
+    "tap": {
+      "type": "string",
+      "label": "This tap"
+    },
+    "seen": {
+      "type": "number",
+      "label": "Version on the screen"
+    },
+    "guest": {
+      "type": "string",
+      "label": "Guest id"
+    },
+    "scan_seen": {
+      "type": "number",
+      "label": "Event version at review",
+      "default": -1
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Open Event Photos with your own key."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "before",
+      "op": "recued-workshop.event-photos.picture.get",
+      "args": {
+        "id": "{{config.id}}"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.before.record}} is_null",
+      "fail_reason": "This item is no longer here."
+    },
+    {
+      "id": "same_event",
+      "guard": "{{step.before.record.album}} not_equal {{config.album}}",
+      "fail_reason": "This item belongs to another event."
+    },
+    {
+      "id": "needs_tap",
+      "guard": "{{config.tap}} is_empty",
+      "fail_reason": "Try that again with a new tap."
+    },
+    {
+      "id": "repeated",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "id": "{{config.id}}",
+          "already": true
+        }
+      ],
+      "skip_when": "{{step.before.record.last_tap}} not_equal {{config.tap}}",
+      "stop_when": "{{step.before.record.last_tap}} equal {{config.tap}}"
+    },
+    {
+      "id": "revision",
+      "guard": "{{step.before.record._record.revision}} not_equal {{config.seen}}",
+      "fail_reason": "Somebody changed this. Refresh and check the new version first."
+    },
+    {
+      "id": "event",
+      "op": "recued-workshop.event-photos.occasion.get",
+      "args": {
+        "id": "{{config.album}}"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.event.record}} is_null",
+      "fail_reason": "Choose an event first."
+    },
+    {
+      "id": "scan_changed",
+      "transform": "all",
+      "conditions": [
+        "{{config.scan_seen}} not_equal -1",
+        "{{step.event.record._record.revision}} not_equal {{config.scan_seen}}"
+      ],
+      "fail_on": "{{step.scan_changed}} equal true",
+      "fail_reason": "The event changed. Refresh and check the suggestions again."
+    },
+    {
+      "id": "pending",
+      "guard": "{{step.before.record.state}} not_equal new",
+      "fail_reason": "This photo was already reviewed."
+    },
+    {
+      "id": "guest",
+      "op": "recued-workshop.event-photos.attendee.get",
+      "args": {
+        "id": "{{config.guest}}"
+      },
+      "cache": "fresh",
+      "fail_on": "{{step.guest.record.active}} not_equal true",
+      "fail_reason": "Choose a checked-in guest."
+    },
+    {
+      "id": "same_guest_event",
+      "guard": "{{step.guest.record.album}} not_equal {{config.album}}",
+      "fail_reason": "Choose somebody in this event."
+    },
+    {
+      "id": "prior",
+      "transform": "default",
+      "value": "{{step.before.record.dismissed}}",
+      "fallback": ""
+    },
+    {
+      "id": "excluded",
+      "transform": "template",
+      "template": "{{step.prior}}|{{step.guest.record.id}}|"
+    },
+    {
+      "id": "saved",
+      "op": "recued-workshop.event-photos.picture.update",
+      "args": {
+        "id": "{{config.id}}",
+        "expected_version": 1,
+        "expected_revision": "{{config.seen}}",
+        "set": {
+          "dismissed": "{{step.excluded}}",
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}",
+          "last_tap": "{{config.tap}}"
+        }
+      }
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "event-photos-picture-{{step.saved.record.id}}-r{{step.saved.record._record.revision}}",
+        "values": {
+          "who": "{{step.saved.record.changed_by}}",
+          "person_id": "{{step.saved.record.changed_by_id}}",
+          "industry": "event-photos",
+          "thing": "{{step.saved.record.id}}",
+          "title": "Event Photos",
+          "what": "Rejected a suggested name"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "id": "{{config.id}}",
+          "say": "Rejected a suggested name"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.repeated"
+      },
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

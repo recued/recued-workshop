@@ -84,7 +84,8 @@
               "from": "see-event-coverage",
               "reviews": "review-event-photo",
               "changes": "mark-photo-needed",
-              "suggests": "match-event-pictures"
+              "suggests": "match-event-pictures",
+              "dismisses": "dismiss-event-match"
             },
             {
               "id": "delivery",

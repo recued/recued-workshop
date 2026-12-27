@@ -147,7 +147,8 @@
         "suggestion": "{{item.suggestion}}",
         "recipients": "{{item.recipients}}",
         "caption": "{{item.caption}}",
-        "seen": "{{item._record.revision}}"
+        "seen": "{{item._record.revision}}",
+        "dismissed": "{{item.dismissed}}"
       }
     },
     {
