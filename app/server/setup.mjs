@@ -1,6 +1,7 @@
 /** The setup page's side of the server. The page can do in Recued what its owner can, so it opens only for them: for whoever starts this
  *  program on this computer, who is handed a pass, or, once the app is installed, for someone with a pairing code from its Recued. Recued
  *  is asked for nothing until a button needs it, and is let go of as soon as the page is closed. No key of the owner's is ever written down. */
+import { makeRemote } from './remote.mjs';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -35,6 +36,7 @@ const originOf = (typed) => { try { const { protocol, origin } = new URL(exactly
 export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = () => null, format = '', ports = { staff: 8790, customer: 8791 }, pictures = join(homedir(), 'Shop pictures'),
   local = findRecued(), askCode = codeFrom, pair = pairOwner, address = addressHere, get = fetch, now = Date.now, standIns = makeStandIns({ now }), log = () => {}, starter = null, tailscale = null, save = saver(settings, file), named = null, by_itself = false, said = null, end = () => {},
   faces = makeFaceRuntime({ folder: dirname(file) }), pickFolder = pickCameraFolder, attached = process.env.WORKSHOP_CAMERA_FOLDER }) => {
+  const remote = makeRemote({ settings, save, named, standIns, now, log, trusts: named?.trusts });
   const folder = dirname(file), unfinished = makeUnfinished(join(folder, 'unfinished.json'));
   /** The one open page: its token, the line to Recued once there is one, what is under way, and the code last made for a device. */
   let open = null;
@@ -134,6 +136,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
   /** The code a phone scans. A desk or a screen opens the same link on its own browser. */
   const hide = (one) => { if (one.device !== null) standIns.end(one.device.standIn); one.device = null; };
   const codeFor = async (one, key, name, as) => {
+    remote.cancel();
     const standIn = standIns.give(key), link = `${settings.current.staff_url}/#in=${standIn}&as=${as}${name === 'Owner' ? '' : `&name=${encodeURIComponent(name)}`}`;
     one.device = { standIn, name, as, link, svg: await QRCode.toString(link, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }) };
   };
@@ -216,7 +219,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
     const kit = kitNow(), { work } = one, always = { recued: { here: local !== null, connected: one.owner?.open() === true, url: one.url }, work, said, ...await startNow(), ...leftNow(one) };
     if (settings.current === null) { const network = await address(); return { ...always, kits: kits.map(planOf), pictures, network: network === null ? null : `http://${network}:${ports.staff}` }; }
     const { people = [], staff_url, customer_url, staff_listen, customer_listen } = settings.current;
-    return { ...always, device: shownNow(one), installed: true, moved: await movedTo(), moving: one.moving, ...(kit ? { kit: planOf(kit), goes: goes() } : {}), staff_url, customer_url, named: await named?.now(), ports: { staff: staff_listen.port, customer: customer_listen.port },
+    return { ...always, ...(named?.staffNames && { remote: remote.state() }), device: shownNow(one), installed: true, moved: await movedTo(), moving: one.moving, ...(kit ? { kit: planOf(kit), goes: goes() } : {}), staff_url, customer_url, named: await named?.now(), ports: { staff: staff_listen.port, customer: customer_listen.port },
       ...(kit?.intro && { startPlan: settings.current.startPlan, team: settings.current.team ?? [] }),
       people: people.map(({ name, job, contract_id, employee, directory, member }) => ({ name, job, contract_id, ...(member && { member }),
         ...(kit?.guide?.directory && { linked: !!employee, directory: !!directory }) })),
@@ -291,12 +294,13 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
       const { pictures, camera_folder, staff_url, customer_url, photo_setup: plan } = settings.current, source = attached || camera_folder;
       const links = plan && (plan.signup === 'selfie' || ['link', 'email'].includes(plan.delivery));
       const phones = plan && plan.capture !== 'camera' && staff_url.startsWith('https:');
-      const [camera, guest, staff] = await Promise.all([
+      const [camera, guest, staff, away] = await Promise.all([
         source && plan?.capture !== 'phone' ? checkCameraFolder(pictures, source).then(() => true, () => false) : undefined,
         links && customer_url ? yours.reaches(customer_url.replace(/\/+$/, ''), 'customer') : 'missing',
         phones ? yours.reaches(staff_url.replace(/\/+$/, ''), 'staff') : 'missing',
+        plan && plan.capture !== 'camera' && remote.state().running ? remote.check() : undefined,
       ]);
-      return { camera, guest, staff, goes: goes() };
+      return { camera, guest, staff, ...(away !== undefined && { away }), goes: goes() };
     },
     /** From another computer's Recued: where it is, and a code from it. An install that failed before is over with that. */
     'POST /api/setup/recued': async (one, { code, url }) => { await attach(one, await typedCode('page', code, String(url ?? '').trim() || (one.url ?? DEFAULTS.recued))); if (one.work?.failed) one.work = null; return {}; },
@@ -340,11 +344,16 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
     /** For another phone, or a lost one. The old key stops at once, so only one phone has a person's key. */
     'POST /api/setup/code': async (one, { contract_id }) => {
       const kit = installed(), { name, job: id } = personAt(contract_id), owner = await ownerOf(one);
-      try { await codeFor(one, await newKey(owner, { contract_id, name }), name, kit.jobs.find((job) => job.id === id)?.as ?? 'phone'); } finally { shop()?.recheck(); }
+      try {
+        const key = await newKey(owner, { contract_id, name });
+        remote.revoke(contract_id);
+        await codeFor(one, key, name, kit.jobs.find((job) => job.id === id)?.as ?? 'phone');
+      } finally { shop()?.recheck(); }
       return {};
     },
     'POST /api/setup/off': async (one, { contract_id }) => {
       const person = personAt(contract_id); await turnOff(await ownerOf(one), contract_id);
+      remote.revoke(contract_id);
       if (one.device?.name === person.name) hide(one);
       save({ people: settings.current.people.filter((each) => each !== person) }); shop()?.recheck(); return {};
     },
@@ -386,9 +395,16 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
       return {};
     },
     /** The code was scanned, or is not wanted any more. */
+    'POST /api/setup/remote/code': async (one) => {
+      if (!await remote.check()) throw new OwnerError('staff_unavailable');
+      return remote.issue(one.device);
+    },
     'POST /api/setup/hide': async (one) => { hide(one); return {}; },
     'POST /api/setup/close': async () => { await leave(); return { gone: behind.length === 0 }; },
-    ...Object.fromEntries(Object.entries({ ...yours.api, ...onboarding.api, ...named?.api }).map(([name, does]) => [name, (one, body, url) => { installed(); return does({ owner: () => ownerOf(one), body, url, hide: (name) => { if (name === undefined || one.device?.name === name) hide(one); } }); }])),
+    ...Object.fromEntries(Object.entries({ ...yours.api, ...onboarding.api, ...named?.api, ...remote.api }).map(([name, does]) => [name, (one, body, url) => { installed(); return does({ owner: () => ownerOf(one), body, url, hide: (name) => {
+      if (name !== undefined) remote.revoke(settings.current.people.find((person) => person.name === name)?.contract_id);
+      if (name === undefined || one.device?.name === name) hide(one);
+    } }); }])),
   };
 
   const route = async (req, res, url) => {
@@ -419,5 +435,5 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
     await faces.stop();
     await Promise.race([last, new Promise((done) => { setTimeout(done, 5000).unref(); })]); await leave();
   };
-  return { route, stop, faces, toolsFor: toolsIn(kits) };
+  return { route, stop, faces, remote, toolsFor: toolsIn(kits) };
 };

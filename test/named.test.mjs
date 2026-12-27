@@ -6,6 +6,7 @@ import { get } from 'node:http';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { come, nameOf, portsHere } from '../app/server/named.mjs';
+import { readKits } from '../app/server/kits.mjs';
 import { OwnerError } from '../app/server/owner.mjs';
 import { endNames, freeOnes, makeCertificate, makeNames, makeStandInRouter, NAME, PRO, startNamed, US as ME } from './helpers/named.mjs';
 import { makeOwner } from './helpers/owner.mjs';
@@ -133,6 +134,17 @@ describe('through Recued', { concurrency: 4 }, () => {
     const { on, work } = await at.on(PRO), url = `https://${PRO}:${at.front.port}/reception/shop`; assert.deepEqual([work.done, work.steps, work.router, work.answers, on], [true, ['recued', 'router', 'look'], undefined, true, { by: 'recued', name: PRO, url, opened: true }]); assert.deepEqual(at.changes(), [OPEN, LEADS(at), ASKS]);
     assert.deepEqual([at.settings.current.customer_url, at.settings.current.named], [url, { by: 'recued', name: PRO, word: 'shop', port: at.front.port, opened: true }]); assert.deepEqual([at.makers.asked, at.router.told], [[], []], 'the app itself fetches and asks nothing'); assert.equal((await at.ask()).on.trouble, undefined);
     await at.ask('/off', {}); assert.deepEqual(at.changes().slice(3), [BACK]); assert.deepEqual([at.settings.current.customer_url, at.settings.current.named, at.owner.way.programs, at.owner.way.open, at.owner.way.asks], ['', undefined, [], true, true]);
+  });
+  it('uses the app’s path for new customers and keeps the previous Reception address on upgrade', async () => {
+    const kits = await readKits();
+    for (const [industry, word] of [['event-photos', 'photos'], ['auto-repair', 'repair']]) {
+      const kit = kits.find((one) => one.id === industry);
+      const programs = [], at = await withRecued({ way: { open: true, asks: true, programs }, more: { pathWord: () => kit.pathWord } });
+      const { plan } = await at.ask('', { name: PRO });
+      assert.equal(plan.url, `https://${PRO}:${at.front.port}/reception/${word}`);
+      programs.push({ word: 'shop-2', port: at.door, enabled: true });
+      assert.equal((await at.on(PRO)).on.url, `https://${PRO}:${at.front.port}/reception/shop-2`);
+    }
   });
   it('leaves other programs their words and keeps a link that works, also when a shorter one is free again', async () => {
     const programs = [{ word: 'shop', port: 3000, enabled: true }, { word: 'shop-2', port: 3001, enabled: false }], at = await withRecued({ way: { open: true, asks: true, programs }, config: { staff_url: `https://${PRO}` } });

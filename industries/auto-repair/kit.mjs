@@ -15,6 +15,7 @@ const booksIn = ({ service, at, core, of }) => { const id = service.toLowerCase(
 const MECHANIC = ['set-up-shop-phone', 'see-cars', 'see-car', 'save-check', 'save-line', 'move-car', 'add-car-picture'];
 
 export default {
+  pathWord: 'repair',
   intro, staffTools, start,
   name: 'Auto Repair', pack: 'auto-repair',
   for: 'A garage that repairs its customers’ cars, with people at a front desk and in the workshop.',

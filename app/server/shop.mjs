@@ -166,11 +166,11 @@ export const makeShop = ({ door, config, file, seconds = { board: 3, layouts: 30
 
     out,
     /** Who is behind a key, with what they may do. `null` when the key is off; a reason when Recued did not answer. */
-    who: async (key, { newest = false } = {}) => {
+    who: async (key, { newest = false, strict = false } = {}) => {
       const person = personOf(key);
       if (person.tools !== null && !newest && now() - person.at < 60_000) return { ok: true, person };
       const read = await check(person, OPENED);
-      if (read.ok || (person.tools !== null && read.why !== 'out')) return { ok: true, person };
+      if (read.ok || (!strict && person.tools !== null && read.why !== 'out')) return { ok: true, person };
       return read;
     },
     /** The layouts this person can use, each with only what their key can do. */

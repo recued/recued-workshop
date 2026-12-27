@@ -147,7 +147,9 @@ guests and how you will share photos. Press **Check my setup**. The answers tail
 access or change existing permissions. **Change answers** and **All settings** remain available.
 
 - For camera photos, use **Import folder** at the event. With selfie matching, you can also use **Choose folder** to attach an export folder now.
-- For staff phones, set up the private HTTPS address and try a staff code on the venue network.
+- For staff phones, try a personal code on the venue’s private HTTPS network or
+  [pair a phone for remote access](../../app/SETUP.md#remote-staff-access) and test it with Wi-Fi off.
+  Photographers and reviewers use the same staff app. Give guests the event check-in code.
 - For selfie check-in, set up guest access and [local matching](#local-face-matching). To work entirely at the desk,
   choose **Professional camera**, **Staff by name** and **Decide later**. You can select names by hand.
 - For email, choose the sending mailbox and turn on delivery separately. You still confirm every send.

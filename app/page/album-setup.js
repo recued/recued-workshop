@@ -109,8 +109,9 @@ export const albumSetup = ({ state, ask, asked, refuse, load, address, people, p
       else row('Camera folder', 'optional', 'Optional. Choose an export folder here, or use Import folder at the event.', pick);
     }
     if (capture !== 'camera') {
-      const safe = status?.staff === 'yes' && !state.moved;
+      const safe = status?.away || (status?.staff === 'yes' && !state.moved);
       row('Staff phones', !status ? 'wait' : safe ? 'ok' : 'need', !status ? 'Checking the staff address…' :
+        status.away ? 'Give each person a remote code and test a paired phone with Wi-Fi off.' :
         safe ? 'Test the address on a staff phone. Give each person their own sign-in code.' :
           status.staff === 'missing' ? 'Set a private HTTPS address for staff phones.' : 'We could not confirm the staff address. Check the network and try again.',
         safe ? button('Add staff', people) : button('Set up phones', phone));

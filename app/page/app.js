@@ -21,6 +21,7 @@ import { makeSay } from './words.js';
 
 const BLOCKS = { album, board, checklist, form, lines, message, number, page };
 const root = document.querySelector('#app'), wide = matchMedia('(min-width: 1000px)');
+const remote = location.pathname.startsWith('/staff/');
 const store = await openStore();
 /** This page, among all that are open: what it changed itself it need not be told. */
 const here = newTap();
@@ -37,9 +38,9 @@ app.reason = (why) => { const name = String(why).startsWith('picture_') ? why : 
 const post = async (path, body, method = 'POST', more = {}) => {
   const raw = body instanceof ArrayBuffer;
   let reply;
-  try { reply = await fetch(path, { method, ...more, signal: AbortSignal.timeout(90_000), ...(method === 'GET' ? {} : { headers: { 'content-type': raw ? 'application/octet-stream' : 'application/json', 'x-screen': here }, body: raw ? body : JSON.stringify(body) }) }); } catch { return { ok: false, why: 'offline' }; }
+  try { reply = await fetch(path.replace(/^\//, './'), { method, ...more, signal: AbortSignal.timeout(90_000), ...(method === 'GET' ? {} : { headers: { 'content-type': raw ? 'application/octet-stream' : 'application/json', 'x-screen': here }, body: raw ? body : JSON.stringify(body) }) }); } catch { return { ok: false, why: 'offline' }; }
   const value = await reply.json().catch(() => null);
-  if (reply.status === 401) { void signOut(value?.lost === true); return { ok: false, why: 'out' }; }
+  if (reply.status === 401 || (remote && reply.status === 404 && value?.error?.code === 'not_found')) { void signOut(value?.lost === true); return { ok: false, why: 'out' }; }
   return reply.status >= 500 || value === null ? { ok: false, why: 'app' } : value;
 };
 app.post = post;
@@ -267,7 +268,7 @@ const moved = ({ oldURL }) => {
 
 let live = null, lost = 0;
 const connect = () => {
-  live?.close(); live = new EventSource(`/api/live?screen=${here}`);
+  live?.close(); live = new EventSource(`./api/live?screen=${here}`);
   const on = (name, task) => live.addEventListener(name, (event) => task(JSON.parse(event.data)));
   live.onopen = () => { clearTimeout(lost); lost = 0; const was = app.online; app.online = true; banner(); app.sender.kick(); if (!was) void loadMe().then((ok) => ok && steady(redraw)); for (const one of app.screens) if (!was && one.ctx.reads) void one.ctx.reload(); };
   live.onerror = () => {
@@ -305,6 +306,11 @@ const signOut = async (lost = false) => {
   live?.close(); live = null; app.sender.stop(); app.me = null; app.boards.clear(); things.clear(); app.asked = [];
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   // Nothing was drawn yet, so there are no words of the shop's yet either.
+  if (remote) {
+    alone(h('h1', {}, 'Remote access ended'), h('p', {}, 'Ask your organiser for a new remote code.'));
+    await store.clear().catch(() => undefined);
+    return;
+  }
   if (look === '') await dressPlainly();
   const link = h('input', { type: 'text', autocomplete: 'off', 'aria-label': app.say('paste_link'), placeholder: app.say('paste_link') });
   const open = () => { const at = link.value.indexOf('#in='); if (at === -1) { link.focus(); return; } location.hash = link.value.slice(at); location.reload(); };
@@ -391,7 +397,7 @@ addEventListener('hashchange', () => { if (isCode()) location.reload(); });
 const start = async () => {
   wear({}, app.say);
   const given = new URLSearchParams(location.hash.slice(1));
-  if (given.has('in') && !(await signIn(given))) return;
+  if (!remote && given.has('in') && !(await signIn(given))) return;
   if (!(await loadMe())) return;
   await nameThem(given.get('name')); app.name = await store.get('kept', 'name').catch(() => null) ?? ''; await settleWhose();
   app.asked = await store.get('kept', 'asked').catch(() => null) ?? [];
@@ -403,7 +409,7 @@ const start = async () => {
   addEventListener('hashchange', moved); wide.addEventListener('change', draw);
   setInterval(() => tick(app.fmt), 15_000);
   setInterval(() => { const clock = document.querySelector('.wall-clock'); if (clock) clock.textContent = app.fmt.time(Date.now()); }, 1000);
-  if ('serviceWorker' in navigator) {
+  if (!remote && 'serviceWorker' in navigator) {
     // A new build takes over as a whole. Nobody loses what they are typing: with a sheet open, the page waits for it.
     const had = navigator.serviceWorker.controller !== null;
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had) return; const go = () => (document.querySelector('dialog[open]') ? setTimeout(go, 1500) : location.reload()); go(); });

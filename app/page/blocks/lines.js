@@ -63,7 +63,7 @@ export const lines = (ctx) => {
         const sent = await ctx.offer('send', args, say('offer_send')); if (sent.done || sent.first) { await ctx.reload(); close(sent); }
       }), { kind: 'main' });
       return h('div', { class: 'form' }, h('p', { class: 'lead' }, `${say('total')}: ${money(sums().total((thing.lines ?? []).filter((line) => UNDECIDED.has(line.state))))}`),
-        picks.length > 0 && group(say('offer_pictures'), h('div', { class: 'picks' }, picks.map(({ one, input }) => h('label', { class: 'pick' }, input, h('img', { src: `/p/${layoutId}/${one.id}/small`, alt: '', loading: 'lazy' }), one.kind === 'video' && h('span', { class: 'thumb-play' }, icon('play')), h('span', { class: 'pick-name' }, one.caption))))),
+        picks.length > 0 && group(say('offer_pictures'), h('div', { class: 'picks' }, picks.map(({ one, input }) => h('label', { class: 'pick' }, input, h('img', { src: `./p/${layoutId}/${one.id}/small`, alt: '', loading: 'lazy' }), one.kind === 'video' && h('span', { class: 'thumb-play' }, icon('play')), h('span', { class: 'pick-name' }, one.caption))))),
         h('div', { class: 'field' }, h('label', { for: 'offer-note' }, say('offer_note')), word), h('div', { class: 'field' }, h('label', { for: 'offer-until' }, say('offer_until')), until),
         h('div', { class: 'row end' }, button(say('cancel'), () => close()), go));
     });

@@ -24,6 +24,10 @@ let state = null, chosen = null;
 const saysWhat = () => (state === null ? 'Its window says what, or its file “app.log” when it has none.' : state.said ? `The file ${state.said} says what.` : 'Its window says what.');
 /** Why something did not work, and what to do about it. */
 const WHY = {
+  staff_here: 'Remote staff access needs Recued and Workshop on this computer. Connect to the local Recued first.',
+  staff_code: 'Make a new personal code under People and screens, then choose a remote code.',
+  staff_cleanup: 'Remote access is blocked here. Reconnect to Recued and finish removing the staff address.',
+  staff_unavailable: 'Workshop could not verify its staff address. Check the hostname and public port in Recued, then try again.',
   silent: 'Recued did not answer. Start it, then try again.',
   command: 'Recued is on this computer, but it gave no pairing code. Run “recued status” in a terminal to see what it needs, then try again.',
   stranger: (port) => `At port ${port} on this computer, where Recued should be, a program of another account answers. So nothing was sent there. Close that program and start Recued. If it is your Recued, and runs in another account or as administrator, use its https address.`,
@@ -150,6 +154,17 @@ const scan = ({ link, svg }) => [...(nearby(link) ? [h('img', { class: 'qr', alt
   : [h('p', {}, 'This computer is on no network now, so no phone can reach the app yet. You can use it here.')]), h('div', { class: 'row' }, h('a', { class: 'button', target: '_blank', rel: 'noopener', href: `/${link.slice(link.indexOf('#')).replace('&as=phone', '&as=desk')}` }, 'Open it on this computer'))];
 const device = ({ name, as, ...made }) => {
   const shown = h('div', { class: 'part' }, ...scan(made), h('p', { class: 'help' }, 'The code works for 15 minutes, or until you press “Done” or close the setup. It is for one person, on one phone or more. When a phone is lost, make a new code below: then the lost one is signed out.'));
+  if (state.remote?.running && as !== 'wall') {
+    const code = button('Make a remote code', () => does(code, '/remote/code', {}, ({ svg }) => {
+      shown.replaceChildren(
+        h('h3', {}, 'Use this device away from work'),
+        h('img', { class: 'qr', alt: 'One-use remote code', src: 'data:image/svg+xml,' + encodeURIComponent(svg) }),
+        h('p', {}, 'Scan once on the phone, then bookmark the staff page. This code ends with the original code or when you press Done.'),
+        h('p', { class: 'help' }, 'Remove a lost phone under Remote staff access. Other devices can keep working.'), code);
+      code.textContent = 'Replace remote code';
+    }));
+    shown.append(code);
+  }
   const done = button('Done', () => working(done, async () => {
     const got = await ask('/hide', {}); if (got.ok) { el.remove(); return; } if (got.why === 'closed') { refuse(got); return; }
     // Nobody else needs to see it, and nobody may think that it is over.
@@ -266,6 +281,65 @@ const staffAccess = (turnOff) => {
   return review;
 };
 
+/** One switch per installed app. No phone gets remote access just by
+ * having a local code. Each remote code admits one browser, once. */
+const remoteAccess = async () => {
+  const remote = state.remote;
+  const done = async () => {
+    await load();
+    const section = page.querySelector('#remote-access');
+    if (section) { section.open = true; section.scrollIntoView({ block: 'start' }); }
+  };
+  const change = (el, path, args) => working(el, async () => {
+    const result = await asked(path, args);
+    if (!result.ok) { refuse(result); if (result.why === 'staff_cleanup') await done(); return; }
+    await done();
+  });
+  const off = button(remote.cleanup ? 'Finish removing address' : 'Turn off remote access', async () => {
+    if (!remote.cleanup && !await sheet('Turn off remote staff access?', (close) => [
+      h('p', {}, 'All remote devices will need new codes. Local codes and customer links will keep working.'),
+      h('div', { class: 'row end' }, button('Cancel', () => close(false)), button('Turn off', () => close(true), { kind: 'main' })),
+    ])) return;
+    await change(off, '/remote/off', {});
+  });
+  if (remote.cleanup) return [h('p', {}, WHY.staff_cleanup), off];
+  const got = await asked('/remote');
+  if (remote.url) {
+    const devices = got.devices ?? remote.devices;
+    const list = h('ul', { class: 'people' }, devices.map((one) => {
+      const remove = button('Remove device', async () => {
+        if (await sheet('Remove this device?', (close) => [
+          h('p', {}, `${one.name} will need a fresh remote code on this device. Their other devices will keep working.`),
+          h('div', { class: 'row end' }, button('Cancel', () => close(false)), button('Remove', () => close(true), { kind: 'main' })),
+        ])) await change(remove, '/remote/revoke', { id: one.id });
+      });
+      return h('li', {}, h('div', {}, h('strong', {}, one.name), h('p', { class: 'help' }, 'Paired ' + new Date(one.since).toLocaleString())), remove);
+    }));
+    return h('div', { class: 'form' },
+      got.connected ? h('p', {}, 'Workshop verified the staff page here. Test it on a paired phone with Wi-Fi off.') : warned(WHY.staff_unavailable),
+      h('p', { class: 'link' }, remote.url),
+      h('p', {}, 'Under People and screens, make a personal code and choose Make a remote code. New code signs out that person’s previous devices.'),
+      devices.length ? list : h('p', { class: 'help' }, 'No remote devices paired yet.'),
+      h('div', { class: 'row' }, button('Refresh devices', done), off));
+  }
+  if (!got.ok) return h('p', {}, reason(got));
+  if (!got.choices.length) return h('p', {}, 'Add a verified HTTPS name for this computer in Recued under Settings → Server → Hostnames. Then reopen setup.');
+  return h('div', { class: 'form' },
+    h('p', {}, 'Let staff work on mobile data using your existing Recued name and HTTPS port. Only devices paired with a remote code can use the app. Their roles stay the same.'),
+    h('p', { class: 'help' }, 'Recued must be reachable at this address. Customer pages, router settings and local access stay as they are.'),
+    got.choices.map(({ url, taken }) => {
+      const on = button('Enable remote access', () => change(on, '/remote/on', { url }), { kind: 'main' });
+      return h('div', {}, h('p', { class: 'link' }, url), taken ? warned('This address is already in use.') : on);
+    }));
+};
+const remoteFold = (remote) => {
+  const folded = fold('Remote staff access', remote.cleanup ? 'Finish removing address' : remote.url
+    ? remote.running ? 'On · ' + remote.devices.length + ' paired' : 'Check connection'
+    : 'Off · Let paired phones work away from the business.', remoteAccess);
+  folded.id = 'remote-access';
+  return folded;
+};
+
 /** People and screens: who has a key, one more of them, a new code for a lost phone, and off for someone who left. */
 const jobOf = (id) => state.kit.jobs.find((job) => job.id === id)?.name ?? '';
 const people = () => {
@@ -285,7 +359,13 @@ const people = () => {
   return [
     state.guide?.directory && staffAccess(turnOff),
     h('ul', { class: 'people' }, state.people.map((person) => {
-      const again = button('New code', () => does(again, '/code', { contract_id: person.contract_id }, made));
+      const again = button('New code', async () => {
+        if (state.remote?.url && !await sheet('Replace the personal code?', (close) => [
+          h('p', {}, 'This signs ' + person.name + ' out on every local and remote device. Scan the new code on each device they want to keep.'),
+          h('div', { class: 'row end' }, button('Cancel', () => close(false)), button('Replace code', () => close(true), { kind: 'main' })),
+        ])) return;
+        await does(again, '/code', { contract_id: person.contract_id }, made);
+      });
       const enable = button('Enable directory', async () => {
         if (await sheet(`Enable for “${person.name}”?`, (close) => [
           h('p', {}, 'Allow this organiser to use the People Library and Staff Directory, edit employee details and photos, review linked events and manage departures. This leaves account access with the owner.'),
@@ -550,7 +630,7 @@ const manage = () => {
     else page.querySelector(where === 'device' ? '.code' : '#business-setup')?.scrollIntoView({ block: 'start' });
   } });
   const guide = state.guide && albumSetup({
-    state, ask, asked, refuse, load, people: () => reveal('People and screens'), phone: () => reveal('A safe address for the shop’s phones'),
+    state, ask, asked, refuse, load, people: () => reveal('People and screens'), phone: () => reveal(state.remote?.url ? 'Remote staff access' : 'A safe address for the shop’s phones'),
     mailbox: () => reveal(asks[state.guide.mailbox].name), permission: (recipe) => reveal(extras.find((extra) => extra.recipe === recipe).name),
     address: () => { if (named && !customer_url) stays = NAMED; reveal('A page for your customers'); },
   });
@@ -570,6 +650,7 @@ const manage = () => {
     part(guide ? 'All settings' : 'Make it yours', !guide && h('p', { class: 'help' }, `Nothing here is needed to start. Come back with “${commands.setup}” whenever you like.`),
       guided && fold('Staff', 'Add employees, review access and record departures or returns.', guided.staff),
       fold('People and screens', state.people.map((person) => person.name).join(', '), () => people()),
+      state.remote && remoteFold(state.remote),
       askFolds((before) => !fresh || before === undefined),
       extras.map((extra) => { const el = fold(extra.name, extra.half ? 'Not finished' : extra.on ? 'On' : 'Off', () => extraForm(extra)); if (extra.recipe === stays) { stays = null; el.open = true; } return el; }),
       fold('Name, colour and logo', 'What people see at the top of every page.', () => lookForm()),

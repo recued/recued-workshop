@@ -14,6 +14,7 @@ const line = ({ name }) => ({ queue_id: idOf(name), pick_value: name, endpoint_r
 const counter = ({ name }) => ({ counter_id: idOf(name) });
 
 export default {
+  pathWord: 'queue',
   intro, staffTools, start,
   name: 'Queue Desk', pack: 'queue-desk-staff', brings: { 'queue-desk': { name: 'Queue Desk', publisher: 'recued-core' } },
   for: 'A front desk where people take a number and wait: a clinic, a town office, a service counter.',

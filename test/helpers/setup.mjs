@@ -54,7 +54,7 @@ export const start = async ({ config, folder = mkdtempSync(join(tmpdir(), 'shop-
   at.done = async (page) => { for (;;) { const said = await page.ask(''); assert.equal(said.ok, true); if (!said.work?.running) return said; await new Promise((done) => { setTimeout(done, 2); }); } };
   at.press = async (page) => { assert.deepEqual(await page.ask('/install', NEW), { ok: true }); return at.done(page); };
   at.installed = async () => { const page = await at.open(), said = await at.press(page); assert.equal(said.work.done, true, JSON.stringify(said.work)); return { page, said }; };
-  Object.assign(at, { port: server.port, standIns, names: () => owner.alive().map((one) => one.name).sort(), stop: () => setup.stop(), end: async () => { await setup.stop(); await server.stop(); rmSync(folder, { recursive: true, force: true }); } });
+  Object.assign(at, { port: server.port, setup, standIns, names: () => owner.alive().map((one) => one.name).sort(), stop: () => setup.stop(), end: async () => { await setup.stop(); await server.stop(); rmSync(folder, { recursive: true, force: true }); } });
   running.push(at); return at;
 };
 /** The same, with all around it that a name on the internet needs: `its` is what `startNamed` gives, and `around` what that takes. */

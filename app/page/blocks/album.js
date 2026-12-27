@@ -42,7 +42,7 @@ export const album = (ctx) => {
   let job, watching, report, monitor;
   let byGuest = false, approving = false, guestState = { picks: new Set() };
   let current, data, timer, left = false, started = false, generation = 0, filter = '', query = '', last = '', uploading = false;
-  const api = (options) => `/api/album?${new URLSearchParams({ layout: layoutId, album: current.id, ...options })}`;
+  const api = (options) => `./api/album?${new URLSearchParams({ layout: layoutId, album: current.id, ...options })}`;
   const file = (id, small = true, part = 'photos') => api({ part, file: id, ...(small ? { small: '1' } : {}) });
   const portrait = (p) => p.anchor && !draft ? crop(img({ id: p.anchor.photo }), p.anchor)
     : p.reference && !draft ? h('img', { class: 'album-avatar', src: file(p.id, true, 'people'), alt: '', loading: 'lazy' }) : h('span', { class: 'album-avatar' }, initials(p.name));
@@ -489,7 +489,7 @@ export const album = (ctx) => {
       if (choice) {
         const args = { album: choice.id };
         [got, scan, state] = await Promise.all([ctx.look(screen.from, args), screen.suggests && ctx.look(screen.suggests, args),
-          canScan && !draft && app.post(`/api/album?${new URLSearchParams({ layout: layoutId, album: choice.id, action: 'progress' })}`, {})]);
+          canScan && !draft && app.post(`./api/album?${new URLSearchParams({ layout: layoutId, album: choice.id, action: 'progress' })}`, {})]);
         if (!got) throw new Error('read');
         if (state?.asked) await ctx.settle(state, 'Save photo suggestions');
       }

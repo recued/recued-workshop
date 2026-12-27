@@ -55,7 +55,10 @@ to the directory containing the unmodified Node.js archives. The optional photo 
 - Keep the app code independent of any particular industry. Define words, stages, screens, checklists
   and appearance in the industry’s layout. Add reusable screen blocks when needed.
 - Create a folder in `industries/` with `pack.mjs`, a layout and `kit.mjs`. The kit defines staff roles,
-  permissions, starting settings and what setup asks the owner. Setup, tests and `npm run packs` discover it.
+  permissions, starting settings and what setup asks the owner. Give the kit a stable, unique
+  `pathWord` such as `photos` for the staff and customer paths. Use 1–40 lowercase letters,
+  numbers or hyphens, starting with a letter. Keep staff assets and requests relative to the
+  app directory. Setup, tests and `npm run packs` discover the kit.
   [Queue Desk](../industries/queue-desk/README.md) is a small example. The [layout guide](../app/LAYOUT.md)
   covers writing a layout by hand or drafting one with an AI chat.
 - For guided setup, see `industries/queue-desk/start.mjs`. Its `intro` describes the practice session,

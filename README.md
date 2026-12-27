@@ -44,6 +44,9 @@ Workshop sets up the screens and staff roles for you. Recued keeps the records a
 3. Choose how you work and select **Check my setup**. Select **Open it on this computer**, or scan your QR code on a phone connected to the same
    [private staff network](app/SETUP.md#who-can-reach-it). Give each teammate their own code under **People and screens**.
 
+Working away from the business? [Pair a phone for remote access](app/SETUP.md#remote-staff-access)
+to use the same staff app on mobile data. This optional feature needs a version of Recued with staff paths.
+
 You can start on one computer. Add [customer links](app/SETUP.md#an-address-for-your-customers),
 email or [local face matching](industries/event-photos/README.md#local-face-matching) when you need them.
 

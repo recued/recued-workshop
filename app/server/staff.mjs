@@ -36,6 +36,7 @@ export const makeStaff = ({ toolsFor, shop, door, pictures, scans, matches, secr
 
   /** The person behind the cookie, or the answer that nobody is. */
   const whoIs = async (req, res, options) => {
+    if (req.workshopStaff) return req.workshopStaff;
     const session = secrets.unseal(cookieOf(req, 'shop') ?? '');
     if (session === null || typeof session.key !== 'string') { signedOut(res, true); return null; }
     const read = await shop.who(session.key, options);

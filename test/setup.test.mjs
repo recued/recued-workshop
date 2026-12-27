@@ -203,7 +203,7 @@ describe('the install', () => {
 
 it('every reason it can give has words on the page', () => {
   const read = (path) => readFileSync(new URL(`../app/${path}`, import.meta.url), 'utf8'), page = read('page/setup.js'), words = page.slice(page.indexOf('const WHY = {'), page.indexOf('const reason ='));
-  const given = new Set(['setup', 'install', 'owner', 'recued', 'yours', 'named', 'caddy', 'entrance', 'router'].flatMap((name) => [...read(`server/${name}.mjs`).matchAll(/(?:OwnerError|refused|failed)\((.*?)\)(?=[;, })]|$)|\{ why: ('\w+')/gm)].flatMap(([, inside = '', plain = '']) => [...`${inside}${plain}`.matchAll(/'([a-z_]+)'/g)].map(([, why]) => why))));
+  const given = new Set(['setup', 'install', 'owner', 'recued', 'yours', 'named', 'remote', 'caddy', 'entrance', 'router'].flatMap((name) => [...read(`server/${name}.mjs`).matchAll(/(?:OwnerError|refused|failed)\((.*?)\)(?=[;, })]|$)|\{ why: ('\w+')/gm)].flatMap(([, inside = '', plain = '']) => [...`${inside}${plain}`.matchAll(/'([a-z_]+)'/g)].map(([, why]) => why))));
   // The look at who answers gives two more. Three bring words of their own along, and `page` answers what no page of the app asks.
   for (const why of ['stranger', 'unknown']) given.add(why);
   for (const own of ['other', 'said', 'layout', 'page']) given.delete(own); assert.ok(given.size > 60 && ['sent_on', 'port', 'leads_elsewhere', 'recued_port', 'too_often', 'no_certificate', 'port_denied', 'router_forever'].every((why) => given.has(why)), [...given].join()); assert.deepEqual([...given].filter((why) => !new RegExp(`\\b${why}: `).test(words)), []);

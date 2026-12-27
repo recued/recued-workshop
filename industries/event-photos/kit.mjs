@@ -14,6 +14,7 @@ const adapter = {
 };
 
 export default {
+  pathWord: 'photos',
   name: 'Event Photos', pack: 'event-photos',
   guide: { directory: { recipes: library, entity: 'profile' }, scan: 'scan-event-photos', mail: 'email-event-photos', mailbox: 'event-photo-mailbox' },
   for: 'A photographer and a team making sure everyone at an event gets a good picture and their own private link.',

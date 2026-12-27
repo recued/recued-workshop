@@ -77,17 +77,20 @@ export const startApp = async (config, { log = print, folder = dirname(configFil
   /** Staff are in the shop. Whoever knocks from further away gets no answer at all, also on a computer that is open to the internet. */
   const near = (route) => (req, res, url) => { if (!isInside(req)) { req.socket.destroy(); return undefined; } return route(req, res, url); };
   const toolsFor = setup?.toolsFor ?? toolsIn(await readKits());
-  const staff = createServer(KEPT, handler(near(both('staff', makeStaff({ toolsFor, shop, door, pictures, scans, matches, secrets, config, files: withSetup(STAFF), old, sample, format: FORMAT, setup, standIns }))), log));
+  const staffPage = both('staff', makeStaff({ toolsFor, shop, door, pictures, scans, matches, secrets, config, files: withSetup(STAFF), old, sample, format: FORMAT, setup, standIns }));
+  const staff = createServer(KEPT, handler(near(staffPage), log));
   const customer = createServer(KEPT, handler(both('customer', makeCustomer({ shop, door, pictures, scans, secrets, config, files: makeFiles(PAGE, CUSTOMER), waiting: join(folder, 'waiting.json') })), log));
   const ports = { staff: await listen(staff, config.staff_listen) };
   try { ports.customer = await listen(customer, config.customer_listen); } catch (error) { await end(staff); throw error; }
   await shop.start();
+  const remoteFiles = new Set(['/', '/logo', '/layout.md', ...STAFF.filter((name) => !/setup|sw\.js/.test(name)).map((name) => '/' + name)]);
+  await setup?.remote?.start({ route: staffPage, files: remoteFiles }, shop);
   const clean = () => matches.tidy().catch((error) => log(error.message));
   await clean();
   const cleanup = setInterval(clean, 60_000);
   const daily = async () => { await pictures.tidy(); await old.tidy(); };
   const timer = setInterval(() => void daily().catch((error) => log(String(error?.stack ?? error))), 6 * 3_600_000);
-  return { ports, shop, daily, stop: async () => { clearInterval(timer); clearInterval(cleanup); shop.stop(); await Promise.all([end(staff), end(customer), scans.stop(), clean()]); } };
+  return { ports, shop, daily, stop: async () => { clearInterval(timer); clearInterval(cleanup); shop.stop(); await Promise.all([end(staff), end(customer), setup?.remote?.stop(), scans.stop(), clean()]); } };
 };
 
 /** The setup page by itself, until there is an app to start. Only this computer can reach it, and only by its own address: a website can call
@@ -188,8 +191,9 @@ export const run = async (args = process.argv.slice(2), given = {}) => {
   })(); };
   // For a computer on several networks, or one the shop knows by a name: WORKSHOP_ADDRESS says what the phones use.
   const chosen = process.env.WORKSHOP_ADDRESS, address = chosen ? async () => chosen : () => addressHere();
-  const save = saver(settings, file), named = makeNamed({ settings, save, caddy: makeCaddy({ folder, log: print }), router: makeRouter(), log: print, ...given.named });
-  const standIns = makeStandIns(), setup = makeSetup({ kits: await readKits(), file, settings, begin, shop: () => app?.shop ?? null, format: FORMAT, ports, standIns, log: print, address, starter, tailscale: makeTailscale(), save, named, by_itself, said: by_itself ? log : null, end: () => { setTimeout(() => end(false), 50); } });
+  const kits = await readKits(), pathWord = () => kits.find((kit) => kit.id === settings.current?.industry)?.pathWord ?? 'shop';
+  const save = saver(settings, file), named = makeNamed({ settings, save, pathWord, caddy: makeCaddy({ folder, log: print }), router: makeRouter(), log: print, ...given.named });
+  const standIns = makeStandIns(), setup = makeSetup({ kits, file, settings, begin, shop: () => app?.shop ?? null, format: FORMAT, ports, standIns, log: print, address, starter, tailscale: makeTailscale(), save, named, by_itself, said: by_itself ? log : null, end: () => { setTimeout(() => end(false), 50); } });
   // A closed window ends it as Ctrl+C does. Then nobody is left to read what it says, and that must not end it early.
   for (const out of [process.stdout, process.stderr]) out.on('error', () => undefined);
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, () => end(true));

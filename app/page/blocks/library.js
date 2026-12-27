@@ -18,7 +18,7 @@ export const openLibrary = async ({ ctx, event, deliveryTab, active, directory =
   const { app, screen, layoutId, layout } = ctx;
   const root = h('div', { class: 'library' });
   const here = () => active() && root.closest('dialog')?.open;
-  const url = (action, more = {}) => '/api/album?' + new URLSearchParams({ layout: layoutId, ...(event ? { album: event.id } : {}), action: 'library-' + action, ...more });
+  const url = (action, more = {}) => './api/album?' + new URLSearchParams({ layout: layoutId, ...(event ? { album: event.id } : {}), action: 'library-' + action, ...more });
   const request = async (task, args = {}) => {
     if (!here()) throw new Error('Reopen this event to continue.');
     const result = await app.post(url(task), args);

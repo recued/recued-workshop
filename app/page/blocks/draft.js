@@ -17,8 +17,8 @@ export const draft = async (app, root, name, blocks) => {
   const list = got.drafts.length > 1 && h('nav', { class: 'row' }, got.drafts.map((draft) => h('a', { class: 'button plain', href: `#/draft/${encodeURIComponent(draft.id)}`, 'aria-current': draft === one ? 'page' : undefined }, draft.id)));
   /** An AI that has never seen this app needs its format once. */
   const format = button(say('draft_format'), () => void working(format, async () => {
-    const text = await fetch('/layout.md').then((reply) => (reply.ok ? reply.text() : null), () => null);
-    if (text === null) note(app.reason('offline'), 'danger'); else if (await copyText(text)) note(say('copied'), 'success'); else open('/layout.md');
+    const text = await fetch('./layout.md').then((reply) => (reply.ok ? reply.text() : null), () => null);
+    if (text === null) note(app.reason('offline'), 'danger'); else if (await copyText(text)) note(say('copied'), 'success'); else open('./layout.md');
   }), { icon: 'share' });
   if (one === null) { root.replaceChildren(top, h('main', { class: 'alone' }, h('p', { class: 'lead' }, say(got.drafts.length === 0 ? 'draft_none' : 'choose')), list, format)); return; }
   if (one.problems.length > 0) {

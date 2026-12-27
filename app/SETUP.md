@@ -1,6 +1,6 @@
 # Workshop setup and troubleshooting
 
-[Back to the three apps](../README.md) · [Start or stop](#open-setup-again-start-or-stop) · [Staff access](#people-and-screens) · [Customer links](#an-address-for-your-customers) · [Backups](#pictures)
+[Back to the three apps](../README.md) · [Start or stop](#open-setup-again-start-or-stop) · [Staff access](#people-and-screens) · [Remote staff](#remote-staff-access) · [Customer links](#an-address-for-your-customers) · [Backups](#pictures)
 
 ## Open Workshop for the first time
 
@@ -210,6 +210,48 @@ Your computer may ask whether Node.js can accept network connections. Check acce
 in **Windows Security → Firewall & network protection → Allow an app through firewall** or
 **Mac System Settings → Network → Firewall → Options**. On Windows you may need an administrator.
 
+### Remote staff access
+
+Use this when someone needs the staff app away from the business. For example, a photographer
+can upload pictures at the venue and a reviewer can check them at home. They use the same event
+and have their usual permissions. Leave this setting off for a local-only team.
+
+**Before you start**, run Workshop and Recued on the same computer. In Recued, open
+**Settings → Server → Hostnames**. You need a verified HTTPS name that already opens this
+Recued from the internet. Workshop uses the existing name, certificate and public port.
+It leaves your router and customer settings alone. Keep both programs running.
+If setup asks you to update Recued, the installed version lacks staff paths.
+Local staff access still works.
+
+1. Open **Remote staff access** in Workshop setup. Check the address and select
+   **Enable remote access**. Workshop tests the connection from this computer.
+2. Under **People and screens**, make a personal code. If the person already has one,
+   **New code** signs them out on all their devices. Have those devices ready to pair again.
+3. On the personal code screen, select **Make a remote code**. Let the person scan
+   it on their own phone. Each remote code works once. Use **Replace remote code** for a
+   second device. The original 15-minute deadline applies. **Done** or closing setup
+   ends the invitation early. Wall displays use local codes.
+4. Bookmark the staff page after it opens. Turn off Wi-Fi and try it again using mobile data.
+   A different browser needs its own code. A phone without access sees a page-not-found message.
+
+| App | Staff address on an example Recued name | Customers |
+| --- | --- | --- |
+| Auto Repair | `https://myshop.recued.net/staff/repair/` | `/reception/repair` for a new Recued address |
+| Event Photos | `https://myshop.recued.net/staff/photos/` | `/reception/photos` for a new Recued address |
+| Queue Desk | `https://myshop.recued.net/staff/queue/` | Recued’s own queue form |
+
+Customer pages are optional. Existing customer links keep their addresses.
+Remote staff need a connection to open the app. Setup stays on the private side.
+Only use a Workshop build you trust on the same address as Recued.
+
+**Lost phone?** Open **Remote staff access**, refresh the device list and choose
+**Remove device** beside the person and pairing time. This removes that browser’s remote access.
+If they also scanned a local code, use **New code** to sign out all their devices.
+Use **Turn off remote access** to sign out all remote devices for this app. Local access
+and customer links continue to work. If Recued was unavailable, reopen this section to finish
+removing the address. After an emergency shutdown of all Reception services, turn off the
+old remote address in Workshop before enabling it again.
+
 ### An address for your customers
 
 Use **A page for your customers** when people need to book, answer or open a guest link from outside your network.
@@ -227,8 +269,8 @@ If you change the address later, links you sent earlier still point to the old o
 #### Use a name for your business
 
 **If the name already opens Recued on this computer**, select it in setup. You can keep
-`https://shop.example.com` for Recued and give customers `https://shop.example.com/reception/shop`.
-Workshop keeps an existing path that points here or tries `shop-2`, `shop-3` and so on if needed.
+`https://shop.example.com` for Recued and give customers `https://shop.example.com/reception/repair` for Auto Repair.
+Workshop keeps an existing path such as `/reception/shop` that points here or tries `repair-2`, `repair-3` and so on if needed.
 If your version of Recued does not support paths, update it first.
 
 - Recued manages the certificate and asks the router to open a public port, usually 443.
@@ -278,7 +320,7 @@ staff.example.com {
 ```
 
 Caddy needs ports 80 and 443 to obtain the certificate for that name. The example rejects outside requests.
-Workshop also checks the intended address. Never publish the staff pages through a tunnel.
+Workshop also checks the intended address. Keep this local port private. Use [Remote staff access](#remote-staff-access) for mobile data.
 
 If Recued already uses 443, use a different port or computer for the staff Caddy.
 If Workshop’s own Caddy uses those ports, you can manage both addresses with a single Caddy.

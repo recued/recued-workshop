@@ -1,7 +1,8 @@
 /** What this phone keeps for itself: points and pictures that wait to be sent, the form being filled in, and the thing that was
  *  open, so a page the phone closed opens where it was. Everything goes when the owner turns its key off. */
 
-const NAME = 'shop', STORES = { kept: undefined, checks: 'key', pictures: 'id', pieces: undefined };
+const NAME = globalThis.location?.pathname.startsWith('/staff/') ? 'shop:' + location.pathname : 'shop';
+const STORES = { kept: undefined, checks: 'key', pictures: 'id', pieces: undefined };
 const opened = () => new Promise((done, fail) => {
   const ask = indexedDB.open(NAME, 1);
   ask.onupgradeneeded = () => { for (const [name, keyPath] of Object.entries(STORES)) ask.result.createObjectStore(name, keyPath ? { keyPath } : undefined); };

@@ -46,10 +46,10 @@ const addressesHere = () => Object.values(networkInterfaces()).flat().map(({ add
 const urlOf = ({ name, port = 443, word }) => `https://${name}${port === 443 ? '' : `:${port}`}${pathOf(word)}`;
 
 /** Keep an address that already leads here, even if a shorter one is free again. Leave every other program its word, also when it is off. */
-const wordFor = (programs, port) => {
-  const mine = programs.find((one) => one.port === port && /^shop(?:-(?:[2-9]|[1-9]\d+))?$/.test(one.word)); if (mine) return mine.word;
+const wordFor = (programs, port, base) => {
+  const mine = programs.find((one) => one.port === port && ['shop', base].includes(one.word.replace(/-(?:[2-9]|[1-9]\d+)$/, ''))); if (mine) return mine.word;
   if (programs.length >= 20) throw new OwnerError('paths_full');
-  const taken = new Set(programs.map(({ word }) => word)); let word = 'shop'; for (let n = 2; taken.has(word); n += 1) word = `shop-${n}`; return word;
+  const taken = new Set(programs.map(({ word }) => word)); let word = base; for (let n = 2; taken.has(word); n += 1) word = `${base}-${n}`; return word;
 };
 const call = (line, method, args = {}) => line.call(method, args).catch((error) => { throw error.why === 'unknown_method' ? new OwnerError('update_recued') : error; });
 const paths = (line) => call(line, 'reception.program.list');
@@ -57,7 +57,7 @@ const reception = async (line) => (await call(line, 'exposure.get')).state.resol
 const setReception = (line, lan, on) => call(line, 'exposure.set_path_resolution', { path: 'reception', resolution: { lan, public: on } });
 
 /** `save` keeps a change of the settings. What comes after `log` takes the place of this computer, its network and the internet in a test. */
-export const makeNamed = ({ settings, save, caddy, router, log = () => {}, address = addressHere, addresses = addressesHere, leadsTo = addressesOf, ports = portsHere, trusts, open = come, system = process.platform, every = 10 * MINUTE, again = MINUTE }) => {
+export const makeNamed = ({ settings, save, pathWord = () => 'shop', caddy, router, log = () => {}, address = addressHere, addresses = addressesHere, leadsTo = addressesOf, ports = portsHere, trusts, open = come, system = process.platform, every = 10 * MINUTE, again = MINUTE }) => {
   const now = () => settings.current?.named, door = () => settings.current.customer_listen.port, at = (name, port, host, word) => open({ name, port, host, word, secret: settings.current.secret, trusts });
   const leads = ({ https, http }) => [[443, https], ...(http === null ? [] : [[80, http]])];
   const ends = new AbortController(), over = () => ends.signal.aborted;
@@ -85,7 +85,7 @@ export const makeNamed = ({ settings, save, caddy, router, log = () => {}, addre
     const its = await recuedHere(owner), row = its?.rows.find(({ hostname }) => hostname === name);
     if (row?.program_port !== undefined) throw new OwnerError('name_program');
     if (row && isGood(row)) {
-      const { programs, reception_public, public_port } = await paths(its.line), word = wordFor(programs, door()), says = await its.ask('network.port_mapping');
+      const { programs, reception_public, public_port } = await paths(its.line), word = wordFor(programs, door(), pathWord()), says = await its.ask('network.port_mapping');
       const warns = says.cgnat ? [{ why: 'no_own_address' }] : await inTheWay(name);
       planned = { by: 'recued', name, word, port: public_port.port, opens: !reception_public, asks: says.enabled !== true };
       return { ...planned, url: urlOf(planned), warns };
@@ -119,7 +119,7 @@ export const makeNamed = ({ settings, save, caddy, router, log = () => {}, addre
     if (hostname?.program_port !== undefined) throw new OwnerError('name_program');
     if (!hostname || !isGood(hostname)) throw new OwnerError('name_waits');
     const agreed = ({ programs, reception_public, public_port }, mayOpen) => {
-      if (port !== public_port.port || word !== wordFor(programs, door()) || (!reception_public && !mayOpen)) throw new OwnerError('plan_changed');
+      if (port !== public_port.port || word !== wordFor(programs, door(), pathWord()) || (!reception_public && !mayOpen)) throw new OwnerError('plan_changed');
       return programs.find((one) => one.word === word);
     };
     const current = await paths(line), switching = was?.by === 'caddy'; let before = agreed(current, opens), opened = false, sent = false, asked = 0;
@@ -230,7 +230,12 @@ export const makeNamed = ({ settings, save, caddy, router, log = () => {}, addre
   /** What needs the owner's line to Recued may be under way when the page is closed. The line stays until it is through. */
   const settled = async () => { if (work?.running && work.by === 'recued') await work.going; };
   return {
-    start, settled,
+    start, settled, pathWord, trusts,
+    staffNames: async (owner) => {
+      const here = await recuedHere(owner);
+      if (!here) throw new OwnerError('staff_here');
+      return { line: here.line, names: here.rows.filter((row) => isGood(row) && row.program_port === undefined).map(({ hostname }) => hostname) };
+    },
     /** What is on, and how far the work is. */
     now: async () => ({ on: await about(), work: shown() }),
     /** Whether the app itself has to ask the router now and then. */

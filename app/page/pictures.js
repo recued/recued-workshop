@@ -61,9 +61,9 @@ const still = (one) => { if (!one.still) return noStill(one); const src = URL.cr
 /** What waits on the phone, then what the shop has. `pictures` are the thing's own; `waiting` this phone's. */
 export const strip = (ctx, pictures, waiting) => {
   const { app, say, layoutId } = ctx;
-  const open = (one, typed) => showPicture(say, { src: `/p/${layoutId}/${one.id}`, kind: one.kind, caption: one.caption }, change(one, typed));
+  const open = (one, typed) => showPicture(say, { src: `./p/${layoutId}/${one.id}`, kind: one.kind, caption: one.caption }, change(one, typed));
   const small = (one) => {
-    const src = `/p/${layoutId}/${one.id}`;
+    const src = `./p/${layoutId}/${one.id}`;
     const image = one.kind === 'pdf' ? noStill(one) : h('img', { src: `${src}/small`, alt: one.caption || '', loading: 'lazy', onerror: () => image.replaceWith(noStill(one)) });
     return h('button', { type: 'button', class: 'thumb', 'aria-label': pictureName(say, one), onclick: () => void open(one) }, image, one.kind === 'video' && h('span', { class: 'thumb-play' }, icon('play')), one.kind === 'pdf' && h('span', { class: 'thumb-name' }, pictureName(say, one)), one.shown === false && h('span', { class: 'thumb-private' }, icon('close')));
   };

@@ -1,0 +1,141 @@
+/** Use the actual Recued HTTPS route with a disposable local certificate, a
+ * Workshop install and two browsers. No public DNS, router or live account. */
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { createServer } from 'node:https';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { it } from 'node:test';
+import { chromium } from 'playwright-core';
+import { makeNamed } from '../../app/server/named.mjs';
+import { startApp } from '../../app/server/main.mjs';
+import { readConfig } from '../../app/server/config.mjs';
+import { ANNA, BOARD, makeRecued } from '../helpers/app.mjs';
+import { makeCertificate } from '../helpers/named.mjs';
+import { RECUED } from '../helpers/recued.mjs';
+import { KIT, endAll, keyOf, start } from '../helpers/setup.mjs';
+
+const source = join(RECUED, 'packages/server-tls/src/staff-program.ts');
+const skip = existsSync(source) ? false : 'Recued source predates staff paths';
+const host = 'workshop.example.test';
+
+it('pairs one remote phone, uses the same staff app after restart and revokes that phone', { skip, timeout: 120_000 }, async () => {
+  const { tsImport } = await import(createRequire(join(RECUED, 'package.json')).resolve('tsx/esm/api'));
+  const { withStaffPrograms } = await tsImport(source, { parentURL: import.meta.url, tsconfig: join(RECUED, 'tsconfig.base.json') });
+  const cert = makeCertificate(host), recued = makeRecued(), errors = [];
+  let binding, app, browser, at, pause = false;
+  const tls = createServer(cert, withStaffPrograms({
+    target: (name, word) => binding && name === host && word === binding.word ? binding : null,
+    isPaused: () => pause,
+  }, (_, res) => res.writeHead(404).end(), () => false));
+  await new Promise((done) => tls.listen(0, '127.0.0.1', done));
+  const public_port = { port: tls.address().port, listening: true };
+  const base = `https://${host}:${public_port.port}/staff/repair/`;
+  const line = { call: async (method, args) => {
+    if (method === 'reception.staff.list') return { programs: binding ? [binding] : [], public_port };
+    if (method === 'reception.staff.set') {
+      assert.equal(binding, undefined);
+      binding = { ...args, secret: randomBytes(32).toString('hex') };
+      return { public_port, secret: binding.secret };
+    }
+    assert.equal(method, 'reception.staff.remove');
+    assert.equal(args.id, binding.id);
+    binding = undefined;
+    return { removed: true };
+  } };
+  try {
+    at = await start({ more: ({ settings }) => ({ named: makeNamed({ settings, pathWord: () => KIT.pathWord, trusts: [cert.cert] }) }),
+      shop: () => app?.shop ?? null });
+    const connect = at.owner.line;
+    at.owner.line = () => {
+      const owner = connect();
+      return { ...owner, call: async (method, args) => {
+        if (method === 'collection.hostname.list') return { hostnames: [{ hostname: host, enabled: true, ownership_status: 'verified', cert_fingerprint: 'ready' }] };
+        if (method === 'network.local_urls') return { urls: [] };
+        return method.startsWith('reception.staff.') ? line.call(method, args) : owner.call(method, args);
+      } };
+    };
+    await at.installed();
+    const launch = () => startApp(at.settings.current, { folder: at.folder, door: recued.door, setup: at.setup, standIns: at.standIns });
+    Object.assign(at.settings.current, { board_key: BOARD, staff_listen: { host: '127.0.0.1', port: 0 }, customer_listen: { host: '127.0.0.1', port: 0 } });
+    app = await launch();
+    const privateAddress = at.settings.current.staff_url;
+    browser = await chromium.launch({ args: ['--no-proxy-server', '--host-resolver-rules=MAP ' + host + ' 127.0.0.1'] });
+    const open = async (width) => {
+      const page = await browser.newPage({ ignoreHTTPSErrors: true, viewport: { width, height: 900 } });
+      page.on('pageerror', (error) => errors.push(error.message));
+      page.setDefaultTimeout(12_000);
+      return page;
+    };
+    const owner = await open(1280), phone = await open(390), second = await open(390);
+    const press = (label) => owner.getByRole('button', { name: label, exact: true }).first().click();
+    await owner.goto(at.link());
+    await owner.locator('#remote-access summary').click();
+    await owner.getByText(base.slice(0, -1), { exact: true }).waitFor();
+    assert.equal(binding, undefined);
+    await press('Enable remote access');
+    await owner.getByText(/verified the staff page/).waitFor();
+    assert.equal(at.settings.current.customer_url, '');
+    assert.equal(at.settings.current.staff_url, privateAddress);
+    assert.equal((await second.goto(base)).status(), 404);
+    assert.equal(await owner.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await owner.locator('summary').filter({ hasText: 'People and screens' }).click();
+    await press('New code');
+    await press('Replace code');
+    await owner.getByRole('button', { name: 'Make a remote code' }).waitFor();
+    const staffKey = keyOf(at.owner.named('Owner'));
+    recued.keys.set(staffKey, recued.keys.get(ANNA));
+    const issue = async (label) => {
+      const reply = owner.waitForResponse((res) => res.url().endsWith('/api/setup/remote/code'));
+      await press(label);
+      const { link } = await (await reply).json();
+      assert.ok(link.startsWith(base + '?pair='));
+      return link;
+    };
+    const link = await issue('Make a remote code');
+    await phone.goto(link);
+    await phone.waitForFunction(() => globalThis.shopApp?.me?.layouts?.length > 0);
+    assert.equal((await second.goto(link)).status(), 404, 'one phone only');
+    assert.equal((await phone.evaluate(() => fetch('./api/setup').then((r) => r.status))), 404);
+    assert.equal((await phone.evaluate(() => fetch('./recued').then((r) => r.status))), 404);
+    assert.equal(await phone.evaluate(() => document.cookie), '');
+    const call = () => phone.evaluate(() => shopApp.post('/api/run', { layout: 'auto-repair', recipe: 'see-cars', reads: true }));
+    assert.equal((await call()).ok, true);
+    assert.ok(recued.calls.some((one) => one.recipe === 'see-cars' && one.key === staffKey));
+    await second.goto(await issue('Replace remote code'));
+    await second.waitForFunction(() => globalThis.shopApp?.me?.layouts?.length > 0);
+    await app.stop();
+    at.settings.current = readConfig(at.file);
+    app = await launch();
+    await phone.reload();
+    await phone.waitForFunction(() => globalThis.shopApp?.me?.layouts?.length > 0);
+    assert.equal((await call()).ok, true);
+    pause = true;
+    assert.equal((await second.goto(base)).status(), 404);
+    pause = false;
+    await owner.setViewportSize({ width: 390, height: 860 });
+    await owner.locator('#remote-access summary').click();
+    await owner.getByText(/verified the staff page/).waitFor();
+    assert.equal(await owner.getByRole('button', { name: 'Remove device' }).count(), 2);
+    assert.equal(await owner.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await press('Remove device');
+    await press('Remove');
+    await owner.getByText(/On · 1 paired/).waitFor();
+    assert.equal((await phone.goto(base)).status(), 404);
+    assert.equal((await second.goto(base)).status(), 200);
+    await press('Turn off remote access');
+    await owner.getByRole('dialog').getByRole('button', { name: 'Turn off', exact: true }).click();
+    await owner.getByRole('button', { name: 'Enable remote access' }).waitFor();
+    assert.equal(binding, undefined);
+    assert.equal((await second.goto(base)).status(), 404);
+    assert.equal((await fetch('http://127.0.0.1:' + app.ports.staff + '/')).status, 200);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser?.close();
+    await app?.stop();
+    await endAll();
+    tls.closeAllConnections();
+    tls.close();
+  }
+});
