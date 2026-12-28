@@ -1,3 +1,4 @@
+import { scheduleIssues } from './register-schedule.js';
 import { newTap } from '../fields.js';
 import { button, group, h, note, sheet, working } from '../ui.js';
 import { check, choose, field, line } from './register-editor.js';
@@ -123,8 +124,12 @@ export function bulk(d, rows) {
         if (!picked.length || (contacts ? !category.value.trim() : !member.value && !state.value)) return note('Choose records and a change.', 'danger');
         if (state.value && picked.some(({ row }) => row.kind !== 'job' || (state.value === 'Scheduled' && !row.when_at)))
           return note('Choose only jobs. Scheduled jobs need a time.', 'danger');
-        if (!confirm(`Update ${picked.length} records? Each record is checked before saving.`)) return;
         const patch = contacts ? { category: category.value.trim() } : { ...state.value && { state: state.value }, ...member.value && { assignee: member.value === '-' ? '' : member.value } };
+        const selected = new Set(picked.map(({ row }) => row.id));
+        const warnings = contacts ? [] : scheduleIssues({ ...db, items: db.items.filter((r) => !selected.has(r.id)) },
+          picked.map(({ row }) => ({ ...row, ...patch })));
+        const warning = warnings.length ? warnings.slice(0, 6).join('\n') + '\n' + warnings.length + ' scheduling warning(s). ' : '';
+        if (!confirm(warning + `Update ${picked.length} records? Each record is checked before saving.`)) return;
         let n = 0;
         for (const { row, box } of picked) {
           const args = { ...valuesOf({ ...row, ...patch }), id: row.id, seen: row._record.revision, tap: newTap() };

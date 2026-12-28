@@ -120,6 +120,16 @@ to your notification channels. Customer names, addresses and notes stay out of t
   a separate record. **View series** groups them so you can change selected dates individually or
   use **Bulk edit** to reassign the remaining work. If saving stops, check the calendar before adding more.
 
+Managers can set **More → Worker availability** with weekdays, hours and days off. Set your time zone
+first. Hours keep that zone when the viewer travels. The office gets a warning for overlapping visits
+or work outside saved hours, including repeats and bulk assignments. A blank duration counts as 60 minutes.
+The office can override a warning. Check the live calendar after a change by another dispatcher.
+
+Enter a **Service contract** name on a repeating job. **More → Service contracts** groups the visits,
+shows how many remain open and flags the last 30 days for renewal. Schedule renewals yourself.
+An assigned worker can **Accept job** before starting it. Acceptance is a staff note tied to that
+version of the job. Editing or reassigning the job requires fresh acceptance.
+
 ## Work without a connection
 
 Use the **Service worker** role on a personal phone. To get ready for a day in the field,
@@ -218,6 +228,10 @@ Back up both Recued and the [Workshop files](../../app/SETUP.md#pictures).
   Use one currency for the business. Blank amounts stay unpriced.
 
 ## Bring a spreadsheet
+
+Moving a whole account? A manager can use **More → Migration assistant** to check linked files together,
+resume after interruption and download a comparison. See [Move one account](IMPORT.md#move-one-account).
+For smaller updates, use the individual imports below.
 
 Start with a small sample. Download the example CSV in each import window. Use CSV, TSV or the first
 sheet of an Excel workbook, up to 200 data rows at a time. Format dates, phone numbers and IDs as text.

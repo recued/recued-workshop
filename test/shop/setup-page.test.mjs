@@ -122,3 +122,19 @@ it('⛔ a name that Recued has keeps its pages. Opening Reception is said before
   await press(page, 'Turn it off', WAY); await says(page, 'Turning off this path leaves Reception as it is.', SHEET); await press(page, 'Turn it off', SHEET); await says(page, 'Turned off'); assert.deepEqual([way.open, way.programs], [true, []]);
   await press(page, `Use ${PRO}`, WAY); await says(page, url, SHEET); await none(page, 'It is opened with this'); await press(page, 'Cancel', SHEET);
 });
+
+it('makes and previews an encrypted copy from local owner setup without replacing the running shop', async () => {
+  const { page, at } = await installed();
+  const before = at.settings.current;
+  await fold(page, 'Business health and backups');
+  await says(page, 'No recent copy', 'main');
+  await page.getByLabel('Backup passphrase', { exact: true }).fill('my private backup phrase');
+  await page.getByLabel('Repeat passphrase', { exact: true }).fill('my private backup phrase');
+  await press(page, 'Make encrypted backup');
+  await says(page, 'Backup created', 'main');
+  await page.getByLabel('Saved passphrase').fill('my private backup phrase');
+  await press(page, 'Preview restore');
+  await says(page, 'Restore a separate copy', 'main');
+  assert.equal(at.settings.current, before);
+  assert.equal(at.begun.length, 1);
+});

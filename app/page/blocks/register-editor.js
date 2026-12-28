@@ -1,3 +1,4 @@
+import { scheduleIssues } from './register-schedule.js';
 import { zone } from './register-clock.js';
 import { fieldDraft } from './field-draft.js';
 import { nextDay, occurrences } from './register-work.js';
@@ -117,6 +118,7 @@ export function edit(d, kind, { row, person = row?.person, from, draft, siteId, 
         h('p', { class: 'help' }, 'Times in ' + zone()),
         !reminder && grid(input('.action', 'Next action'), check('Awaiting reply', awaiting)),
         repeats && grid(field('Repeat', frequency), times),
+        job && repeats && input('.contract', 'Service contract (optional)', 'text', { maxlength: 120 }),
         job && grid(field('Service location', site), field('Equipment', equipment)),
         ...job ? places() : [],
         job && h('p', { class: 'help' }, 'The assigned worker can read this job, its notes and files. Keep private customer notes on the contact.'),
@@ -173,6 +175,11 @@ export function edit(d, kind, { row, person = row?.person, from, draft, siteId, 
         let series;
         try { series = occurrences(value, frequency.value, Number(count.value), id); }
         catch (error) { return note(error.message, 'danger'); }
+        if (!row && kind === 'job' && value.data.contract && !frequency.value) return note('Choose a repeat interval for the service contract.', 'danger');
+        if (kind === 'job') {
+          const issues = scheduleIssues(d.db, series, row?.id);
+          if (issues.length && !confirm(issues.slice(0, 6).join('\n') + '\nSave despite ' + issues.length + ' scheduling warning(s)?')) return;
+        }
         if (series.length > 1 && !confirm(`Schedule ${series.length} occurrences through ${local(series.at(-1).when_at || series.at(-1).bell).slice(0, 10)}?`)) return;
         for (const [i, one] of series.entries()) {
           if (!await d.write(contact ? row ? 'edits' : 'creates' : row ? 'changes' : 'adds',

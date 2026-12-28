@@ -3,11 +3,12 @@ export const operations = {
   manage: 'give-queue-number', access: ['see-waiting-line'],
   sources: {
     line: {
-      read: 'see-waiting-line', opens: 'ticket', stages, label: 'Service line', age: 'Time since arrival',
+      read: 'see-waiting-line', opens: 'ticket', tools: { waiting: true }, groupOf: (args, result) => result.number?.split('-')[0] || args.queue,
+      messages: [{ id: 'waiting', name: 'Waiting update', text: 'Your number is {item}. Please check the live status link for updates.' }], stages, label: 'Service line', age: 'Time since arrival',
       fields: ['Department', 'Service requirements'], group: 'Line',
       rows: ({ rows }, now) => rows.map((r) => ({
         id: r.id, stage: r.stage, title: r.number, detail: [r.queue, r.counter].filter(Boolean).join(' · '),
-        group: r.queue, since: Number(r.since), revision: r.revision,
+        work: true, where: r.counter, paceGroup: r.number.split('-')[0], group: r.queue, since: Number(r.since), revision: r.revision,
         attention: r.stage === 'skipped' ? 'Check set-aside number' : r.stage === 'waiting' && now - r.since >= 1200000 ? 'Waiting 20 minutes' : '',
       })),
       templates: [

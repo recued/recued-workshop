@@ -44,10 +44,10 @@ import { logoIn } from './yours.mjs';
 const PAGE = resolve(dirname(fileURLToPath(import.meta.url)), '../page');
 const SHARED = ['shell.css', 'ui.js', 'steady.js', 'words.js', 'look.js', 'format.js', 'fields.js', 'times.js', 'screens.js', 'blocks/offer.js', 'blocks/book.js', 'blocks/signup.js', 'blocks/visit.js', 'blocks/visit-report.js'];
 const GUIDES = ['blocks/roster.js', 'read-excel-file.min.js', 'spreadsheet.js', 'onboarding.js', 'practice.js', 'practice-portrait.jpg', 'practice-wide.jpg'];
-const SETUP = [...GUIDES, 'shell.css', 'ui.js', 'words.js', 'look.js', 'format.js', 'setup.html', 'setup.js', 'album-setup.js', 'icon.svg'];
-const STAFF = [...SHARED, 'operations-model.js', 'blocks/operations.js', 'automation.js', 'blocks/automations.js', 'index.html', 'app.js', 'store.js', 'things.js', 'send.js', 'camera.js', 'pictures.js', 'share.js', 'fill.js', 'setup.html', 'setup.js', 'album-setup.js', 'sw.js', 'icon.svg', 'app.webmanifest',
+const SETUP = [...GUIDES, 'shell.css', 'ui.js', 'words.js', 'look.js', 'format.js', 'setup.html', 'setup.js', 'maintenance-setup.js', 'album-setup.js', 'icon.svg'];
+const STAFF = [...SHARED, 'operations-model.js', 'blocks/operations.js', 'blocks/shift-work.js', 'automation.js', 'blocks/automations.js', 'index.html', 'app.js', 'store.js', 'things.js', 'send.js', 'camera.js', 'pictures.js', 'share.js', 'fill.js', 'setup.html', 'setup.js', 'maintenance-setup.js', 'album-setup.js', 'sw.js', 'icon.svg', 'app.webmanifest',
   'background.js', 'staff-request.js', 'blocks/field-sync.js', 'blocks/field-draft.js',
-  'register.css', 'blocks/register-clock.js', 'blocks/register-visit.js', 'blocks/register-offline.js', 'blocks/register-work.js', 'blocks/register-tools.js', 'blocks/register.js', 'blocks/register-model.js', 'blocks/register-editor.js', 'blocks/register-views.js', 'blocks/register-import.js',
+  'register.css', 'blocks/register-clock.js', 'blocks/register-visit.js', 'blocks/register-offline.js', 'blocks/register-work.js', 'blocks/register-tools.js', 'blocks/register.js', 'blocks/register-model.js', 'blocks/register-editor.js', 'blocks/register-schedule.js', 'blocks/register-views.js', 'blocks/register-import.js', 'blocks/register-migration.js',
   'blocks/library.js', 'blocks/library-ui.js', 'blocks/directory.js',
   ...GUIDES, 'blocks/album.js', 'blocks/album-desk.js', 'blocks/collection.js', 'blocks/guest-review.js', 'blocks/board.js', 'blocks/number.js', 'blocks/page.js', 'blocks/form.js', 'blocks/checklist.js', 'blocks/lines.js', 'blocks/message.js', 'blocks/draft.js'];
 const CUSTOMER = [...SHARED, 'customer.html', 'customer.js', 'blocks/service-page.js', 'answers.js', 'icon.svg'];
@@ -92,11 +92,12 @@ export const startApp = async (config, { log = print, folder = dirname(configFil
   const kits = setup?.kits ?? await readKits(), kit = kits.find((k) => k.id === config.industry);
   const toolsFor = setup?.toolsFor ?? toolsIn(kits);
   const automations = kit?.automations && makeAutomations({ kit, folder, config, shop, door, log });
+  if (automations) shop.automationHealth = automations.health;
   const operations = kit?.operations && makeOperations({ kit, folder, config, shop, door, matches, log });
   const backgroundImport = kit?.operations?.camera && makeBackgroundImport({ kit, folder, config, shop, door, matches, pictures, secrets, scans, operations, log });
   const staffPage = both('staff', makeStaff({ operations, backgroundImport, automations, toolsFor, shop, door, pictures, scans, matches, secrets, config, files: withSetup(STAFF), old, sample, format: FORMAT, setup, standIns }));
   const staff = createServer(KEPT, handler(near(staffPage), log));
-  const customer = createServer(KEPT, handler(both('customer', makeCustomer({ shop, door, pictures, scans, secrets, config, files: makeFiles(PAGE, CUSTOMER), waiting: join(folder, 'waiting.json') })), log));
+  const customer = createServer(KEPT, handler(both('customer', makeCustomer({ operations, shop, door, pictures, scans, secrets, config, files: makeFiles(PAGE, CUSTOMER), waiting: join(folder, 'waiting.json') })), log));
   const ports = { staff: await listen(staff, config.staff_listen) };
   try { ports.customer = await listen(customer, config.customer_listen); } catch (error) { await end(staff); throw error; }
   await shop.start();
@@ -123,7 +124,10 @@ export const startSetup = async ({ setup, port, log = print }) => {
     if (files.send(req, res, url.pathname === '/setup' ? '/setup.html' : url.pathname)) return undefined;
     throw new Refused(404, { why: 'page' });
   }, log));
-  return { port: await listen(server, { host: '127.0.0.1', port }), stop: () => end(server) };
+  return { port: await listen(server, { host: '127.0.0.1', port }), stop: () => end(server),
+    // Release the listening socket immediately, but let a restore in flight
+    // return its result after the installed server has bound the same port.
+    handover: () => { server.close(); } };
 };
 
 /** The ports the app can take for the shop, each with the next one for customers: the usual ones, unless another program has them. */
@@ -197,7 +201,8 @@ export const run = async (args = process.argv.slice(2), given = {}) => {
   let app = null, only = null, over = null;
   const ports = settings.current === null ? await freePorts(first) : { staff: settings.current.staff_listen.port, customer: settings.current.customer_listen.port };
   const begin = async (config) => {
-    await Promise.all([only?.stop(), app?.stop()]); only = null; app = null;
+    only?.handover();
+    await app?.stop(); only = null; app = null;
     try { app = await startApp(config, { folder, setup, standIns }); settings.current = config; } catch (error) { only = await startSetup({ setup, port: ports.staff }); throw error; }
   };
   /** The end. One in a window leaves the app to the computer, where that is to start it: the shop does not stop because somebody closes a window. */

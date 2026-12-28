@@ -1,0 +1,66 @@
+import { button, group, h, working } from './ui.js';
+
+const help = (text) => h('p', { class: 'help' }, text);
+const date = (time) => new Date(Number(time)).toLocaleString();
+const field = (label, control) => h('label', { class: 'field' }, h('span', { class: 'label' }, label), control);
+const password = () => h('input', { type: 'password', autocomplete: 'new-password', maxlength: 512 });
+
+export async function maintenancePanel({ installed, asked, refuse, load }) {
+  const panel = h('div', { class: 'form' });
+  const run = (text, task) => button(text, (e) => working(e.currentTarget, task));
+  const request = async (action, body = {}) => {
+    const result = await asked('/maintenance', { action, ...body });
+    if (result.ok) return result;
+    refuse(result);
+  };
+  const refresh = async (message) => {
+    const data = await request('health');
+    if (!data) return;
+    const { backups, root, warnings } = data;
+    const first = password(), repeat = password(), existing = password(), preview = h('div', { role: 'status' });
+    const choice = h('select', {}, backups.map((name) => h('option', { value: name }, date(name.slice(0, 13)) + ' · ' + name.slice(14, 20))));
+    choice.onchange = existing.oninput = () => preview.replaceChildren();
+    const create = run('Make encrypted backup', async () => {
+      if (!first.value || first.value !== repeat.value) {
+        preview.replaceChildren(help('Enter the same passphrase twice.')); return;
+      }
+      const got = await request('create', { password: first.value });
+      if (got) await refresh('Backup created. Copy the entire folder called ' + got.file + ' to a safe place.');
+    });
+    const check = run('Preview restore', async () => {
+      const file = choice.value;
+      preview.replaceChildren(help('Checking every file…'));
+      const got = await request('preview', { file, password: existing.value });
+      preview.replaceChildren();
+      if (!got || file !== choice.value) return;
+      const s = got.summary;
+      preview.append(group(s.app + ' · ' + date(s.at),
+        help(s.people + ' staff · ' + s.count + ' files · ' + s.media + ' media files · ' + (s.size / 1048576).toFixed(1) + ' MB'),
+        help('Uses the same Recued at ' + s.recued + '. Check the address and restore Recued separately if moving it too.'),
+        help(installed ? 'This makes a private copy alongside the current installation. It stays stopped. Keep the copy secure. It includes access keys.'
+          : 'Stop Workshop on the old computer first. This starts locally. Set up phone and customer addresses again and review background access before enabling it.'),
+        run(installed ? 'Restore a separate copy' : 'Restore and start here', async () => {
+          if (!confirm(installed ? 'Save this restored copy on disk?' : 'Is the old Workshop stopped and the original Recued available?')) return;
+          const restored = await request('restore', { file, password: existing.value, confirmed: s.fingerprint });
+          existing.value = '';
+          preview.replaceChildren();
+          if (restored?.installed) await load();
+          else if (restored) preview.append(help('Restored. The private configuration is at ' + restored.location));
+        })));
+    });
+    panel.replaceChildren(...[
+      message && h('p', { role: 'status' }, message),
+      installed && group('Business health', warnings.length ? warnings.map((warning) => h('p', {}, warning))
+        : help('No current warnings for Recued, local storage or background work. Check unsent work on each phone.')),
+      help('Workshop saves settings, local work and saved media. Back up Recued separately for business records. Finish uploads and sync phones first. Pause changes and imports during backup.'),
+      installed && group('Back up this computer', help('Use a new passphrase of at least 12 characters. Keep it separately. It cannot be recovered.'),
+        field('Backup passphrase', first), field('Repeat passphrase', repeat), create),
+      group('Move or restore', help('Copy the entire .workshop folder into the following folder on the new computer. Use only backups you made.'),
+        h('p', { class: 'command' }, root), run('Check again', () => refresh()),
+        backups.length ? [field('Backup', choice), field('Saved passphrase', existing), check] : help('No backups found here.')),
+      preview,
+    ].filter(Boolean));
+  };
+  await refresh();
+  return panel;
+}

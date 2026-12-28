@@ -26,6 +26,18 @@ You can [import staff or link existing codes](../../app/SETUP.md#staff-in-auto-r
 - The staff board shows **Waiting**, **Longest wait** and **Set aside**. Tap a total to filter the board
   or tap **Longest wait** to find the person who has been waiting longest.
 
+## Let someone wait nearby
+
+In setup, give [the customer page an address](../../app/SETUP.md#an-address-for-your-customers).
+Open **Shift desk → Waiting room**, choose a number, then **Create status QR**. Show the code only
+to that person. Anyone with the link can see the number, status, people ahead and approximate wait,
+or the counter after a call. The page refreshes every 15 seconds. It leaves out names and staff notes.
+
+**Stop status link** revokes it. Replacing the QR invalidates the previous link. The page closes when
+the number leaves the live list or after 24 hours. Waits depend on recent calls and recorded first waits.
+Allow for delays. Check **Peak hours** for arrivals grouped by local hour over the last seven days,
+within the latest 2,000 actions.
+
 ## Change shifts
 
 Open **Shift desk** on **Who is in line**. Check long waits and numbers set aside. Leave a note for the

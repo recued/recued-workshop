@@ -25,7 +25,7 @@ export function problem(r, scope) {
 }
 
 export const accepts = (r, item) => (!r.stage || item.stage === r.stage || item.flags?.includes(r.stage)) &&
-  (!r.group || r.group === item.group) && (!r.field || matches(item.values?.[r.field], r)) &&
+  (!r.group || r.group === item.group) && (!r.field || matches(item.values?.[r.field] || item.computed?.[r.field], r)) &&
   (!r.times || item.times >= r.times);
 export function targets(r, rows, now) {
   if (r.daily) {

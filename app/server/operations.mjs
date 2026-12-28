@@ -7,6 +7,7 @@ import { hashOf } from './secrets.mjs';
 import { writePrivately } from './config.mjs';
 import { OWN } from './door.mjs';
 import { isId } from './pictures.mjs';
+import { changeTask, communicate, issuePass, traffic, updatePlan, waitingPage, workList } from './shift-work.mjs';
 import { ruleRunner } from './rule-runner.mjs';
 import { inHours } from '../page/automation.js';
 import { deadline, describeAlert, problem, report, ruleDefaults, targets } from '../page/operations-model.js';
@@ -39,18 +40,25 @@ export function makeOperations({ kit, folder, shop, door, config, matches, now =
     .map((p) => ({ name: p.name, id: p.contract_id }));
   const scope = (book, source, album) => book[idOf(source, album)] ??= empty(source, album || '', sources[source]);
   const describe = (s) => {
-    const { label, stages, group, age, templates, register } = sources[s.source];
-    return { label, stages, group, age, templates, register, fields: s.fields };
+    const { label, stages, group, age, templates, register, tools } = sources[s.source];
+    return { label, stages, group, age, templates, register, tools, fields: s.fields };
   };
-  const snapshot = async (s, call) => {
+  const snapshot = async (s, call, person) => {
     const spec = sources[s.source];
     const result = await call(spec.read, s.album ? { album: s.album } : {});
     check(result.ok && result.answer, 'The live list is unavailable. Check access and try again.');
     if (s.album) await matches.fill(kit.layout, s.album, result.answer);
-    const rows = spec.rows(result.answer, now());
+    let delivery;
+    if (spec.delivery && person?.tools.has(spec.delivery)) {
+      const got = await call(spec.delivery, { album: s.album });
+      if (got.ok) delivery = got.answer;
+    }
+    const rows = spec.rows(result.answer, now(), delivery);
     return rows.map((r) => {
       const data = s.details['/' + r.id];
-      return { ...r, ref: data?.version ?? 0, assigned: data?.assigned ?? '', times: s.times['/' + r.id]?.times ?? 0,
+      const plan = data?.plan && { ...data.plan };
+      if (plan?.delivered && (!r.delivery || r.stage !== 'covered' || plan.delivered.revision !== r.revision)) delete plan.delivered;
+      return { ...r, computed: spec.computed?.(plan), ref: data?.version ?? 0, assigned: r.native ? r.assigned || '' : data?.assigned ?? '', plan, times: s.times['/' + r.id]?.times ?? 0,
         values: Object.fromEntries(s.fields.filter((f) => !f.hidden).map((f) => [f.id, data?.values?.[f.id] ?? ''])) };
     });
   };
@@ -83,8 +91,8 @@ export function makeOperations({ kit, folder, shop, door, config, matches, now =
     if (!running(item) || item.issue) return [];
     return targets(item.rule, rows, now()).flatMap((m) => {
       const state = item.states[hashOf(m.key)];
-      if (!state?.sent || state.done) return [];
-      return [{ id: state.id, at: state.sent, item: m.row?.id, owner: item.rule.owner, escalated: !!state.escalated,
+      if (!state?.sent || state.done || state.rest > now()) return [];
+      return [{ id: state.id, daily: item.rule.daily, at: state.sent, item: m.row?.id, owner: item.rule.owner, escalated: !!state.escalated,
         message: describeAlert(item.rule, m), summary: state.summary }];
     });
   });
@@ -93,7 +101,7 @@ export function makeOperations({ kit, folder, shop, door, config, matches, now =
   // a fresh read, even for someone who has just received a notification.
   const counts = (s) => ({ scope: [kit.layout, s.source, s.album].join('|'),
     count: s.notes.filter((n) => !n.done).length + s.rules.filter((r) => running(r) && !r.issue)
-      .reduce((total, r) => total + Object.values(r.states).filter((state) => state.sent && !state.done).length, 0) });
+      .reduce((total, r) => total + Object.values(r.states).filter((state) => state.sent && !state.done && !(state.rest > now())).length, 0) });
   const notify = (s) => shop.shift?.(counts(s), (person) => accessible(person, s.source));
   const connected = (screen) => {
     if (screen.as === 'wall') return;
@@ -148,6 +156,7 @@ export function makeOperations({ kit, folder, shop, door, config, matches, now =
       const item = id && prefix + id;
       record(s, label, at, person.staff?.name || 'Staff ' + person.id.slice(0, 5), item, type, wait);
       s.events[0].tap = tap;
+      if (spec.tools?.waiting) s.events[0].group = spec.groupOf?.(args, outcome.answer);
       if (!['start', 'called', 'repeat'].includes(type)) {
         if (type === 'finished' || !Object.keys(data).length) delete s.times['/' + id];
       }
@@ -162,11 +171,22 @@ export function makeOperations({ kit, folder, shop, door, config, matches, now =
     check(spec.album ? isId(album) : album === '');
     const book = read(), s = scope(book, source, album), at = now();
     const actor = person.staff?.name || 'Staff ' + person.id.slice(0, 5);
-    const rows = await snapshot(s, call);
+    const rows = await snapshot(s, call, person);
     const row = rows.find((r) => r.id === body.item), staff = team(source);
     const canAssign = (id) => id === '' || staff.some((p) => p.id === id);
     const version = () => check(body.version === s.version);
-    if (action === 'handover') {
+    const me = person.staff?.id;
+    const options = { s, rows, row, spec, me, staff, body, at, manager, actor, config, record, check };
+    let pass;
+    if (action === 'task') {
+      changeTask({ ...options, alerts: currentAlerts(s, rows) });
+    } else if (action === 'plan') {
+      updatePlan(options);
+    } else if (['template', 'approve', 'receipt'].includes(action)) {
+      communicate(options);
+    } else if (['pass', 'revokePass'].includes(action)) {
+      pass = await issuePass(options);
+    } else if (action === 'handover') {
       check(short(body.note, 600), 'Write a short note for the next shift.');
       check(canAssign(body.assigned));
       const id = isId(body.tap) ? hashOf(person.id + '/' + body.tap) : randomUUID();
@@ -178,7 +198,7 @@ export function makeOperations({ kit, folder, shop, door, config, matches, now =
       }
     } else if (action === 'resolve') {
       const note = s.notes.find((n) => n.id === body.id);
-      check(note && !note.done);
+      check(note && !note.done && (manager || !note.assigned || note.assigned === me));
       note.done = actor; note.closed = at;
       record(s, 'Completed a handover', at, actor);
     } else if (action === 'seen') {
@@ -186,7 +206,7 @@ export function makeOperations({ kit, folder, shop, door, config, matches, now =
       s.read[person.id] = body.id;
     } else if (action === 'details') {
       check(!spec.register && row && row.ref === body.ref && row.revision === body.revision && s.version === body.version);
-      check(canAssign(body.assigned));
+      check(canAssign(body.assigned) && (manager || !row.assigned || row.assigned === me || row.assigned === body.assigned));
       const key = '/' + row.id, values = { ...s.details[key]?.values };
       for (const field of s.fields.filter((f) => !f.hidden)) {
         const value = body.values?.[field.id];
@@ -195,7 +215,7 @@ export function makeOperations({ kit, folder, shop, door, config, matches, now =
           /^\d{4}-\d\d-\d\d$/.test(value) && Number.isFinite(Date.parse(value)))), 'Check the custom fields.');
         values[field.id] = value;
       }
-      s.details[key] = { version: row.ref + 1, values, assigned: body.assigned };
+      s.details[key] = { ...s.details[key], version: row.ref + 1, values, assigned: body.assigned };
       record(s, 'Updated staff details', at, actor, row.id);
     } else if (action === 'field') {
       version();
@@ -210,8 +230,11 @@ export function makeOperations({ kit, folder, shop, door, config, matches, now =
     } else if (action === 'ack') {
       const alert = currentAlerts(s, rows).find((a) => a.id === body.id);
       check(alert && (!alert.owner || alert.owner === person.staff?.id || manager));
-      for (const item of s.rules) for (const state of Object.values(item.states)) if (state.id === body.id) state.done = at;
-      record(s, 'Handled an alert', at, actor, alert.item);
+      for (const item of s.rules) for (const state of Object.values(item.states)) if (state.id === body.id) {
+        if (alert.daily) state.done = at;
+        else state.rest = at + 3600000;
+      }
+      record(s, alert.daily ? 'Reviewed summary' : 'Review again in one hour', at, actor, alert.item);
     } else if (['save', 'enable', 'pause', 'remove', 'run'].includes(action)) {
       version();
       check(manager && spec.templates);
@@ -248,18 +271,28 @@ export function makeOperations({ kit, folder, shop, door, config, matches, now =
       }
     } else check(action === 'list');
     if (action !== 'list') {
+      if (s.work) {
+        const keys = new Set(workList(s, rows, currentAlerts(s, rows), at).map((t) => t.key));
+        for (const key of Object.keys(s.work)) if (!keys.has(key)) delete s.work[key];
+      }
       save(book);
       notify(s);
-      if (action === 'details' || action === 'enable') runner.wake();
+      if (['details', 'plan', 'enable'].includes(action)) runner.wake();
     }
-    const fresh = action === 'details' || action === 'field' ? await snapshot(s, call) : rows;
+    const fresh = ['details', 'field', 'plan', 'task'].includes(action) ? await snapshot(s, call, person) : rows;
+    const alerts = currentAlerts(s, fresh);
+    const tasks = workList(s, fresh, alerts, now());
+
     const seen = s.events.findIndex((e) => e.key === s.read[person.id]);
     return { ok: true, ...describe(s), manager, staff, me: person.staff?.id, rows: fresh, version: s.version,
       notes: s.notes, events: s.events.slice(0, 250).map(({ tap, ...e }) => e), unread: seen < 0 ? s.events.length : seen,
-      enabled: enabled(), checked: s.checked, issue: s.issue, alerts: currentAlerts(s, fresh),
+      enabled: enabled(), checked: s.checked, issue: s.issue, alerts, tasks, pass,
+      communication: manager || spec.register ? [...spec.messages ?? [], ...s.templates ?? []] : [],
+      messages: (s.messages ?? []).filter((m) => manager || m.user === me),
+      ...(spec.tools?.waiting && { traffic: traffic(s, fresh, now()), online: !!config.customer_url }),
       reports: [8, 24, 168].map((hours) => report(fresh, s.events, at - hours * 3600000)), capped: s.events.length >= 2000,
       rules: manager ? s.rules.map(({ id, rule, issue, on }) => ({ id, rule, issue, on: running({ on }) })) : [] };
   }).catch((error) => ({ ok: false, why: 'said', say: error instanceof ShiftError ?
     error.message : 'Refresh the list and check your access.' }));
-  return { ...runner, layout: kit.layout, list, accessible, handle, changed, connected, tracks: (recipe) => Object.hasOwn(events, recipe) };
+  return { ...runner, layout: kit.layout, waiting: (token) => waitingPage({ read, sources, shop, now, config }, token), list, accessible, handle, changed, connected, tracks: (recipe) => Object.hasOwn(events, recipe) };
 }

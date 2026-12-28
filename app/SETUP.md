@@ -160,8 +160,14 @@ The number beside it counts open handovers and rule alerts. It stays off public 
 Each list has its own notes. If a colleague can see the list they can read **all** its notes, even ones
 assigned to someone else. Leave sensitive customer information in the business record.
 
-- **Needs attention** shows open issues and alerts. Choose **Handled** after acting on an alert.
-  That acknowledges it for the team. The underlying issue can remain on the list.
+- **My work** brings together assignments, handovers and alerts on lists you can access. Each event stays separate.
+  Pick **Take this** on available work. Use **Delegate** to pass it on, **Snooze** to pick a follow-up time
+  or **Escalate** for a manager. **Team work** shows the whole list, including snoozed items.
+- **Needs attention** shows current issues. Change the original record to clear an issue. Only handovers
+  and daily reviews have **Mark done**. Delegating a Customer Desk job updates its original assignment.
+- **End of day** prepares tomorrow’s list each time you open or refresh the desk. Check escalations,
+  open work without an owner and scheduled follow-ups. **Leave a closing summary** posts one note per person
+  per day on this list. Refresh to check what changed since the note.
 - **What changed** shows recent activity since you last marked it read. **Team history** shows
   up to 250 recent actions. **Handover** lets you name a colleague and leave a short instruction.
   Choose **Mark done** to close it. The desk keeps up to 100 notes, preserving open ones.
@@ -174,6 +180,18 @@ assigned to someone else. Leave sensitive customer information in the business r
 - **Recovery** lists saved forms, uploads and unfinished handover notes available on this device.
   Reconnect and check the live record before submitting. Clearing the browser's storage removes drafts and
   saved views. A lost phone or a private browser window may leave nothing to recover.
+
+### Prepare a customer message
+
+Staff who manage the list and Customer Desk office staff can choose **All records**, open a record and
+select **Prepare message**. Managers can save reusable wording in **Messages**. Templates can include
+`{item}` and `{stage}`. Review the recipient, permission to contact them and final text before **Approve draft**.
+Open your email or SMS app to send, or choose **Manual** to copy the text. No message goes out from this step.
+
+Return to **Messages** and mark the outcome yourself. Only confirm delivery when you know it arrived.
+Workshop keeps up to 300 approvals per list with the template name, channel, staff member, times and
+latest outcome. These are staff reports. Workshop receives no delivery confirmation from the provider.
+The history omits the recipient and final message text. Keep personal details out of shared templates.
 
 ### Set up staff alerts
 
@@ -291,7 +309,7 @@ Local staff access still works.
 | Auto Repair | `https://myshop.recued.net/staff/repair/` | `/reception/repair` for a new Recued address |
 | Customer Desk | `https://myshop.recued.net/staff/customers/` | Private visit links under `/reception/customers` |
 | Event Photos | `https://myshop.recued.net/staff/photos/` | `/reception/photos` for a new Recued address |
-| Queue Desk | `https://myshop.recued.net/staff/queue/` | Recued’s own queue form |
+| Queue Desk | `https://myshop.recued.net/staff/queue/` | Recued’s own queue form and optional private status links |
 
 Customer pages are optional. Existing customer links keep their addresses.
 Pair the phone online and bookmark the staff page with its final slash. On a supported device,
@@ -319,6 +337,7 @@ old remote address in Workshop before enabling it again.
 ### An address for your customers
 
 Use **A page for your customers** when people need to book, answer or open a guest link from outside your network.
+For Queue Desk, give each person a [private QR code for their number](../industries/queue-desk/README.md#let-someone-wait-nearby).
 For Customer Desk, give each customer the [link for their own visit](../industries/customer-desk/README.md#send-a-private-visit-link).
 You can enter an existing HTTPS address, including its path, or choose a method below.
 
@@ -397,6 +416,31 @@ offers.example.com {
 	reverse_proxy 127.0.0.1:8791
 }
 ```
+
+## Back up or move Workshop
+
+1. On the computer running Workshop, [open setup](#open-setup-again-start-or-stop). Choose **Business health and backups**.
+   Review connection, storage, automation and import warnings. The check looks for local backup folders from
+   the past seven days. **Preview restore** checks the actual contents. Check unsent work on each phone too.
+2. Finish uploads and pause changes. Make a separate backup of **Recued** for the business records.
+   Choose a new passphrase of at least 12 characters, then **Make encrypted backup**. Keep the passphrase
+   separately. There is no reset. Copy the entire new `.workshop` folder to another drive.
+3. Select the backup, enter the passphrase and **Preview restore**. Check the business app, date, Recued
+   address and file counts. On a running installation, **Restore a separate copy** writes a private, stopped
+   copy beside the configuration. Keep it secure because the restored files contain access keys and media.
+4. To move, stop the old Workshop. Keep the same Recued server and address, or restore Recued there first.
+   On the new computer open a fresh Workshop setup and choose **Move from another computer**. Copy your
+   `.workshop` folder to the folder shown. Select **Check again**, preview, then **Restore and start here**.
+   Use only your own backups. An existing installation cannot be overwritten.
+5. Check the records and pictures. Review staff and customer addresses and set them up again. Give out new
+   links where needed. Retire old unattended permissions in Recued. Review automation history, enable access
+   and restart only the rules and folder watches you still need. Run just one Workshop for this business.
+
+The encrypted folder includes Workshop settings, staff references, local work, saved media and local
+photo matching data. Protect these copies and apply your retention policy to them when removing photos.
+It excludes the Recued database, phone drafts, unsent uploads, source spreadsheets, original camera folders,
+local scanner software, network certificates and system startup settings. A restored app starts on this
+computer only. Set up remote access and any attached folders again.
 
 ## Pictures
 

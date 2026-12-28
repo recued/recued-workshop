@@ -3,6 +3,7 @@
 import { isDay, makeFormat, typedNumber } from './format.js';
 import { button, copyText, group, h, icon, note, sheet, wear, working } from './ui.js';
 import { WORDS, makeSay } from './words.js';
+import { maintenancePanel } from './maintenance-setup.js';
 import { albumSetup } from './album-setup.js';
 import { onboarding } from './onboarding.js';
 import { practice, rehearse } from './practice.js';
@@ -111,6 +112,8 @@ const part = (title, ...inside) => h('section', { class: 'part' }, h('h2', {}, t
 /** One thing that can be changed. It is asked for only when it is opened. */
 const fold = (title, says, fill) => { const body = h('div', { class: 'fold-body' }), el = h('details', { class: 'fold' }, h('summary', {}, h('span', {}, h('strong', {}, title), says && h('span', { class: 'help' }, says)), icon('next')), body); let filled = false;
   el.addEventListener('toggle', async () => { if (!el.open || filled) return; filled = true; body.replaceChildren(h('p', { class: 'help' }, 'One moment…')); const inside = await fill(() => { filled = false; el.open = false; }); if (inside === null) { filled = false; el.open = false; } else body.replaceChildren(...[inside].flat()); }); return el; };
+const maintenance = () => state.maintenance && fold(state.installed ? 'Business health and backups' : 'Move from another computer',
+  'Check local files, make a backup or preview a restore.', () => maintenancePanel({ installed: !!state.installed, asked, refuse, load }));
 const show = (...inside) => { page.replaceChildren(...inside.flat().filter(Boolean)); root.replaceChildren(page); };
 
 /** Where Recued is and a code from it, for a Recued on another computer. */
@@ -224,6 +227,7 @@ const choose = () => {
     group('Which one is yours?', h('div', { class: 'kits' }, cards)), tryIt,
     part('What the press does', list),
     elsewhere && !state.recued.connected ? part('Recued is not on this computer', h('p', {}, 'If it runs on another one, connect to it first. If you do not have it yet, get it at ', h('a', { href: 'https://recued.com', target: '_blank', rel: 'noopener noreferrer' }, 'recued.com'), ', then open this page again.'), other()) : h('div', { class: 'go' }, go, h('p', { class: 'help' }, state.recued.connected ? 'Connected to your Recued.' : 'Recued on this computer has to be running.')),
+    maintenance(),
     !elsewhere && !state.recued.connected && fold('Recued runs on another computer', 'Connect to it with a pairing code.', other));
 };
 /** How far it is. The app starts again under this page at the end, so one question without an answer means nothing. */
@@ -648,6 +652,7 @@ const manage = () => {
     firsts.length > 0 && part(`Before ${asks.find(({ before }) => before).before}`, ...firsts),
     guided && guided.plan,
     part(guide ? 'All settings' : 'Make it yours', !guide && h('p', { class: 'help' }, `Nothing here is needed to start. Come back with “${commands.setup}” whenever you like.`),
+      maintenance(),
       guided && fold('Staff', 'Add employees, review access and record departures or returns.', guided.staff),
       fold('People and screens', state.people.map((person) => person.name).join(', '), () => people()),
       state.backgroundImport && fold('Background imports', state.backgroundImport.on ? 'On' : 'Off', () => {
@@ -671,7 +676,7 @@ const manage = () => {
       extras.map((extra) => { const el = fold(extra.name, extra.half ? 'Not finished' : extra.on ? 'On' : 'Off', () => extraForm(extra)); if (extra.recipe === stays) { stays = null; el.open = true; } return el; }),
       fold('Name, colour and logo', 'What people see at the top of every page.', () => lookForm()),
       fold('Words, stages and lists', 'What things are called, the steps work goes through, and what is checked. An AI writes it from a few words of yours.', () => layoutForm()),
-      kit.customers.length > 0 && opened(named?.work?.running || named?.on?.trouble || stays === NAMED, fold('A page for your customers', customer_url ? `At ${customer_url}${named?.on?.trouble && named.on.url === customer_url ? '. Something is in the way' : ''}` : guide ? 'Set up guest check-in and private galleries.' : book ? 'They have none yet, so you book for them and write down their answers. With an address on the internet, they do both by themselves.' : 'They have none yet, so you write down their answers. With an address on the internet, they answer by themselves.', () => [book && bookingPage(book, ports.customer), addressForm('customer', customer_url, 'The address customers open', guide ? 'Guests use this address for check-in and private galleries. Staff pages stay separate.' : `${book ? 'Anybody can book there. ' : ''}Customers open a link from you, look at the pictures and answer line by line. The staff’s door stays inside. If the address includes a path, write that part too.`,
+      (kit.customers.length > 0 || kit.waiting) && opened(named?.work?.running || named?.on?.trouble || stays === NAMED, fold('A page for your customers', customer_url ? `At ${customer_url}${named?.on?.trouble && named.on.url === customer_url ? '. Something is in the way' : ''}` : kit.waiting ? 'Let people check their number with a private link.' : guide ? 'Set up guest check-in and private galleries.' : book ? 'They have none yet, so you book for them and write down their answers. With an address on the internet, they do both by themselves.' : 'They have none yet, so you write down their answers. With an address on the internet, they answer by themselves.', () => [book && bookingPage(book, ports.customer), addressForm('customer', customer_url, 'The address customers open', kit.waiting ? 'A private link shows the number and current wait. Staff pages stay separate.' : guide ? 'Guests use this address for check-in and private galleries. Staff pages stay separate.' : `${book ? 'Anybody can book there. ' : ''}Customers open a link from you, look at the pictures and answer line by line. The staff’s door stays inside. If the address includes a path, write that part too.`,
         customer_url ? 'Open it once on a phone with its Wi-Fi off: that is how your customers come. With a new address, the links you sent before still lead to the old one.' : 'You have none yet? Below are three ways to get one.'), customerWays(ports.customer)].filter(Boolean))),
       fold('A safe address for the shop’s phones', staff_url.startsWith('https:') ? `At ${staff_url}` : `Now ${staff_url}, which is not https. With https nobody can read along or pass for somebody else, and the camera opens inside the app.`, () => [addressForm('staff', staff_url, 'The address the shop’s phones open', 'Keep this door inside: only for the shop’s own network, or a private one such as Tailscale.', 'Phones know the old address, so make everyone a new code afterwards.'),
         h('p', { class: 'help' }, 'It needs a name of yours and a certificate. With Caddy on this computer, this does both:'), caddyText('staff', ports.staff),

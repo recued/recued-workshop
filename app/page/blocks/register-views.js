@@ -1,3 +1,4 @@
+import { acceptance } from './register-schedule.js';
 import { finish, manageLink, replyInfo, visitHistory } from './register-visit.js';
 import { when } from './visit.js';
 import { attention, stageName, suggestedNext, waiting } from './register-work.js';
@@ -132,6 +133,8 @@ export function work(d, row, source) {
   const next = (name, state) => button(name, () => d.change(row, { state }), { kind: 'main' });
   return h('div', { class: 'rg-columns' },
     stack(group(row.subject, line(stage(d, row), activity(row)), !row.archived && line(
+      job && acceptance(d, row, notes),
+      job && row.data.contract && quiet('Service contract · ' + row.data.contract),
       job && ['Pending', 'Scheduled'].includes(row.state) && next('Start job', 'Working'),
       job && waiting.includes(row.state) && next('Resume job', 'Working'),
       job && row.state === 'Working' && [button(d.phone?.draft(row, 'report') ? 'Resume report' : 'Complete job', () => finish(d, row, notes), { kind: 'main' }),

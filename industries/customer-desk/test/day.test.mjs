@@ -11,7 +11,7 @@ const label = (page, name) => page.getByLabel(name, { exact: true });
 
 it('an office call becomes an assigned job, with live notes, evidence and a handoff on a phone', { timeout: 200_000 }, async () => {
   const people = { Dana: kit.jobs[0].recipes, Alex: kit.jobs[2].recipes, Board: kit.keys.screens };
-  const shop = await startShop({ packs: ['shop-app', kit.pack.slug], people });
+  const shop = await startShop({ packs: ['shop-app', kit.pack.slug], people }, { industry: kit.id });
   const desk = makeDevice({ size: 'desk' }), phone = makeDevice({ engine: 'webkit' });
   try {
     const { floor } = shop;
@@ -46,6 +46,8 @@ it('an office call becomes an assigned job, with live notes, evidence and a hand
     assert.equal(destination.searchParams.get('destination'), '45.4,-75.7');
     await fits(worker, 'the assigned job');
     assert.equal(await worker.getByText('Contact history').count(), 0);
+    await click(worker, 'Accept job');
+    await worker.getByText('Accepted by Alex', { exact: true }).waitFor();
     await click(worker, 'Start job');
     await page.getByText('Working', { exact: true }).waitFor();
     await click(worker, 'Add work note');
@@ -144,7 +146,7 @@ it('an office call becomes an assigned job, with live notes, evidence and a hand
 
 it('brings in a customer and field names, schedules repeat site visits and checks the migration from the office', { timeout: 210_000 }, async () => {
   const people = { Lee: kit.jobs[0].recipes, Sam: kit.jobs[2].recipes, Board: kit.keys.screens };
-  const shop = await startShop({ packs: ['shop-app', kit.pack.slug], people });
+  const shop = await startShop({ packs: ['shop-app', kit.pack.slug], people }, { industry: kit.id });
   const desk = makeDevice({ size: 'desk' }), phone = makeDevice();
   try {
     const { floor } = shop;
@@ -193,11 +195,22 @@ it('brings in a customer and field names, schedules repeat site visits and check
     await label(page, 'Filter size').fill('10');
     assert.equal(await label(page, 'Old code').count(), 0);
     await label(page, 'Repeat').selectOption('monthly');
+    await label(page, 'Service contract (optional)').fill('Quarterly maintenance plan');
     page.once('dialog', (prompt) => prompt.accept());
     await click(page, 'Save job');
     await page.getByText('Booked inspection', { exact: true }).waitFor();
-    await click(page, 'View series');
+    await more('Service contracts');
+    await dialog.getByText('Quarterly maintenance plan', { exact: true }).waitFor();
+    await dialog.getByText(/3 of 3 visits/).waitFor();
+    await click(dialog, 'View visits');
     await page.getByText('3 records', { exact: true }).waitFor();
+    await more('Shift desk');
+    await click(dialog, 'Team work');
+    await dialog.getByRole('button', { name: /Quarterly inspection.*Sam/ }).first().click();
+    await dialog.getByLabel('Hand over to').selectOption({ label: 'Lee' });
+    await click(dialog, 'Delegate');
+    await dialog.getByRole('button', { name: /Quarterly inspection.*Lee/ }).waitFor();
+    await click(dialog, 'Close');
     await click(page, 'Bulk edit');
     await dialog.getByLabel('Select all shown').check();
     await label(dialog, 'Assign to').selectOption({ label: 'Lee' });

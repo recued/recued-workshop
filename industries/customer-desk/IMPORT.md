@@ -2,8 +2,35 @@
 
 Export one file for contacts, another for activities and optionally one for field settings. Use UTF-8
 CSV or TSV, or put the data on the first sheet of an Excel workbook. Keep IDs, phone numbers and dates
-as text. Use up to 200 data rows per file and one row for settings. Column order is free. Unmapped
+as text. The individual imports accept up to 200 data rows per file and one row for settings. Column order is free. Unmapped
 columns are ignored. Leave out passwords and staff access codes. Test a few linked records first.
+
+## Move one account
+
+In **More → Migration assistant**, a manager can compare a whole source account before saving.
+Use a private device with browser storage. Back up Recued and pause automations that might act on
+new records. Test a few rows first. Run the import from one device at a time.
+
+1. Select **Contacts**. Add **Activities**, **Categories** and **Settings** if available.
+   Each file needs the same `Source` and `UserID`. Contacts and activities need `SyncID` or `ID`.
+   Each file can be up to 5 MB. The assistant checks up to 50,000 rows per data file and one settings row.
+   Large accounts also depend on Recued being able to return the complete register.
+2. Use the columns below. For categories, use `Source,UserID,SyncID,ID,Name,isDeleted`.
+   Match `CategoryID` to the category’s `SyncID` or its fallback `ID`. Active category names become
+   suggestions. Deleted names can label historical contacts. Activities require an active contact.
+   An unmatched or archived contact stops the comparison. Resolve that link before saving.
+3. For UTC data from the old system, select **Times without an offset are UTC**. Choose **Compare account**.
+   Check sample times in the viewer’s zone, links, field names and counts. Approve any business-wide
+   changes to field settings or suggested categories. Start migration and leave this window open.
+4. Closing the window pauses after the current row. Reopen the assistant as the same manager on the
+   same device, choose **Review migration**, then select **Resume migration**. The assistant reads the register again and skips saved IDs.
+   It keeps a copy of the source files in this browser until verification or **Forget source files**.
+   If the device loses its storage, compare the same files again. Keep the original files safe.
+5. **Download comparison** saves a JSON report with counts, sample timestamps, source IDs and the names
+   of fields that differ. Matching and different records both count towards the saved register total.
+   Records outside the file stay in Recued. A repeat comparison preserves existing edits and reports
+   differences. Review these before switching. **Forget report** removes the last local report.
+   Check **Import history** before undoing a batch. Undoing a batch leaves business settings in place.
 
 ## Identity and dates
 

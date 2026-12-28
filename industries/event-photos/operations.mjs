@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { collection } from '../../app/page/blocks/collection.js';
 
 export const operations = {
@@ -5,15 +6,18 @@ export const operations = {
   camera: { identify: 'set-up-shop-phone', add: 'add-event-photo', scan: 'scan-event-photos', save: 'save-event-scan', read: 'see-event-coverage' },
   sources: {
     people: {
-      read: 'see-event-coverage', album: true, label: 'Event', fields: ['Table number', 'Membership ID', 'Photographer'],
+      read: 'see-event-coverage', album: true, tools: { shots: true, load: 'Photographer assignments' }, delivery: 'see-event-deliveries',
+      messages: [{ id: 'visit', name: 'Photo appointment', text: 'Hello {item}, please visit the photographer for your picture.' }], label: 'Event', fields: ['Table number', 'Membership ID', 'Photographer'],
       stages: { missing: 'Needs a photo', again: 'Retake', taken: 'Awaiting import', pending: 'Suggested', covered: 'Covered',
         new: 'Awaiting review', approved: 'Approved', held: 'Held' },
-      rows: (answer) => {
+      rows: (answer, now, delivery) => {
+        const status = delivery && collection(delivery).roster;
         const { people, shots } = collection(answer);
-        return [...people.map((p) => ({ id: 'person-' + p.id, title: p.name, stage: p.status, detail: p.approved.length + ' approved',
-          revision: [p.seen, p.marked, p.approved.length, p.pending.length].join('-'),
+        return [...people.map((p) => ({ id: 'person-' + p.id, title: p.name, guest: true, delivery: status?.get(p.id)?.delivery, closed: p.status === 'covered',
+          stage: p.status, detail: p.approved.length + ' approved',
+          revision: createHash('sha256').update(JSON.stringify([p.seen, p.marked, p.preview, p.pending.map((photo) => photo.key)])).digest('hex'),
           attention: ({ missing: 'Needs a photo', again: 'Retake', taken: 'Awaiting import', pending: 'Check suggestions' })[p.status] })),
-          ...shots.map((s, i) => ({ id: 'photo-' + s.id, title: s.caption || 'Photo ' + (i + 1), stage: s.state,
+          ...shots.map((s, i) => ({ id: 'photo-' + s.id, title: s.caption || 'Photo ' + (i + 1), stage: s.state, closed: s.state !== 'new',
             revision: s.seen, since: Number(s.updated), attention: s.state === 'new' ? 'Review photo' : '' }))];
       },
       templates: [

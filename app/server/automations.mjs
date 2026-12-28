@@ -280,7 +280,7 @@ export function makeAutomations({ kit, folder, config, door, shop, now = Date.no
     },
   });
   return {
-    layout: kit.layout, handle, tick, wake, start, stop,
+    layout: kit.layout, handle, tick, wake, start, stop, health: () => ({ checked, problem: !!problem }),
     can: (person) => [recipes.read, recipes.manage, recipes.create, recipes.note].every((name) => person.tools?.has(name)),
   };
 }

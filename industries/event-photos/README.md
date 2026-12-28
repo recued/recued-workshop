@@ -167,6 +167,15 @@ For a long shoot, let the Workshop computer handle new exports after you close t
 
 ## Event checklist
 
+Open the event’s **Shift desk**. In **All records**, choose a guest and assign a responsible staff member.
+Use **Shot requirements** to record the requested pictures. **Photographer assignments** groups the list
+by staff member. Mark a requirement met once you have checked the pictures.
+
+Before closing, open **Event checklist** to review unmet requests, retakes, missing pictures and work
+awaiting review. Staff with delivery access can check gallery status or confirm hand delivery for a
+covered guest. A shared link alone does not confirm delivery. Review and release pictures from the
+normal event screens.
+
 Open Workshop on the event computer. Install **Event Photos**, choose how you take pictures, who checks in
 guests and how you will share photos. Press **Check my setup**. The answers tailor the list. They never enable
 access or change existing permissions. **Change answers** and **All settings** remain available.

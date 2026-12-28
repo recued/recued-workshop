@@ -5,6 +5,8 @@ import readExcel from 'read-excel-file/node';
 import { csv, tables, workbook } from '../app/server/register-export.mjs';
 import { iso, local, repeatAt, sourceDate, useZone } from '../app/page/blocks/register-clock.js';
 import { attention, changes, duplicatePairs, importBatches, mergeValues, occurrences, undoValues } from '../app/page/blocks/register-work.js';
+import { migrationJob, migrationPlan } from '../app/page/blocks/register-migration.js';
+import { accepted, scheduleIssues } from '../app/page/blocks/register-schedule.js';
 import { preview, readSettings } from '../app/page/blocks/register-import.js';
 import { calendarRange, day, due, events, position, prepare, selectRows, valuesOf } from '../app/page/blocks/register-model.js';
 
@@ -164,4 +166,50 @@ it('reads legacy labels and visibility, exports a real Excel workbook and keeps 
   assert.equal(restored.fields[9].enabled, false);
   assert.equal(restored.fields[0].label, 'Route');
   assert.match(csv([['=1+2', 'A "name"']]), /"'=1\+2","A ""name"""/);
+});
+
+it('resumes one source account across linked files and reports edited fields without rewriting them', () => {
+  const data = { id: 'migrate-001', at: Date.now(), contacts: [contacts[0], contacts[2]], activities: records,
+    settings: [['Source', 'UserID', 's10', 'sn10'], ['contacts', '002', '0', 'Route']],
+    categories: [['Source', 'UserID', 'SyncID', 'Name'], ['contacts', '002', 'group-02', 'Business']] };
+  assert.throws(() => migrationPlan({ ...data, contacts }, prepare({})), /one source|another source/);
+  assert.throws(() => migrationPlan({ ...data, contacts: [contacts[0], [...contacts[2].slice(0, 2), 'other', ...contacts[2].slice(3)]] }, prepare({})), /ClientID/);
+  const first = migrationPlan(data, prepare({}));
+  data.counts = first.info.counts;
+  const client = migrationJob(data, first.jobs[0]).args;
+  const partial = { clients: [client], preferences: { details: JSON.stringify(first.settings) } };
+  const resumed = migrationPlan(data, prepare(partial));
+  assert.equal(resumed.jobs.length, 1);
+  assert.equal(resumed.updateFields, false);
+  const log = migrationJob(data, resumed.jobs[0]).args;
+  assert.equal(log.client, client.id);
+  assert.deepEqual(log, migrationJob(data, first.jobs[1]).args);
+  const saved = { ...partial, items: [log] };
+  const done = migrationPlan(data, prepare(saved));
+  assert.equal(done.jobs.length, 0);
+  assert.deepEqual(done.info.changes, []);
+  assert.ok(done.info.counts.every((r) => r.saved === 1 && r.matched === 1));
+  const edited = JSON.parse(log.details);
+  edited.values.s10 = 'Private change';
+  log.details = JSON.stringify(edited);
+  const again = migrationPlan({ ...data, id: 'new-run' }, prepare(saved));
+  assert.equal(again.jobs.length, 0);
+  assert.deepEqual(again.info.changes, [{ type: 'Activities', id: 'xy', fields: ['s10'] }]);
+  const larger = [contacts[0], ...Array.from({ length: 240 }, (_, i) => [...contacts[2].slice(0, 2), String(i), ...contacts[2].slice(3)])];
+  assert.equal(migrationPlan({ ...data, contacts: larger, activities: null }, prepare({})).jobs.length, 240);
+});
+
+it('checks working hours in the saved zone, collisions within a series and acceptance of the same assignment revision', () => {
+  const hours = { id: 'alex', days: [1], start: '09:00', end: '17:00', zone: 'America/Toronto', closed: ['2027-01-11'] };
+  const job = { id: 'first', assignee: 'alex', subject: 'Visit', kind: 'job', state: 'Scheduled', when_at: '2027-01-04T14:00:00Z', _record: { revision: 5 } };
+  const db = { items: [job], settings: { availability: [hours] }, people: new Map([['alex', 'Alex']]) };
+  const next = { ...job, id: 'second', when_at: '2027-01-04T15:00:00Z' };
+  assert.deepEqual(scheduleIssues(db, [next]), []);
+  assert.match(scheduleIssues(db, [next, next]).join(' '), /overlap/);
+  assert.match(scheduleIssues(db, [{ ...job, when_at: '2027-01-11T14:00:00Z' }]).join(' '), /unavailable/);
+  assert.match(scheduleIssues(db, [{ ...job, when_at: '2027-01-04T21:30:00Z' }]).join(' '), /unavailable/);
+  const notes = [{ entry: 'first', changed_by_id: 'alex', message: 'Accepted assignment · revision 5' }];
+  assert.equal(accepted(job, notes), notes[0]);
+  assert.equal(accepted({ ...job, assignee: 'other' }, notes), undefined);
+  assert.equal(accepted({ ...job, _record: { revision: 6 } }, notes), undefined);
 });

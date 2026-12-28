@@ -321,6 +321,12 @@ label.offer-line { cursor: pointer; }
 
 /* ── Setting up, links and drafts ── */
 .link { padding: .7rem; border-radius: var(--border-radius-sm); background: var(--color-background-tertiary); font-size: .85rem; overflow-wrap: anywhere; user-select: all; }
+.message-preview { white-space: pre-wrap; overflow-wrap: anywhere; }
+.live-status { color-scheme: light; background: #eef6f4; color: #164d47; text-align: center; font: 1.2rem/1.5 system-ui, sans-serif; }
+.live-status main { margin: 10vh auto 0; padding: 2rem 1rem; max-width: 24rem; border-radius: 1rem; background: white; overflow-wrap: anywhere; }
+.live-status h1 { font-size: 3em; margin: .2em 0; }
+.live-status h2 { font-size: 1.35em; }
+.live-status p { margin-top: 1rem; }
 .qr { width: min(16rem, 70vw); aspect-ratio: 1; padding: .75rem; justify-self: center; background: #fff; border-radius: var(--border-radius-sm); }
 .choices { display: flex; flex-wrap: wrap; gap: .5rem; }
 .choices label { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: .3rem 1rem .3rem .8rem; border: 1px solid var(--color-border-primary); border-radius: var(--border-radius-sm); }

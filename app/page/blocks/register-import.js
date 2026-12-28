@@ -27,7 +27,7 @@ const spec = (entry) => {
     help: entry ? 'Import contacts first. Match ClientID to their external ID in the same source and account. Use minutes and include the time zone.' :
       'Choose up to 200 contacts. Keep identifiers and dates as text. Include Source, UserID and SyncID for repeat imports.' };
 };
-const keyOf = (row) => row.external_id && JSON.stringify([row.external_source, row.external_account_id, row.external_id]);
+export const keyOf = (row) => row.external_id && JSON.stringify([row.external_source, row.external_account_id, row.external_id]);
 const present = (value) => value && !value.startsWith('0000-00-00') ? value : '';
 const validDate = (value) => /^\d{4}-\d\d-\d\d$/.test(value) && Number.isFinite(Date.parse(value)) && iso(value).slice(0, 10) === value;
 function timestamp(value, index) {
@@ -37,24 +37,27 @@ function timestamp(value, index) {
   }
   return iso(value);
 }
-export function preview(grid, db, entry, utc = false) {
+export function preview(grid, db, entry, utc = false, migration = false) {
   const format = spec(entry), existing = new Map([...(entry ? db.items : db.clients.values())].map((x) => [keyOf(x), x]));
   const stamp = (value) => utc ? sqlUTC(value) : value;
   const clients = new Map([...db.clients.values()].map((c) => [keyOf(c), c]));
   const seen = new Set(), rows = [];
   let skipped = 0;
-  for (const [i, cells] of mappedRows(grid, format).entries()) {
+  for (const [i, cells] of mappedRows(grid, format, migration ? 50000 : 200).entries()) {
     const n = i + 2, r = Object.fromEntries(format.columns.map((c, j) => [c, cells[j]]));
     const common = { external_source: r.Source, external_account_id: r.UserID, external_id: r.SyncID || r.ID, archived: r.isDeleted === '1' };
     const key = keyOf(common);
-    if ((entry || r.Source || r.UserID || key) && !(key && r.Source && r.UserID)) throw new Error(`Row ${n} needs Source, UserID and SyncID or ID.`);
+    if ((migration || entry || r.Source || r.UserID || key) && !(key && r.Source && r.UserID)) throw new Error(`Row ${n} needs Source, UserID and SyncID or ID.`);
     if (!['', '0', '1'].includes(r.isDeleted)) throw new Error(`Check isDeleted on row ${n}. Use 0 or 1.`);
     if (key && seen.has(key)) throw new Error(`Row ${n} repeats an external ID in this file.`);
     if (key) seen.add(key);
     const prior = key && existing.get(key);
     const undo = prior?.data?.imported;
     const restore = prior?.archived && undo?.undone && undo.undoTap && prior.last_tap === undo.undoTap;
-    if (prior && !restore) { skipped++; continue; }
+    if (prior && !restore && !migration) { skipped++; continue; }
+    if (migration) for (const raw of [r.DateUpdate, r.CreateDate]) {
+      if (present(raw) && !validDate(raw)) timestamp(sqlUTC(raw), n);
+    }
     if (restore) common.replace = { id: prior.id, seen: prior._record.revision };
     const data = { sourceId: r.ID, syncId: r.SyncID, sourceUpdated: present(r.DateUpdate), notes: r.Notes, address: r.Address };
     if (restore) data.previousImports = [...prior.data.previousImports ?? [], prior.data.imported];

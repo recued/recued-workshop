@@ -20,7 +20,12 @@ the cards. Tap it again to see the whole board.
 Open **Shift desk** on the workshop board to check for unanswered quotations, late promises and vehicles
 ready for collection. Record a VIN, warranty or parts order under **All records** and leave a handover
 for the next mechanic. The front desk has a separate list for contact work and upcoming maintenance.
-Try **Delayed parts** under **Automations** to flag orders after three business days.
+In **All records**, open a vehicle and choose **Parts and time**. Enter the expected repair minutes.
+For each part, enter the quantity, supplier and expected date. Move it from **needed** to **ordered**
+and **received** as work progresses. Contact the supplier directly. Workshop records when each step
+happens. **Technician workload** totals planned minutes by assignee and highlights late parts.
+The **Delayed parts** automation flags parts still on order after three business days. It also checks
+the original **Parts on order** field. Clear that field when those orders arrive.
 [Adjust the timing and turn on staff alerts](../../app/SETUP.md#set-up-staff-alerts).
 
 ## Bring your spreadsheets

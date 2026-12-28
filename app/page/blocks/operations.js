@@ -1,6 +1,7 @@
 /** A shift desk always reads the live list with this person's permissions.
  * Only personal filters and unfinished text go into the browser's storage. */
 import { button, group, h, note, sheet, working } from '../ui.js';
+import { rowTools, shiftTools } from './shift-work.js';
 import { newTap } from '../fields.js';
 import { accepts, deadline, describeAlert, problem, ruleDefaults, targets } from '../operations-model.js';
 import { operators, units } from '../automation.js';
@@ -125,9 +126,10 @@ function reports(s) {
   return stack(line(['Last 8 hours', 'Last 24 hours', 'Last 7 days'].map((title, i) => button(title, () => draw(i)))), content);
 }
 
-export function shiftButton(ctx, source, album = '', open, before) {
+export function shiftButton(ctx, source, album = '', open, before, dispatch) {
   const { app, layoutId } = ctx;
-  if (ctx.preview || !app.me?.layouts?.some((l) => l.id === layoutId && l.shifts?.includes(source))) return null;
+  const permissions = app.me?.layouts?.find((l) => l.id === layoutId)?.shifts;
+  if (ctx.preview || !permissions?.includes(source)) return null;
   const prefix = ['shift', app.me.id, layoutId, source, album].join('|') + '|';
   const stored = (k) => app.store.get('kept', prefix + k).catch(() => null);
   const keep = (k, v) => (v == null ? app.store.remove('kept', prefix + k) : app.store.put('kept', v, prefix + k))
@@ -145,12 +147,12 @@ export function shiftButton(ctx, source, album = '', open, before) {
           if (!s) body.replaceChildren(button('Retry', start), group('Recovery', recover(true)));
           note(result.say || 'Open a connection to refresh the shift desk.', 'danger'); return false;
         }
-        s = result; draw(); return true;
+        s = result; draw(); return result;
       };
       const go = (id) => { close(); open?.(id); };
       const details = (r) => sheet(r.title, (end) => {
         const values = { ...r.values }, assignee = choose(staff(s, 'Unassigned'), r.assigned);
-        return stack(help(fmt(s, r)), !s.register && field('Responsible staff', assignee),
+        return stack(help(fmt(s, r)), rowTools(s, r, send, end), !s.register && field('Responsible staff', assignee),
           !s.register && grid(activeFields(s).map((f) => input(f.name, values[f.id], (v) => { values[f.id] = Number.isNaN(v) ? '' : String(v); }, f.type, { step: 'any' }))),
           line(open && button('Open record', () => { end(); go(r.id); }), !s.register && submit('Save details', async () => {
             if (await send('details', { item: r.id, revision: r.revision, ref: r.ref, values, assigned: assignee.value })) end();
@@ -203,17 +205,42 @@ export function shiftButton(ctx, source, album = '', open, before) {
             }
           }, main)),
           s.notes.map((n) => group(n.who + ' · ' + date(n.at), n.note, help(nameOf(s, n.assigned)),
-            n.done ? help('Completed by ' + n.done) : submit('Mark done', () => send('resolve', { id: n.id })))));
+            n.done ? help('Completed by ' + n.done) : line(button('Manage', () => shiftTools(s, send, details, dispatch).open(s.tasks.find((t) => t.note === n.id))),
+            (s.manager || !n.assigned || s.me === n.assigned) && submit('Mark done', () => send('resolve', { id: n.id }))))));
       };
-      const attention = () => stack(
-        s.alerts.map((a) => {
-          const row = s.rows.find((r) => r.id === a.item);
-          return group(a.escalated ? 'Escalated' : 'Staff alert', a.message, help([date(a.at), nameOf(s, a.owner), a.summary].filter(Boolean).join(' · ')),
-            line(row && button(row.title, () => details(row)), (!a.owner || s.manager || s.me === a.owner) && submit('Handled', () => send('ack', { id: a.id }))));
-        }),
-        s.notes.some((n) => !n.done) && button('Open handover notes', () => show('Handover')),
-        !s.alerts.length && !s.rows.some((r) => r.attention) && help('Nothing flagged.'),
-        s.rows.filter((r) => r.attention).map((r) => line(button(r.title, () => details(r)), help(r.attention))));
+      const flagged = () => s.tasks.filter((t) => !t.until && (t.flagged || t.escalated || t.kind === 'alert'));
+      const attention = () => {
+        const tasks = flagged(), tools = shiftTools(s, send, details, dispatch);
+        return stack(tasks.map((t) => group(t.escalated ? 'Escalated' : t.kind === 'alert' ? 'Staff alert' : t.title,
+          t.kind === 'alert' && t.title, help(t.reason), line(help((t.native && dispatch?.people.find(([id]) => id === t.assigned)?.[1]) || nameOf(s, t.assigned)),
+            button('Manage', () => tools.open(t))))),
+          s.notes.some((n) => !n.done && !s.tasks.find((t) => t.note === n.id)?.until) && button('Open handover notes', () => show('Handover')),
+          !tasks.length && help('Nothing flagged.'));
+      };
+      // Load each extra list only when requested. Its own permissions, revision,
+      // delegation and message checks still run at the original source.
+      const myWork = () => {
+        const lists = stack(shiftTools(s, send, details, dispatch).tabs['My work']());
+        if (!album) for (const other of permissions.filter((k) => k !== source)) {
+          const screen = ctx.layout.screens.find((sc) => sc.id === other);
+          if (!screen?.opens) continue;
+          const section = stack(help('Checking ' + screen.name + '…'));
+          lists.append(section);
+          const request = async (action, data) => {
+            const result = await app.post('/api/operations', { layout: layoutId, source: other, action, ...data });
+            if (!result.ok) {
+              section.replaceChildren(help(result.say || 'Refresh to check ' + screen.name + '.'));
+              if (action !== 'list') note('Check access and refresh the list.', 'danger');
+              return false;
+            }
+            const tools = shiftTools(result, request, (row) => { close(); ctx.go(screen.opens, row.id); });
+            section.replaceChildren(group(result.label, tools.tabs['My work']()));
+            return result;
+          };
+          void request('list');
+        }
+        return lists;
+      };
       const pendingWork = () => [...app.waiting.checks, ...app.waiting.pictures].filter((r) => r.layout === layoutId);
       const recover = (offline = false) => {
         const pending = pendingWork();
@@ -225,13 +252,13 @@ export function shiftButton(ctx, source, album = '', open, before) {
       };
       const show = (next) => { page = next; draw(); };
       const draw = () => {
-        const tabs = { 'Needs attention': attention, 'What changed': () => stack(
+        const tabs = { 'Needs attention': attention, ...shiftTools(s, send, details, dispatch).tabs, 'My work': myWork, 'What changed': () => stack(
           s.unread > 0 && submit('Mark as read', () => send('seen', { id: s.events[0].key })), eventList(s.events.slice(0, s.unread))),
         'All records': browse, Handover: handover, 'Team history': () => stack(eventList(s.events)), Reports: () => reports(s), Recovery: recover,
         ...album && { 'Import history': () => stack(help('Recent imports for this event. Open the picture in Review and choose Hold to keep it out of delivery. The original stays in the event.'),
           eventList(s.events.filter((e) => e.type === 'import'))) },
         ...s.manager && !s.register && { 'Custom fields': () => fields(s, send), Automations: () => rules(s, send) } };
-        const counts = { 'Needs attention': s.alerts.length + s.rows.filter((r) => r.attention).length, 'What changed': s.unread,
+        const counts = { 'Needs attention': flagged().length, 'What changed': s.unread,
           Handover: s.notes.filter((n) => !n.done).length, Recovery: recovery.length + Number(!!draft) + pendingWork().length };
         body.replaceChildren(line(h('strong', {}, s.label), submit('Refresh', () => send('list'), quiet)),
           line(Object.keys(tabs).map((label) => button(label + (counts[label] ? ' · ' + counts[label] : ''), () => show(label), label === page ? main : quiet))),

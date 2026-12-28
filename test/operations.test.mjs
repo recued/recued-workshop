@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { traffic } from '../app/server/shift-work.mjs';
 import { makeOperations } from '../app/server/operations.mjs';
 import { makeBackgroundImport } from '../app/server/background-import.mjs';
 import { ruleDefaults, targets } from '../app/page/operations-model.js';
@@ -45,6 +46,15 @@ it('survives restart, honours existing matches and assignment, and expires a han
   assert.equal(next.alerts.length, 1);
   assert.equal(next.alerts[0].message, 'Check on A2');
   assert.equal(next.rules.length, 0);
+  const task = next.tasks.find((t) => t.item === 'item-102');
+  const action = { key: task.key, token: task.token, op: 'snooze', until: at + 120000 };
+  assert.equal((await send('task', action, 'other')).ok, false);
+  assert.equal((await send('task', { ...action, op: 'complete' }, 'kim')).ok, false);
+  const later = await send('task', action, 'kim');
+  assert.equal(later.tasks.find((t) => t.item === 'item-102').until, action.until);
+  assert.equal((await send('task', action, 'kim')).ok, false);
+  at = action.until;
+  assert.equal((await send('list')).tasks.find((t) => t.key === task.key).until, 0);
   assert.equal((await send('ack', { id: next.alerts[0].id }, 'other')).ok, false);
   at += 86400000;
   await desk.tick();
@@ -122,4 +132,12 @@ it('keeps an unfinished local scan across restart, never groups or shares and st
   await camera.tick();
   assert.equal(camera.running(album), false);
   await assert.rejects(job.save({}));
+});
+
+it('uses only recent calls on the same line, with no invented wait for a new service', () => {
+  const minute = 60000, at = Date.now();
+  const events = [2, 6, 10, 800].map((minutes) => ({ type: 'called', group: 'A', at: at - minutes * minute }));
+  const rows = ['A', 'B', 'A'].map((paceGroup, i) => ({ id: i, stage: 'waiting', since: at, paceGroup, group: 'Service ' + paceGroup }));
+  const { status } = traffic({ events }, rows, at);
+  assert.deepEqual(status.map((r) => [r.ahead, r.minutes]), [[0, 4], [0, null], [1, 8]]);
 });

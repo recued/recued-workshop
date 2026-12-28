@@ -1,3 +1,5 @@
+import { migrate, pendingMigration } from './register-migration.js';
+import { availability, contracts, dispatcher } from './register-schedule.js';
 /** A staff register. Every request runs under the current person's key.
  * Changes from another screen only trigger a read. They never supply row data. */
 import { fieldPhone } from './register-offline.js';
@@ -31,10 +33,13 @@ const menu = (d) => sheet('More', (close) => {
     d.db.views.length > 0 && group('Saved views', d.db.views.map((v) => line(
       action(join(v.data.name, v.audience === 'office' && 'Shared'), () => d.go(v.data.page)),
       action(d.pin === v.id ? 'Unpin' : 'Pin', () => d.pinView(v.id), { kind: 'quiet' })))),
-    !d.field && line(shiftButton(d.ctx, 'office', '', (id) => d.open(id), close), d.ctx.screen.settings && action('Custom fields', () => settings(d)),
+    !d.field && line(shiftButton(d.ctx, 'office', '', (id) => d.open(id), close, dispatcher(d)), d.ctx.screen.settings && action('Custom fields', () => settings(d)),
       !d.ctx.preview && d.ctx.app.me.layouts.some((l) => l.id === d.ctx.layoutId && l.automations) && action('Automations', () => automations(d)),
       action('Import contacts', () => d.import(false)), action('Import activities', () => d.import(true))),
     !d.field && line(
+      d.ctx.screen.settings && action('Migration assistant', () => migrate(d)),
+      d.ctx.screen.settings && action('Worker availability', () => availability(d)),
+      action('Service contracts', () => contracts(d)),
       d.ctx.screen.settings && action('Import field settings', () => fieldImport(d)),
       d.ctx.screen.settings && action('Business terms', () => vocabulary(d)),
       d.ctx.screen.merge && action('Possible duplicates', () => duplicates(d)),
@@ -86,6 +91,7 @@ export function register(ctx) {
   const d = { ctx, field, tabs, page: { tab: 'Today', filters: {} }, db: null, draft: null, pin: null };
   const phone = field && !ctx.preview ? fieldPhone(ctx, prefix, () => d.refresh()) : null;
   d.phone = phone;
+  d.migrationPending = (value) => { d.hasMigration = value; if (!stopped && d.db) render(); };
   const stored = (name) => app.store.get('kept', prefix + name).catch(() => null);
   const store = async (name, value) => {
     if (!app.store.lasting) { note('Storage is unavailable on this device. Keep this page open until you save to Recued.', 'danger'); return false; }
@@ -185,6 +191,7 @@ export function register(ctx) {
         button(row.name || row.subject, () => d.open(row.id, !row.kind), { kind: 'quiet' }))) : quiet('You are up to date.'));
     else content = list(d);
     el.replaceChildren(links, h('div', { class: 'rg-content' }, main, phone?.banner(), d.stale && quiet('Could not refresh. Check your connection, then refresh.'),
+      d.hasMigration && line(quiet('An account migration is unfinished on this device.'), button('Review migration', () => migrate(d))),
       !field && d.draft && line(button('Resume draft', resume), button('Discard draft', () => { if (confirm('Discard this draft?')) void d.keep(null); }, { kind: 'quiet' })),
       content));
     if (search) {
@@ -231,6 +238,7 @@ export function register(ctx) {
   const visible = () => { if (!document.hidden) d.refresh(); };
   const start = async () => {
     [d.draft, d.pin, d.since] = await Promise.all([field ? null : stored('draft'), stored('pin'), stored('seen')]);
+    d.hasMigration = !field && await pendingMigration(ctx).catch(() => false);
     d.restore = await phone?.restore().catch(() => null);
     if (d.restore?.id) {
       previous.push(d.page);

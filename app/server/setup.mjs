@@ -7,6 +7,7 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import QRCode from 'qrcode';
+import { maintenance } from './maintenance.mjs';
 import { DEFAULTS, configFile, saver, writeConfig } from './config.mjs';
 import { Refused, askedHere, isPrivate, isThisComputer, json, jsonOf, makeLimit } from './http.mjs';
 import { checkCameraFolder, pickCameraFolder } from './camera-folder.mjs';
@@ -49,7 +50,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
   /** A page is over: the code it showed opens nothing any more, and Recued is let go of. */
   const over = async (was) => { if (was === null) return; hide(was); await named?.settled(); await letGo(was); };
   const leave = async () => { const was = open; open = null; await over(was); if (behind.length > 0) log('Recued did not confirm that the setup is off your devices. Look there, under Settings → Devices, for “Workshop setup”.'); };
-  const close = () => { if (open !== null && !open.work?.running && now() - open.seen > OPEN_FOR) void leave(); };
+  const close = () => { if (open !== null && !open.work?.running && !open.maintaining && now() - open.seen > OPEN_FOR) void leave(); };
   const idle = setInterval(close, MINUTE); idle.unref();
   /** `by_itself`: the page looks again without anybody there, and that keeps it open no longer. */
   const mine = (req, by_itself) => { close(); if (open === null || !same(String(req.headers['x-setup'] ?? ''), open.token)) return null; if (!by_itself) open.seen = now(); return open; };
@@ -183,7 +184,8 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
   /** What the page lists before anyone agrees: every pack, every key, and every recipe each key may run. */
   const mayDo = ({ pack, brings }, what) => [pack, ...brings].filter(({ needs }) => needs.includes(what)).map(({ name }) => name);
   const planOf = (kit) => ({ id: kit.id, name: kit.name, for: kit.for, packs: [kit.pack, ...kit.brings].map(({ name }) => name), mails: mayDo(kit, 'mail_send'), notifies: mayDo(kit, 'notification_send'),
-    ...(kit.intro && { intro: kit.intro }), ...(kit.guide && { practice: true }), screens: kit.keys.screens.map(kit.nameOf), starts: kit.starts, customers: kit.keys.customers.map(kit.nameOf), jobs: kit.jobs.map(({ id, name, says, as, recipes }) => ({ id, name, says, as, recipes: recipes.map(kit.nameOf) })) });
+    ...(kit.intro && { intro: kit.intro }), ...(kit.guide && { practice: true }), screens: kit.keys.screens.map(kit.nameOf), starts: kit.starts, customers: kit.keys.customers.map(kit.nameOf),
+    ...(Object.values(kit.operations?.sources || {}).some((s) => s.tools?.waiting) && { waiting: true }), jobs: kit.jobs.map(({ id, name, says, as, recipes }) => ({ id, name, says, as, recipes: recipes.map(kit.nameOf) })) });
   /** What turning an extra on puts there, where it is not there yet. The industry's own pack is, since the install. `mails`: packs that could send email and are not
    *  there for that. */
   const putBy = (kit, { packs }) => { if (packs === undefined) return {}; const brings = packs.brings.filter(({ slug }) => slug !== kit.pack.slug); return { packs: [packs.pack, ...brings].flatMap(({ name, along = [] }) => [name, ...along]), mails: brings.filter(({ needs }) => needs.includes('mail_send')).map(({ name }) => name) }; };
@@ -225,7 +227,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
   /** Whether it starts by itself, whether that worked when it was tried, and what the computer may ask about it. */
   const startNow = async () => (await canStart() ? { by_itself: { on: starter.isOn(), came: starter.has(), asks: starter.asks(settings.current?.recued, named?.asksRouter()) } } : {});
   const stateOf = async (one) => {
-    const kit = kitNow(), { work } = one, always = { recued: { here: local !== null, connected: one.owner?.open() === true, url: one.url }, work, said, ...await startNow(), ...leftNow(one) };
+    const kit = kitNow(), { work } = one, always = { maintenance: !!one.here, recued: { here: local !== null, connected: one.owner?.open() === true, url: one.url }, work, said, ...await startNow(), ...leftNow(one) };
     if (settings.current === null) { const network = await address(); return { ...always, kits: kits.map(planOf), pictures, network: network === null ? null : `http://${network}:${ports.staff}` }; }
     const { people = [], staff_url, customer_url, staff_listen, customer_listen } = settings.current;
     return { ...always, ...(named?.staffNames && { remote: remote.state() }), device: shownNow(one), installed: true, moved: await movedTo(), moving: one.moving, ...(kit ? { kit: planOf(kit), goes: goes() } : {}), staff_url, customer_url, named: await named?.now(), ports: { staff: staff_listen.port, customer: customer_listen.port },
@@ -237,7 +239,25 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
       ...(kit?.guide ? { guide: guideOf(one, kit) } : {}),
       ...(kit ? { ...await yours.about(), extras: kit.extras.map((extra) => ({ recipe: extra.recipe, name: extra.name, needs: extra.needs, jobs: extra.jobs, ...putBy(kit, extra), on: extrasOn().includes(extra.recipe), half: halfway().includes(extra.recipe) })) } : {}) };
   };
+  const maintain = maintenance({ settings, file, kits, now, ports, begin, attached,
+    connected: () => ({ status: goes(), automation: shop()?.automationHealth?.() }) });
   const api = {
+    'POST /api/setup/maintenance': async (one, body, _url, req) => {
+      if (!one.here || !askedHere(req) || !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
+        || req.headers.forwarded || req.headers['x-forwarded-for']) throw new OwnerError('here');
+      one.maintaining = true;
+      try {
+        const result = await maintain(one, body);
+        if (result.installed) {
+          // A connection made on the welcome page might be to a different
+          // Recued. Obtain new owner access for the restored address.
+          const before = { url: one.url, owner: one.owner };
+          Object.assign(one, { owner: null, url: settings.current.recued, work: null });
+          await letGo(before);
+        }
+        return result;
+      } finally { one.maintaining = false; one.seen = now(); }
+    },
     'POST /api/setup/staff-access': async (one) => {
       const kit = directoryKit(), accounts = [];
       for (const { contract_id, employee, employeeSince } of settings.current.people) {
@@ -453,8 +473,9 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
       one = mine(req, url.searchParams.has('by_itself'));
       if (one === null) return json(res, 200, { ok: false, why: 'closed', installed: settings.current !== null });
       if (name === 'GET /api/setup') return json(res, 200, { ok: true, ...(await stateOf(one)) });
+      if (name === 'POST /api/setup/maintenance' && body.action === 'restore') res.setHeader('connection', 'close');
       if (api[name] === undefined) throw new Refused(404, { why: 'page' });
-      return json(res, 200, { ok: true, ...(await inTurn(() => { free(); if (open !== one) throw new OwnerError('closed'); return api[name](one, body, url); })) });
+      return json(res, 200, { ok: true, ...(await inTurn(() => { free(); if (open !== one) throw new OwnerError('closed'); return api[name](one, body, url, req); })) });
     } catch (error) {
       if (error instanceof Refused || res.headersSent) throw error;
       if (!(error instanceof OwnerError)) log(`${name}: ${error?.stack ?? error}`);

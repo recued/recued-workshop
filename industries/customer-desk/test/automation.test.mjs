@@ -20,7 +20,7 @@ const noonZone = () => {
 };
 const register = async (page) => (await post(page, '/api/run', { layout: kit.layout, recipe: kit.automations.recipes.read, args: {}, reads: true })).answer;
 
-it('a manager practices, enables and reviews internal work across phone restarts, with no access for office staff', { timeout: 120_000 }, async () => {
+it('a manager practices, enables and reviews internal work across phone restarts, with no access for office staff', { timeout: 180_000 }, async () => {
   const { identify, read, create, note } = kit.automations.recipes;
   const people = { Owner: kit.jobs[0].recipes, Office: kit.jobs[1].recipes, Auto: [identify, read, create, note], Board: kit.keys.screens, Page: kit.keys.customers };
   const shop = await startShop({ packs: ['shop-app', kit.pack.slug], people }, { industry: kit.id });
@@ -91,6 +91,44 @@ it('a manager practices, enables and reviews internal work across phone restarts
     assert.equal(items[0].subject, 'Welcome Sam Lee and ask how we can help');
     assert.equal(items[0].changed_by_id, floor.people.Auto.contract_id);
     await fits(page, 'rule history');
+    await page.keyboard.press('Escape');
+    await click(page, 'More');
+    await click(dialog(page), 'Migration assistant');
+    const file = (label, csv) => dialog(page).getByLabel(label + ' file').setInputFiles({
+      name: label + '.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+    await file('Contacts', 'Source,UserID,SyncID,FirstName,CategoryID\nold,007,c1,Robin,grp');
+    await file('Categories', 'Source,UserID,SyncID,Name\nold,007,grp,Home');
+    await file('Activities', 'Source,UserID,SyncID,ClientID,Description,Date,s10\nold,007,a1,c1,Welcome,2026-12-12 01:15:00,Unit 1');
+    await dialog(page).getByLabel('Times without an offset are UTC').check();
+    await file('Settings', 'Source,UserID,s10,sn10\nold,007,0,Unit number');
+    await click(dialog(page), 'Compare account');
+    // Close the assistant after the contact reaches Recued, before the acknowledgement returns.
+    const pause = async (route) => {
+      if (route.request().postDataJSON()?.args?.external_id !== 'c1') return route.continue();
+      const response = await route.fetch();
+      await page.keyboard.press('Escape');
+      await route.fulfill({ response });
+    };
+    await page.route('**/api/run', pause);
+    page.once('dialog', (prompt) => prompt.accept());
+    await click(dialog(page), 'Start migration');
+    await page.locator('dialog[open]').waitFor({ state: 'detached' });
+    await page.unroute('**/api/run', pause);
+    await page.reload();
+    await click(page, 'Review migration');
+    await click(dialog(page), 'Resume migration');
+    await dialog(page).getByText(/Contacts · 1 source · 1 saved this run · 1 matching/).waitFor();
+    await click(dialog(page), 'Start migration');
+    await dialog(page).getByText('Migration verified.', { exact: true }).waitFor();
+    const saved = await register(worker);
+    const imported = saved.clients.find((c) => c.external_id === 'c1'), log = saved.items.find((r) => r.external_id === 'a1');
+    assert.equal(saved.clients.filter((c) => c.external_id === 'c1').length, 1);
+    assert.equal(JSON.parse(saved.preferences.details).fields.find((f) => f.id === 's10').enabled, false);
+    assert.equal(imported.category, 'Home');
+    assert.equal(JSON.parse(saved.preferences.details).categories[0].name, 'Home');
+    assert.equal(log.client, imported.id);
+    assert.equal(log.when_at, '2026-12-12T01:15:00.000Z');
+    assert.equal(JSON.parse(log.details).values.s10, 'Unit 1');
     assert.deepEqual([phone.problems, office.problems], [[], []]);
   } catch (error) {
     if (phone.page && !phone.page.isClosed()) console.error(phone.problems, (await phone.page.textContent('body')).slice(-1100));

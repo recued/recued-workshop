@@ -39,7 +39,7 @@ const local = (req) => /^(::1$|127\.|::ffff:127\.)/.test(req.socket.remoteAddres
 /** A page under Recued's path has no origin of its own in the browser. Only a proxy on this computer can say it came that way. */
 const fromPath = (req) => local(req) && req.headers.origin === 'null' && [undefined, 'cross-site'].includes(req.headers['sec-fetch-site']) && /^\/reception\/[a-z][a-z0-9-]{0,39}$/.test(req.headers['x-forwarded-prefix']);
 
-export const makeCustomer = ({ shop, door, pictures, scans, secrets, config, files, waiting, now = Date.now }) => {
+export const makeCustomer = ({ operations, shop, door, pictures, scans, secrets, config, files, waiting, now = Date.now }) => {
   /** What each link showed last, so its pictures need no further question to Recued. */
   const opened = new Map();
   const calls = limits(60, 600, now), pictureCalls = limits(400, 4000, now), guesses = makeLimit(60, now), changes = makeLimit(20, now, 3_600_000);
@@ -117,6 +117,21 @@ export const makeCustomer = ({ shop, door, pictures, scans, secrets, config, fil
   return async (req, res, url) => {
     const [, area, link, what, id, size] = url.pathname.split('/');
     if (req.method === 'POST' && !fromOwnPage(req) && !fromPath(req)) throw new Refused(403, { why: 'page' });
+    if (area === 'wait' && operations && req.method === 'GET' && link && !what) {
+      if (!calls(from(req), link)) throw new Refused(429, { why: 'busy' });
+      const info = await operations.waiting(link);
+      if (!info) throw new Refused(404, { why: 'gone' });
+      const escape = (v) => String(v ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+      res.writeHead(200, { ...PRIVATE, 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
+        'referrer-policy': 'no-referrer', 'content-security-policy': "default-src 'none'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'" });
+      res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta http-equiv="refresh" content="15"><title>Your place</title>
+        <link rel="stylesheet" href="../shell.css"><body class="live-status">
+        <main>${info.busy ? 'Reconnecting…' : `Your number<h1>${escape(info.number)}</h1><h2>${escape(info.stage)} ${escape(info.where)}</h2>
+        ${info.ahead == null ? '' : '<p>' + info.ahead + ' ahead of you</p>' + (info.minutes ? 'About ' + info.minutes + ' min remaining' : 'Waiting for more timing data')}`}
+        <p><small>Updates every 15 seconds. Stay nearby. Times can change.</small></p></main></body></html>`);
+      return;
+    }
     if (area === 'service') return service(req, res, link, what);
     if (area === 'join' || area === 'gallery') return albums(req, res, url.pathname.split('/').slice(1));
     if (area === 'book' && what === undefined) { await book.route(req, res, link); return; }
