@@ -1,4 +1,4 @@
-/** The app's own settings: where Recued is, the two keys the app holds itself, where the pictures go, and the addresses it
+/** The app's own settings: where Recued is, the keys the app holds itself, where the pictures go, and the addresses it
  *  answers at. One file that only its owner can read. Everything about the shop is in Recued, never here. */
 import { randomBytes } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';

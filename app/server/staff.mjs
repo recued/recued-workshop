@@ -12,6 +12,7 @@ import { recipesOf } from './layout.mjs';
 import { Refused, bodyOf, cookieOf, fromOwnPage, isPrivate, json, jsonOf } from './http.mjs';
 import { MAX_PART, MAX_PARTS, isId, named, sendFile } from './pictures.mjs';
 import { hashOf, same } from './secrets.mjs';
+import { prepare } from '../page/blocks/register-model.js';
 
 const YEAR = 31_536_000;
 const KINDS = ['phone', 'desk', 'wall'];
@@ -20,7 +21,7 @@ const SET_UP = 'set-up-shop-phone';
 /** What a call came to is an answer, not an error of the app's, so it goes back as 200 with its reason. */
 const STATUS = { out: 401 };
 
-export const makeStaff = ({ toolsFor, shop, door, pictures, scans, matches, secrets, config, files, old, sample, format, setup, standIns }) => {
+export const makeStaff = ({ automations, toolsFor, shop, door, pictures, scans, matches, secrets, config, files, old, sample, format, setup, standIns }) => {
   /** The address can change while the app runs, so it is looked at each time. */
   const cookie = (value, age) => `shop=${value}; Path=/; Max-Age=${age}; HttpOnly; SameSite=Strict${config.staff_url.startsWith('https:') ? '; Secure' : ''}`;
   /** `lost`: the browser had no cookie this app can open. That says nothing about the person's key, so the page throws nothing away. */
@@ -34,6 +35,7 @@ export const makeStaff = ({ toolsFor, shop, door, pictures, scans, matches, secr
     if (outcome.asked && typeof id === 'string') { if (held.size > 500) held.delete(held.keys().next().value); held.set(outcome.ref, { layout, id, ran, picture, finish }); }
     if (!outcome.ok) return;
     shop.refresh(ran);
+    automations?.wake();
     if (typeof id === 'string') shop.touched(layout, id, req.headers['x-screen']);
   };
 
@@ -109,6 +111,19 @@ export const makeStaff = ({ toolsFor, shop, door, pictures, scans, matches, secr
 
     /** The shop's words and look, for the pages where nobody is signed in. There is nothing about the shop's work in them. */
     'GET /api/look': async (req, res) => json(res, 200, { ok: true, ...shop.plain() }),
+    'POST /api/register/automations': async (req, res) => {
+      const me = await whoIs(req, res, { newest: true, strict: true });
+      if (!me) return;
+      const body = await jsonOf(req, 32000);
+      const screen = layoutOf(me.person, body.layout).screens.find((s) => s.block === 'register' && s.view === 'office');
+      if (!screen || body.layout !== automations?.layout || !automations?.can(me.person)) throw new Refused(403, { ok: false, why: 'off' });
+      const office = async () => {
+        const read = await run(me.person, screen.from, {}, OPENED);
+        if (!read.ok || !Array.isArray(read.answer?.clients)) throw new Refused(409, { why: 'busy' });
+        return prepare(read.answer);
+      };
+      return json(res, 200, await automations.handle(body, me.person.id.slice(0, 16), office));
+    },
     'POST /api/register/export': async (req, res) => {
       const me = await whoIs(req, res); if (!me) return;
       const { layout, sheet } = await jsonOf(req);
@@ -127,9 +142,10 @@ export const makeStaff = ({ toolsFor, shop, door, pictures, scans, matches, secr
       const me = await whoIs(req, res); if (me === null) return;
       const layouts = shop.layoutsFor(me.person).map((one) => {
         const hints = me.as !== 'wall' && toolsFor?.(one.id);
-        if (!hints) return one;
+        const extra = me.as !== 'wall' && automations?.layout === one.id && automations.can(me.person) ? { automations: true } : {};
+        if (!hints) return { ...one, ...extra };
         const { summary, reference } = hints;
-        return { ...one, summary, ...(reference?.runs.some((name) => me.person.tools.has(name)) && { reference }) };
+        return { ...one, ...extra, summary, ...(reference?.runs.some((name) => me.person.tools.has(name)) && { reference }) };
       });
       const named = new Set(layouts.flatMap(({ layout }) => [...recipesOf(layout)]));
       const setup = me.person.tools.has(SET_UP) ? SET_UP : undefined;

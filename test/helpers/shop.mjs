@@ -64,9 +64,9 @@ export const startFloor = async (plan) => {
 };
 
 /** The shop and the app together. `keys` names whose keys the board and the customer's page have. */
-export const startShop = async (plan = REPAIR_SHOP, { keys = { board: 'Board', page: 'Page' }, seconds, log = () => {} } = {}) => {
+export const startShop = async (plan = REPAIR_SHOP, { keys = { board: 'Board', page: 'Page' }, industry, seconds, log = () => {} } = {}) => {
   const floor = await startFloor(plan), folder = mkdtempSync(join(tmpdir(), 'shop-app-'));
-  const config = { ...DEFAULTS, recued: floor.recued, board_key: floor.people[keys.board].key, page_key: floor.people[keys.page]?.key ?? '', pictures: join(folder, 'pictures'), secret: randomBytes(32).toString('base64url'),
+  const config = { ...DEFAULTS, ...(industry && { industry }), recued: floor.recued, board_key: floor.people[keys.board].key, page_key: floor.people[keys.page]?.key ?? '', pictures: join(folder, 'pictures'), secret: randomBytes(32).toString('base64url'),
     staff_url: 'http://localhost:1', customer_url: 'http://localhost:2', staff_listen: { host: '127.0.0.1', port: 0 }, customer_listen: { host: '127.0.0.1', port: 0 } };
   const app = await startApp(config, { log, folder, ...(seconds ? { seconds } : {}) });
   // Known only once it listens; the app reads them for every link it makes.

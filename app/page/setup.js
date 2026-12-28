@@ -650,6 +650,14 @@ const manage = () => {
     part(guide ? 'All settings' : 'Make it yours', !guide && h('p', { class: 'help' }, `Nothing here is needed to start. Come back with “${commands.setup}” whenever you like.`),
       guided && fold('Staff', 'Add employees, review access and record departures or returns.', guided.staff),
       fold('People and screens', state.people.map((person) => person.name).join(', '), () => people()),
+      state.automation && fold('Automation access', state.automation.on ? 'On' : 'Off', () => {
+        const { on, recipes } = state.automation;
+        const change = button(on ? 'Turn off and pause all rules' : 'Allow automations', () => does(change, '/automation', { on: !on }, () => load()), { kind: 'main' });
+        return [h('p', {}, 'Allow Workshop to read the register, create work and add internal notes with its own Recued key. Managers choose which rules to run under More → Automations.'),
+          h('p', { class: 'help' }, recipes.join(' · ')),
+          h('p', { class: 'help' }, on ? 'Turning this off stops new checks. Managers will need to enable each rule again. Work already sent to Recued stays there.' :
+            'You can practice without access. For live rules, leave Workshop and Recued running on this computer.'), change];
+      }),
       state.remote && remoteFold(state.remote),
       askFolds((before) => !fresh || before === undefined),
       extras.map((extra) => { const el = fold(extra.name, extra.half ? 'Not finished' : extra.on ? 'On' : 'Off', () => extraForm(extra)); if (extra.recipe === stays) { stays = null; el.open = true; } return el; }),

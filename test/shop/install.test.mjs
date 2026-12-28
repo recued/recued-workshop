@@ -386,6 +386,24 @@ it('installs Customer Desk with private visit access only and opens the chosen s
     assert.deepEqual(grants.filter((g) => g.granted).map((g) => g.entry_key).sort(), [
       'recipe.recued-workshop/read-service-visit', 'recipe.recued-workshop/reply-to-service-visit',
     ]);
+    assert.equal(installed.automation_key, undefined);
+    const access = on.locator('summary').filter({ hasText: 'Automation access' });
+    await access.click();
+    await on.getByRole('button', { name: 'Allow automations' }).click();
+    await access.getByText('On', { exact: true }).waitFor();
+    const live = office.kept();
+    assert.ok(live.automation_key);
+    const automation = await floor.owner('contract.grant.read', { contract_id: live.contracts.automation });
+    assert.deepEqual(automation.grants.filter((g) => g.granted).map((g) => g.entry_key).sort(),
+      ['add-desk-entry', 'note-desk-entry', 'read-customer-desk', 'set-up-shop-phone'].map((slug) => 'recipe.recued-workshop/' + slug));
+    const shown = await on.evaluate(async () => (await fetch('/api/setup?by_itself', { headers: { 'x-setup': sessionStorage.getItem('setup') } })).json());
+    assert.equal(shown.automation.on, true);
+    assert.ok(!JSON.stringify(shown).includes(live.automation_key));
+    await access.click();
+    await on.getByRole('button', { name: 'Turn off and pause all rules' }).click();
+    await access.getByText('Off', { exact: true }).waitFor();
+    assert.ok(!office.kept().automation_key && !office.kept().contracts.automation);
+    assert.ok(!(await contracts()).some((c) => c.contract_id === live.contracts.automation));
     assert.deepEqual([device.problems, owner.problems], [[], []]);
     assert.equal(await at.end(), 0);
   } finally { office.stop(); await device.end(); await owner.end(); }

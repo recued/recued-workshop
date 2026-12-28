@@ -78,6 +78,11 @@ as Recued answers. Setup lists any that are still active. Installed packs and st
   **Check my setup**. You can [bring your prices and customer list](../industries/auto-repair/README.md#bring-your-spreadsheets).
 - **[Customer Desk](../industries/customer-desk/README.md)** starts with a personal contact log. Choose **Sales Office** or **Home Services** for quick access to the pipeline or dispatch.
   You can [bring in contacts and past calls](../industries/customer-desk/README.md#bring-a-spreadsheet) from the staff app.
+  Managers can try [15 automation templates](../industries/customer-desk/README.md#automate-follow-ups) in **More → Automations**.
+  For live rules, choose **Automation access → Allow automations** in setup. This gives Workshop a separate
+  Recued key to register itself, read the office register, create work and add notes. Managers enable each rule.
+  Turning off access pauses all rules and revokes that key. If Recued is down, Workshop stops checks locally
+  and keeps the revocation on the cleanup list until it can reach Recued again.
   Turn on **Customer Desk morning briefing** in setup if you want Recued to send daily counts of outstanding work.
 - **[Queue Desk](../industries/queue-desk/README.md)** starts with **General** and **Counter 1**.
   Choose **Single counter**, **Multiple counters** or **Multiple services** and select **Check my setup**.
@@ -368,6 +373,11 @@ without an AI service or API key. With permission, staff can match camera photos
 
 The settings file is `~/.recued-workshop/config.json` unless you chose another location with `WORKSHOP_CONFIG`.
 Keep it private. Replacing its `secret` signs out every phone and invalidates existing customer links.
+
+For Customer Desk, back up the private `automations-*.json` file beside the settings along with Recued.
+It holds your rules, waiting work, decisions and delivery receipts. Keep the settings and these files together
+when moving the app. Run one copy of Workshop for the business. Restoring older receipts can repeat work,
+so pause rules and check the register before enabling them again after a restore.
 
 Recued holds the business records. Alongside its settings, Workshop keeps the last working layouts,
 information about which picture belongs to which item, and pending customer responses without names.

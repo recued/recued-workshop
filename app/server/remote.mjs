@@ -108,7 +108,7 @@ export const makeRemote = ({ settings, save, named, standIns, now = Date.now, lo
     if (!session || !registered(session.id)) return missing(req, res);
     const path = url.pathname;
     if (!(app.files.has(path) || /^\/p\//.test(path)
-      || /^\/api\/(?:me|look|run|live|offer|follow|draft|album|register\/export|picture(?:\/[^/]+){1,2})$/.test(path))) return missing(req, res);
+      || /^\/api\/(?:me|look|run|live|offer|follow|draft|album|register\/(?:export|automations)|picture(?:\/[^/]+){1,2})$/.test(path))) return missing(req, res);
     // The static shell cannot change state. Check Recued afresh before staff
     // data, including media, downloads and a live subscription.
     if (path === '/' || !app.files.has(path)) {

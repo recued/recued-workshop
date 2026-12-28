@@ -34,6 +34,7 @@ import { makeFaceScans } from './face-scan.mjs';
 import { makeMatchStore } from './album-matches.mjs';
 import { makeFaceRuntime } from './face-runtime.mjs';
 import { makeStaff } from './staff.mjs';
+import { makeAutomations } from './automations.mjs';
 import { makeTailscale } from './tailscale.mjs';
 import { makeStandIns } from './stand-ins.mjs';
 import { logoIn } from './yours.mjs';
@@ -42,7 +43,7 @@ const PAGE = resolve(dirname(fileURLToPath(import.meta.url)), '../page');
 const SHARED = ['shell.css', 'ui.js', 'steady.js', 'words.js', 'look.js', 'format.js', 'fields.js', 'times.js', 'screens.js', 'blocks/offer.js', 'blocks/book.js', 'blocks/signup.js', 'blocks/visit.js', 'blocks/visit-report.js'];
 const GUIDES = ['blocks/roster.js', 'read-excel-file.min.js', 'spreadsheet.js', 'onboarding.js', 'practice.js', 'practice-portrait.jpg', 'practice-wide.jpg'];
 const SETUP = [...GUIDES, 'shell.css', 'ui.js', 'words.js', 'look.js', 'format.js', 'setup.html', 'setup.js', 'album-setup.js', 'icon.svg'];
-const STAFF = [...SHARED, 'index.html', 'app.js', 'store.js', 'things.js', 'send.js', 'camera.js', 'pictures.js', 'share.js', 'fill.js', 'setup.html', 'setup.js', 'album-setup.js', 'sw.js', 'icon.svg', 'app.webmanifest',
+const STAFF = [...SHARED, 'automation.js', 'blocks/automations.js', 'index.html', 'app.js', 'store.js', 'things.js', 'send.js', 'camera.js', 'pictures.js', 'share.js', 'fill.js', 'setup.html', 'setup.js', 'album-setup.js', 'sw.js', 'icon.svg', 'app.webmanifest',
   'background.js', 'staff-request.js', 'blocks/field-sync.js', 'blocks/field-draft.js',
   'register.css', 'blocks/register-clock.js', 'blocks/register-visit.js', 'blocks/register-offline.js', 'blocks/register-work.js', 'blocks/register-tools.js', 'blocks/register.js', 'blocks/register-model.js', 'blocks/register-editor.js', 'blocks/register-views.js', 'blocks/register-import.js',
   'blocks/library.js', 'blocks/library-ui.js', 'blocks/directory.js',
@@ -86,8 +87,10 @@ export const startApp = async (config, { log = print, folder = dirname(configFil
   };
   /** Staff are in the shop. Whoever knocks from further away gets no answer at all, also on a computer that is open to the internet. */
   const near = (route) => (req, res, url) => { if (!isInside(req)) { req.socket.destroy(); return undefined; } return route(req, res, url); };
-  const toolsFor = setup?.toolsFor ?? toolsIn(await readKits());
-  const staffPage = both('staff', makeStaff({ toolsFor, shop, door, pictures, scans, matches, secrets, config, files: withSetup(STAFF), old, sample, format: FORMAT, setup, standIns }));
+  const kits = setup?.kits ?? await readKits(), kit = kits.find((k) => k.id === config.industry);
+  const toolsFor = setup?.toolsFor ?? toolsIn(kits);
+  const automations = kit?.automations && makeAutomations({ kit, folder, config, shop, door, log });
+  const staffPage = both('staff', makeStaff({ automations, toolsFor, shop, door, pictures, scans, matches, secrets, config, files: withSetup(STAFF), old, sample, format: FORMAT, setup, standIns }));
   const staff = createServer(KEPT, handler(near(staffPage), log));
   const customer = createServer(KEPT, handler(both('customer', makeCustomer({ shop, door, pictures, scans, secrets, config, files: makeFiles(PAGE, CUSTOMER), waiting: join(folder, 'waiting.json') })), log));
   const ports = { staff: await listen(staff, config.staff_listen) };
@@ -95,12 +98,13 @@ export const startApp = async (config, { log = print, folder = dirname(configFil
   await shop.start();
   const remoteFiles = new Set(['/', '/logo', '/layout.md', ...STAFF.filter((name) => !/setup/.test(name)).map((name) => '/' + name)]);
   await setup?.remote?.start({ route: staffPage, files: remoteFiles }, shop);
+  automations?.start();
   const clean = () => matches.tidy().catch((error) => log(error.message));
   await clean();
   const cleanup = setInterval(clean, 60_000);
   const daily = async () => { await pictures.tidy(); await old.tidy(); };
   const timer = setInterval(() => void daily().catch((error) => log(String(error?.stack ?? error))), 6 * 3_600_000);
-  return { ports, shop, daily, stop: async () => { clearInterval(timer); clearInterval(cleanup); shop.stop(); await Promise.all([end(staff), end(customer), setup?.remote?.stop(), scans.stop(), clean()]); } };
+  return { ports, shop, daily, stop: async () => { clearInterval(timer); clearInterval(cleanup); await automations?.stop(); shop.stop(); await Promise.all([end(staff), end(customer), setup?.remote?.stop(), scans.stop(), clean()]); } };
 };
 
 /** The setup page by itself, until there is an app to start. Only this computer can reach it, and only by its own address: a website can call

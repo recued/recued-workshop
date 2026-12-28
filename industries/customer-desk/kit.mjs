@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { automations } from './automations.mjs';
 
 const layout = JSON.parse(readFileSync(new URL('./layout.json', import.meta.url), 'utf8'));
 const grants = ({ id, name, block, view, ...calls }) => Object.values(calls);
@@ -42,6 +43,7 @@ const practice = {
   ][i], explain: ['One contact can have several activities.', 'The owner decides who can work in the office and who can see assigned jobs.', 'Choose your starting view in setup.'] })),
 };
 export default {
+  automations,
   name: 'Customer Desk', pack: 'customer-desk', pathWord: 'customers',
   for: 'A personal contact log, a sales office or a team that schedules and completes jobs at customer sites.',
   asks: [{ recipe: 'daily-desk-briefing', daily: '07:00', why: 'Receive a morning count of overdue follow-ups, waiting visits and unassigned jobs without customer names.' }],

@@ -17,6 +17,48 @@ Pick any of these three short examples. Practice uses made-up records and saves 
 After installation, select the starting view and press **Check my setup**. Changing this choice changes
 the main tabs. Your contacts and history stay together. Open **More** to find the other views.
 
+## Automate follow-ups
+
+Customer Desk v2.2 includes 15 starting rules. A manager can try any of them before turning anything on.
+
+| Starting view | Example |
+| --- | --- |
+| Personal Contact Log | After 90 days without a recorded call or activity, put a reminder in the office inbox. |
+| Sales Office | Three business days after a sale reaches **Quoted**, create a follow-up. If the sale stays there and the follow-up stays open, alert the manager two business days later. |
+| Home Services | When a job has been **Waiting for parts** for two business days, leave a note on the job. If it is still waiting the next business day, remind the manager. |
+
+1. In the staff app, open **More → Automations**. Choose a template or **New rule**.
+2. Choose the record, stage and any conditions. For example, add **Customer category** equal to **Commercial**.
+   All conditions must match. You can use your own job steps and custom fields, including imported activity fields.
+3. Choose when to act. Set **Working hours and holidays** for the business. The rule keeps this time zone
+   even when staff travel. For a visit reminder, choose **Date and time** and enter **-1** business day.
+4. Choose an office follow-up, an internal note or a pending job. **Try practice** uses a fictional customer.
+   **Preview matches** checks the open register. Neither changes any records. Choose **Save paused** to keep a draft.
+5. For live work, the owner opens [Workshop setup](../../app/SETUP.md#open-setup-again-start-or-stop) and
+   chooses **Automation access → Allow automations**. Refresh the rules, open the saved rule and choose
+   **Save and enable**. Check the examples and confirm with **Enable rule**.
+
+### What happens next
+
+Leave Workshop and Recued running on the business computer. Phones can be closed. Workshop checks about
+once a minute and after staff save changes. Work saved offline counts when it reaches Recued. A delay from
+a new match starts when Workshop first sees it. After a restart, Workshop checks outstanding work against
+the current records. A stage entered and left between checks can be missed.
+
+New rules skip existing matches and overdue dates by default. Future dates can still qualify.
+Imported records need **Include imported records**. To work through a historical backlog, also select
+**Include existing matches and overdue dates** and review the preview first.
+Hours are elapsed time. Business days skip closed days and holidays. Work due outside opening hours waits until opening.
+
+Field staff see notes on their assigned jobs. Follow-ups go to an office staff member or the office inbox.
+**First manager** means the first manager in Workshop setup. Every new job needs manager approval.
+In **My rules**, review pending work, approve or skip it, retry a failed action or pause the rule.
+**Check now** runs a live check. **History** shows the latest 150 events. Pausing keeps work already created.
+If a field is hidden or a staff assignment becomes unavailable, check the rule before continuing.
+
+Rules use no AI service and send no customer messages. They never trigger on the jobs or reminders
+they create. Include the [Workshop settings and rule files](../../app/SETUP.md#settings-and-recovery) in backups.
+
 ## From the first call to the last visit
 
 1. In **Contacts**, choose **Add contact**. A display name is enough to start.
@@ -142,7 +184,7 @@ The office decides which visits to share with a customer.
 
 | Role | Access |
 | --- | --- |
-| Manager | All office views, business terms, custom fields, contact merges, import undo and the latest 200 changes in Team history. |
+| Manager | All office views, automation rules and approvals, business terms, custom fields, contact merges, import undo and the latest 200 changes in Team history. |
 | Office | All contacts, activities, jobs, dispatch, sales, files, reports, imports, exports, customer links and shared office views. |
 | Service worker | Assigned jobs, including amounts, job notes and attachments, plus contact name, mobile and email while opening a job. No contact list or unrelated history. |
 | Wall screen | One count of unfinished jobs. |

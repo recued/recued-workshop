@@ -60,6 +60,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
   const free = () => { if (open?.work?.running) throw new OwnerError('busy'); };
 
   const kitNow = () => kits.find((kit) => kit.id === settings.current?.industry);
+  const automationAccess = ({ automations: { recipes } }) => [recipes.identify, recipes.read, recipes.create, recipes.note];
 
   /** What got into the settings is in use. The app can stop between the two, and then it stands on the list as well. */
   const cross = () => { const { contracts = {}, people = [] } = settings.current ?? {}; unfinished.drop([...Object.values(contracts), ...people.map(({ contract_id }) => contract_id)]); };
@@ -221,6 +222,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
     const { people = [], staff_url, customer_url, staff_listen, customer_listen } = settings.current;
     return { ...always, ...(named?.staffNames && { remote: remote.state() }), device: shownNow(one), installed: true, moved: await movedTo(), moving: one.moving, ...(kit ? { kit: planOf(kit), goes: goes() } : {}), staff_url, customer_url, named: await named?.now(), ports: { staff: staff_listen.port, customer: customer_listen.port },
       ...(kit?.intro && { startPlan: settings.current.startPlan, team: settings.current.team ?? [] }),
+      ...(kit?.automations && { automation: { on: !!settings.current.automation_key, recipes: automationAccess(kit).map(kit.nameOf) } }),
       people: people.map(({ name, job, contract_id, employee, directory, member }) => ({ name, job, contract_id, ...(member && { member }),
         ...(kit?.guide?.directory && { linked: !!employee, directory: !!directory }) })),
       ...(kit?.guide ? { guide: guideOf(one, kit) } : {}),
@@ -331,6 +333,27 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
       });
       unfinished.drop([contract_id]); await codeFor(one, key, called, job.as); return {};
     },
+    'POST /api/setup/automation': async (one, { on }) => {
+      const kit = installed(), name = kit.name + ' automations';
+      if (!kit.automations || typeof on !== 'boolean' || on === !!settings.current.automation_key) throw new OwnerError('plan_changed');
+      if (!on) {
+        const { automation, ...contracts } = settings.current.contracts;
+        // Stop locally even if Recued is down. Keep revocation on the same
+        // cleanup list as any other key the owner still needs to turn off.
+        noted(one, automation, name);
+        save({ automation_key: '', contracts });
+        await ownerOf(one);
+        await tidy(one);
+        return {};
+      }
+      const made = await orNothing(one, async () => {
+        const grant = await makeKey(await ownerOf(one), { name, recipes: automationAccess(kit), publisher: kit.publisher }, making(one));
+        save({ automation_key: grant.key, contracts: { ...settings.current.contracts, automation: grant.contract_id } });
+        return grant;
+      });
+      unfinished.drop([made.contract_id]);
+      return {};
+    },
     /** The key of the screens was revoked in Recued. A new one may do what the first one could. */
     'POST /api/setup/screens': async (one) => {
       const kit = installed(), name = `${kit.name}: screens`, old = settings.current.contracts?.screens, { contract_id } = await orNothing(one, async () => {
@@ -435,5 +458,5 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
     await faces.stop();
     await Promise.race([last, new Promise((done) => { setTimeout(done, 5000).unref(); })]); await leave();
   };
-  return { route, stop, faces, remote, toolsFor: toolsIn(kits) };
+  return { route, stop, faces, remote, kits, toolsFor: toolsIn(kits) };
 };
