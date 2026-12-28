@@ -5,7 +5,10 @@ import { prepare } from '../../app/page/blocks/register-model.js';
 
 const profiles = {
   hubspot: {
-    name: 'HubSpot', history: 'Notes', example: 'Record ID, First Name, Last Name, Email, Phone Number',
+    name: 'HubSpot', history: 'Notes',
+    guide: 'Open CRM → Contacts in HubSpot. Choose the contacts you want, then Export. Choose CSV with English headings and include Record ID. Notes need a separate file.',
+    example: 'Record ID,First Name,Last Name,Email,Phone Number\r\n101,Robin,Lee,robin@example.com,5550101',
+    historyExample: 'Record ID,Associated Contact IDs,Note Body,Activity date\r\n201,101,Called about opening hours,2026-02-03T16:00:00Z',
     table: (name) => /\bcontacts?\b/i.test(name) ? 'contacts' : /\bnotes?\b/i.test(name) ? 'activities' : '',
     contacts: { SyncID: ['Record ID', 'hs_object_id'], FirstName: ['First Name'], LastName: ['Last Name'], Email: ['Email'],
       Company: ['Company Name', 'Company'], Mobile: ['Mobile Phone Number', 'mobilephone'], Work: ['Phone Number', 'phone'],
@@ -16,7 +19,10 @@ const profiles = {
     streams: { contacts: 'import-hubspot-contacts', activities: 'import-hubspot-notes' },
   },
   salesforce: {
-    name: 'Salesforce', history: 'Tasks', example: 'Id, FirstName, LastName, Email, MobilePhone',
+    name: 'Salesforce', history: 'Tasks',
+    guide: 'Ask your Salesforce administrator for Contact.csv and, if needed, Task.csv from Setup → Data Export. You can also use a ZIP containing those files.',
+    example: 'Id,FirstName,LastName,Email,MobilePhone\r\n003Example,Robin,Lee,robin@example.com,5550101',
+    historyExample: 'Id,WhoId,Subject,Description,CreatedDate\r\n00TExample,003Example,Call,Asked about opening hours,2026-02-03T16:00:00Z',
     table: (name) => /^contacts?\./i.test(name) ? 'contacts' : /^tasks?\./i.test(name) ? 'activities' : '',
     contacts: { SyncID: ['Id', 'Contact ID'], FirstName: ['FirstName'], LastName: ['LastName'], Email: ['Email'], Mobile: ['MobilePhone'],
       Work: ['Phone'], Home: ['HomePhone'], Fax: ['Fax'], Birthday: ['Birthdate'], Notes: ['Description'],
@@ -26,8 +32,11 @@ const profiles = {
     simplified: 'Tasks become history at creation time. They do not schedule work or reminders.',
   },
   pipedrive: {
-    name: 'Pipedrive', history: 'Activities', example: 'Person - ID, Person - Name, Person - Email - Work',
-    table: (name) => /people|persons?/i.test(name) ? 'contacts' : /activities/i.test(name) ? 'activities' : '',
+    name: 'Pipedrive', history: 'Activities',
+    guide: 'In Pipedrive open Tools and apps → Export data. Export People as CSV or Excel. For history, export Activities separately and include the contact person ID.',
+    example: 'Person - ID,Person - Name,Person - Email - Work\r\n101,Robin Lee,robin@example.com',
+    historyExample: 'Activity - ID,Activity - Contact person ID,Activity - Subject,Activity - Add time\r\n201,101,Called about opening hours,2026-02-03T16:00:00Z',
+    table: (name) => /people|persons?|^contacts?\./i.test(name) ? 'contacts' : /activities/i.test(name) ? 'activities' : '',
     contacts: { SyncID: ['Person - ID', 'ID'], Name: ['Person - Name', 'Name'], FirstName: ['Person - First name'], LastName: ['Person - Last name'],
       Company: ['Person - Organization', 'Organization'], Mobile: ['Person - Phone - Mobile', 'Mobile'], Work: ['Person - Phone - Work', 'Phone'],
       Email: ['Person - Email - Work', 'Email'], Address: ['Person - Postal address'] },

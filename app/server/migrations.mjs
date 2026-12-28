@@ -49,7 +49,8 @@ export function makeMigrations({ kit, config, folder, door, shop, automations, d
   const available = (person, profile) => profile.streams && Object.values(profile.streams).every(name => person.tools.has(name)) &&
     config.extras?.includes(profile.streams.contacts) && !config.halfway?.includes(profile.streams.contacts);
   const options = (person) => Object.entries(profiles).map(([id, profile]) => ({ id, name: profile.name, history: profile.history,
-    example: profile.example, connection: profile.streams ? !!available(person, profile) : undefined }));
+    guide: profile.guide, example: profile.example, historyExample: profile.historyExample,
+    ...(available(person, profile) && { connection: true }) }));
   const view = (person) => {
     if (!job) return { ok: true, options: options(person) };
     if (!allowed(person)) return { ok: false, say: 'Another manager has an import open. Ask them to finish it first.' };

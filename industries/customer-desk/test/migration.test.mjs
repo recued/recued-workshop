@@ -6,7 +6,7 @@ import { startShop } from '../../../test/helpers/shop.mjs';
 
 const kit = (await readKits()).find(k => k.id === 'customer-desk');
 const click = (page, name) => page.getByRole('button', { name, exact: true }).click();
-it('shows loss before approval, finishes after the phone closes and keeps the source private', { timeout: 180_000 }, async () => {
+it('opens a file without a connection or account number, checks losses, finishes on its own and keeps address books separate', { timeout: 180_000 }, async () => {
   const people = { Manager: kit.jobs[0].recipes, Office: kit.jobs[1].recipes, Board: kit.keys.screens };
   const shop = await startShop({ packs: ['shop-app', kit.pack.slug], people }, { industry: kit.id });
   const mobile = makeDevice({ more: { timezoneId: 'America/Toronto' } }), office = makeDevice({ size: 'desk' });
@@ -17,8 +17,32 @@ it('shows loss before approval, finishes after the phone closes and keeps the so
     const read = async () => worker.evaluate(async (layout) => (await (await fetch('/api/run', { method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ layout, recipe: 'read-customer-desk', reads: true }) })).json()).answer, kit.layout);
     let page = await sign();
-    await click(page, 'More'); await click(page, 'Migration assistant'); await click(page, 'Vendor files');
-    await page.getByLabel('Source account ID').fill('123');
+    assert.equal(await worker.getByRole('button', { name: 'Import from a file' }).count(), 0);
+    await click(page, 'Import from a file');
+    await page.getByRole('button', { name: 'HubSpot', exact: true }).waitFor();
+    assert.equal(await page.getByText('Connected accounts').count(), 0);
+    await click(page, 'Other spreadsheet');
+    const sheet = page.getByRole('dialog', { name: 'Import a contact list' });
+    await sheet.locator('input[type=file]').setInputFiles({ name: 'Customers.csv', mimeType: 'text/csv',
+      buffer: Buffer.from('Customer,Telephone,Email address,ID\nJamie,5550102,jamie@example.com,private') });
+    await sheet.getByText(/Match a name or company/).waitFor();
+    await sheet.getByLabel('Full name').selectOption({ label: 'Customer · Jamie' });
+    await sheet.getByLabel('Mobile phone').selectOption({ label: 'Customer · Jamie' });
+    await sheet.getByText(/only once/).waitFor();
+    assert.equal(await sheet.getByRole('button', { name: 'Import rows' }).count(), 0);
+    await sheet.getByLabel('Mobile phone').selectOption({ label: 'Telephone · 5550102' });
+    await sheet.getByText('These columns will be skipped · ID').waitFor();
+    await fits(page, 'match contact columns');
+    await click(page, 'Import rows');
+    await sheet.waitFor({ state: 'detached' });
+    const [jamie] = (await read()).clients;
+    assert.equal(jamie.mobile, '5550102');
+    assert.equal(jamie.email, 'jamie@example.com');
+    assert.ok(!jamie.external_id);
+    await click(page, 'Contacts');
+    await click(page, 'Import from a file');
+    await click(page, 'HubSpot');
+    await fits(page, 'choose a file');
     const input = (label, name, text) => page.getByLabel(label, { exact: true }).setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
     await input('Contacts or ZIP', 'Contacts.csv', 'Record ID,First Name,Private label\n001,Robin,Original\n003,Alex,Original');
     await input('Notes (optional)', 'Notes.csv', 'Record ID,Associated Contact IDs,Note Body,Activity date\nn1,001,Waiting,2026-12-15T18:00:00Z\nn2,002,Missing,\nn3,003,Another,');
@@ -29,7 +53,7 @@ it('shows loss before approval, finishes after the phone closes and keeps the so
     await page.getByText(/n1 · .*1:00\s*PM/).waitFor();
     await click(page, 'Approve import');
     await page.getByText(/tick the acknowledgement/).waitFor();
-    assert.equal((await read()).clients.length, 0);
+    assert.equal((await read()).clients.length, 1);
     await page.getByLabel(/I understand what/).check();
     await click(page, 'Approve import');
     await page.getByText(/You can close this window/).waitFor();
@@ -41,7 +65,8 @@ it('shows loss before approval, finishes after the phone closes and keeps the so
     assert.equal(await worker.evaluate(async url => (await fetch(url)).status, link), 403);
     assert.equal(await page.evaluate(async url => (await fetch(url)).status, link), 200);
     const state = await read();
-    assert.equal(state.clients.length, 2);
+    assert.equal(state.clients.length, 3);
+    assert.equal(state.clients.filter(r => r.external_account_id === 'Main').length, 2);
     const note = state.items.find(r => r.external_id === 'n1');
     assert.equal(note.client, state.clients.find(r => r.external_id === '001').id);
     assert.equal(note.subject, 'Waiting');
@@ -49,6 +74,32 @@ it('shows loss before approval, finishes after the phone closes and keeps the so
     assert.equal(state.items.find(r => r.external_id === 'n3').when_at, null);
     assert.ok(!JSON.stringify(state).includes('Original'));
     await fits(page, "Migration assistant");
+    page.once('dialog', dialog => dialog.accept());
+    await click(page, 'Remove saved copy and report');
+    await page.getByRole('button', { name: 'HubSpot', exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+    await click(page, 'Contacts');
+    await click(page, 'Import from a file');
+    await click(page, 'HubSpot');
+    await input('Contacts or ZIP', 'Contacts.csv', 'Record ID,First Name\n001,Robin');
+    await click(page, 'Prepare comparison');
+    await page.getByText(/Choose the address book this export belongs to/).waitFor();
+    const books = page.getByLabel('Which HubSpot account is this file from?');
+    await books.selectOption({ label: 'Main · 2 contacts' });
+    await click(page, 'Prepare comparison');
+    await page.getByText(/Contacts · 1 source · 0 saved this run · 1 matching/).waitFor();
+    page.once('dialog', dialog => dialog.accept());
+    await click(page, 'Cancel import');
+    await click(page, 'HubSpot');
+    await input('Contacts or ZIP', 'Contacts.csv', 'Record ID,First Name\n001,Pat');
+    await books.selectOption({ label: 'A different account' });
+    await click(page, 'Prepare comparison');
+    await page.getByText(/Contacts · 1 source · 0 saved this run · 0 matching · 0 different · 1 missing/).waitFor();
+    await page.getByLabel(/I understand what/).check();
+    await click(page, 'Approve import');
+    await page.getByText('Import finished', { exact: true }).waitFor();
+    const sameIds = (await read()).clients.filter(row => row.external_id === '001');
+    assert.deepEqual(Object.fromEntries(sameIds.map(row => [row.external_account_id, row.name])), { Main: 'Robin', 'Main-2': 'Pat' });
     assert.deepEqual(mobile.problems, []);
   } catch (error) {
     if (mobile.page && !mobile.page.isClosed()) console.error(mobile.problems, (await mobile.page.textContent('body')).slice(-1550));

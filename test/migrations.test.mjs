@@ -28,7 +28,7 @@ function start(t, source, batches = false) {
   manager.tools.set(screen.from, { name: screen.from, fields: { register_part: {}, register_cursor: {} } });
   const live = { clients: [], items: [], who: manager.staff.id };
   const shop = { who: async () => ({ ok: true, person: manager }), refresh() {}, touched() {} };
-  const config = { secret: 'sample-secret', recued: 'local', extras: [contacts] };
+  const config = { secret: 'sample-secret', recued: 'local', extras: source ? [contacts] : [] };
   let interrupted = false, rules = false;
   const door = { async run(key, recipe, args) {
     assert.equal(key, manager.key);
@@ -59,6 +59,31 @@ function start(t, source, batches = false) {
   return { run, user, live, view, folder, manager, current: () => service, restart: async () => { await service.stop(); service = open(); },
     interrupt() { interrupted = true; }, rules(on) { rules = on; } };
 }
+it('imports each offered file example with its history on an installation without a connected account', async t => {
+  const desk = start(t);
+  const { options } = desk.user('status');
+  assert.ok(options.every(o => !o.connection));
+  assert.equal(desk.user('start', { source: 'hubspot', connected: true }).ok, false);
+  for (const option of options) {
+    const zip = new yazl.ZipFile();
+    zip.addBuffer(Buffer.from(option.example), 'Contacts.csv');
+    zip.addBuffer(Buffer.from(option.historyExample), option.history + '.csv');
+    zip.end();
+    const job = await desk.run('start', { source: option.id, account: 'Main', files: [file('Export.zip', await buffer(zip.outputStream))] });
+    assert.equal(job.phase, 'review', job.message);
+    assert.equal(job.total, 2, option.name);
+    assert.deepEqual(job.report.losses.ignored, []);
+    const saved = await desk.run('approve', { review: job.review, accepted: true });
+    assert.equal(saved.phase, 'complete', saved.message);
+    const person = desk.live.clients.at(-1), entry = desk.live.items.at(-1);
+    assert.equal(person.external_source, option.id);
+    assert.equal(person.name, 'Robin Lee');
+    assert.equal(entry.client, person.id);
+    assert.equal(entry.when_at, '2026-02-03T16:00:00.000Z');
+    await desk.run('clear', { confirmed: true });
+  }
+});
+
 it('checks all pages, handles a lost write receipt and restarts from durable source IDs without saving the staff key', async t => {
   let calls = 0;
   const desk = start(t, (name, after) => {

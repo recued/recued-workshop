@@ -1,5 +1,6 @@
 /** Small spreadsheets, reviewed on the device. No connection to the source system. */
 import { sqlUTC } from './register-clock.js';
+import { choose, field } from './register-editor.js';
 import { importBatches, undoValues } from './register-work.js';
 import { newTap } from '../fields.js';
 import { mappedRows, unmappedColumns, workbook } from '../spreadsheet.js';
@@ -96,16 +97,64 @@ export function checkCapacity(d, db, contacts, entries) {
   if (db.clients.size + contacts > 1000 || db.items.length + entries > 1000)
     throw new Error('Update the register pack in Recued before importing more than 1,000 records in either list.');
 }
-function skippedColumns(header, format) {
-  const names = unmappedColumns(header, format);
+function skippedColumns(names) {
   return names.length ? [h('p', {}, 'These columns will be skipped · ' + names.join(', '))] : [];
 }
-export function importRows(d, entry) {
-  const format = spec(entry);
+const simpleList = {
+  name: 'Import a contact list', columns: ['Name', 'Phone', 'Email', 'Company'],
+  example: ['Robin Lee', '5550101', 'robin@example.com', 'Example'],
+  help: 'Choose up to 200 contacts. You can match different column names here. Each row adds a new contact. Uploading the same list twice creates duplicates.',
+};
+const contactFields = {
+  Name: ['Full name', 'Name', 'Display name', 'Contact name'], Mobile: ['Mobile phone', 'Mobile', 'Phone', 'Phone number', 'Cell'],
+  Email: ['Email', 'Email address'], Company: ['Company', 'Organization', 'Company name'],
+  FirstName: ['First name', 'Given name'], LastName: ['Last name', 'Family name', 'Surname'],
+  Work: ['Work phone', 'Work', 'Business phone'], Home: ['Home phone', 'Home'], Address: ['Address', 'Postal address'],
+  Category: ['Category', 'Group'], Notes: ['Notes', 'Comments'], Fax: ['Fax'], Birthday: ['Birthday', 'Date of birth'],
+};
+
+// Keep the source cells on this device. Only explicitly matched contact fields
+// go into the normal preview. A column such as "ID" never implies an account.
+function matchContacts([header, ...rows], controls, review, error) {
+  if (!header?.length || !rows.length || rows.length > 200 || header.length > 500)
+    throw new Error('Choose a list with a header, up to 200 contacts and at most 500 columns.');
+  const clean = (name) => String(name).normalize('NFKC').toLowerCase().replace(/[ _-]+/g, '');
+  const labels = header.map((name, i) => String(name || 'Column ' + (i + 1)));
+  const options = [['', 'Skip'], ...labels.map((label, i) => [String(i), label + (rows[0][i] ? ' · ' + String(rows[0][i]).slice(0, 32) : '')])];
+  const picks = new Map();
+  const draw = () => {
+    const used = new Map();
+    for (const [key, input] of picks) {
+      if (!input.value) continue;
+      const index = Number(input.value);
+      if (used.has(index)) return error('Choose “' + labels[index] + '” only once.');
+      used.set(index, key);
+    }
+    const columns = labels.map((_, i) => used.get(i) || '');
+    if (!columns.some(c => ['Name', 'FirstName', 'LastName', 'Company'].includes(c)))
+      return error('Match a name or company column so you can recognise each contact.');
+    try { review([columns, ...rows], labels.filter((_, i) => !used.has(i))); }
+    catch (e) { error(e.message); }
+  };
+  const fields = Object.entries(contactFields).map(([key, names]) => {
+    const matches = labels.flatMap((label, i) => names.some(name => clean(name) === clean(label)) ? [String(i)] : []);
+    const input = choose(options, matches.length === 1 ? matches[0] : '', { onchange: draw });
+    picks.set(key, input);
+    return field(names[0], input);
+  });
+  controls.replaceChildren(group('Match your columns',
+    h('p', { class: 'help' }, 'Check the suggested columns. Each choice shows an example from the first row.'),
+    h('div', { class: 'rg-grid' }, fields.slice(0, 4)),
+    h('details', { open: !picks.get('Name').value }, h('summary', {}, 'More contact fields'), h('div', { class: 'rg-grid' }, fields.slice(4)))));
+  draw();
+}
+export function importRows(d, entry, { simple = false } = {}) {
+  const format = simple ? simpleList : spec(entry);
   return sheet(format.name, (close) => {
     const feedback = h('p', { role: 'status' }), list = h('div', { class: 'rg-stack' });
+    const controls = h('div', { class: 'rg-form' });
     const utc = h('input', { type: 'checkbox' });
-    const file = workbook(format, (grid) => {
+    const review = (grid, skippedNames) => {
       const { rows, skipped } = preview(grid, d.db, entry, utc.checked);
       const fresh = rows.filter(row => !row.replace).length;
       checkCapacity(d, d.db, entry ? 0 : fresh, entry ? fresh : 0);
@@ -117,7 +166,7 @@ export function importRows(d, entry) {
       });
       feedback.textContent = `${jobs.length} new · ${skipped} already imported · ${rows.filter((r) => r.archived).length} archived`;
       const confirm = button('Import rows', (e) => working(e.currentTarget, async () => {
-        file.hidden = true; utc.disabled = true;
+        file.hidden = true; controls.hidden = true; utc.disabled = true;
         while (jobs.length) {
           const edit = jobs[0].seen !== undefined;
           if (!await d.write(entry ? edit ? 'changes' : 'adds' : edit ? 'edits' : 'creates', jobs[0], format.name)) {
@@ -129,12 +178,15 @@ export function importRows(d, entry) {
         }
         await d.load(); close(); note(feedback.textContent, 'success');
       }), { kind: 'main', disabled: !rows.length });
-      list.replaceChildren(...skippedColumns(grid[0], format),
+      list.replaceChildren(...skippedColumns(skippedNames),
         h('div', { class: 'sheet-rows' }, rows.map((r) => h('p', {}, r.archived && 'Archived · ', r.name ?? r.subject,
         entry && ' · ' + d.db.clients.get(r.client).name))), confirm);
-    }, (message) => { feedback.textContent = message; }, () => list.replaceChildren());
+    };
+    const error = (message) => { list.replaceChildren(); feedback.textContent = message; };
+    const file = workbook(format, (grid) => simple ? matchContacts(grid, controls, review, error) :
+      review(grid, unmappedColumns(grid[0], format)), error, () => { controls.replaceChildren(); error(''); });
     utc.onchange = () => { list.replaceChildren(); feedback.textContent = 'Choose the spreadsheet again to check its times.'; };
-    return h('div', {}, entry && h('label', { class: 'field check' }, utc, 'Times without an offset are UTC in this file'), file, feedback, list);
+    return h('div', {}, entry && h('label', { class: 'field check' }, utc, 'Times without an offset are UTC in this file'), file, simple && controls, feedback, list);
   });
 }
 
@@ -170,7 +222,7 @@ export function fieldImport(d) {
           await d.load(); close();
         }
       }), { kind: 'main' });
-      checked.replaceChildren(...skippedColumns(grid[0], legacy), ...next.fields.filter((f) => slots.includes(f.id)).map((f) =>
+      checked.replaceChildren(...skippedColumns(unmappedColumns(grid[0], legacy)), ...next.fields.filter((f) => slots.includes(f.id)).map((f) =>
         h('p', {}, `${f.id} · ${f.label} · ${f.enabled ? 'Visible' : 'Hidden'}`)), save);
     }, (message) => { checked.textContent = message; }, () => checked.replaceChildren());
     return h('div', {}, file, checked);

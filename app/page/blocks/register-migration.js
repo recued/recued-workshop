@@ -1,7 +1,7 @@
 import { migrationSources } from './register-sources.js';
 /** Account imports are resumable from the source IDs already saved in Recued.
  * Never infer identity from a name, phone number or row position. */
-import { checkCapacity, keyOf, legacy, preview, readSettings, spec } from './register-import.js';
+import { checkCapacity, importRows, keyOf, legacy, preview, readSettings, spec } from './register-import.js';
 import { prepare, valuesOf } from './register-model.js';
 import { showDate, zone } from './register-clock.js';
 import { button, group, h, sheet, working } from '../ui.js';
@@ -225,12 +225,15 @@ export async function migrate(d) {
         }));
       return;
     }
-    const menu = await sources?.start();
-    if (sources && !menu) return;
+    if (sources) return sources.start(() => contactLog(last));
+    contactLog(last);
+  }
+  function contactLog(last) {
+    progress('');
     const inputs = Object.fromEntries(['Contacts', 'Activities', 'Categories', 'Settings'].map((name) =>
       [name.toLowerCase(), h('input', { type: 'file', accept: '.csv,.tsv,.xlsx', 'aria-label': name + ' file' })]));
     const utc = h('input', { type: 'checkbox' });
-    page.replaceChildren(stack(menu, h('h3', {}, 'Contact log files on this device'), help('Choose one account. Include Source, UserID and stable IDs. Use CSV, TSV or the first sheet of an Excel file, up to 5 MB each.'),
+    page.replaceChildren(stack(h('h3', {}, 'Contact log files on this device'), help('Choose one account. Include Source, UserID and stable IDs. Use CSV, TSV or the first sheet of an Excel file, up to 5 MB each.'),
       Object.entries(inputs).map(([key, input]) => h('label', { class: 'field' }, key === 'contacts' ? 'Contacts' : key + ' (optional)', input)),
       h('label', { class: 'field check' }, utc, 'Times without an offset are UTC'),
       run('Compare account', async () => {
@@ -241,10 +244,16 @@ export async function migrate(d) {
           await show(data);
         } catch (e) { progress(e.message); }
       }, main),
+      sources && button('Back', pick),
       last && line(button('Last migration report', () => download(last)), run('Forget report', async () => { await app.store.remove('kept', receipt); await pick(); }))));
   }
-  const sources = migrationSources(d, { page, progress, report, active, pick });
-  const done = sheet('Migration assistant', () => stack(status, page), { wide: true });
+  let sources;
+  const done = sheet('Migration assistant', (close) => {
+    sources = migrationSources(d, { page, progress, report, active, pick, spreadsheet: () => close('spreadsheet') });
+    return stack(status, page);
+  }, { wide: true });
   await pick().catch(() => progress('This device could not open saved work.'));
-  await done; stopped = true; sources?.stop();
+  const result = await done;
+  stopped = true; sources?.stop();
+  if (result === 'spreadsheet' && app.me?.id === actor) await importRows(d, false, { simple: true });
 }

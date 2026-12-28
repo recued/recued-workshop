@@ -27,7 +27,46 @@ function coverage({ tables, ignored, simplified, unavailable }) {
   group('Simplified', simplified.map(help)), group('Unavailable or unverified', unavailable.map(help)));
 }
 
-export function migrationSources(d, { page, progress, report, active, pick }) {
+// Each address book keeps its own original record IDs. A first import needs
+// no account details. Never guess which account a second export belongs to.
+function addressBook(db, option) {
+  const books = new Map();
+  for (const row of db.clients.values()) {
+    const id = row.external_account_id;
+    if (row.external_source === option.id && id) books.set(id, (books.get(id) || 0) + 1);
+  }
+  let label = 'Main';
+  for (let n = 2; books.has(label); n++) label = 'Main-' + n;
+  const input = h('input', { type: 'text', value: label, maxlength: 100 });
+  const more = h('details', {}, h('summary', {}, 'Name this address book (optional)'),
+    help('Leave the suggested name or enter your original account number. Use the same address book for later files from this account.'),
+    field('Address book name', input));
+  const existing = [...books.keys()];
+  const pick = books.size && choose([['', 'Choose an address book'],
+    ...existing.map((id, i) => [String(i), id + ' · ' + books.get(id) + (books.get(id) === 1 ? ' contact' : ' contacts')]),
+    ['new', 'A different account']], '', { onchange: () => { more.hidden = pick.value !== 'new'; } });
+  more.hidden = !!pick;
+  return {
+    controls: stack(pick ? field('Which ' + option.name + ' account is this file from?', pick) : null,
+      pick ? help('Choose the same address book to skip records saved before. Choose a different account to keep its people separate.') : null, more),
+    value() {
+      if (pick && !pick.value) throw new Error('Choose the address book this export belongs to.');
+      if (pick && pick.value !== 'new') return existing[Number(pick.value)];
+      const id = input.value.trim();
+      if (books.has(id) || !/^[\w.@-]{1,100}$/.test(id)) {
+        more.open = true;
+        input.focus();
+        throw new Error('Use a new name with letters, numbers, dots, dashes or underscores.');
+      }
+      return id;
+    },
+  };
+}
+
+const sample = (name, csv) => h('a', { class: 'button quiet', download: name + '.csv',
+  href: 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv) }, 'Example ' + name.toLowerCase());
+
+export function migrationSources(d, { page, progress, report, active, pick, spreadsheet }) {
   const { app, layoutId } = d.ctx;
   if (!app.me.layouts.some(l => l.id === layoutId && l.migrations)) return null;
   let timer, serial = 0;
@@ -61,7 +100,8 @@ export function migrationSources(d, { page, progress, report, active, pick }) {
       if (phase === 'paused') actions.append(run('Resume and compare', () => refresh('resume', { id }), main));
       if (job.report && (phase !== 'complete' || job.retained)) actions.append(h('a', { class: 'button',
         href: './api/register/migration?id=' + encodeURIComponent(id), download: 'migration.zip' }, 'Download source copy'));
-      actions.append(run(phase === 'complete' ? 'Remove saved copy and report' : 'Cancel import', async () => {
+      const replace = !job.connected && phase === 'paused' && !job.review && !job.saved;
+      actions.append(run(phase === 'complete' ? 'Remove saved copy and report' : replace ? 'Choose different files' : 'Cancel import', async () => {
         if (confirm('Delete the staged files and comparison from the Workshop computer? Already saved records stay in the register.')) {
           await refresh('clear', { id, confirmed: true }); await d.load();
         }
@@ -71,7 +111,9 @@ export function migrationSources(d, { page, progress, report, active, pick }) {
     page.replaceChildren(stack(
       group(job.name + (job.account ? ' · ' + job.account : ''), message,
         counts.length > 0 && help(counts.join(' · ') + ' · ' + job.pages + ' pages'),
-        job.total != null && help(job.saved + ' of ' + job.total + ' new records saved'),
+        phase === 'review' ? help(job.total === job.saved ? 'All these records are already in this address book.' :
+          'Ready to add · ' + job.report.counts.map(r => r.type + ' · ' + r.pending).join(' · ')) :
+          job.total != null && help(job.saved + ' of ' + job.total + ' new records saved'),
         job.active && help('You can close this window. Leave Workshop and Recued running. Open Migration assistant to check progress.')),
       job.report && coverage(job.report.losses), job.report && report(job.report),
       phase === 'review' && group('Your decision',
@@ -82,51 +124,63 @@ export function migrationSources(d, { page, progress, report, active, pick }) {
           if (!accepted.checked) return progress('Review what will transfer and tick the acknowledgement first.');
           return refresh('approve', { id, review, accepted: true, keep: keep.checked });
         }, main)),
-      phase === 'complete' && help(job.retained ? 'Your private source copy is available here.' : 'The staged source has been removed.'),
+      phase === 'complete' && help('To start another import, download what you want to keep and remove this report. Saved records stay in place.'),
       (job.saved > 0 || phase === 'complete') && help('To undo untouched records, open More → Import history. Undo activities before contacts.'),
       actions));
     if (phase === 'complete') void d.load();
   };
-  const select = (options, connected) => {
+  const select = (option, connected = false) => {
     progress('');
-    const available = options.filter(o => !connected || o.connection !== undefined);
-    const section = stack();
-    const choice = choose(available.map(o => [o.id, o.name]), available[0].id, { onchange: () => draw() });
-    function draw() {
-      const option = available.find(o => o.id === choice.value);
-      const history = tick(true), utc = tick(), account = h('input', { type: 'text' }), contacts = file(true), entries = file(false);
-      const action = run('Prepare comparison', async () => {
-        const body = { source: option.id, connected, utc: utc.checked };
-        if (connected) body.history = history.checked;
-        else {
-          if (!contacts.files.length || !account.value.trim()) return progress('Choose contacts and enter the same account ID for every import.');
-          const selected = [contacts.files[0], ...entries.files];
-          if (selected.reduce((n, f) => n + f.size, 0) > 20000000) return progress('Choose up to 20 MB in total.');
-          body.files = await Promise.all(selected.map(encode)); body.account = account.value.trim();
-        }
-        if (active()) await refresh('start', body);
-      }, main);
-      section.replaceChildren(stack(connected ? (option.connection
-        ? check('Include ' + option.history.toLowerCase() + ' linked to contacts', history)
-        : help('Connect ' + option.name + ' in Recued. In Workshop setup, enable Import from ' + option.name + ' for managers. Reopen this view.')) :
-        stack(field('Source account ID', account), help('Use the original account number. Reuse it when importing again.'),
-          field('Contacts or ZIP', contacts), help('Example headings · ' + option.example),
-          field(option.history + ' (optional)', entries), check('Times without an offset are UTC', utc),
-          help('Choose CSV, TSV, Excel (first sheet), a JSON array or one ZIP. Up to 20 MB total and 50,000 rows per list.')),
-      help('A private source copy is saved on the Workshop computer for review. No register changes until you approve.'),
-      (!connected || option.connection) && action, button('Back', pick)));
-    }
-    page.replaceChildren(field('Source CRM', choice), section); draw();
+    const history = tick(true), utc = tick(), contacts = file(true), entries = file(false);
+    const book = connected ? null : addressBook(d.db, option);
+    const attachment = field(option.history + ' (optional)', entries);
+    contacts.addEventListener('change', () => {
+      const zip = /\.zip$/i.test(contacts.files[0]?.name || '');
+      if (zip) entries.value = '';
+      entries.disabled = zip;
+      attachment.hidden = zip;
+    });
+    const action = run('Prepare comparison', async () => {
+      const body = { source: option.id, connected, utc: utc.checked };
+      if (connected) body.history = history.checked;
+      else {
+        if (!contacts.files.length) return progress('Choose your contacts file first.');
+        body.account = book.value();
+        const selected = [contacts.files[0], ...entries.files];
+        if (selected.reduce((n, f) => n + f.size, 0) > 20000000) return progress('Choose up to 20 MB in total.');
+        body.files = await Promise.all(selected.map(encode));
+      }
+      if (active() && page.contains(action)) await refresh('start', body);
+    }, main);
+    page.replaceChildren(stack(h('h3', {}, option.name + (connected ? ' account' : ' files')),
+      connected ? check('Include ' + option.history.toLowerCase() + ' linked to contacts', history) : stack(
+        help(option.guide),
+        field('Contacts or ZIP', contacts), attachment,
+        help('Choose CSV, Excel (first sheet), TSV or JSON files, or a single ZIP containing both lists. Up to 20 MB total and 50,000 rows per list.'),
+        book.controls,
+        h('details', {}, h('summary', {}, 'Example files and date settings'),
+          line(sample('Contacts', option.example), sample(option.history, option.historyExample)),
+          help('The example files show how one contact links to one activity. Only tick the box if your old app saved times in UTC.'),
+          check('Times without an offset are UTC', utc))),
+      help('Workshop keeps a private copy on the business computer for review. Nothing is added to your contacts until you approve.'),
+      line(action, button('Back', pick))));
   };
   return {
-    async start() {
+    async start(contactLog) {
       const reply = await request('status');
       if (!active()) return;
       if (!reply.ok) { progress(reply.say || 'Could not check current transfers.'); page.replaceChildren(run('Try again', pick)); return; }
       if (reply.job) { show(reply.job); return; }
-      return group('Move from another CRM', line(button('Vendor files', () => select(reply.options, false)),
-        reply.options.some(o => o.connection !== undefined) && button('Connected CRM', () => select(reply.options, true))),
-      help('Review skipped fields and records before saving. You can leave during the transfer.'));
+      const connected = reply.options.filter(o => o.connection);
+      page.replaceChildren(stack(
+        group('Import from a file', help('Choose the app that made your export. No sign-in to your old app is needed here.'),
+          line(reply.options.map(o => button(o.name, () => select(o)))),
+          help('You can review skipped fields and records before saving.')),
+        group('Other files',
+          line(button('Contact log files', contactLog), button('Other spreadsheet', spreadsheet)),
+          help('Use Contact log files for linked contacts, activities, categories and settings. Use Other spreadsheet for a simple list of up to 200 contacts.')),
+        connected.length > 0 && h('details', {}, h('summary', {}, 'Connected accounts'),
+          line(connected.map(o => button('Read from ' + o.name, () => select(o, true)))))));
     },
     stop() { clearTimeout(timer); serial++; },
   };

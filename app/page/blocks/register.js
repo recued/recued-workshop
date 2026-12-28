@@ -110,6 +110,8 @@ export function register(ctx) {
     if (await store('pin', next)) { d.pin = next; render(); }
   };
   d.import = (entry) => importRows(d, entry);
+  if (!field && !ctx.preview && screen.settings && ctx.can(screen.settings) && app.me.layouts.some(l => l.id === ctx.layoutId && l.migrations))
+    d.importFile = () => migrate(d);
   d.write = async (key, args, what) => {
     if (!ctx.can(screen[key])) { note('This action needs another staff role.', 'danger'); return false; }
     if (phone?.on && ['progress', 'notes'].includes(key)) return phone.save(key, args, d.db.who);
@@ -174,6 +176,7 @@ export function register(ctx) {
     const kind = kinds[tab];
     const main = h('div', { class: 'row rg-heading' }, heading, h('span', { class: 'rg-grow' }),
       pinned && !id && button(pinned.data.name, () => d.go(pinned.data.page), { kind: 'quiet' }),
+      !id && tab === 'Contacts' && d.importFile && button('Import from a file', d.importFile),
       field ? button('Refresh', () => d.load(), { kind: 'quiet' }) : !id && button(kind ? { contact: 'Add contact', log: 'Log activity', reminder: 'Add follow-up', job: 'Add job', sale: 'Add sale' }[kind] : 'Add',
         () => kind ? edit(d, kind) : newRecord(d), { kind: 'main', icon: 'plus' }));
     let content;

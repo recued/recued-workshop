@@ -94,6 +94,7 @@ it('a manager practices, enables and reviews internal work across phone restarts
     await page.keyboard.press('Escape');
     await click(page, 'More');
     await click(dialog(page), 'Migration assistant');
+    await click(dialog(page), 'Contact log files');
     const file = (label, csv) => dialog(page).getByLabel(label + ' file').setInputFiles({
       name: label + '.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
     await file('Contacts', 'Source,UserID,SyncID,FirstName,CategoryID\nold,007,c1,Robin,grp');

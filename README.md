@@ -49,8 +49,11 @@ Workshop sets up the screens and staff roles for you. Recued keeps the records a
 Open **[Shift desk](app/SETUP.md#hand-over-a-shift) → My work** to pick up a task or pass it to a teammate.
 **End of day** shows what needs attention tomorrow. Background checks are optional.
 
-Moving from an older contact app? [Compare a Customer Desk account](industries/customer-desk/IMPORT.md#move-one-account)
-before importing. To move Workshop to another computer, [make and check a backup](app/SETUP.md#back-up-or-move-workshop).
+Already have a contact list? In Customer Desk, open **Contacts → Import from a file** as a manager.
+Bring a [spreadsheet or export from your old app](industries/customer-desk/README.md#move-from-another-crm).
+You can check it before saving without connecting any accounts.
+
+To move Workshop to another computer, [make and check a backup](app/SETUP.md#back-up-or-move-workshop).
 
 Working away from the business? [Pair a phone for remote access](app/SETUP.md#remote-staff-access)
 to use the same staff app on mobile data. In Customer Desk you can [save jobs on your phone](industries/customer-desk/README.md#work-without-a-connection)

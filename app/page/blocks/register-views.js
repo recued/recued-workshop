@@ -173,8 +173,11 @@ export function today(d) {
   const sales = rows.filter((r) => r.kind === 'sale');
   const tile = (label, n, tab, filters = {}) => h('button', { class: 'rg-stat', onclick: () => d.go({ tab, filters }) },
     h('strong', {}, n), label, icon('next'));
-  return stack(!d.field && !db.clients.size && group('Start with a customer', h('p', {}, 'Save a name and a way to reach them. Then record a call or schedule your next step.'),
-    line(button('Add contact', () => edit(d, 'contact'), { kind: 'main', icon: 'plus' }), button('Import contacts', () => d.import(false)))),
+  return stack(!d.field && !db.clients.size && group('Start with a customer',
+    h('p', {}, d.importFile ? 'Add one person or bring in a list from your old app. You can check the file before saving.' :
+      'Save a name and a way to reach them. Then record a call or schedule your next step.'),
+    line(button('Add contact', () => edit(d, 'contact'), { kind: 'main', icon: 'plus' }),
+      d.importFile ? button('Import from a file', d.importFile) : button('Import contacts', () => d.import(false)))),
   (needs.length > 0 || d.updates.length > 0) && line(
     needs.length > 0 && button('Needs attention · ' + needs.length, () => d.go({ tab: 'Needs attention' }), { icon: 'waiting' }),
     d.updates.length > 0 && button('What changed · ' + d.updates.length, () => d.go({ tab: 'What changed' }), { icon: 'write' })),

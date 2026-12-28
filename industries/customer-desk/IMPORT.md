@@ -2,15 +2,27 @@
 
 ## Vendor files and connected accounts
 
-Back up both systems. Update the Customer Desk pack to version 4 and use a manager code.
-Open **More → Migration assistant**. Work on one account at a time. Pause rules that include
-imported records and ask colleagues to wait before editing the same records.
+Back up both systems. Open **Contacts → Import from a file** with a manager code. The same
+assistant is available under **More → Migration assistant**. File imports work with the optional
+connections switched off. Existing installations need Customer Desk pack version 4 for background
+imports. Pause rules that include imported records and ask colleagues to wait before editing the same records.
 
 ### Vendor files
 
-Choose **Vendor files**, select the CRM and enter its account ID. Keep using that ID when you
-repeat an import. For HubSpot use the numeric Hub ID so that the same records can be recognised
-through the connection. Supply contacts and optionally history, or choose one ZIP containing both.
+Choose your old app and select the files you exported. Open **Example files and date settings**
+for two sample files showing how one contact links to one activity.
+
+- In [HubSpot](https://knowledge.hubspot.com/import-and-export/export-records), select the view you
+  want under **CRM → Contacts**. Export a CSV with English headings and **Record ID**. Notes are separate.
+- Ask your [Salesforce administrator](https://help.salesforce.com/s/articleView?id=sf.admin_exportdata.htm&language=en_US)
+  for **Contact.csv** and optionally **Task.csv** from the Data Export backup.
+- In [Pipedrive](https://support.pipedrive.com/en/article/exporting-data-from-pipedrive), use
+  **Tools and apps → Export data**. Export **People** and, if needed, **Activities** separately.
+
+For your first file, keep the suggested address book **Main**. No account number is required.
+If you have several accounts, use **Name this address book** to tell them apart. For later files
+from the same account choose that address book again. **A different account** starts a separate
+list, even if both systems use the same record numbers.
 
 | Source | Example contacts file and headings | Optional history file and headings |
 | --- | --- | --- |
@@ -22,14 +34,6 @@ Use English headings, text IDs and UTF-8 CSV or TSV, the first sheet of an XLSX 
 JSON array of flat records. Use the names above inside a ZIP or select the two files separately.
 Remove unrelated files from the ZIP first. Use explicit time offsets. Only select **Times without
 an offset are UTC** if the source saved those times in UTC. Check any dates flagged in the comparison.
-
-### Connected CRM
-
-The owner sets up the HubSpot connection named `hubspot` in Recued, then enables **Import from
-HubSpot** in Workshop setup. Choose **Connected CRM** and decide whether to include notes. The
-read-only recipes fetch up to 100 records at a time. Workshop saves each page before requesting the
-next one. It checks the account ID and stops on an invalid or repeated cursor. It cannot tell if
-records were omitted by the provider or changed between pages. Compare counts with the original CRM.
 
 ### Review and finish
 
@@ -53,7 +57,28 @@ Each list can contain up to 50,000 rows and 500 columns. Uploads are limited to 
 with up to 250 entries per archive and 50 MB expanded. Connected reads stop at 50 MB or 2,000 pages.
 The register is read in pages of up to 1,000 rows. Comparison and display still use the complete
 register in memory. For larger accounts, split files into smaller groups with each contact and its
-history together. Use the same account ID for every group.
+history together. Choose the same address book for every group.
+
+### Other spreadsheet
+
+For a one-time list of up to 200 contacts, choose **Other spreadsheet**. The first row should
+have column names. Pick a column for the person's name or company and check the other suggestions.
+For example, you can match a column called **Telephone** to **Mobile phone** without editing the file.
+Use **More contact fields** for separate first and last names. Review skipped columns before choosing
+**Import rows**. Each row creates a new contact. To preserve record IDs across repeat imports, use
+the named app or the [contact log format](#move-one-account).
+
+### Optional connected account
+
+Skip this section for file imports. If the owner already has a HubSpot connection named `hubspot`
+in Recued, they can enable **Use a connected HubSpot account** in Workshop setup. Managers then see
+**Connected accounts → Read from HubSpot**. If you intend to use both methods, enter the numeric
+Hub ID as the address book name on the first file import. A different name creates a separate list
+and can duplicate contacts.
+
+Read-only recipes fetch up to 100 records at a time. Workshop saves each page before requesting the
+next one. It checks the account ID and stops on an invalid or repeated cursor. It cannot tell if
+records were omitted by the provider or changed between pages. Compare counts with the original CRM.
 
 ## Individual spreadsheets
 
@@ -64,7 +89,7 @@ columns are listed for review and skipped. Leave out passwords and staff access 
 
 ## Move one account
 
-In **More → Migration assistant**, a manager can compare a whole source account before saving.
+In **More → Migration assistant → Contact log files**, a manager can compare a whole source account before saving.
 Use a private device with browser storage. Back up Recued and pause automations that might act on
 new records. Test a few rows first. Run the import from one device at a time.
 

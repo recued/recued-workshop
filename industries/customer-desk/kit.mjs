@@ -48,15 +48,15 @@ export default {
   operations,
   automations, migrations,
   extras: [{
-    recipe: 'import-hubspot-contacts', with: ['import-hubspot-notes'], name: 'Import from HubSpot', jobs: ['manager'],
+    recipe: 'import-hubspot-contacts', with: ['import-hubspot-notes'], name: 'Use a connected HubSpot account', jobs: ['manager'],
     pack: 'customer-desk-hubspot',
     connection: { pack: 'customer-desk-hubspot', name: 'Customer Desk for HubSpot', slot: 'hubspot', service: 'HubSpot' },
-    needs: 'Connect HubSpot in Recued first. Managers can read the account number, active contacts and notes to review a migration. Nothing is written to HubSpot.',
+    needs: 'File imports are already included. Only turn this on to read active contacts and notes directly from a HubSpot account connected in Recued. Managers review the import first. Nothing is written to HubSpot.',
   }],
   name: 'Customer Desk', pack: 'customer-desk', pathWord: 'customers',
   for: 'A personal contact log, a sales office or a team that schedules and completes jobs at customer sites.',
   asks: [{ recipe: 'daily-desk-briefing', daily: '07:00', why: 'Receive a morning count of overdue follow-ups, waiting visits and unassigned jobs without customer names.' }],
-  jobs, intro: { practice, presets, options: [], sheets: [], reference: 'Use Contacts in the staff app to import customers.' },
+  jobs, intro: { practice, presets, options: [], sheets: [], reference: 'Open the staff app as a manager and choose Import from a file in Contacts. You only need the export from your old app.' },
   start: {
     async check({ plan, can }) {
       return [

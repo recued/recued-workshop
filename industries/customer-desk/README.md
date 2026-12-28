@@ -16,6 +16,8 @@ Pick any of these three short examples. Practice uses made-up records and saves 
 
 After installation, select the starting view and press **Check my setup**. Changing this choice changes
 the main tabs. Your contacts and history stay together. Open **More** to find the other views.
+Already have customers? Select [**Import from a file**](#move-from-another-crm) on the first screen.
+You can leave the optional connections switched off.
 
 ## Hand over office work
 
@@ -229,20 +231,23 @@ Back up both Recued and the [Workshop files](../../app/SETUP.md#pictures).
 
 ## Move from another CRM
 
-Keep a full backup of your old system. A manager can open **More → Migration assistant**.
+Keep a backup of your old system. Open the staff app as a manager and choose
+**Contacts → Import from a file**. You only need the exported file. No connection setup is required.
 
-- Choose **Vendor files** for HubSpot, Salesforce or Pipedrive exports.
-- Choose **Connected CRM** to read HubSpot contacts and optional notes through Recued.
-  The owner connects HubSpot in Recued and enables **Import from HubSpot** in Workshop setup first.
-- For your own contact log, use **Contacts**, **Activities**, **Categories** and **Settings**.
+| What you have | What to choose |
+| --- | --- |
+| An export from HubSpot, Salesforce or Pipedrive | Choose the app by name. Select the contacts file and any history file, or one ZIP. |
+| A list with your own headings | Choose **Other spreadsheet**. Match your columns and check the names. Each row adds a new contact, so use each list once. |
+| [Files from your old contact log](IMPORT.md#move-one-account) | Choose **Contact log files** to include activities, categories and custom fields. |
 
-Check the comparison before you approve. It lists records that will be skipped, columns kept only in
-the source copy and anything that will change meaning. For example, Salesforce tasks become past
-activity. They won't tell your staff what to do next.
+For a CRM export, choose **Prepare comparison**. Check which records will be skipped, which columns
+stay only in the source copy and what will change meaning. For example, Salesforce tasks become
+past activity. They won't tell your staff what to do next.
 
-For vendor files and connected imports you can close the phone after the transfer starts. Leave Workshop
-and Recued running. Return as the same manager to check progress and download the result.
-See [supported files, limits and recovery](IMPORT.md#vendor-files-and-connected-accounts).
+Choose **Approve import** when you're ready. You can close your phone while Workshop and Recued
+keep running. Return as the same manager to check progress. For more files from the same account,
+choose the same address book so saved records are recognised.
+See [export instructions, limits and recovery](IMPORT.md#vendor-files-and-connected-accounts).
 
 ## Bring a spreadsheet
 
