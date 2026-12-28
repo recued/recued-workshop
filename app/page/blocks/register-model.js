@@ -101,7 +101,7 @@ export function selectRows(db, page) {
     if (f.kind && f.kind !== row.kind) return false;
     if (f.state === 'active' ? finished(row) : f.state && row.state !== f.state) return false;
     if (f.assignee && (row.assignee || '-') !== (f.assignee === 'me' ? db.who : f.assignee)) return false;
-    const date = day(dateOf(row, tab));
+    const date = f.from || f.to ? day(dateOf(row, tab)) : null;
     if ((f.from && date < f.from) || (f.to && (!date || date > f.to))) return false;
     if (f.field && !contains(row.data.values?.[f.field], f.value ?? '')) return false;
     if (!f.q) return true;

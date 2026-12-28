@@ -199,7 +199,7 @@ export function register(ctx) {
       input?.focus({ preventScroll: true }); input?.setSelectionRange(...search);
     }
   }
-  const load = async () => {
+  const readRegister = async () => {
     const round = ++version;
     const { id, tab } = d.page;
     const answer = phone ? await phone.load(id) : { data: await ctx.look(screen.from, {}) };
@@ -233,6 +233,16 @@ export function register(ctx) {
       resumeField(d, record(opened.item), opened, editor);
     }
   };
+  // A long page walk may overlap the next refresh. Finish it before
+  // starting a new one, so a busy office still sees complete results.
+  let reading, again;
+  function load() {
+    if (reading) { again = true; return reading; }
+    reading = (async () => {
+      do { again = false; await readRegister(); } while (again && !stopped);
+    })().finally(() => { reading = undefined; });
+    return reading;
+  }
   d.load = () => { pending = true; return load(); };
   d.refresh = () => { clearTimeout(changed); changed = setTimeout(load, 180); };
   const visible = () => { if (!document.hidden) d.refresh(); };
@@ -248,7 +258,7 @@ export function register(ctx) {
     if (ctx.preview) { el.inert = true; await load(); return; }
     document.addEventListener('visibilitychange', visible);
     if (phone) window.addEventListener('online', visible);
-    timer = setInterval(visible, 45_000);
+    timer = setInterval(() => { if (!reading) visible(); }, 45_000);
     await load();
   };
   void start();

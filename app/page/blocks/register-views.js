@@ -231,10 +231,19 @@ function table(d, rows) {
   const columns = [...contacts ? [['Company', (r) => r.data.company], ['Mobile', (r) => r.mobile], ['Email', (r) => r.email], ['Category', (r) => r.category]] :
     [['Contact', personName], ['Stage', (r) => stageName(d.db, r)], ['Assigned', (r) => who(d.db, r)], ['Date', (r) => showDate(dated(r))], ['Reminder', (r) => showDate(r.bell)], ['Amount', price]],
   ...d.db.fields.filter((x) => x.enabled !== false && (x.for === 'contact') === contacts).map((x) => [x.label, (r) => r.data.values?.[x.id]])];
-  return h('div', { class: 'rg-table' }, h('table', {},
-    h('thead', {}, h('tr', {}, h('th', {}, contacts ? 'Name' : 'Summary'), columns.map(([label]) => h('th', {}, label)))),
-    h('tbody', {}, rows.map((r) => h('tr', {}, h('td', {}, small(r.name || r.subject, () => d.open(r.id, contacts))),
-      columns.map(([, get]) => h('td', {}, get(r) ?? '')))))));
+  const body = h('tbody'), controls = line();
+  const draw = (start) => {
+    const end = Math.min(start + 100, rows.length);
+    body.replaceChildren(...rows.slice(start, end).map((r) => h('tr', {}, h('td', {}, small(r.name || r.subject, () => d.open(r.id, contacts))),
+      columns.map(([, get]) => h('td', {}, get(r) ?? '')))));
+    if (rows.length > 100) controls.replaceChildren(...[
+      start > 0 && small('Previous', () => draw(start - 100)), quiet((start + 1) + '–' + end + ' of ' + rows.length),
+      end < rows.length && small('Next', () => draw(end)),
+    ].filter(Boolean));
+  };
+  draw(0);
+  return stack(controls, h('div', { class: 'rg-table' }, h('table', {},
+    h('thead', {}, h('tr', {}, h('th', {}, contacts ? 'Name' : 'Summary'), columns.map(([label]) => h('th', {}, label)))), body)));
 }
 function mapOfJobs(d, rows) {
   const pins = rows.map((r, i) => ({ row: r, point: position(r), i: i + 1 })).filter((p) => p.point);

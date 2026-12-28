@@ -1,7 +1,7 @@
 {
   "recipe_id": "edit-desk-entry",
   "chat_exposed": false,
-  "version": 3,
+  "version": 4,
   "ttl": 0,
   "metadata": {
     "name": "Edit a Customer Desk entry",
@@ -299,7 +299,7 @@
       "op": "recued-workshop.customer-desk.entry.update",
       "args": {
         "id": "{{config.id}}",
-        "expected_version": 3,
+        "expected_version": 4,
         "expected_revision": "{{config.seen}}",
         "set": {
           "client": "{{config.client}}",

@@ -281,6 +281,7 @@ export function makeAutomations({ kit, folder, config, door, shop, now = Date.no
   });
   return {
     layout: kit.layout, handle, tick, wake, start, stop, health: () => ({ checked, problem: !!problem }),
+    importsEnabled: () => !!config.automation_key && read().rules.some(item => running(item, config) && item.rule.imports),
     can: (person) => [recipes.read, recipes.manage, recipes.create, recipes.note].every((name) => person.tools?.has(name)),
   };
 }

@@ -1,7 +1,7 @@
 {
   "recipe_id": "read-customer-desk",
   "chat_exposed": false,
-  "version": 3,
+  "version": 4,
   "ttl": 0,
   "metadata": {
     "name": "Open Customer Desk",
@@ -21,7 +21,18 @@
     "recued-workshop.customer-desk",
     "recued-workshop.shop-app"
   ],
-  "variables": {},
+  "variables": {
+    "register_part": {
+      "type": "string",
+      "label": "List to continue",
+      "default": "whole"
+    },
+    "register_cursor": {
+      "type": "string",
+      "label": "Next page",
+      "default": ""
+    }
+  },
   "requires": [],
   "prefetch_steps": [],
   "steps": [
@@ -54,6 +65,15 @@
       "cache": "fresh"
     },
     {
+      "id": "read_mine",
+      "transform": "any",
+      "conditions": [
+        "{{config.register_part}} equal whole",
+        "{{config.register_part}} equal first",
+        "{{config.register_part}} equal mine"
+      ]
+    },
+    {
       "id": "mine",
       "op": "recued-workshop.customer-desk.bookmark.search",
       "args": {
@@ -61,12 +81,31 @@
           "audience": "{{context.caller.contract_id}}"
         },
         "sort": "-_record.created_at",
-        "limit": 200
+        "limit": 200,
+        "cursor": "{{config.register_cursor}}"
       },
       "cache": "fresh",
       "pages": "all",
-      "fail_on": "{{step.mine.next_cursor}} is_not_empty",
-      "fail_reason": "The list is too large to show in full. No partial list was loaded."
+      "skip_when": "{{step.read_mine}} equal false"
+    },
+    {
+      "id": "complete_mine",
+      "transform": "all",
+      "conditions": [
+        "{{config.register_part}} equal whole",
+        "{{step.mine.next_cursor}} is_not_empty"
+      ],
+      "fail_on": "{{step.complete_mine}} equal true",
+      "fail_reason": "Update Workshop to read all pages of this register."
+    },
+    {
+      "id": "read_shared",
+      "transform": "any",
+      "conditions": [
+        "{{config.register_part}} equal whole",
+        "{{config.register_part}} equal first",
+        "{{config.register_part}} equal shared"
+      ]
     },
     {
       "id": "shared",
@@ -76,12 +115,31 @@
           "audience": "office"
         },
         "sort": "-_record.created_at",
-        "limit": 200
+        "limit": 200,
+        "cursor": "{{config.register_cursor}}"
       },
       "cache": "fresh",
       "pages": "all",
-      "fail_on": "{{step.shared.next_cursor}} is_not_empty",
-      "fail_reason": "The list is too large to show in full. No partial list was loaded."
+      "skip_when": "{{step.read_shared}} equal false"
+    },
+    {
+      "id": "complete_shared",
+      "transform": "all",
+      "conditions": [
+        "{{config.register_part}} equal whole",
+        "{{step.shared.next_cursor}} is_not_empty"
+      ],
+      "fail_on": "{{step.complete_shared}} equal true",
+      "fail_reason": "Update Workshop to read all pages of this register."
+    },
+    {
+      "id": "read_clients",
+      "transform": "any",
+      "conditions": [
+        "{{config.register_part}} equal whole",
+        "{{config.register_part}} equal first",
+        "{{config.register_part}} equal clients"
+      ]
     },
     {
       "id": "clients",
@@ -89,12 +147,31 @@
       "args": {
         "filters": {},
         "sort": "-_record.created_at",
-        "limit": 200
+        "limit": 200,
+        "cursor": "{{config.register_cursor}}"
       },
       "cache": "fresh",
       "pages": "all",
-      "fail_on": "{{step.clients.next_cursor}} is_not_empty",
-      "fail_reason": "The list is too large to show in full. No partial list was loaded."
+      "skip_when": "{{step.read_clients}} equal false"
+    },
+    {
+      "id": "complete_clients",
+      "transform": "all",
+      "conditions": [
+        "{{config.register_part}} equal whole",
+        "{{step.clients.next_cursor}} is_not_empty"
+      ],
+      "fail_on": "{{step.complete_clients}} equal true",
+      "fail_reason": "Update Workshop to read all pages of this register."
+    },
+    {
+      "id": "read_links",
+      "transform": "any",
+      "conditions": [
+        "{{config.register_part}} equal whole",
+        "{{config.register_part}} equal first",
+        "{{config.register_part}} equal links"
+      ]
     },
     {
       "id": "links",
@@ -102,12 +179,31 @@
       "args": {
         "filters": {},
         "sort": "-_record.created_at",
-        "limit": 200
+        "limit": 200,
+        "cursor": "{{config.register_cursor}}"
       },
       "cache": "fresh",
       "pages": "all",
-      "fail_on": "{{step.links.next_cursor}} is_not_empty",
-      "fail_reason": "The list is too large to show in full. No partial list was loaded."
+      "skip_when": "{{step.read_links}} equal false"
+    },
+    {
+      "id": "complete_links",
+      "transform": "all",
+      "conditions": [
+        "{{config.register_part}} equal whole",
+        "{{step.links.next_cursor}} is_not_empty"
+      ],
+      "fail_on": "{{step.complete_links}} equal true",
+      "fail_reason": "Update Workshop to read all pages of this register."
+    },
+    {
+      "id": "read_files",
+      "transform": "any",
+      "conditions": [
+        "{{config.register_part}} equal whole",
+        "{{config.register_part}} equal first",
+        "{{config.register_part}} equal files"
+      ]
     },
     {
       "id": "files",
@@ -115,12 +211,31 @@
       "args": {
         "filters": {},
         "sort": "-_record.created_at",
-        "limit": 200
+        "limit": 200,
+        "cursor": "{{config.register_cursor}}"
       },
       "cache": "fresh",
       "pages": "all",
-      "fail_on": "{{step.files.next_cursor}} is_not_empty",
-      "fail_reason": "The list is too large to show in full. No partial list was loaded."
+      "skip_when": "{{step.read_files}} equal false"
+    },
+    {
+      "id": "complete_files",
+      "transform": "all",
+      "conditions": [
+        "{{config.register_part}} equal whole",
+        "{{step.files.next_cursor}} is_not_empty"
+      ],
+      "fail_on": "{{step.complete_files}} equal true",
+      "fail_reason": "Update Workshop to read all pages of this register."
+    },
+    {
+      "id": "read_notes",
+      "transform": "any",
+      "conditions": [
+        "{{config.register_part}} equal whole",
+        "{{config.register_part}} equal first",
+        "{{config.register_part}} equal notes"
+      ]
     },
     {
       "id": "notes",
@@ -128,12 +243,31 @@
       "args": {
         "filters": {},
         "sort": "-_record.created_at",
-        "limit": 200
+        "limit": 200,
+        "cursor": "{{config.register_cursor}}"
       },
       "cache": "fresh",
       "pages": "all",
-      "fail_on": "{{step.notes.next_cursor}} is_not_empty",
-      "fail_reason": "The list is too large to show in full. No partial list was loaded."
+      "skip_when": "{{step.read_notes}} equal false"
+    },
+    {
+      "id": "complete_notes",
+      "transform": "all",
+      "conditions": [
+        "{{config.register_part}} equal whole",
+        "{{step.notes.next_cursor}} is_not_empty"
+      ],
+      "fail_on": "{{step.complete_notes}} equal true",
+      "fail_reason": "Update Workshop to read all pages of this register."
+    },
+    {
+      "id": "read_items",
+      "transform": "any",
+      "conditions": [
+        "{{config.register_part}} equal whole",
+        "{{config.register_part}} equal first",
+        "{{config.register_part}} equal items"
+      ]
     },
     {
       "id": "items",
@@ -141,27 +275,46 @@
       "args": {
         "filters": {},
         "sort": "-_record.created_at",
-        "limit": 200
+        "limit": 200,
+        "cursor": "{{config.register_cursor}}"
       },
       "cache": "fresh",
       "pages": "all",
-      "fail_on": "{{step.items.next_cursor}} is_not_empty",
-      "fail_reason": "The list is too large to show in full. No partial list was loaded."
+      "skip_when": "{{step.read_items}} equal false"
+    },
+    {
+      "id": "complete_items",
+      "transform": "all",
+      "conditions": [
+        "{{config.register_part}} equal whole",
+        "{{step.items.next_cursor}} is_not_empty"
+      ],
+      "fail_on": "{{step.complete_items}} equal true",
+      "fail_reason": "Update Workshop to read all pages of this register."
     },
     {
       "id": "answer",
       "transform": "merge",
       "sources": [
         {
-          "who": "{{context.caller.contract_id}}",
-          "items": "{{step.items.records}}",
           "preferences": "{{step.options.record}}",
+          "who": "{{context.caller.contract_id}}",
           "mine": "{{step.mine.records}}",
+          "shared": "{{step.shared.records}}",
           "clients": "{{step.clients.records}}",
           "links": "{{step.links.records}}",
-          "shared": "{{step.shared.records}}",
           "files": "{{step.files.records}}",
-          "notes": "{{step.notes.records}}"
+          "notes": "{{step.notes.records}}",
+          "items": "{{step.items.records}}",
+          "continuation": {
+            "mine": "{{step.mine.next_cursor}}",
+            "shared": "{{step.shared.next_cursor}}",
+            "clients": "{{step.clients.next_cursor}}",
+            "links": "{{step.links.next_cursor}}",
+            "files": "{{step.files.next_cursor}}",
+            "notes": "{{step.notes.next_cursor}}",
+            "items": "{{step.items.next_cursor}}"
+          }
         }
       ]
     }

@@ -1,0 +1,91 @@
+{
+  "recipe_id": "customer-desk-upgrade-from-3",
+  "version": 1,
+  "chat_exposed": false,
+  "ttl": 0,
+  "metadata": {
+    "name": "Update Customer Desk from version 3",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/customer-desk",
+    "description": "Use “Update Customer Desk from version 3” in Recued. Check existing records before enabling private service pages and signed visit reports."
+  },
+  "variables": {},
+  "prefetch_steps": [],
+  "output": {
+    "render": []
+  },
+  "steps": [
+    {
+      "id": "verify_client",
+      "op": "core.records.verify-migration",
+      "args": {
+        "kind": "client",
+        "from_v": 3,
+        "new_v": 4
+      }
+    },
+    {
+      "id": "verify_entry",
+      "op": "core.records.verify-migration",
+      "args": {
+        "kind": "entry",
+        "from_v": 3,
+        "new_v": 4
+      }
+    },
+    {
+      "id": "verify_options",
+      "op": "core.records.verify-migration",
+      "args": {
+        "kind": "options",
+        "from_v": 3,
+        "new_v": 4
+      }
+    },
+    {
+      "id": "verify_bookmark",
+      "op": "core.records.verify-migration",
+      "args": {
+        "kind": "bookmark",
+        "from_v": 3,
+        "new_v": 4
+      }
+    },
+    {
+      "id": "verify_remark",
+      "op": "core.records.verify-migration",
+      "args": {
+        "kind": "remark",
+        "from_v": 3,
+        "new_v": 4
+      }
+    },
+    {
+      "id": "verify_portal",
+      "op": "core.records.verify-migration",
+      "args": {
+        "kind": "portal",
+        "from_v": 3,
+        "new_v": 4
+      }
+    },
+    {
+      "id": "verify_attachment",
+      "op": "core.records.verify-migration",
+      "args": {
+        "kind": "attachment",
+        "from_v": 3,
+        "new_v": 4
+      }
+    },
+    {
+      "id": "finish",
+      "op": "core.records.finalize-migration",
+      "args": {
+        "from_v": 3,
+        "new_v": 4
+      }
+    }
+  ]
+}

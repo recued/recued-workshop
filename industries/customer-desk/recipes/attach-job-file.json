@@ -1,7 +1,7 @@
 {
   "recipe_id": "attach-job-file",
   "chat_exposed": false,
-  "version": 3,
+  "version": 4,
   "ttl": 0,
   "metadata": {
     "name": "Attach to my job",

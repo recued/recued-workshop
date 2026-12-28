@@ -36,6 +36,7 @@ import { makeFaceRuntime } from './face-runtime.mjs';
 import { makeStaff } from './staff.mjs';
 import { makeOperations } from './operations.mjs';
 import { makeBackgroundImport } from './background-import.mjs';
+import { makeMigrations } from './migrations.mjs';
 import { makeAutomations } from './automations.mjs';
 import { makeTailscale } from './tailscale.mjs';
 import { makeStandIns } from './stand-ins.mjs';
@@ -47,7 +48,7 @@ const GUIDES = ['blocks/roster.js', 'read-excel-file.min.js', 'spreadsheet.js', 
 const SETUP = [...GUIDES, 'shell.css', 'ui.js', 'words.js', 'look.js', 'format.js', 'setup.html', 'setup.js', 'maintenance-setup.js', 'album-setup.js', 'icon.svg'];
 const STAFF = [...SHARED, 'operations-model.js', 'blocks/operations.js', 'blocks/shift-work.js', 'automation.js', 'blocks/automations.js', 'index.html', 'app.js', 'store.js', 'things.js', 'send.js', 'camera.js', 'pictures.js', 'share.js', 'fill.js', 'setup.html', 'setup.js', 'maintenance-setup.js', 'album-setup.js', 'sw.js', 'icon.svg', 'app.webmanifest',
   'background.js', 'staff-request.js', 'blocks/field-sync.js', 'blocks/field-draft.js',
-  'register.css', 'blocks/register-clock.js', 'blocks/register-visit.js', 'blocks/register-offline.js', 'blocks/register-work.js', 'blocks/register-tools.js', 'blocks/register.js', 'blocks/register-model.js', 'blocks/register-editor.js', 'blocks/register-schedule.js', 'blocks/register-views.js', 'blocks/register-import.js', 'blocks/register-migration.js',
+  'register.css', 'register-pages.js', 'blocks/register-clock.js', 'blocks/register-visit.js', 'blocks/register-offline.js', 'blocks/register-work.js', 'blocks/register-tools.js', 'blocks/register.js', 'blocks/register-model.js', 'blocks/register-editor.js', 'blocks/register-schedule.js', 'blocks/register-views.js', 'blocks/register-import.js', 'blocks/register-migration.js', 'blocks/register-sources.js',
   'blocks/library.js', 'blocks/library-ui.js', 'blocks/directory.js',
   ...GUIDES, 'blocks/album.js', 'blocks/album-desk.js', 'blocks/collection.js', 'blocks/guest-review.js', 'blocks/board.js', 'blocks/number.js', 'blocks/page.js', 'blocks/form.js', 'blocks/checklist.js', 'blocks/lines.js', 'blocks/message.js', 'blocks/draft.js'];
 const CUSTOMER = [...SHARED, 'customer.html', 'customer.js', 'blocks/service-page.js', 'answers.js', 'icon.svg'];
@@ -95,7 +96,8 @@ export const startApp = async (config, { log = print, folder = dirname(configFil
   if (automations) shop.automationHealth = automations.health;
   const operations = kit?.operations && makeOperations({ kit, folder, config, shop, door, matches, log });
   const backgroundImport = kit?.operations?.camera && makeBackgroundImport({ kit, folder, config, shop, door, matches, pictures, secrets, scans, operations, log });
-  const staffPage = both('staff', makeStaff({ operations, backgroundImport, automations, toolsFor, shop, door, pictures, scans, matches, secrets, config, files: withSetup(STAFF), old, sample, format: FORMAT, setup, standIns }));
+  const migrations = kit?.migrations && makeMigrations({ kit, folder, config, door, shop, automations });
+  const staffPage = both('staff', makeStaff({ migrations, operations, backgroundImport, automations, toolsFor, shop, door, pictures, scans, matches, secrets, config, files: withSetup(STAFF), old, sample, format: FORMAT, setup, standIns }));
   const staff = createServer(KEPT, handler(near(staffPage), log));
   const customer = createServer(KEPT, handler(both('customer', makeCustomer({ operations, shop, door, pictures, scans, secrets, config, files: makeFiles(PAGE, CUSTOMER), waiting: join(folder, 'waiting.json') })), log));
   const ports = { staff: await listen(staff, config.staff_listen) };
@@ -109,7 +111,7 @@ export const startApp = async (config, { log = print, folder = dirname(configFil
   const cleanup = setInterval(clean, 60_000);
   const daily = async () => { await pictures.tidy(); await old.tidy(); };
   const timer = setInterval(() => void daily().catch((error) => log(String(error?.stack ?? error))), 6 * 3_600_000);
-  return { ports, shop, daily, stop: async () => { clearInterval(timer); clearInterval(cleanup); await backgroundImport?.stop(); await operations?.stop(); await automations?.stop(); shop.stop(); await Promise.all([end(staff), end(customer), setup?.remote?.stop(), scans.stop(), clean()]); } };
+  return { ports, shop, daily, stop: async () => { clearInterval(timer); clearInterval(cleanup); await migrations?.stop(); await backgroundImport?.stop(); await operations?.stop(); await automations?.stop(); shop.stop(); await Promise.all([end(staff), end(customer), setup?.remote?.stop(), scans.stop(), clean()]); } };
 };
 
 /** The setup page by itself, until there is an app to start. Only this computer can reach it, and only by its own address: a website can call

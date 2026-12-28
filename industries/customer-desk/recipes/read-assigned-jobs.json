@@ -1,7 +1,7 @@
 {
   "recipe_id": "read-assigned-jobs",
   "chat_exposed": false,
-  "version": 3,
+  "version": 4,
   "ttl": 0,
   "metadata": {
     "name": "My assigned jobs",
@@ -21,7 +21,18 @@
     "recued-workshop.customer-desk",
     "recued-workshop.shop-app"
   ],
-  "variables": {},
+  "variables": {
+    "register_part": {
+      "type": "string",
+      "label": "List to continue",
+      "default": "whole"
+    },
+    "register_cursor": {
+      "type": "string",
+      "label": "Next page",
+      "default": ""
+    }
+  },
   "requires": [],
   "prefetch_steps": [],
   "steps": [
@@ -54,6 +65,15 @@
       "cache": "fresh"
     },
     {
+      "id": "read_mine",
+      "transform": "any",
+      "conditions": [
+        "{{config.register_part}} equal whole",
+        "{{config.register_part}} equal first",
+        "{{config.register_part}} equal mine"
+      ]
+    },
+    {
       "id": "mine",
       "op": "recued-workshop.customer-desk.bookmark.search",
       "args": {
@@ -61,12 +81,31 @@
           "audience": "{{context.caller.contract_id}}"
         },
         "sort": "-_record.created_at",
-        "limit": 200
+        "limit": 200,
+        "cursor": "{{config.register_cursor}}"
       },
       "cache": "fresh",
       "pages": "all",
-      "fail_on": "{{step.mine.next_cursor}} is_not_empty",
-      "fail_reason": "The list is too large to show in full. No partial list was loaded."
+      "skip_when": "{{step.read_mine}} equal false"
+    },
+    {
+      "id": "complete_mine",
+      "transform": "all",
+      "conditions": [
+        "{{config.register_part}} equal whole",
+        "{{step.mine.next_cursor}} is_not_empty"
+      ],
+      "fail_on": "{{step.complete_mine}} equal true",
+      "fail_reason": "Update Workshop to read all pages of this register."
+    },
+    {
+      "id": "read_items",
+      "transform": "any",
+      "conditions": [
+        "{{config.register_part}} equal whole",
+        "{{config.register_part}} equal first",
+        "{{config.register_part}} equal items"
+      ]
     },
     {
       "id": "items",
@@ -78,22 +117,36 @@
           "archived": false
         },
         "sort": "-_record.created_at",
-        "limit": 200
+        "limit": 200,
+        "cursor": "{{config.register_cursor}}"
       },
       "cache": "fresh",
       "pages": "all",
-      "fail_on": "{{step.items.next_cursor}} is_not_empty",
-      "fail_reason": "The list is too large to show in full. No partial list was loaded."
+      "skip_when": "{{step.read_items}} equal false"
+    },
+    {
+      "id": "complete_items",
+      "transform": "all",
+      "conditions": [
+        "{{config.register_part}} equal whole",
+        "{{step.items.next_cursor}} is_not_empty"
+      ],
+      "fail_on": "{{step.complete_items}} equal true",
+      "fail_reason": "Update Workshop to read all pages of this register."
     },
     {
       "id": "answer",
       "transform": "merge",
       "sources": [
         {
-          "who": "{{context.caller.contract_id}}",
-          "items": "{{step.items.records}}",
           "preferences": "{{step.options.record}}",
-          "mine": "{{step.mine.records}}"
+          "who": "{{context.caller.contract_id}}",
+          "mine": "{{step.mine.records}}",
+          "items": "{{step.items.records}}",
+          "continuation": {
+            "mine": "{{step.mine.next_cursor}}",
+            "items": "{{step.items.next_cursor}}"
+          }
         }
       ]
     }

@@ -2,7 +2,7 @@
 import { sqlUTC } from './register-clock.js';
 import { importBatches, undoValues } from './register-work.js';
 import { newTap } from '../fields.js';
-import { mappedRows, workbook } from '../spreadsheet.js';
+import { mappedRows, unmappedColumns, workbook } from '../spreadsheet.js';
 import { button, group, h, note, sheet, working } from '../ui.js';
 import { iso, showDate, stages, valuesOf } from './register-model.js';
 
@@ -17,7 +17,7 @@ const aliases = {
   Work: ['Work phone'], Home: ['Home phone'], Mobile: ['Mobile phone'], Birthday: ['Date of birth'], CreateDate: ['Create date'],
   DateUpdate: ['Date updated'], isDeleted: ['Is deleted'], ClientID: ['Client ID'], BellTime: ['Bell time'],
 };
-const spec = (entry) => {
+export const spec = (entry) => {
   const columns = [...source, ...(entry ? entries : contacts)];
   const example = { Source: 'address-book', UserID: '07', SyncID: entry ? 'call-001' : 'client-001', FirstName: 'Robin', LastName: 'Lee',
     ClientID: 'client-001', Description: 'Discussed opening hours', Date: '2026-12-14T15:00:00-08:00', Duration: '5', Kind: 'log' };
@@ -90,6 +90,16 @@ export function preview(grid, db, entry, utc = false, migration = false) {
   }
   return { rows, skipped };
 }
+export function checkCapacity(d, db, contacts, entries) {
+  const fields = d.ctx.tool(d.ctx.screen.from)?.fields;
+  if (fields?.register_part && fields.register_cursor) return;
+  if (db.clients.size + contacts > 1000 || db.items.length + entries > 1000)
+    throw new Error('Update the register pack in Recued before importing more than 1,000 records in either list.');
+}
+function skippedColumns(header, format) {
+  const names = unmappedColumns(header, format);
+  return names.length ? [h('p', {}, 'These columns will be skipped · ' + names.join(', '))] : [];
+}
 export function importRows(d, entry) {
   const format = spec(entry);
   return sheet(format.name, (close) => {
@@ -97,6 +107,8 @@ export function importRows(d, entry) {
     const utc = h('input', { type: 'checkbox' });
     const file = workbook(format, (grid) => {
       const { rows, skipped } = preview(grid, d.db, entry, utc.checked);
+      const fresh = rows.filter(row => !row.replace).length;
+      checkCapacity(d, d.db, entry ? 0 : fresh, entry ? fresh : 0);
       const batch = { id: newTap(), at: Date.now(), total: rows.length + skipped, skipped, type: entry ? 'Activities' : 'Contacts' };
       const jobs = rows.map((row) => {
         const tap = newTap();
@@ -117,7 +129,8 @@ export function importRows(d, entry) {
         }
         await d.load(); close(); note(feedback.textContent, 'success');
       }), { kind: 'main', disabled: !rows.length });
-      list.replaceChildren(h('div', { class: 'sheet-rows' }, rows.map((r) => h('p', {}, r.archived && 'Archived · ', r.name ?? r.subject,
+      list.replaceChildren(...skippedColumns(grid[0], format),
+        h('div', { class: 'sheet-rows' }, rows.map((r) => h('p', {}, r.archived && 'Archived · ', r.name ?? r.subject,
         entry && ' · ' + d.db.clients.get(r.client).name))), confirm);
     }, (message) => { feedback.textContent = message; }, () => list.replaceChildren());
     utc.onchange = () => { list.replaceChildren(); feedback.textContent = 'Choose the spreadsheet again to check its times.'; };
@@ -125,7 +138,7 @@ export function importRows(d, entry) {
   });
 }
 
-const legacy = {
+export const legacy = {
   name: 'Import field settings', columns: [...source, ...slots, ...slots.map((_, i) => 'sn' + (i + 1))],
   example: ['contacts', '07', 'pref01', '', '', '0', '1', ...Array(9).fill('0'), 'Technician', ...Array(9).fill('')],
   help: 'Choose one account’s settings. The field names and visibility apply to the whole business. Only the ten original activity fields change.',
@@ -157,7 +170,7 @@ export function fieldImport(d) {
           await d.load(); close();
         }
       }), { kind: 'main' });
-      checked.replaceChildren(...next.fields.filter((f) => slots.includes(f.id)).map((f) =>
+      checked.replaceChildren(...skippedColumns(grid[0], legacy), ...next.fields.filter((f) => slots.includes(f.id)).map((f) =>
         h('p', {}, `${f.id} · ${f.label} · ${f.enabled ? 'Visible' : 'Hidden'}`)), save);
     }, (message) => { checked.textContent = message; }, () => checked.replaceChildren());
     return h('div', {}, file, checked);

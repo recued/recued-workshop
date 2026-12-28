@@ -1,11 +1,12 @@
+import { migrationSources } from './register-sources.js';
 /** Account imports are resumable from the source IDs already saved in Recued.
  * Never infer identity from a name, phone number or row position. */
-import { keyOf, preview, readSettings } from './register-import.js';
+import { checkCapacity, keyOf, legacy, preview, readSettings, spec } from './register-import.js';
 import { prepare, valuesOf } from './register-model.js';
 import { showDate, zone } from './register-clock.js';
 import { button, group, h, sheet, working } from '../ui.js';
 import { newTap } from '../fields.js';
-import { mappedRows } from '../spreadsheet.js';
+import { mappedRows, unmappedColumns } from '../spreadsheet.js';
 import { readTable } from './roster.js';
 
 const help = (message) => h('p', { class: 'help' }, message);
@@ -34,12 +35,15 @@ function differences(row, original) {
 export function migrationPlan(data, db) {
   const fields = data.settings && readSettings(data.settings, db);
   const contacts = preview(data.contacts, db, false, data.utc, true).rows;
+  const unmapped = { Contacts: unmappedColumns(data.contacts[0], spec(false)) };
+  if (data.settings) unmapped.Settings = unmappedColumns(data.settings[0], legacy);
   const scope = account(contacts[0]);
   if (fields && (JSON.stringify([fields.fieldSource.source, fields.fieldSource.account]) !== scope))
     fail('Field settings belong to another source or account.');
   const categories = new Map(), additions = [], named = new Set(db.categories.map((c) => c.name));
   if (data.categories) {
     const columns = ['Source', 'UserID', 'SyncID', 'ID', 'Name', 'isDeleted'];
+    unmapped.Categories = unmappedColumns(data.categories[0], { columns });
     for (const [source, user, sync, id, name, deleted] of mappedRows(data.categories, { columns }, 50000)) {
       if (JSON.stringify([source, user]) !== scope || !(sync || id) || !name || !['', '0', '1'].includes(deleted))
         fail('Check the source, account, IDs and names in Categories.');
@@ -90,12 +94,14 @@ export function migrationPlan(data, db) {
     counts.push(totals);
   };
   add(contacts, db.clients.values(), 'Contacts');
-  const activities = data.activities ? preview(data.activities, { ...db, clients }, true, data.utc, true).rows : [];
+  const activityList = data.activities && preview(data.activities, { ...db, clients }, true, data.utc, true);
+  if (activityList) unmapped.Activities = unmappedColumns(data.activities[0], spec(true));
+  const activities = activityList?.rows ?? [];
   add(activities, db.items, 'Activities');
   const updateFields = !!fields && different(ten(fields.fields), ten(db.fields));
   const settings = { ...fields, ...additions.length && { categories: [...db.categories, ...additions] } };
   const dates = activities.filter((r) => r.when_at || r.bell);
-  const info = { source: contacts[0].external_source, user: contacts[0].external_account_id, counts, changes, categories: categories.size,
+  const info = { omitted: Object.entries(unmapped).filter(([, columns]) => columns.length), source: contacts[0].external_source, user: contacts[0].external_account_id, counts, changes, categories: categories.size,
     categoriesToAdd: additions.length, linked: activities.length, timestamps: dates.length, zone: zone(),
     fields: fields ? ten(fields.fields) : [], verifiedFields: fields ? !updateFields : undefined,
     examples: dates.slice(0, 3).map((r) => [r.external_id, r.when_at || r.bell, showDate(r.when_at || r.bell)]) };
@@ -137,20 +143,29 @@ export async function migrate(d) {
     const a = h('a', { download: 'migration-report.json', href: url }); a.click();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   };
-  const report = (info) => stack(group(info.source + ' · ' + info.user,
-    info.counts.map((r) => h('p', {}, r.type + ' · ' + r.source + ' source · ' + r.saved + ' saved this run · ' + r.matched +
-      ' matching · ' + r.changed + ' different · ' + r.pending + ' missing · ' + r.archived + ' archived in source · ' +
-      r.inRegister + ' already in this account · ' + r.outsideFile + ' outside this file')),
-    help(info.categories + ' categories · ' + info.categoriesToAdd + ' new suggestions · ' + info.linked + ' linked activities · ' + info.timestamps + ' dated activities · ' + info.zone),
-    info.examples.map(([id, time, display]) => help([id, time, display].join(' · '))),
-    info.fields.length > 0 && group(info.verifiedFields ? 'Fields match' : 'Review business-wide field settings',
-      info.fields.map(([, name, visible]) => help(name + (visible ? ' · Visible' : ' · Hidden')))),
-    info.changes.length > 0 && group('Kept existing records', help('Already saved values differ. No edits will be overwritten. See the report for all differences.'),
-      info.changes.slice(0, 15).map((c) => help(c.type + ' · ' + c.id + ' · ' + c.fields.join(', ')))),
-    button('Download comparison', () => download(info))));
+  // The comparison can come from a Workshop computer in another time zone.
+  const report = (saved) => {
+    const info = { ...saved, zone: zone(), examples: saved.examples.map(([id, time]) => [id, time, showDate(time)]) };
+    return stack(group(info.source + ' · ' + info.user,
+      info.omitted?.length > 0 && group('Columns that will be skipped', info.omitted.map(([name, columns]) => help(name + ' · ' + columns.join(', '))),
+        help('Keep your original files to preserve this information.')),
+      info.counts.map((r) => h('p', {}, r.type + ' · ' + r.source + ' source · ' + r.saved + ' saved this run · ' + r.matched +
+        ' matching · ' + r.changed + ' different · ' + r.pending + ' missing · ' + r.archived + ' archived in source · ' +
+        r.inRegister + ' already in this account · ' + r.outsideFile + ' outside this file')),
+      info.categories > 0 && help('Categories · ' + info.categories + ' · New suggestions · ' + info.categoriesToAdd),
+      help('Linked activities · ' + info.linked + ' · With dates · ' + info.timestamps + ' · ' + info.zone),
+      info.examples.map(([id, time, display]) => help([id, time, display].join(' · '))),
+      info.fields.length > 0 && group(info.verifiedFields ? 'Fields match' : 'Review business-wide field settings',
+        info.fields.map(([, name, visible]) => help(name + (visible ? ' · Visible' : ' · Hidden')))),
+      info.changes.length > 0 && group('Kept existing records', help('Already saved values differ. No edits will be overwritten. See the report for all differences.'),
+        info.changes.slice(0, 15).map((c) => help(c.type + ' · ' + c.id + ' · ' + c.fields.join(', ')))),
+      button('Download comparison', () => download(info))));
+  };
   const show = async (data) => {
     const db = await read(data);
     const plan = migrationPlan(data, db);
+    const additions = plan.jobs.filter(j => !j.row.replace);
+    checkCapacity(d, db, additions.filter(j => !j.entry).length, additions.filter(j => j.entry).length);
     const review = plan.review;
     const version = db.preferences?._record.revision || 0;
     const start = async () => {
@@ -158,6 +173,7 @@ export async function migrate(d) {
       busy = true;
       try {
         if (!app.store.lasting) fail('Use a private device with browser storage to keep a restart point.');
+        if (plan.info.omitted.length && !confirm('Continue without the listed columns? Keep the original files.')) return;
         if (review && !confirm('Apply the reviewed field settings and new category suggestions to the entire business?')) return;
         const live = await read(data), current = migrationPlan(data, live);
         if (different(current.info, plan.info) || (live.preferences?._record.revision || 0) !== version)
@@ -209,10 +225,12 @@ export async function migrate(d) {
         }));
       return;
     }
+    const menu = await sources?.start();
+    if (sources && !menu) return;
     const inputs = Object.fromEntries(['Contacts', 'Activities', 'Categories', 'Settings'].map((name) =>
       [name.toLowerCase(), h('input', { type: 'file', accept: '.csv,.tsv,.xlsx', 'aria-label': name + ' file' })]));
     const utc = h('input', { type: 'checkbox' });
-    page.replaceChildren(stack(help('Choose one account. Include Source, UserID and stable IDs. Use CSV, TSV or the first sheet of an Excel file, up to 5 MB each.'),
+    page.replaceChildren(stack(menu, h('h3', {}, 'Contact log files on this device'), help('Choose one account. Include Source, UserID and stable IDs. Use CSV, TSV or the first sheet of an Excel file, up to 5 MB each.'),
       Object.entries(inputs).map(([key, input]) => h('label', { class: 'field' }, key === 'contacts' ? 'Contacts' : key + ' (optional)', input)),
       h('label', { class: 'field check' }, utc, 'Times without an offset are UTC'),
       run('Compare account', async () => {
@@ -225,7 +243,8 @@ export async function migrate(d) {
       }, main),
       last && line(button('Last migration report', () => download(last)), run('Forget report', async () => { await app.store.remove('kept', receipt); await pick(); }))));
   }
+  const sources = migrationSources(d, { page, progress, report, active, pick });
   const done = sheet('Migration assistant', () => stack(status, page), { wide: true });
   await pick().catch(() => progress('This device could not open saved work.'));
-  await done; stopped = true;
+  await done; stopped = true; sources?.stop();
 }

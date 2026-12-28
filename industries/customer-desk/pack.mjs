@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { ANSWER, BY, PUBLISHER, SHOP, canary, either, entity, fresh, guard, logged, notGone, object, operation, pack, pageOnly, person, recipe, refuse, staffOnly, sure } from '../../shared/parts.mjs';
 
-const SLUG = 'customer-desk', HOME = `${PUBLISHER}.${SLUG}`, VERSION = 3;
+const SLUG = 'customer-desk', HOME = `${PUBLISHER}.${SLUG}`, VERSION = 4;
 const layout = JSON.parse(readFileSync(new URL('./layout.json', import.meta.url), 'utf8'));
 const pk = ['id', 'pk', 'pii:external_id'];
 const by = [['changed_by', 's8', 'pii:name'], ['changed_by_id', 's9', 'pii:external_id'], ['last_tap', 's10', 'pii:external_id']];
@@ -34,6 +34,19 @@ const operations = Object.keys(entities).flatMap((kind) => [
 ]);
 operations.push(operation(SLUG, 'entry.batch', 'Move linked work between contacts or log progress and the visit together in one transaction.',
   { allow: [{ entity: 'entry', action: 'update' }, { entity: 'client', action: 'update' }, { entity: 'remark', action: 'create' }, { entity: 'attachment', action: 'create' }] }));
+operations.push({
+  op: 'entry.tally', ingredient: SLUG + '-records', risk: 'read', approval: 'never',
+  description: 'Count work matching the selected stages and dates without returning customer information.',
+  args: [{ key: 'filters', type: 'object' }],
+  bind: { kind: 'core.records', action: 'aggregate', entity: 'entry', filter_fields: ['archived', 'kind', 'state', 'assignee', 'bell'], select: { total: { fn: 'count' } } },
+});
+operations.push(operation(SLUG, 'client.batch', 'Create the reviewed contacts or contact history together. No existing records are changed.',
+  { allow: [{ entity: 'client', action: 'create' }, { entity: 'entry', action: 'create' }] }), {
+  op: 'client.get_many', ingredient: SLUG + '-records', risk: 'read', approval: 'never',
+  description: 'Check all the customer references on one page of contact history.',
+  args: [{ key: 'ids', type: 'array', required: true, affects_target: true }],
+  bind: { kind: 'core.records', action: 'get_many', entity: 'client' },
+});
 const str = (label, fallback) => ({ type: 'string', label, ...(fallback !== undefined ? { default: fallback } : {}) });
 const tap = str('Change reference'), id = str('Record reference'), details = str('Additional fields');
 const seen = { type: 'number', label: 'Revision displayed' };
@@ -69,17 +82,32 @@ const assigned = (step = 'before') => [
   guard('mine', `{{step.${step}.record.assignee}} not_equal ${me}`, 'This job is no longer assigned to you.'),
 ];
 const show = define('customer-desk-layout', 'Customer Desk layout', 'Read the screens and appearance of the contact log, sales office and service business on this computer.', {}, [answer(layout)], { depends_on: [HOME] });
-const read = (field) => define(field ? 'read-assigned-jobs' : 'read-customer-desk', field ? 'My assigned jobs' : 'Open Customer Desk',
-  field ? 'Read only jobs currently assigned to this person and their personal saved views.' : 'Read the customer list, activity, sales and service records for the office with the available saved views.',
-  {}, [...reads, get('options', 'options', 'settings'), list('mine', 'bookmark', { audience: me }),
-    ...field ? [] : [list('shared', 'bookmark', { audience: 'office' }), list('clients', 'client'), list('links', 'portal'), list('files', 'attachment'), list('notes', 'remark')],
-    list('items', 'entry', field ? { assignee: me, kind: 'job', archived: false } : {}),
-    answer({ who: me, items: '{{step.items.records}}', preferences: '{{step.options.record}}', mine: '{{step.mine.records}}',
-      ...field ? {} : { clients: '{{step.clients.records}}', links: '{{step.links.records}}', shared: '{{step.shared.records}}', files: '{{step.files.records}}', notes: '{{step.notes.records}}' } })]);
+// The same contract and filters apply on every continuation. Older readers
+// still fail closed if they have no way to follow a cursor.
+const paged = (lists, extra) => ({
+  variables: { register_part: str('List to continue', 'whole'), register_cursor: str('Next page', '') },
+  steps: [...Object.entries(lists).flatMap(([name, [entity, filters = {}]]) => [
+    { id: 'read_' + name, transform: 'any', conditions: ['{{config.register_part}} equal whole', '{{config.register_part}} equal first', '{{config.register_part}} equal ' + name] },
+    fresh(name, HOME + '.' + entity + '.search', { filters, sort: '-_record.created_at', limit: 200, cursor: '{{config.register_cursor}}' },
+      { pages: 'all', skip_when: '{{step.read_' + name + '}} equal false' }),
+    refuse('complete_' + name, 'Update Workshop to read all pages of this register.', '{{config.register_part}} equal whole', '{{step.' + name + '.next_cursor}} is_not_empty'),
+  ]), answer({ ...extra, who: me,
+    ...Object.fromEntries(Object.keys(lists).map((name) => [name, '{{step.' + name + '.records}}'])),
+    continuation: Object.fromEntries(Object.keys(lists).map((name) => [name, '{{step.' + name + '.next_cursor}}'])),
+  })],
+});
+const read = (field) => {
+  const pages = paged({ mine: ['bookmark', { audience: me }],
+    ...field ? {} : { shared: ['bookmark', { audience: 'office' }], clients: ['client'], links: ['portal'], files: ['attachment'], notes: ['remark'] },
+    items: ['entry', field ? { assignee: me, kind: 'job', archived: false } : {}] }, { preferences: '{{step.options.record}}' });
+  return define(field ? 'read-assigned-jobs' : 'read-customer-desk', field ? 'My assigned jobs' : 'Open Customer Desk',
+    field ? 'Read only jobs currently assigned to this person and their personal saved views.' : 'Read the customer list, activity, sales and service records for the office with the available saved views.',
+    pages.variables, [...reads, get('options', 'options', 'settings'), ...pages.steps]);
+};
+const visitPages = paged({ files: ['attachment', { entry: '{{config.id}}' }], notes: ['remark', { entry: '{{config.id}}' }] },
+  { item: '{{step.before.record}}', name: '{{step.customer.record.name}}', mobile: '{{step.customer.record.mobile}}', email: '{{step.customer.record.email}}' });
 const inspect = define('open-assigned-job', 'Read assigned job', 'Check the current worker before opening the job, customer contact details and any files attached to this job.',
-  { id }, [...staff, existing('entry'), ...assigned(), get('customer', 'client', '{{step.before.record.client}}'), list('files', 'attachment', { entry: '{{config.id}}' }), list('notes', 'remark', { entry: '{{config.id}}' }),
-    answer({ item: '{{step.before.record}}', files: '{{step.files.records}}', notes: '{{step.notes.records}}', name: '{{step.customer.record.name}}',
-      mobile: '{{step.customer.record.mobile}}', email: '{{step.customer.record.email}}' })]);
+  { id, ...visitPages.variables }, [...staff, existing('entry'), ...assigned(), get('customer', 'client', '{{step.before.record.client}}'), ...visitPages.steps]);
 const history = define('read-desk-history', 'Team activity', 'Read recent changes in Customer Desk with the staff member who saved each one and the time it was saved.',
   {}, [...reads, fresh('recent', SHOP + '.change.search', { filters: { industry: SLUG }, sort: '-_record.created_at', limit: 200 }), answer({ rows: '{{step.recent.records}}', more: '{{step.recent.next_cursor}}' })]);
 const metadata = { details, archived: { type: 'boolean', label: 'Archived', default: false }, ...Object.fromEntries(origin.map(([name]) => [name, str(name.replaceAll('_', ' '), '')])) };
@@ -113,6 +141,40 @@ const write = (isEntry, edit) => {
       edit ? update(kind, values) : create(kind, '{{config.id}}', values),
       audit(kind, (edit ? 'Updated ' : 'Added ') + noun + (isEntry ? ' · {{config.state}}' : '')), done,
     ], edit ? modified : {});
+};
+
+// Dedicated manager grants. Construct the operations here, never pass caller
+// operations to the store. Re-import edits still use the revision-checked editor.
+const importRows = (history) => {
+  const entity = history ? 'entry' : 'client';
+  const columns = ['external_source', 'external_account_id', 'external_id', 'details',
+    ...history ? ['client', 'subject'] : ['name', 'category', 'mobile', 'email']];
+  const values = { ...BY, last_tap: '{{item.tap}}', archived: false,
+    ...Object.fromEntries(columns.map(k => [k, '{{item.' + k + '}}'])),
+    ...history && { kind: 'log', state: 'Recorded', assignee: '', duration: 0, amount: 0,
+      when_at: '{{item.when_at}}' } };
+  return define(history ? 'migrate-desk-history' : 'migrate-desk-contacts', history ? 'Import customer history' : 'Import customer contacts',
+    'Save up to 25 reviewed records from the migration assistant. Keep original identifiers and the manager who approved the import.',
+    { rows: { type: 'array', label: 'Reviewed records' } }, [...staff,
+      guard('empty', '{{config.rows}} is_empty', 'Choose records to import.'),
+      guard('large', '{{config.rows.25}} is_not_null', 'Import up to 25 records at once.'),
+      sure({ id: 'invalid', transform: 'filter', array: '{{config.rows}}', mode: 'any',
+        conditions: ['id', 'tap', ...columns.filter(k => !['category', 'mobile', 'email'].includes(k))].map(field => ({ field, operator: 'is_empty' })) },
+      '{{step.invalid}} is_not_empty', 'Review the names, links and original IDs before importing.'),
+      ...history ? [
+        { id: 'customers', transform: 'unique', array: '{{config.rows}}', field: 'client' },
+        { id: 'ids', transform: 'pluck', array: '{{step.customers}}', field: 'client' },
+        sure(fresh('people', HOME + '.client.get_many', { ids: '{{step.ids}}' }), '{{step.people.missing}} is_not_empty', 'A linked contact is missing.'),
+        sure({ id: 'inactive', transform: 'filter', array: '{{step.people.records}}', field: 'archived', operator: 'equal', value: true },
+          '{{step.inactive}} is_not_empty', 'A linked contact is archived.'),
+      ] : [],
+      { id: 'ops', transform: 'map', array: '{{config.rows}}', expression: { entity, action: 'create', args: { id: '{{item.id}}', values } } },
+      { id: 'commit', op: HOME + '.client.batch', args: { ops: '{{step.ops}}' } },
+      { id: 'count', transform: 'count', input: '{{step.commit.results}}' },
+      object('saved', { record: '{{step.commit.results.0.record}}' }),
+      audit(entity, history ? 'Imported {{step.count}} activities' : 'Imported {{step.count}} contacts'),
+      answer({ done: true, count: '{{step.count}}', id: '{{step.saved.record.id}}' }),
+    ]);
 };
 
 const advanceTo = ['Working', ...waiting, 'Completed'];
@@ -197,25 +259,21 @@ const open = (field) => define(field ? 'open-job-file' : 'open-desk-file', field
   { id }, [...staff, existing('attachment'),
     sure(get('work', 'entry', '{{step.before.record.entry}}'), '{{step.work.record}} is_null', 'This record is no longer available.'),
     ...field ? assigned('work') : [], answer({ id: '{{step.before.record.id}}' })]);
+const openJobs = { op: 'in', value: stepsFor.job.filter((v) => !['Completed', 'Cancelled'].includes(v)) };
+const tally = (id, filters) => fresh(id, HOME + '.entry.tally', { filters: { archived: false, ...filters } });
 const wall = define('count-open-desk-jobs', 'Count open jobs', 'Read a count of unfinished service work for a display without publishing any personal information.',
-  {}, [staff[0], list('jobs', 'entry', { kind: 'job', archived: false }),
-    { id: 'open_jobs', transform: 'filter', array: '{{step.jobs.records}}', conditions: [{ field: 'state', operator: 'not_equal', value: 'Completed' }, { field: 'state', operator: 'not_equal', value: 'Cancelled' }] },
-    { id: 'count', transform: 'count', input: '{{step.open_jobs}}' }, answer({ number: '{{step.count}}' })]);
+  {}, [staff[0], tally('jobs', { kind: 'job', state: openJobs }), answer({ number: '{{step.jobs.aggregate.total}}' })]);
 // Scheduled only when the owner turns this on in setup. No customer data leaves the desk.
 const morning = recipe({
   id: 'daily-desk-briefing', version: VERSION, name: 'Customer Desk morning briefing', pack: SLUG,
   description: 'Send one morning notification with counts of overdue follow-ups, jobs waiting for someone or something, and unassigned work. No contact names, locations or notes are included.',
   tags: ['shop', 'notification'], depends_on: [HOME], requires: ['notification_send'], chat_exposed: false,
   variables: { channels: { label: 'Where to', type: 'array', options: ['@notification_channels'], optional: true } },
-  steps: [list('rows', 'entry', { archived: false }), { id: 'now', transform: 'date_add', date: 'now', amount: 0, unit: 'seconds' },
-    { id: 'now_ms', transform: 'date_parse', input: '{{step.now}}' },
-    { id: 'open', transform: 'filter', array: '{{step.rows.records}}', conditions: ['Done', 'Completed', 'Cancelled', 'Won', 'Lost'].map((value) => ({ field: 'state', operator: 'not_equal', value })) },
-    { id: 'unassigned', transform: 'filter', array: '{{step.open}}', conditions: [{ field: 'kind', operator: 'equal', value: 'job' }, { field: 'assignee', operator: 'is_empty' }] },
-    { id: 'waiting', transform: 'filter', array: '{{step.open}}', mode: 'any', conditions: waiting.map((value) => ({ field: 'state', operator: 'equal', value })) },
-    { id: 'times', transform: 'map', array: '{{step.open}}', expression: { at: '{{item.bell | date_ms}}' } },
-    { id: 'late', transform: 'filter', array: '{{step.times}}', conditions: [{ field: 'at', operator: 'greater', value: 0 }, { field: 'at', operator: 'less', value: '{{step.now_ms}}' }] },
-    ...['unassigned', 'waiting', 'late'].map((name) => ({ id: name + '_count', transform: 'count', input: `{{step.${name}}}` })),
-    { id: 'summary', transform: 'template', template: 'Overdue follow-ups · {{step.late_count}}\nWaiting or due back · {{step.waiting_count}}\nUnassigned jobs · {{step.unassigned_count}}' },
+  steps: [{ id: 'now', transform: 'date_add', date: 'now', amount: 0, unit: 'seconds' },
+    tally('unassigned', { kind: 'job', state: openJobs, assignee: '' }),
+    tally('waiting', { state: { op: 'in', value: waiting } }),
+    tally('late', { state: { op: 'in', value: [...openJobs.value, 'Open', 'Recorded', 'Enquiry', 'Quoted'] }, bell: { op: 'lt', value: '{{step.now}}' } }),
+    { id: 'summary', transform: 'template', template: 'Overdue follow-ups · {{step.late.aggregate.total}}\nWaiting or due back · {{step.waiting.aggregate.total}}\nUnassigned jobs · {{step.unassigned.aggregate.total}}' },
     { id: 'sent', op: 'core.notification.send', args: { title: 'Customer Desk today', channels: '{{config.channels}}', text: '{{step.summary}}' } }],
   output: [{ type: 'summary', source: 'step.summary' }],
 });
@@ -278,20 +336,20 @@ const publicReply = define('reply-to-service-visit', 'Reply about my visit',
     { id: 'commit', op: HOME + '.entry.batch', args: { ops: '{{step.ops}}' } }, answer({ done: true })], modified);
 
 // The installer checks existing rows before promoting them. New visit history fields are optional.
-const upgrades = [1, 2].map((from_v) => {
+const upgrades = [1, 2, 3].map((from_v) => {
   const versions = { from_v, new_v: VERSION };
   const name = 'Update Customer Desk from version ' + from_v;
   return {
-    recipe_id: 'customer-desk-upgrade-from-' + from_v, version: 1, chat_exposed: false, ttl: 0,
+    recipe_id: 'customer-desk-upgrade-from-' + from_v, version: from_v === 3 ? 1 : 2, chat_exposed: false, ttl: 0,
     metadata: { name, author: PUBLISHER, supported_platforms: [], recipe_bundle: PUBLISHER + '/' + SLUG,
       description: 'Use “' + name + '” in Recued. Check existing records before enabling private service pages and signed visit reports.' },
     variables: {}, prefetch_steps: [], output: { render: [] },
-    steps: [...Object.keys(entities).filter((kind) => kind !== 'portal').map((kind) =>
+    steps: [...Object.keys(entities).filter((kind) => from_v >= 3 || kind !== 'portal').map((kind) =>
       ({ id: 'verify_' + kind, op: 'core.records.verify-migration', args: { kind, ...versions } })),
       { id: 'finish', op: 'core.records.finalize-migration', args: versions }],
   };
 });
-export const recipes = [canary(SLUG), show, wall, morning, setLink, publicRead, publicReply, ...upgrades, read(false), read(true), inspect, history, settings, progress(true), progress(false), merge,
+export const recipes = [canary(SLUG), show, wall, morning, setLink, publicRead, publicReply, ...upgrades, importRows(false), importRows(true), read(false), read(true), inspect, history, settings, progress(true), progress(false), merge,
   ...[false, true].flatMap((flag) => [write(flag, false), write(flag, true), file(flag), open(flag), note(flag), bookmark(flag)])];
 export const manifest = pack({ slug: SLUG, name: 'Customer Desk', version: VERSION, tags: ['contacts', 'service', 'shop', 'staff', 'workflow'],
   description: 'Use Customer Desk in Recued with Workshop to keep customer histories, remember follow-ups, track sales and assign service jobs. Staff can update their own jobs on the move.',

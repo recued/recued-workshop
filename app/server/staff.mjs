@@ -21,7 +21,7 @@ const SET_UP = 'set-up-shop-phone';
 /** What a call came to is an answer, not an error of the app's, so it goes back as 200 with its reason. */
 const STATUS = { out: 401 };
 
-export const makeStaff = ({ operations, backgroundImport, automations, toolsFor, shop, door, pictures, scans, matches, secrets, config, files, old, sample, format, setup, standIns }) => {
+export const makeStaff = ({ migrations, operations, backgroundImport, automations, toolsFor, shop, door, pictures, scans, matches, secrets, config, files, old, sample, format, setup, standIns }) => {
   /** The address can change while the app runs, so it is looked at each time. */
   const cookie = (value, age) => `shop=${value}; Path=/; Max-Age=${age}; HttpOnly; SameSite=Strict${config.staff_url.startsWith('https:') ? '; Secure' : ''}`;
   /** `lost`: the browser had no cookie this app can open. That says nothing about the person's key, so the page throws nothing away. */
@@ -99,7 +99,30 @@ export const makeStaff = ({ operations, backgroundImport, automations, toolsFor,
   const customers = () => config.customer_url.replace(/\/+$/, ''), linkOf = (layout, thing) => `${customers()}/q/${secrets.linkFor(layout, thing)}`;
 
   const albums = staffAlbum({ backgroundImport, config, pictures, scans, matches, secrets, layoutOf, run, reply, after });
+  const migration = async (req, res, url) => {
+    const me = await whoIs(req, res, { newest: true, strict: true });
+    if (!me) return;
+    const denied = () => { throw new Refused(403, { ok: false, why: 'off' }); };
+    if (!migrations || me.as === 'wall' || !migrations.can(me.person)) denied();
+    const office = layoutOf(me.person, migrations.layout).screens.find(s => s.block === 'register' && s.view === 'office');
+    if (!office?.settings) denied();
+    if (!me.person.staff) {
+      const identity = await run(me.person, SET_UP, {}, OPENED);
+      if (!identity.ok || !me.person.staff) denied();
+    }
+    if (req.method === 'GET') {
+      const archive = migrations.archive(me.person, url.searchParams.get('id'));
+      if (!archive) denied();
+      res.writeHead(200, { 'content-type': 'application/zip', 'cache-control': 'no-store', 'content-disposition': 'attachment; filename="migration.zip"' });
+      return pipeline(archive, res);
+    }
+    const body = await jsonOf(req, 27_000_000);
+    if (body.layout !== migrations.layout) denied();
+    return json(res, 200, migrations.handle(me.person, body));
+  };
   const api = {
+    'POST /api/register/migration': migration,
+    'GET /api/register/migration': migration,
     /** Swaps the stand-in from the QR code, or a key itself, for a cookie no script can read. */
     'POST /api/in': async (req, res) => {
       const { key: shown, as } = await jsonOf(req), key = standIns.keyOf(shown);
@@ -147,6 +170,7 @@ export const makeStaff = ({ operations, backgroundImport, automations, toolsFor,
         if (!read.ok || !Array.isArray(read.answer?.clients)) throw new Refused(409, { why: 'busy' });
         return prepare(read.answer);
       };
+      if (migrations?.saving() && body.action === 'enable') return json(res, 200, { ok: false, say: 'Finish the import before enabling rules.' });
       return json(res, 200, await automations.handle(body, me.person.id.slice(0, 16), office));
     },
     'POST /api/register/export': async (req, res) => {
@@ -168,6 +192,7 @@ export const makeStaff = ({ operations, backgroundImport, automations, toolsFor,
       const layouts = shop.layoutsFor(me.person).map((one) => {
         const hints = me.as !== 'wall' && toolsFor?.(one.id);
         const extra = me.as !== 'wall' && automations?.layout === one.id && automations.can(me.person) ? { automations: true } : {};
+        if (me.as !== 'wall' && migrations?.layout === one.id && migrations.can(me.person)) extra.migrations = true;
         if (me.as !== 'wall' && operations?.layout === one.id && operations.list(me.person).length) extra.shifts = operations.list(me.person);
         if (!hints) return { ...one, ...extra };
         const { summary, reference } = hints;

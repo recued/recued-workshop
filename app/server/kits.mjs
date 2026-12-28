@@ -36,6 +36,7 @@ export const readKits = async (root = ROOT) => {
       ...(kit.intro ? { intro: kit.intro, staffTools: kit.staffTools, start: kit.start } : {}),
       ...(kit.guide ? { guide: kit.guide } : {}),
       ...(kit.operations && { operations: kit.operations }),
+      ...(kit.migrations && { migrations: kit.migrations }),
       ...(kit.automations && { automations: kit.automations }),
       // What each pack is called, who makes it, and what it asks for beyond its own records. Of ours the version is known too.
       pack: { ...itself, ours: true, layout: own.layout },

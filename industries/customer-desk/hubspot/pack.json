@@ -1,0 +1,128 @@
+{
+  "manifest_version": 2,
+  "min_recued_version": "26.12.26",
+  "slug": "customer-desk-hubspot",
+  "publisher": "recued-workshop",
+  "name": "Customer Desk for HubSpot",
+  "description": "Use Customer Desk for HubSpot in Recued to read contacts and notes for a reviewed import. A manager can check the linked records before saving them in Customer Desk.",
+  "version": 1,
+  "recipes": [],
+  "requires": [
+    "install_bulk_pack",
+    "read_connection_hubspot"
+  ],
+  "tags": [
+    "pack:customer-desk-hubspot",
+    "shop",
+    "contacts",
+    "import",
+    "workflow"
+  ],
+  "pack_kind": "app_pack",
+  "service_kind": "workflow",
+  "contents": [
+    {
+      "type": "composition",
+      "composition": {
+        "schema_version": 1,
+        "slug": "customer-desk-hubspot",
+        "ingredients": [
+          {
+            "slug": "desk-hubspot",
+            "kind": "http",
+            "http": {
+              "base": "https://api.hubapi.com",
+              "connection": "hubspot"
+            }
+          }
+        ],
+        "operations": [
+          {
+            "op": "account.read",
+            "ingredient": "desk-hubspot",
+            "risk": "read",
+            "approval": "never",
+            "cache_ttl_ms": 0,
+            "description": "Read the HubSpot account number to keep different businesses separate during import.",
+            "bind": {
+              "kind": "rest",
+              "method": "GET",
+              "path_template": "/account-info/v3/details"
+            }
+          },
+          {
+            "op": "contacts.page",
+            "ingredient": "desk-hubspot",
+            "risk": "read",
+            "approval": "never",
+            "cache_ttl_ms": 0,
+            "description": "Read a single page of HubSpot contacts for the manager to review before migration.",
+            "args": [
+              {
+                "key": "query.after",
+                "type": "string"
+              }
+            ],
+            "required_scopes": [
+              "crm.objects.contacts.read"
+            ],
+            "bind": {
+              "kind": "rest",
+              "method": "GET",
+              "path_template": "/crm/v3/objects/contacts",
+              "static_query": {
+                "properties": "firstname,lastname,email,phone,mobilephone,company,address,city,state,zip,country,createdate,lastmodifieddate",
+                "limit": "100"
+              }
+            },
+            "pagination": {
+              "style": "single_page"
+            }
+          },
+          {
+            "op": "notes.page",
+            "ingredient": "desk-hubspot",
+            "risk": "read",
+            "approval": "never",
+            "cache_ttl_ms": 0,
+            "description": "Read a single page of HubSpot notes for the manager to review before migration.",
+            "args": [
+              {
+                "key": "query.after",
+                "type": "string"
+              }
+            ],
+            "required_scopes": [
+              "crm.objects.contacts.read"
+            ],
+            "bind": {
+              "kind": "rest",
+              "method": "GET",
+              "path_template": "/crm/v3/objects/notes",
+              "static_query": {
+                "properties": "hs_timestamp,hs_note_body,hs_attachment_ids,hubspot_owner_id",
+                "limit": "100",
+                "associations": "contacts"
+              }
+            },
+            "pagination": {
+              "style": "single_page"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "recipe",
+      "slug": "import-hubspot-contacts",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "import-hubspot-notes",
+      "version": 1,
+      "visible": true
+    }
+  ]
+}

@@ -7,7 +7,7 @@ import { iso, local, repeatAt, sourceDate, useZone } from '../app/page/blocks/re
 import { attention, changes, duplicatePairs, importBatches, mergeValues, occurrences, undoValues } from '../app/page/blocks/register-work.js';
 import { migrationJob, migrationPlan } from '../app/page/blocks/register-migration.js';
 import { accepted, scheduleIssues } from '../app/page/blocks/register-schedule.js';
-import { preview, readSettings } from '../app/page/blocks/register-import.js';
+import { checkCapacity, preview, readSettings } from '../app/page/blocks/register-import.js';
 import { calendarRange, day, due, events, position, prepare, selectRows, valuesOf } from '../app/page/blocks/register-model.js';
 
 const contacts = [
@@ -20,6 +20,16 @@ const records = [
   ['contacts', '002', 'xy', 'abc', 'Call back', '2026-12-27T10:30:00-08:00', '5', 'front', 'A-02', '2026-12-28T10:30:00-08:00', '0'],
 ];
 const stored = (row, i) => ({ id: 'native-' + i, ...valuesOf(row) });
+it('stops older registers before a contact or history import could exceed the complete read', () => {
+  const fields = {}, d = { ctx: { screen: {}, tool: () => ({ fields }) } };
+  const db = { clients: { size: 999 }, items: { length: 999 } };
+  checkCapacity(d, db, 1, 1);
+  assert.throws(() => checkCapacity(d, db, 2, 0), /Update/);
+  fields.register_part = {};
+  assert.throws(() => checkCapacity(d, db, 0, 2), /Update/);
+  fields.register_cursor = {};
+  checkCapacity(d, db, 5000, 10000);
+});
 it('matches external links within one source account, preserves the ten fields and skips repeats', () => {
   const { rows } = preview(contacts, prepare({}), false);
   const db = prepare({ clients: rows.map(stored) });
@@ -212,4 +222,9 @@ it('checks working hours in the saved zone, collisions within a series and accep
   assert.equal(accepted(job, notes), notes[0]);
   assert.equal(accepted({ ...job, assignee: 'other' }, notes), undefined);
   assert.equal(accepted({ ...job, _record: { revision: 6 } }, notes), undefined);
+});
+
+it('warns about unmapped columns before saving legacy files and recognizes aliases', () => {
+  const plan = migrationPlan({ id: 'from-old', contacts: [['Source', 'User ID', 'Sync ID', 'First name', 'Rating'], ['book', 'a', '01', 'Sam', '5']] }, prepare({}));
+  assert.deepEqual(plan.info.omitted, [['Contacts', ['Rating']]]);
 });

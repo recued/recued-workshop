@@ -1,5 +1,6 @@
 /** Recued's door, the one AI apps use: `tools/list` and `tools/call` over HTTP with a key. What a key may do is decided behind that
  *  door; nothing here can add to it. */
+import { registerPages } from '../page/register-pages.js';
 import { fetch } from 'undici';
 import { Withheld, exactly, makeWay } from './listener.mjs';
 
@@ -178,7 +179,11 @@ export const makeDoor = ({ url, line = makeLine(), patience = 4, log = () => {},
     /** Runs a recipe with exactly the fields it declares: the door refuses a call that names any other. */
     run: async (key, tool, args, rank = TAP, seconds = 45) => {
       const known = Object.fromEntries(Object.entries(args).filter(([name, value]) => Object.hasOwn(tool.fields, name) && value !== undefined && value !== null));
-      return outcomeOf(await ask(key, 'tools/call', { name: tool.name, arguments: known }, rank, seconds));
+      const call = async (values) => outcomeOf(await ask(key, 'tools/call', { name: tool.name, arguments: values }, rank, seconds));
+      if (tool.fields.register_part && tool.fields.register_cursor && !known.register_part) {
+        return registerPages((register_part, register_cursor) => call({ ...known, register_part, register_cursor }));
+      }
+      return call(known);
     },
     /** How a call that waits for the owner stands now. */
     follow: async (key, ref) => outcomeOf(await ask(key, 'tools/call', { name: 'recued_actionStatus', arguments: { action_ref: ref } }, OPENED, 20)),

@@ -1,0 +1,188 @@
+{
+  "recipe_id": "migrate-desk-contacts",
+  "chat_exposed": false,
+  "version": 4,
+  "ttl": 0,
+  "metadata": {
+    "name": "Import customer contacts",
+    "description": "Use “Import customer contacts” in Recued. Save up to 25 reviewed records from the migration assistant. Keep original identifiers and the manager who approved the import.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/customer-desk",
+    "tags": [
+      "pack:customer-desk",
+      "shop",
+      "contacts",
+      "staff"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.customer-desk",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "rows": {
+      "type": "array",
+      "label": "Reviewed records"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Use your personal code for Customer Desk."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "empty",
+      "guard": "{{config.rows}} is_empty",
+      "fail_reason": "Choose records to import."
+    },
+    {
+      "id": "large",
+      "guard": "{{config.rows.25}} is_not_null",
+      "fail_reason": "Import up to 25 records at once."
+    },
+    {
+      "id": "invalid",
+      "transform": "filter",
+      "array": "{{config.rows}}",
+      "mode": "any",
+      "conditions": [
+        {
+          "field": "id",
+          "operator": "is_empty"
+        },
+        {
+          "field": "tap",
+          "operator": "is_empty"
+        },
+        {
+          "field": "external_source",
+          "operator": "is_empty"
+        },
+        {
+          "field": "external_account_id",
+          "operator": "is_empty"
+        },
+        {
+          "field": "external_id",
+          "operator": "is_empty"
+        },
+        {
+          "field": "details",
+          "operator": "is_empty"
+        },
+        {
+          "field": "name",
+          "operator": "is_empty"
+        }
+      ],
+      "fail_on": "{{step.invalid}} is_not_empty",
+      "fail_reason": "Review the names, links and original IDs before importing."
+    },
+    {
+      "id": "ops",
+      "transform": "map",
+      "array": "{{config.rows}}",
+      "expression": {
+        "entity": "client",
+        "action": "create",
+        "args": {
+          "id": "{{item.id}}",
+          "values": {
+            "changed_by": "{{step.person.record.name}}",
+            "changed_by_id": "{{step.person.record.id}}",
+            "last_tap": "{{item.tap}}",
+            "archived": false,
+            "external_source": "{{item.external_source}}",
+            "external_account_id": "{{item.external_account_id}}",
+            "external_id": "{{item.external_id}}",
+            "details": "{{item.details}}",
+            "name": "{{item.name}}",
+            "category": "{{item.category}}",
+            "mobile": "{{item.mobile}}",
+            "email": "{{item.email}}"
+          }
+        }
+      }
+    },
+    {
+      "id": "commit",
+      "op": "recued-workshop.customer-desk.client.batch",
+      "args": {
+        "ops": "{{step.ops}}"
+      }
+    },
+    {
+      "id": "count",
+      "transform": "count",
+      "input": "{{step.commit.results}}"
+    },
+    {
+      "id": "saved",
+      "transform": "merge",
+      "sources": [
+        {
+          "record": "{{step.commit.results.0.record}}"
+        }
+      ]
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "desk-client-{{step.saved.record.id}}-{{step.saved.record._record.revision}}",
+        "values": {
+          "who": "{{step.saved.record.changed_by}}",
+          "person_id": "{{step.saved.record.changed_by_id}}",
+          "industry": "customer-desk",
+          "thing": "{{step.saved.record.id}}",
+          "title": "Customer Desk",
+          "what": "Imported {{step.count}} contacts"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "count": "{{step.count}}",
+          "id": "{{step.saved.record.id}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

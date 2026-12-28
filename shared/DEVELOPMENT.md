@@ -71,6 +71,12 @@ to the directory containing the unmodified Node.js archives. The optional photo 
   The kit declares the required packs and connections. When the owner turns an add-on on, Workshop sets them up.
   For add-ons such as [email](../industries/auto-repair/email), `fetches` names the recipe that checks
   whether Recued can fetch files from Workshop.
+- For a register migration, keep the source headings, contact links and loss report in the industry
+  kit. See [Customer Desk](../industries/customer-desk/migration.mjs). A connected source uses an
+  optional [read-only pack](../industries/customer-desk/hubspot/pack.mjs) with one recipe call per
+  page. Return the account ID, records and next cursor. Leave credentials in Recued. The shared
+  [worker](../app/server/migrations.mjs) saves each page, waits for the manager to approve the
+  comparison, writes in small groups and reads the register again to verify the result.
 
 ## Release checks
 

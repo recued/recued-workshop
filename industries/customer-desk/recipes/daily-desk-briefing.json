@@ -1,7 +1,7 @@
 {
   "recipe_id": "daily-desk-briefing",
   "chat_exposed": false,
-  "version": 3,
+  "version": 4,
   "ttl": 0,
   "metadata": {
     "name": "Customer Desk morning briefing",
@@ -35,21 +35,6 @@
   "prefetch_steps": [],
   "steps": [
     {
-      "id": "rows",
-      "op": "recued-workshop.customer-desk.entry.search",
-      "args": {
-        "filters": {
-          "archived": false
-        },
-        "sort": "-_record.created_at",
-        "limit": 200
-      },
-      "cache": "fresh",
-      "pages": "all",
-      "fail_on": "{{step.rows.next_cursor}} is_not_empty",
-      "fail_reason": "The list is too large to show in full. No partial list was loaded."
-    },
-    {
       "id": "now",
       "transform": "date_add",
       "date": "now",
@@ -57,130 +42,82 @@
       "unit": "seconds"
     },
     {
-      "id": "now_ms",
-      "transform": "date_parse",
-      "input": "{{step.now}}"
-    },
-    {
-      "id": "open",
-      "transform": "filter",
-      "array": "{{step.rows.records}}",
-      "conditions": [
-        {
-          "field": "state",
-          "operator": "not_equal",
-          "value": "Done"
-        },
-        {
-          "field": "state",
-          "operator": "not_equal",
-          "value": "Completed"
-        },
-        {
-          "field": "state",
-          "operator": "not_equal",
-          "value": "Cancelled"
-        },
-        {
-          "field": "state",
-          "operator": "not_equal",
-          "value": "Won"
-        },
-        {
-          "field": "state",
-          "operator": "not_equal",
-          "value": "Lost"
-        }
-      ]
-    },
-    {
       "id": "unassigned",
-      "transform": "filter",
-      "array": "{{step.open}}",
-      "conditions": [
-        {
-          "field": "kind",
-          "operator": "equal",
-          "value": "job"
-        },
-        {
-          "field": "assignee",
-          "operator": "is_empty"
+      "op": "recued-workshop.customer-desk.entry.tally",
+      "args": {
+        "filters": {
+          "archived": false,
+          "kind": "job",
+          "state": {
+            "op": "in",
+            "value": [
+              "Pending",
+              "Scheduled",
+              "Working",
+              "Waiting for parts",
+              "Waiting for customer",
+              "Waiting for approval",
+              "Return visit"
+            ]
+          },
+          "assignee": ""
         }
-      ]
+      },
+      "cache": "fresh"
     },
     {
       "id": "waiting",
-      "transform": "filter",
-      "array": "{{step.open}}",
-      "mode": "any",
-      "conditions": [
-        {
-          "field": "state",
-          "operator": "equal",
-          "value": "Waiting for parts"
-        },
-        {
-          "field": "state",
-          "operator": "equal",
-          "value": "Waiting for customer"
-        },
-        {
-          "field": "state",
-          "operator": "equal",
-          "value": "Waiting for approval"
-        },
-        {
-          "field": "state",
-          "operator": "equal",
-          "value": "Return visit"
+      "op": "recued-workshop.customer-desk.entry.tally",
+      "args": {
+        "filters": {
+          "archived": false,
+          "state": {
+            "op": "in",
+            "value": [
+              "Waiting for parts",
+              "Waiting for customer",
+              "Waiting for approval",
+              "Return visit"
+            ]
+          }
         }
-      ]
-    },
-    {
-      "id": "times",
-      "transform": "map",
-      "array": "{{step.open}}",
-      "expression": {
-        "at": "{{item.bell | date_ms}}"
-      }
+      },
+      "cache": "fresh"
     },
     {
       "id": "late",
-      "transform": "filter",
-      "array": "{{step.times}}",
-      "conditions": [
-        {
-          "field": "at",
-          "operator": "greater",
-          "value": 0
-        },
-        {
-          "field": "at",
-          "operator": "less",
-          "value": "{{step.now_ms}}"
+      "op": "recued-workshop.customer-desk.entry.tally",
+      "args": {
+        "filters": {
+          "archived": false,
+          "state": {
+            "op": "in",
+            "value": [
+              "Pending",
+              "Scheduled",
+              "Working",
+              "Waiting for parts",
+              "Waiting for customer",
+              "Waiting for approval",
+              "Return visit",
+              "Open",
+              "Recorded",
+              "Enquiry",
+              "Quoted"
+            ]
+          },
+          "bell": {
+            "op": "lt",
+            "value": "{{step.now}}"
+          }
         }
-      ]
-    },
-    {
-      "id": "unassigned_count",
-      "transform": "count",
-      "input": "{{step.unassigned}}"
-    },
-    {
-      "id": "waiting_count",
-      "transform": "count",
-      "input": "{{step.waiting}}"
-    },
-    {
-      "id": "late_count",
-      "transform": "count",
-      "input": "{{step.late}}"
+      },
+      "cache": "fresh"
     },
     {
       "id": "summary",
       "transform": "template",
-      "template": "Overdue follow-ups · {{step.late_count}}\nWaiting or due back · {{step.waiting_count}}\nUnassigned jobs · {{step.unassigned_count}}"
+      "template": "Overdue follow-ups · {{step.late.aggregate.total}}\nWaiting or due back · {{step.waiting.aggregate.total}}\nUnassigned jobs · {{step.unassigned.aggregate.total}}"
     },
     {
       "id": "sent",

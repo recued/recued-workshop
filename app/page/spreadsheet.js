@@ -3,6 +3,10 @@ import { button, h, sheet, working } from './ui.js';
 import { normalCode, readTable } from './blocks/roster.js';
 
 const heading = (v) => normalCode(v).replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
+export function unmappedColumns(header, { columns, aliases = [] }) {
+  const known = new Set(columns.flatMap((col, i) => [col, ...(aliases[i] || [])]).map(heading));
+  return header.flatMap((name, i) => known.has(heading(name)) ? [] : [String(name || 'Column ' + (i + 1))]);
+}
 export const mappedRows = ([header, ...rows], { columns, aliases = [] }, limit = 200) => {
   const labels = (header ?? []).map(heading);
   const indexes = columns.map((column, i) => {

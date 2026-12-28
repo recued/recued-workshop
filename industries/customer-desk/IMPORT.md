@@ -1,9 +1,66 @@
 # Customer Desk field mapping
 
+## Vendor files and connected accounts
+
+Back up both systems. Update the Customer Desk pack to version 4 and use a manager code.
+Open **More → Migration assistant**. Work on one account at a time. Pause rules that include
+imported records and ask colleagues to wait before editing the same records.
+
+### Vendor files
+
+Choose **Vendor files**, select the CRM and enter its account ID. Keep using that ID when you
+repeat an import. For HubSpot use the numeric Hub ID so that the same records can be recognised
+through the connection. Supply contacts and optionally history, or choose one ZIP containing both.
+
+| Source | Example contacts file and headings | Optional history file and headings |
+| --- | --- | --- |
+| HubSpot | Contacts.csv · Record ID, First Name, Last Name, Email, Phone Number | Notes.csv · Record ID, Associated Contact IDs, Note Body, Activity date |
+| Salesforce | Contact.csv · Id, FirstName, LastName, Email, MobilePhone | Task.csv · Id, WhoId, Subject, Description, CreatedDate |
+| Pipedrive | People.csv · Person - ID, Person - Name, Person - Email - Work | Activities.csv · Activity - ID, Activity - Contact person ID, Activity - Subject, Activity - Add time |
+
+Use English headings, text IDs and UTF-8 CSV or TSV, the first sheet of an XLSX workbook, or a
+JSON array of flat records. Use the names above inside a ZIP or select the two files separately.
+Remove unrelated files from the ZIP first. Use explicit time offsets. Only select **Times without
+an offset are UTC** if the source saved those times in UTC. Check any dates flagged in the comparison.
+
+### Connected CRM
+
+The owner sets up the HubSpot connection named `hubspot` in Recued, then enables **Import from
+HubSpot** in Workshop setup. Choose **Connected CRM** and decide whether to include notes. The
+read-only recipes fetch up to 100 records at a time. Workshop saves each page before requesting the
+next one. It checks the account ID and stops on an invalid or repeated cursor. It cannot tell if
+records were omitted by the provider or changed between pages. Compare counts with the original CRM.
+
+### Review and finish
+
+1. Choose **Prepare comparison**. Nothing is written to the register yet. Check **What will transfer**,
+   **Simplified** and **Unavailable or unverified**. History needs a single contact in the supplied
+   list. Unlinked or ambiguous history and archived records are excluded. Tasks and activities become
+   logs at creation time. Deals, workflows, permissions and attachments stay outside Customer Desk.
+2. Download the comparison and, if needed, the private source copy. It contains the supplied files or
+   the pages actually read, including skipped data. Keep your original backup too. The connection reads
+   selected properties and cannot recover fields it never received.
+3. Choose whether to keep the source copy on the Workshop computer after verification. Acknowledge
+   the changes and choose **Approve import**. Workshop checks again before saving, then verifies the
+   result. Matching IDs preserve existing edits. Check the differences in the final comparison.
+4. You can close the browser once Workshop is reading the source. After a pause or restart, sign in
+   as the same manager, choose **Resume and compare** and review again. A cancelled import leaves
+   saved rows in place. In **More → Import history**, undo untouched activities before contacts.
+5. Only the original manager can reopen this transfer. Download what you need before choosing
+   **Remove saved copy and report** to make room for the next account. Keep downloaded copies private.
+
+Each list can contain up to 50,000 rows and 500 columns. Uploads are limited to 20 MB combined,
+with up to 250 entries per archive and 50 MB expanded. Connected reads stop at 50 MB or 2,000 pages.
+The register is read in pages of up to 1,000 rows. Comparison and display still use the complete
+register in memory. For larger accounts, split files into smaller groups with each contact and its
+history together. Use the same account ID for every group.
+
+## Individual spreadsheets
+
 Export one file for contacts, another for activities and optionally one for field settings. Use UTF-8
 CSV or TSV, or put the data on the first sheet of an Excel workbook. Keep IDs, phone numbers and dates
 as text. The individual imports accept up to 200 data rows per file and one row for settings. Column order is free. Unmapped
-columns are ignored. Leave out passwords and staff access codes. Test a few linked records first.
+columns are listed for review and skipped. Leave out passwords and staff access codes. Test a few linked records first.
 
 ## Move one account
 

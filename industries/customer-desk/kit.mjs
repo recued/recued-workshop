@@ -1,3 +1,4 @@
+import { migrations } from './migration.mjs';
 import { operations } from './operations.mjs';
 import { readFileSync } from 'node:fs';
 import { automations } from './automations.mjs';
@@ -6,7 +7,7 @@ const layout = JSON.parse(readFileSync(new URL('./layout.json', import.meta.url)
 const grants = ({ id, name, block, view, ...calls }) => Object.values(calls);
 const office = grants(layout.screens[0]), field = grants(layout.screens[1]);
 const jobs = [
-  { id: 'manager', name: 'Manager', says: 'Manage contacts, jobs, sales, custom fields and the team’s work history.', recipes: ['set-up-shop-phone', ...new Set([...office, ...field])] },
+  { id: 'manager', name: 'Manager', says: 'Manage contacts, jobs, sales, custom fields and the team’s work history.', recipes: ['set-up-shop-phone', ...Object.values(migrations.batches), ...new Set([...office, ...field])] },
   { id: 'office', name: 'Office', says: 'Update contacts and sales, assign work, share private visit links and review customer replies.', recipes: ['set-up-shop-phone', ...office.filter((name) => !['set-desk-fields', 'read-desk-history', 'merge-desk-contacts'].includes(name))] },
   { id: 'field', name: 'Service worker', says: 'See assigned jobs, check in, add notes and files, collect signatures and finish visits offline.', recipes: ['set-up-shop-phone', ...field] },
   { id: 'wall', as: 'wall', name: 'Wall screen', says: 'Show the number of open jobs without any names or addresses.', recipes: ['count-open-desk-jobs'] },
@@ -45,7 +46,13 @@ const practice = {
 };
 export default {
   operations,
-  automations,
+  automations, migrations,
+  extras: [{
+    recipe: 'import-hubspot-contacts', with: ['import-hubspot-notes'], name: 'Import from HubSpot', jobs: ['manager'],
+    pack: 'customer-desk-hubspot',
+    connection: { pack: 'customer-desk-hubspot', name: 'Customer Desk for HubSpot', slot: 'hubspot', service: 'HubSpot' },
+    needs: 'Connect HubSpot in Recued first. Managers can read the account number, active contacts and notes to review a migration. Nothing is written to HubSpot.',
+  }],
   name: 'Customer Desk', pack: 'customer-desk', pathWord: 'customers',
   for: 'A personal contact log, a sales office or a team that schedules and completes jobs at customer sites.',
   asks: [{ recipe: 'daily-desk-briefing', daily: '07:00', why: 'Receive a morning count of overdue follow-ups, waiting visits and unassigned jobs without customer names.' }],

@@ -1,4 +1,4 @@
-import { afterAll, expect, it } from 'vitest';
+import { afterAll, expect, it, vi } from 'vitest';
 import { parseBulkPackManifest } from '@recued/contracts';
 import { selectRecordsMigrationRoute } from '../../records/migration.js';
 import { prepareRecordsReviewTarget } from '../../records/pack-review.js';
@@ -15,10 +15,10 @@ it('upgrades the original register and the team version without rewriting their 
     recipe, slug: recipe.recipe_id, version: recipe.version, publisher_id: manifest.publisher,
   })) });
   if (!target) throw new Error('Expected a Records pack');
-  for (const version of [1, 2]) {
+  for (const version of [1, 2, 3]) {
     const steps = selectRecordsMigrationRoute(target.migration_plans, version, manifest.version).flatMap((plan) => plan.steps);
     expect(steps.every((step) => step.op === 'core.records.verify-migration')).toBe(true);
-    expect(steps.map((step) => step.args.kind).sort()).toEqual(['attachment', 'bookmark', 'client', 'entry', 'options', 'remark']);
+    expect(steps.map((step) => step.args.kind).sort()).toEqual(['attachment', 'bookmark', 'client', 'entry', 'options', ...version === 3 ? ['portal'] : [], 'remark']);
   }
 });
 it('links history by reference, checks assignment on each request and refuses a stale office edit', async () => {
@@ -129,3 +129,49 @@ it('limits each page to one current job and accepts each customer reply once', a
   await call(office, 'share-desk-job', { ...rotated, tap: 'expired', link: 'third', seen: latest.page, expires: Date.now() - 1000 });
   expect((await page.tap('read-service-visit', { link: 'third' })).ok).toBe(false);
 }, 150_000);
+
+it('continues a large register through the staff contract and keeps field work scoped', async () => {
+  const floor = await shopFloor(['shop-app', 'customer-desk'].map(shippedPack));
+  const office = await floor.member('Desk', ['set-up-shop-phone', 'read-customer-desk', 'add-desk-contact', 'add-desk-entry', 'count-open-desk-jobs']);
+  const field = await floor.member('Lee', ['read-assigned-jobs']);
+  await office.tap('set-up-shop-phone', { name: 'Desk' });
+  await office.tap('add-desk-contact', { id: 'client1', name: 'Taylor', tap: 'newclient', details: '{}' });
+  const store = floor.storage.recordsStore!, spy = vi.spyOn(store, 'execute');
+  const job = { id: 'job-0', tap: 'add-job', client: 'client1', kind: 'job', state: 'Pending', subject: 'Visit', details: '{}', assignee: field.contract_id };
+  expect((await office.tap('add-desk-entry', job)).ok).toBe(true);
+  const [seed] = spy.mock.calls.find(([call]) => call.binding.entity === 'entry' && call.binding.action === 'create')!;
+  spy.mockRestore();
+  const args = seed.args as { values: Record<string, unknown> };
+  for (let i = 1; i <= 1001; i++) await store.execute({ ...seed, args: { id: 'job-' + i, values: { ...args.values, assignee: '' } } });
+  const read = 'read-customer-desk';
+  expect((await office.tap(read)).ok).toBe(false);
+  const first = await office.tap(read, { register_part: 'first' });
+  expect(first.ok, first.raw.slice(-400)).toBe(true);
+  expect(first.answer.items.length).toBe(1000);
+  const next = await office.tap(read, { register_part: 'items', register_cursor: first.answer.continuation.items });
+  expect(next.ok, next.raw.slice(-400)).toBe(true);
+  expect(new Set([...first.answer.items, ...next.answer.items].map(r => r.id)).size).toBe(1002);
+  expect(next.answer.continuation.items).toBeFalsy();
+  expect((await field.tap('read-assigned-jobs', { register_part: 'first' })).answer.items).toMatchObject([{ id: job.id }]);
+  expect((await office.tap('count-open-desk-jobs')).answer.number).toBe(1002);
+}, 180_000);
+
+it('creates bounded import batches, checking each linked contact and deriving the author from the manager contract', async () => {
+  const floor = await shopFloor(['shop-app', 'customer-desk'].map(shippedPack));
+  const manager = await floor.member('Manager', ['set-up-shop-phone', 'migrate-desk-contacts', 'migrate-desk-history', 'read-customer-desk']);
+  await manager.tap('set-up-shop-phone', { name: 'Manager' });
+  const rows = Array.from({ length: 25 }, (_, i) => ({ id: 'client-' + i, tap: 'import-' + i, name: 'Customer ' + i, category: '', email: '', mobile: '',
+    external_source: 'vendor', external_account_id: '01', external_id: 'a' + i, changed_by: 'Other', details: '{}' }));
+  expect((await manager.tap('migrate-desk-contacts', { rows: [...rows, { ...rows[0], id: 'extra' }] })).ok).toBe(false);
+  const contacts = await manager.tap('migrate-desk-contacts', { rows });
+  expect(contacts.answer, contacts.errors.join()).toMatchObject({ done: true, count: 25, id: 'client-0' });
+  const logs = rows.slice(0, 3).map((r, i) => ({ ...r, id: 'log-' + i, client: i < 2 ? 'client-0' : 'client-1', subject: 'Note', when_at: i ? null : '2026-06-01T12:30:00Z' }));
+  expect((await manager.tap('migrate-desk-history', { rows: [...logs, { ...logs[0], id: 'extra', client: 'unknown' }] })).ok).toBe(false);
+  expect((await manager.tap('read-customer-desk')).answer.items).toEqual([]);
+  const notes = await manager.tap('migrate-desk-history', { rows: logs });
+  expect(notes.answer, notes.errors.join()).toMatchObject({ done: true, count: 3 });
+  const all = (await manager.tap('read-customer-desk')).answer;
+  expect(all.items).toHaveLength(3);
+  expect(all.clients[0].changed_by).toBe('Manager');
+  expect(all.items.find((r: any) => r.id === 'log-0')).toMatchObject({ client: 'client-0', when_at: '2026-06-01T12:30:00.000Z', kind: 'log' });
+}, 120_000);

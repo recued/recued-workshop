@@ -227,10 +227,26 @@ Back up both Recued and the [Workshop files](../../app/SETUP.md#pictures).
 - **Sales** groups enquiries, offers and outcomes. **Reports** totals priced sales by stage, minutes and jobs.
   Use one currency for the business. Blank amounts stay unpriced.
 
+## Move from another CRM
+
+Keep a full backup of your old system. A manager can open **More → Migration assistant**.
+
+- Choose **Vendor files** for HubSpot, Salesforce or Pipedrive exports.
+- Choose **Connected CRM** to read HubSpot contacts and optional notes through Recued.
+  The owner connects HubSpot in Recued and enables **Import from HubSpot** in Workshop setup first.
+- For your own contact log, use **Contacts**, **Activities**, **Categories** and **Settings**.
+
+Check the comparison before you approve. It lists records that will be skipped, columns kept only in
+the source copy and anything that will change meaning. For example, Salesforce tasks become past
+activity. They won't tell your staff what to do next.
+
+For vendor files and connected imports you can close the phone after the transfer starts. Leave Workshop
+and Recued running. Return as the same manager to check progress and download the result.
+See [supported files, limits and recovery](IMPORT.md#vendor-files-and-connected-accounts).
+
 ## Bring a spreadsheet
 
-Moving a whole account? A manager can use **More → Migration assistant** to check linked files together,
-resume after interruption and download a comparison. See [Move one account](IMPORT.md#move-one-account).
+To move a whole contact log, see [Move one account](IMPORT.md#move-one-account).
 For smaller updates, use the individual imports below.
 
 Start with a small sample. Download the example CSV in each import window. Use CSV, TSV or the first

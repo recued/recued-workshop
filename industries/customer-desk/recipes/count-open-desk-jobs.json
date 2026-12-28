@@ -1,7 +1,7 @@
 {
   "recipe_id": "count-open-desk-jobs",
   "chat_exposed": false,
-  "version": 3,
+  "version": 4,
   "ttl": 0,
   "metadata": {
     "name": "Count open jobs",
@@ -34,48 +34,33 @@
     },
     {
       "id": "jobs",
-      "op": "recued-workshop.customer-desk.entry.search",
+      "op": "recued-workshop.customer-desk.entry.tally",
       "args": {
         "filters": {
+          "archived": false,
           "kind": "job",
-          "archived": false
-        },
-        "sort": "-_record.created_at",
-        "limit": 200
-      },
-      "cache": "fresh",
-      "pages": "all",
-      "fail_on": "{{step.jobs.next_cursor}} is_not_empty",
-      "fail_reason": "The list is too large to show in full. No partial list was loaded."
-    },
-    {
-      "id": "open_jobs",
-      "transform": "filter",
-      "array": "{{step.jobs.records}}",
-      "conditions": [
-        {
-          "field": "state",
-          "operator": "not_equal",
-          "value": "Completed"
-        },
-        {
-          "field": "state",
-          "operator": "not_equal",
-          "value": "Cancelled"
+          "state": {
+            "op": "in",
+            "value": [
+              "Pending",
+              "Scheduled",
+              "Working",
+              "Waiting for parts",
+              "Waiting for customer",
+              "Waiting for approval",
+              "Return visit"
+            ]
+          }
         }
-      ]
-    },
-    {
-      "id": "count",
-      "transform": "count",
-      "input": "{{step.open_jobs}}"
+      },
+      "cache": "fresh"
     },
     {
       "id": "answer",
       "transform": "merge",
       "sources": [
         {
-          "number": "{{step.count}}"
+          "number": "{{step.jobs.aggregate.total}}"
         }
       ]
     }
