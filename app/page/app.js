@@ -15,7 +15,9 @@ import { makeFormat } from './format.js';
 import { makeSender } from './send.js';
 import { boardOf, isPaper, ofThing, pageBefore } from './screens.js';
 import { makeSteady } from './steady.js';
-import { openStore } from './store.js';
+import { canReopen, tag } from './background.js';
+import { request } from './staff-request.js';
+import { openStore, storageState } from './store.js';
 import { makeThings, nameOf } from './things.js';
 import { button, h, icon, logo, note, sheet, tick, timeOf, wear, working } from './ui.js';
 import { makeSay } from './words.js';
@@ -37,12 +39,9 @@ app.fmt = makeFormat(app.say);
 app.reason = (why) => { const name = String(why).startsWith('picture_') ? why : `problem_${why}`; const text = app.say(name); return text === name ? app.say('problem_app') : text; };
 
 const post = async (path, body, method = 'POST', more = {}) => {
-  const raw = body instanceof ArrayBuffer;
-  let reply;
-  try { reply = await fetch(path.replace(/^\//, './'), { method, ...more, signal: AbortSignal.timeout(90_000), ...(method === 'GET' ? {} : { headers: { 'content-type': raw ? 'application/octet-stream' : 'application/json', 'x-screen': here }, body: raw ? body : JSON.stringify(body) }) }); } catch { return { ok: false, why: 'offline' }; }
-  const value = await reply.json().catch(() => null);
-  if (reply.status === 401 || (remote && reply.status === 404 && value?.error?.code === 'not_found')) { void signOut(value?.lost === true); return { ok: false, why: 'out' }; }
-  return reply.status >= 500 || value === null ? { ok: false, why: 'app' } : value;
+  const result = await request(path, body, method, here, more);
+  if (result.why === 'out') void signOut(result.lost === true);
+  return result;
 };
 app.post = post;
 /** The same tap opens another app, and the phone may cut this call off. It is made again once the person is back: it is not done twice. */
@@ -70,7 +69,14 @@ const sent = ({ kind, of, answer }) => {
     if (isPaper(app.me?.layouts.find((one) => one.id === of.layout)?.layout ?? {}, of)) things.soon(of.layout, of.thing);
   }
 };
-app.sender = makeSender({ post, store, changed: () => void app.waitingChanged(), sent });
+// App pages remain the fallback whenever the browser cannot schedule delivery.
+app.defer = () => {
+  if (!store.lasting || !navigator.serviceWorker || !navigator.locks || app.background === false) return;
+  void navigator.serviceWorker.ready.then(async (reg) => {
+    if (reg.scope === new URL('./', location.href).href) await reg.sync?.register(tag);
+  }).catch(() => { app.background = false; });
+};
+app.sender = makeSender({ post, store, defer: app.defer, changed: () => void app.waitingChanged(), sent });
 
 /* ── Taps ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
@@ -149,6 +155,11 @@ const parse = () => {
 
 const bannerEl = h('div', { class: 'banners', 'aria-live': 'polite' });
 const banner = () => steady(drawBanner);
+app.checkStorage = async (ask = false) => {
+  const state = await storageState(store, navigator.storage, ask);
+  app.storage = { state, message: app.say(`storage_${state}`) };
+  banner();
+};
 const drawBanner = () => {
   // How old the oldest part of this screen is: what this phone had in its memory may be older than the board beside it.
   const { say, fmt } = app, read = app.screens.map(({ ctx }) => (ctx.reads ? things.readAt(ctx.reads) : app.boards.get(ctx.screen.from)?.at)).filter(Boolean), behind = app.screens.some(({ ctx }) => ctx.reads && things.behind(ctx.reads));
@@ -158,6 +169,8 @@ const drawBanner = () => {
     state && h('p', { class: `banner ${state[1]}` }, icon(state[0] === 'behind' ? 'waiting' : 'warn'), h('span', {}, `${say(state[0])}${read.length > 0 ? ` ${say('seen_at', { time: fmt.moment(Math.min(...read)) })}` : ''}`)),
     ...app.asked.filter((one) => one.ref).map((one) => h('p', { class: 'banner info' }, icon('waiting'), h('span', {}, say('asked', { what: one.what })))),
     open > 0 && h('p', { class: 'banner quiet' }, icon('waiting'), h('span', {}, say('to_send', { count: open }))),
+    app.me && (['low', 'unavailable'].includes(app.storage?.state) || (open && app.storage?.state === 'temporary')) &&
+      h('p', { class: 'banner warning' }, icon('warn'), h('span', {}, app.storage.message)),
   ].filter(Boolean));
   document.body.classList.toggle('stale', state !== null && state[0] !== 'behind');
 };
@@ -298,7 +311,17 @@ const connect = () => {
   on('out', () => void signOut());
 };
 // Without a line nothing goes out: until the page knows whose device this is, what waits on it may be someone else's.
-document.addEventListener('visibilitychange', () => { if (document.hidden || live === null) return; app.sender.kick(); if (live.readyState === EventSource.CLOSED) connect(); });
+const resume = () => {
+  if (live === null || document.hidden) return;
+  void app.checkStorage();
+  app.sender.kick();
+  if (live.readyState === EventSource.CLOSED) connect();
+};
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && (app.waiting.checks.length || app.waiting.pictures.length)) app.defer();
+  else resume();
+});
+addEventListener('pageshow', (event) => { if (event.persisted) resume(); });
 addEventListener('online', () => { if (live) { app.sender.kick(); connect(); } });
 
 /* ── In and out ───────────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -340,7 +363,8 @@ const loadMe = async () => {
   if (!me.ok) {
     if (me.why === 'out') return false;
     // Without a connection the page opens with what it knew, so the work at hand goes on.
-    if (app.me === null) app.me = await store.get('kept', 'me').catch(() => null) ?? null;
+    if (app.me === null && (!remote || (me.why === 'offline' && await canReopen(store))))
+      app.me = await store.get('kept', 'me').catch(() => null) ?? null;
     if (app.me === null) { if (me.why !== 'offline') await dressPlainly(); alone(h('p', { class: 'lead' }, app.reason(me.why)), button(app.say('try_again'), () => location.reload(), { kind: 'main' })); return false; }
     app.online = me.why !== 'offline';
   } else {
@@ -353,7 +377,8 @@ const loadMe = async () => {
     }
     // The same layouts again: the screens that show them stay as they are.
     if (app.me !== null && JSON.stringify(app.me.layouts) === JSON.stringify(me.layouts)) me.layouts = app.me.layouts;
-    app.me = me; app.state = me.state; void store.put('kept', me, 'me').catch(() => undefined);
+    app.me = me; app.state = me.state; await store.put('kept', me, 'me').catch(() => undefined);
+    if (remote && before?.id === me.id) await rememberRemote();
   }
   if (app.me.layouts.length === 0) await dressPlainly(); else dress();
   return true;
@@ -396,6 +421,7 @@ const settleWhose = async () => {
 
 /** The code for a device, opened where this page is open already: it begins again, as the person that code is for. */
 const isCode = () => location.hash.startsWith('#in=');
+const rememberRemote = () => store.put('kept', { id: app.me.id, at: Date.now() }, 'remoteAccess').catch(() => undefined);
 addEventListener('hashchange', () => { if (isCode()) location.reload(); });
 
 const start = async () => {
@@ -404,6 +430,7 @@ const start = async () => {
   if (!remote && given.has('in') && !(await signIn(given))) return;
   if (!(await loadMe())) return;
   await nameThem(given.get('name')); app.name = await store.get('kept', 'name').catch(() => null) ?? ''; await settleWhose();
+  if (remote && app.online) await rememberRemote();
   app.asked = await store.get('kept', 'asked').catch(() => null) ?? [];
   for (const one of app.asked.filter((a) => a.ref)) void answered(one).then(() => { for (const shown of app.screens) if (shown.ctx.reads) void shown.ctx.reload(); });
   // Where the person was, if the phone closed the page.
@@ -413,14 +440,28 @@ const start = async () => {
   addEventListener('hashchange', moved); wide.addEventListener('change', draw);
   setInterval(() => tick(app.fmt), 15_000);
   setInterval(() => { const clock = document.querySelector('.wall-clock'); if (clock) clock.textContent = app.fmt.time(Date.now()); }, 1000);
-  if (!remote && 'serviceWorker' in navigator) {
+  if ('serviceWorker' in navigator) {
     // A new build takes over as a whole. Nobody loses what they are typing: with a sheet open, the page waits for it.
     const had = navigator.serviceWorker.controller !== null;
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had) return; const go = () => (document.querySelector('dialog[open]') ? setTimeout(go, 1500) : location.reload()); go(); });
-    navigator.serviceWorker.register('/sw.js').then((kept) => setInterval(() => void kept.update().catch(() => undefined), 3_600_000)).catch(() => undefined);
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      if (event.data !== tag || !app.me) return;
+      void app.waitingChanged();
+      for (const { ctx, shown } of app.screens) {
+        if (ctx.reads) void ctx.reload();
+        shown.refresh?.();
+      }
+    });
+    navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' })
+      .then((kept) => setInterval(() => void kept.update().catch(() => undefined), 3_600_000)).catch(() => undefined);
+    void navigator.serviceWorker.ready.then(async (reg) => {
+      if (reg.scope !== new URL('./', location.href).href) return;
+      app.offlineReady = true;
+      app.background = !!(reg.sync && navigator.locks && await reg.sync.getTags().catch(() => false));
+      if (app.waiting.checks.length || app.waiting.pictures.length) app.defer();
+    });
   }
-  // Asked for once, so the phone does not clear what waits when it is short of room.
-  void navigator.storage?.persist?.();
+  void app.checkStorage(true);
 };
 globalThis.shopApp = app;
 await start();

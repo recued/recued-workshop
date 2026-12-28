@@ -1,4 +1,5 @@
 import { zone } from './register-clock.js';
+import { fieldDraft } from './field-draft.js';
 import { nextDay, occurrences } from './register-work.js';
 import { newTap } from '../fields.js';
 import { button, group, h, note, sheet, working } from '../ui.js';
@@ -194,12 +195,16 @@ export function edit(d, kind, { row, person = row?.person, from, draft, siteId, 
 export function addNote(d, row) {
   const tap = newTap();
   return boxes('Add work note', (close) => {
-    const box = h('textarea', { rows: 4, required: true });
-    return [field('Work note', box), save('Save note', async () => {
+    const draft = fieldDraft(d, row, 'note', close);
+    const box = h('textarea', { rows: 4, required: true, value: draft.value.message ?? '' });
+    box.oninput = () => draft.change(box.value ? { message: box.value } : null);
+    return [field('Work note', box), draft.controls, save('Save note', async () => {
       if (!box.value.trim()) return box.reportValidity();
-      if (await d.write('notes', { id: row.id, tap, message: box.value.trim(), occurred: new Date().toISOString() }, 'Add work note')) { close(); await d.load(); }
+      await draft.submit(async () => {
+        if (await d.write('notes', { id: row.id, tap, message: box.value.trim(), occurred: new Date().toISOString() }, 'Add work note')) { close(); await d.load(); }
+      });
     })];
-  });
+  }).then(() => d.phone?.closed(d.page.id));
 }
 
 export function attachment(d, row) {

@@ -43,11 +43,20 @@ const SHARED = ['shell.css', 'ui.js', 'steady.js', 'words.js', 'look.js', 'forma
 const GUIDES = ['blocks/roster.js', 'read-excel-file.min.js', 'spreadsheet.js', 'onboarding.js', 'practice.js', 'practice-portrait.jpg', 'practice-wide.jpg'];
 const SETUP = [...GUIDES, 'shell.css', 'ui.js', 'words.js', 'look.js', 'format.js', 'setup.html', 'setup.js', 'album-setup.js', 'icon.svg'];
 const STAFF = [...SHARED, 'index.html', 'app.js', 'store.js', 'things.js', 'send.js', 'camera.js', 'pictures.js', 'share.js', 'fill.js', 'setup.html', 'setup.js', 'album-setup.js', 'sw.js', 'icon.svg', 'app.webmanifest',
+  'background.js', 'staff-request.js', 'blocks/field-sync.js', 'blocks/field-draft.js',
   'register.css', 'blocks/register-clock.js', 'blocks/register-visit.js', 'blocks/register-offline.js', 'blocks/register-work.js', 'blocks/register-tools.js', 'blocks/register.js', 'blocks/register-model.js', 'blocks/register-editor.js', 'blocks/register-views.js', 'blocks/register-import.js',
   'blocks/library.js', 'blocks/library-ui.js', 'blocks/directory.js',
   ...GUIDES, 'blocks/album.js', 'blocks/album-desk.js', 'blocks/collection.js', 'blocks/guest-review.js', 'blocks/board.js', 'blocks/number.js', 'blocks/page.js', 'blocks/form.js', 'blocks/checklist.js', 'blocks/lines.js', 'blocks/message.js', 'blocks/draft.js'];
 const CUSTOMER = [...SHARED, 'customer.html', 'customer.js', 'blocks/service-page.js', 'answers.js', 'icon.svg'];
-const withSetup = (names) => makeFiles(PAGE, names, { 'setup.html': (html) => html.replace('__COMMANDS__', JSON.stringify(commands)) },
+// Chromium fetches a module worker without the remote device cookie. Give it
+// a self-contained classic worker built from the same small, DOM-free modules
+// as the page. Only these named imports and top-level exports are used here.
+function staffWorker(script) {
+  const modules = ['store.js', 'staff-request.js', 'send.js', 'blocks/field-sync.js', 'background.js'];
+  return [...modules.map((file) => readFileSync(resolve(PAGE, file), 'utf8')), script]
+    .map((text) => text.replace(/^import \{[^}]*\} from '[^']+';$/gm, '').replace(/^export /gm, '')).join('\n');
+}
+const withSetup = (names) => makeFiles(PAGE, names, { 'sw.js': staffWorker, 'setup.html': (html) => html.replace('__COMMANDS__', JSON.stringify(commands)) },
   { 'read-excel-file.min.js': new URL('bundle/read-excel-file.min.js', import.meta.resolve('read-excel-file/package.json')) });
 const FORMAT = readFileSync(resolve(PAGE, '../LAYOUT.md'), 'utf8');
 
@@ -84,7 +93,7 @@ export const startApp = async (config, { log = print, folder = dirname(configFil
   const ports = { staff: await listen(staff, config.staff_listen) };
   try { ports.customer = await listen(customer, config.customer_listen); } catch (error) { await end(staff); throw error; }
   await shop.start();
-  const remoteFiles = new Set(['/', '/logo', '/layout.md', ...STAFF.filter((name) => !/setup|sw\.js/.test(name)).map((name) => '/' + name)]);
+  const remoteFiles = new Set(['/', '/logo', '/layout.md', ...STAFF.filter((name) => !/setup/.test(name)).map((name) => '/' + name)]);
   await setup?.remote?.start({ route: staffPage, files: remoteFiles }, shop);
   const clean = () => matches.tidy().catch((error) => log(error.message));
   await clean();

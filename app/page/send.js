@@ -1,13 +1,15 @@
 /** Sends what waits on this phone: points of a checklist first, then pictures, one piece at a time. A thing leaves the phone
  *  only after the shop's computer has said it has it, so a dropped network or a closed page loses nothing. */
 
+import { oneSender } from './store.js';
+
 const later = (tries) => Math.min(30_000, 1500 * 2 ** Math.min(tries, 5));
 /** These say nothing about the thing itself: the same call is made again later, `out` once the person is signed in again. */
 const NOT_NOW = new Set(['offline', 'silent', 'paused', 'busy', 'moved', 'app', 'out']);
 const VALUES = ['mark', 'note', 'reading'], valuesOf = (from) => Object.fromEntries(VALUES.map((name) => [name, from?.[name] ?? '']));
 const same = (a, b) => VALUES.every((name) => (a?.[name] ?? '') === (b?.[name] ?? ''));
 
-export const makeSender = ({ post, store, changed, sent }) => {
+export const makeSender = ({ post, store, changed, sent, defer = () => {} }) => {
   let running = false, again = false, tries = 0, timer = 0, stopped = false;
 
   /** One point. `held` is a send the owner was asked about, with the mark it carries: nothing newer goes before it is answered,
@@ -80,17 +82,19 @@ export const makeSender = ({ post, store, changed, sent }) => {
     }
     return asked.size > 0 ? 'asked' : true;
   };
+  const drain = () => oneSender('shared', () => stopped ? true : all());
   const run = async () => {
     if (running) { again = true; return; }
     running = true; clearTimeout(timer);
     try {
       let went;
-      do { again = false; went = await all(); } while (again && went !== false && !stopped);
+      do { again = false; went = await drain(); } while (again && went !== false && !stopped);
       if (stopped) return;
-      if (went === true) tries = 0; else { tries = went === 'asked' ? 1 : tries + 1; timer = setTimeout(run, later(tries)); }
+      if (went === true) tries = 0; else { defer(); tries = went === 'asked' ? 1 : tries + 1; timer = setTimeout(run, later(tries)); }
     } catch { tries += 1; timer = setTimeout(run, later(tries)); } finally { running = false; changed(); }
   };
   return {
+    drain,
     kick: () => { tries = 0; void run(); },
     stop: () => { stopped = true; clearTimeout(timer); },
     /** A recording the phone cut off ends where it was cut: what was kept is a video that plays up to there. Most of its pieces

@@ -4,14 +4,25 @@ import { check, choose, field, line } from './register-editor.js';
 import { price, showDate } from './register-model.js';
 import { priceLabel, reportOf, visits, when } from './visit.js';
 import { completionReport, signature } from './visit-report.js';
+import { fieldDraft } from './field-draft.js';
 
 const hint = (text) => h('p', { class: 'help' }, text);
 const submit = (label, run) => button(label, (e) => working(e.currentTarget, run), { kind: 'main' });
 export function finish(d, job, notes) {
   return sheet('Check out and complete', (close) => {
-    const summary = h('textarea', { rows: 4, maxlength: 2000, required: true });
-    const name = h('input', { type: 'text', maxlength: 100, autocomplete: 'off' });
-    const signed = h('input', { type: 'checkbox' }), pad = signature();
+    const draft = fieldDraft(d, job, 'report', close);
+    const summary = h('textarea', { rows: 4, maxlength: 2000, required: true, value: draft.value.summary ?? '' });
+    const name = h('input', { type: 'text', maxlength: 100, autocomplete: 'off', value: draft.value.name ?? '' });
+    const keep = () => {
+      const ink = pad.paths();
+      draft.change(summary.value || name.value || ink.length ? { summary: summary.value, name: name.value, ink } : null);
+    };
+    const signed = h('input', { type: 'checkbox', autocomplete: 'off' }), pad = signature(draft.value.ink, keep);
+    summary.oninput = name.oninput = () => {
+      if (pad.paths().length) { pad.reset(); note('The report changed. Please sign again.'); }
+      signed.checked = false;
+      keep();
+    };
     const elapsed = visits(notes, Date.now());
     return h('div', { class: 'rg-form' },
       hint('The customer can see this report on their private link. Keep internal notes and personal details out of the summary.'),
@@ -20,6 +31,7 @@ export function finish(d, job, notes) {
       group('Customer acceptance · optional',
         field('Customer name', name), hint('Sign below or type your name and check the box.'),
         pad.canvas, line(pad.clear), check('I accept the completed work and agree to save my signature with the report.', signed)),
+      draft.controls,
       submit('Save and complete', async () => {
         if (!summary.value.trim()) { summary.focus(); return note('Describe the work completed.', 'danger'); }
         const signer = name.value.trim(), ink = pad.paths();
@@ -28,9 +40,11 @@ export function finish(d, job, notes) {
         const completed = new Date().toISOString(), { minutes } = visits(notes, completed);
         const report = JSON.stringify({ summary: summary.value.trim(), completed, minutes, name: signer, ink });
         if (!reportOf(report)) return note('Check the summary and signature.', 'danger');
-        if (await d.change(job, { state: 'Completed', occurred: completed, report })) close();
+        await draft.submit(async () => {
+          if (await d.change(job, { state: 'Completed', occurred: completed, report })) close();
+        });
       }));
-  });
+  }).then(() => d.phone?.closed(d.page.id));
 }
 
 export function visitHistory(notes, state) {

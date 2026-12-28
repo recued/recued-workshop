@@ -17,6 +17,13 @@ const start = async (options) => { it_is = await startWith(recued, options); ret
 const linkOf = async (app, cookie, id = 'v-1') => (await app.ask(app.staff, '/api/offer', { method: 'POST', cookie, body: { layout: 'auto-repair', screen: 'quotation', does: 'link', args: { id } } })).body.url.split('/q/')[1];
 
 describe('a person’s key', () => {
+  it('stops a background send if a different person paired after the worker woke up', async () => {
+    const app = await start(), cookie = await app.signIn();
+    const body = { layout: 'auto-repair', recipe: 'save-line', args: { id: 'v-1', what: 'Old work' } };
+    const answer = await app.ask(app.staff, '/api/run', { method: 'POST', cookie, headers: { 'x-screen': 'sync-previous' }, body });
+    assert.equal(answer.status, 409);
+    assert.equal(recued.calls.some((one) => one.recipe === 'save-line'), false);
+  });
   it('⛔ becomes a cookie no script can read, that opens nothing at Recued and does not show the key', async () => {
     const app = await start(), reply = await app.ask(app.staff, '/api/in', { method: 'POST', body: { key: ANNA, as: 'phone' } }), cookie = reply.headers.get('set-cookie');
     assert.match(cookie, /HttpOnly; SameSite=Strict/); assert.ok(!cookie.includes(ANNA)); assert.ok(!Buffer.from(cookie.split(';')[0].slice(5), 'base64url').toString('latin1').includes(ANNA));

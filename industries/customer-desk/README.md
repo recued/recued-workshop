@@ -72,21 +72,39 @@ to your notification channels. Customer names, addresses and notes stay out of t
 
 ## Work without a connection
 
-Use the **Service worker** role on a personal phone. While connected, open **More → Offline work**
-and choose **Keep my jobs offline**. Open each job you expect to work on so the phone can keep the contact details
-and earlier work notes. The phone keeps a copy of open assignments for up to 24 hours after a successful
-refresh. Reassignments and other changes reach the phone when it reconnects.
+Use the **Service worker** role on a personal phone. To get ready for a day in the field,
 
-**Start job**, **Pause or return**, **Resume job** and **Complete job** work offline. You can also
-add notes and attach a photo or PDF. A count shows what’s waiting. Leave the app open when coverage
-returns and wait for **Up to date**. If **Review unsent work** appears, check with the office before
-retrying or discarding anything. A changed assignment can stop a job from syncing.
+1. While connected, bookmark the staff page. Use the same browser each time.
+2. Choose **More → Offline work → Keep my jobs offline**. Open each job you expect to visit
+   so the phone can keep its contact details and earlier work notes.
+3. Check **More → Offline work** for **Ready to reopen offline** before leaving coverage.
+   The phone keeps open assignments for up to 24 hours after a successful refresh.
+   This works on a paired remote staff page too. Pairing and first setup need a connection.
 
-- Keep the page open on mobile data. Reopening offline requires the local app to have loaded its offline
-  files on a supported device. Remote staff links need a connection to open.
+**Start job**, **Pause or return**, **Resume job** and **Complete job** work offline. You can
+also add notes and attach a photo or PDF. Locking the phone does not pause work time.
+
+### If the phone closes the app
+
+Reopen your bookmark. Customer Desk v2.1.1 returns to the last job and recovers unfinished
+notes, report text and signatures saved on the phone. You can also find drafts in **More → Offline work**.
+The customer checks the acceptance box again before you complete a restored report.
+If the job changed in the meantime, review the summary and ask the customer to sign again.
+
+| What you see | What it means |
+| --- | --- |
+| **Saved on phone · Draft** | You can come back to this later. Use **Save note** or **Save and complete** when you are ready to share it. |
+| **Waiting to sync** | You submitted the work. The office has yet to confirm receipt. |
+| **Synced with office** | The office has received the submitted changes. |
+| **Review unsent work** | Check with the office before retrying or discarding anything. The job may have been reassigned. |
+
+Some browsers can send saved work while the app is closed. Reopen the app when you have
+coverage and check that nothing is waiting. A storage warning means you should sync soon.
+
 - Office-wide lists and previously uploaded files require a connection. Keep your original files until
   uploads finish. Signing out, clearing browser storage or losing access can remove unsent changes.
-- After everything syncs, choose **More → Offline work → Remove offline copy** to clear the saved jobs.
+- After everything syncs, choose **More → Offline work → Remove offline copy** to clear saved
+  jobs. Check for unfinished drafts before confirming.
 
 ## Complete a visit
 

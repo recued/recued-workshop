@@ -47,7 +47,8 @@ Workshop sets up the screens and staff roles for you. Recued keeps the records a
    [private staff network](app/SETUP.md#who-can-reach-it). Give each teammate their own code under **People and screens**.
 
 Working away from the business? [Pair a phone for remote access](app/SETUP.md#remote-staff-access)
-to use the same staff app on mobile data. This optional feature needs a version of Recued with staff paths.
+to use the same staff app on mobile data. In Customer Desk you can [save jobs on your phone](industries/customer-desk/README.md#work-without-a-connection)
+and pick up an unfinished visit after the phone closes the app. Remote access needs a version of Recued with staff paths.
 
 You can start on one computer. Add [customer links](app/SETUP.md#an-address-for-your-customers),
 email or [local face matching](industries/event-photos/README.md#local-face-matching) when you need them.

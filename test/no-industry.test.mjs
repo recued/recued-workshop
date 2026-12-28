@@ -27,7 +27,9 @@ describe('no word of any industry in the app’s code', () => {
     assert.match('the car', new RegExp(`(?<![a-z])(${[...words].join('|')})(?![a-z])`, 'i'));
   });
   for (const file of CODE) it(file, () => {
-    const found = read(file).split('\n').flatMap((line, i) => [...line.matchAll(new RegExp(`(?<![a-z])(${[...words].join('|')})(?![a-z])`, 'gi'))].map((hit) => `${file}:${i + 1} ${hit[0]} … ${line.trim().slice(Math.max(0, hit.index - 60), hit.index + 60)}`));
+    // StorageManager.estimate() reports disk space on a phone.
+    const code = read(file).replaceAll('storage.estimate()', 'storage()');
+    const found = code.split('\n').flatMap((line, i) => [...line.matchAll(new RegExp(`(?<![a-z])(${[...words].join('|')})(?![a-z])`, 'gi'))].map((hit) => `${file}:${i + 1} ${hit[0]} … ${line.trim().slice(Math.max(0, hit.index - 60), hit.index + 60)}`));
     assert.deepEqual(found, []);
   });
   it('and no recipe of an industry by its name', () => {

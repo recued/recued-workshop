@@ -118,6 +118,12 @@ export function profile(d, row) {
       button('Add sale', () => edit(d, 'sale', { person: row }))), cards(d, rows, 'Start with a call, a note or a visit.')));
 }
 
+export function resumeField(d, row, source, editor) {
+  if (!editor || !d.phone.draft(row, editor)) return;
+  if (editor === 'note') addNote(d, row);
+  if (editor === 'report' && row.state === 'Working') finish(d, row, source.notes.filter((x) => x.entry === row.id));
+}
+
 export function work(d, row, source) {
   const person = d.field ? source : row.person, { db } = d;
   const notes = source.notes.filter((x) => x.entry === row.id), attached = source.files.filter((x) => x.entry === row.id);
@@ -128,7 +134,7 @@ export function work(d, row, source) {
     stack(group(row.subject, line(stage(d, row), activity(row)), !row.archived && line(
       job && ['Pending', 'Scheduled'].includes(row.state) && next('Start job', 'Working'),
       job && waiting.includes(row.state) && next('Resume job', 'Working'),
-      job && row.state === 'Working' && [button('Complete job', () => finish(d, row, notes), { kind: 'main' }),
+      job && row.state === 'Working' && [button(d.phone?.draft(row, 'report') ? 'Resume report' : 'Complete job', () => finish(d, row, notes), { kind: 'main' }),
         button('Pause or return', async () => {
           const state = await sheet('Keep job open', (close) => stack(waiting.map((s) => button(s, () => close(s)))));
           if (state) await d.change(row, { state });
@@ -147,7 +153,7 @@ export function work(d, row, source) {
       person && group(person.name, reach(person, row), !d.field && line(small('Contact history', () => d.open(person.id, true)),
         small('Log activity', () => edit(d, 'log', { person })))),
       linked.length > 0 && group('Linked work', cards(d, linked))),
-    stack(job && visitHistory(notes, row.state), group('Work notes', !row.archived && button('Add work note', () => addNote(d, row), { icon: 'write' }),
+    stack(job && visitHistory(notes, row.state), group('Work notes', !row.archived && button(d.phone?.draft(row, 'note') ? 'Resume work note' : 'Add work note', () => addNote(d, row), { icon: 'write' }),
       notes.map((n) => h('div', {}, quiet(join(n.changed_by, showDate(when(n)), n.pending && 'Waiting to sync')), h('p', { class: 'rg-text' }, n.message), replyInfo(d, row, n)))),
     group('Photos and documents', !row.archived && button('Attach a file', () => attachment(d, row), { icon: 'camera' }), files(d, attached))));
 }

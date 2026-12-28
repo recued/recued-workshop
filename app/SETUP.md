@@ -245,8 +245,17 @@ Local staff access still works.
 | Queue Desk | `https://myshop.recued.net/staff/queue/` | Recued’s own queue form |
 
 Customer pages are optional. Existing customer links keep their addresses.
-Remote staff need a connection to open the app. Customer Desk service workers can
+Pair the phone online and bookmark the staff page with its final slash. On a supported device,
+that browser can reopen the page offline for up to 24 hours after it last verified access.
+Only work already saved on the device is available. Customer Desk service workers can
 [keep their jobs offline](../industries/customer-desk/README.md#work-without-a-connection) before leaving coverage.
+The device needs a connection to learn about access changes. A phone offline at the time of
+removal may still display its saved copy until it reconnects or the copy expires.
+
+Staff forms save drafts on the device. A browser that supports background sync can send
+submitted work such as checklist changes, attached pictures and field visits after a page closes.
+Reopen the same staff page with a connection to check for anything waiting. Keep original files
+until delivery finishes. A storage warning means the browser may lose work if it needs space.
 Setup stays on the private side.
 Only use a Workshop build you trust on the same address as Recued.
 

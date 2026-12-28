@@ -14,14 +14,22 @@ import { factsOf, firstValues, notYet } from './page.js';
 const make = (ctx, thing = null, anew = undefined) => {
   const { app, say, layout, layoutId, screen } = ctx, tool = ctx.tool(screen.runs), key = ['form', layoutId, screen.id, ...(thing ? [thing.id] : [])].join('|');
   const groups = screen.groups ?? [{ name: '', fields: undefined }], of = typeof screen.pictures === 'string' ? screen.pictures : '', paper = isPaper(layout, { of });
-  let tap = newTap(), typing = 0, opened = false;
-  const fields = makeFields({ ...ctx, tool, names: screen.groups ? groups.flatMap((group) => group.fields) : undefined, ...(thing ? { values: firstValues(thing), called: factsOf(thing) } : {}), onchange: () => { clearTimeout(typing); typing = setTimeout(keep, 250); } });
+  let tap = newTap(), writing = 0, opened = false;
+  const status = h('p', { class: 'help', role: 'status', hidden: true });
+  const fields = makeFields({ ...ctx, tool, names: screen.groups ? groups.flatMap((group) => group.fields) : undefined, ...(thing ? { values: firstValues(thing), called: factsOf(thing) } : {}), onchange: () => { if (opened) keep(); } });
   const pictures = h('div', {}), empty = fields.typed(), again = fields.names.filter((name) => !(screen.keeps ?? []).includes(name));
   const mine = () => app.waiting.pictures.filter((p) => p.form === tap);
   /** Only what the person changed, so the rest is as new as the thing. `always`: pictures are about to be taken, and they go by this tap. */
   const keep = ({ always = false } = {}) => {
-    clearTimeout(typing); const typed = fields.changed(), nothing = !always && mine().length === 0 && Object.keys(typed).length === 0;
-    void (nothing ? app.store.remove('kept', key) : app.store.put('kept', { tap, typed }, key)).catch(() => undefined);
+    if (!opened || !app.me) return;
+    const seq = ++writing, typed = fields.changed(), nothing = !always && mine().length === 0 && Object.keys(typed).length === 0;
+    const show = (ok) => {
+      if (writing !== seq) return;
+      status.hidden = nothing && ok;
+      status.textContent = say(ok && app.store.lasting ? 'draft_saved' : 'draft_failed');
+    };
+    status.hidden = true;
+    void (nothing ? app.store.remove('kept', key) : app.store.put('kept', { tap, typed }, key)).then(() => show(true), () => show(false));
   };
   /** Nothing was typed here since the last one went out. What the layout keeps for the next one does not count. */
   const untouched = () => { const typed = fields.changed(); return mine().length === 0 && again.every((name) => !Object.hasOwn(typed, name)); };
@@ -58,7 +66,7 @@ const make = (ctx, thing = null, anew = undefined) => {
   const typed = groups.map((one) => group(one.name, fields.el(one.fields)));
   const el = h('form', { class: 'form', novalidate: true, inert: true, onsubmit: (event) => { event.preventDefault(); save.click(); } },
     !thing && referenceButton(ctx, fields, () => { keep(); update(); }),
-    thing && h('h2', { class: 'thing-title' }, screen.name), paper ? [camera, typed] : [typed, camera], h('div', { class: 'form-end' }, save));
+    thing && h('h2', { class: 'thing-title' }, screen.name), paper ? [camera, typed] : [typed, camera], status, h('div', { class: 'form-end' }, save));
   const hidden = () => { if (document.hidden) keep(); };
   document.addEventListener('visibilitychange', hidden);
   void app.store.get('kept', key).then((kept) => { if (kept) { tap = kept.tap; fields.put(kept.typed); visible.checked = mine().every((one) => one.shown !== false); } }).catch(() => undefined).finally(() => { opened = true; el.inert = false; update(); });

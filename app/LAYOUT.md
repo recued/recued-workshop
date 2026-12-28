@@ -223,6 +223,10 @@ as the reference layout. The register uses its own data contract and expects the
   and `history` for the team log. The export route reads the office screen again with the caller’s key.
 - Field reads return only the caller's jobs, their saved views, the shared field settings and their ID.
   `opensJob` checks assignment before returning the contact details for a job.
+  An opted-in phone keeps draft notes and reports by layout, staff key, job and customer.
+  Only explicit submissions enter the outbox. Delivery rechecks the current assignment and
+  uses the original tap ID, occurrence time and job revision. Background delivery and the
+  open app share a lock for each register. A draft signature requires fresh acceptance.
 - Both views use `progress` to save a visit stage and a dated note together. They also use `saves`, `notes`,
   `attach` and `download`. Use a separate permission check for each view.
   The file handler checks the download recipe for every original and thumbnail. Field recipes check the caller
@@ -323,6 +327,12 @@ Values in braces are put in by the app, so keep them. `{thing}`, `{things}`, `{c
   "offline": "No connection to the shop’s computer. Points and pictures are kept on this phone and sent later.",
   "board_off": "The board cannot be read. Tell the owner to look at the app’s own key.",
   "to_send": "{count} still to send",
+  "storage_unavailable": "This device cannot keep work after closing. Stay connected and save before leaving.",
+  "storage_low": "Storage is running low. Send waiting work and free up space before adding files.",
+  "storage_temporary": "This browser may remove saved work. Sync soon and keep the original files.",
+  "storage_protected": "Browser storage protection is on. Clearing site data can still erase work.",
+  "draft_saved": "Saved on phone · Draft",
+  "draft_failed": "Draft could not be saved. Keep this page open.",
   "asked": "Waiting for the owner: {what}",
   "asked_first": "The owner is asked the first time you do this. You can go on working.",
   "problem_off": "This is not turned on for you. Ask the owner.",

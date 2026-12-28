@@ -14,14 +14,16 @@ const text = (page, name) => page.getByText(name, { exact: typeof name === 'stri
 it('serves one visit through Reception, sends work back from an offline phone and withdraws the customer report', { timeout: 200_000 }, async () => {
   const people = { Office: kit.jobs[0].recipes, Field: kit.jobs[2].recipes, Board: kit.keys.screens, Page: kit.keys.customers };
   const shop = await startShop({ packs: ['shop-app', kit.pack.slug], people });
-  const desk = makeDevice({ size: 'desk' }), phone = makeDevice(), guest = makeDevice({ engine: 'webkit' });
+  // Full Chromium supports scheduling background deliveries. The headless shell disables them.
+  const options = { channel: 'chromium' };
+  const desk = makeDevice({ size: 'desk' }), phone = makeDevice({ more: options }), guest = makeDevice({ engine: 'webkit' });
   try {
     const { floor } = shop;
     for (const name of Object.keys(people)) await floor.allowAhead(name);
     shop.config.people = ['Office', 'Field'].map((name, i) => ({ name, job: i ? 'field' : 'manager', contract_id: floor.people[name].contract_id }));
     shop.config.startPlan = { preset: 'service' };
     const page = await signIn(desk, shop.staff, floor.people.Office.key, { name: 'Office' });
-    const worker = await signIn(phone, shop.staff, floor.people.Field.key, { name: 'Field' });
+    let worker = await signIn(phone, shop.staff, floor.people.Field.key, { name: 'Field' });
     await click(page, 'Add contact');
     await label(page, 'Display name').fill('Private client');
     await label(page, 'Mobile').fill('555 0141');
@@ -78,7 +80,7 @@ it('serves one visit through Reception, sends work back from an offline phone an
     await click(worker, 'More');
     await click(dialog(worker), 'Offline work');
     await click(dialog(worker), 'Keep my jobs offline');
-    await text(worker, /Offline work · Up to date/).waitFor();
+    await text(worker, /Offline work · Synced with office/).waitFor();
     await click(worker, 'My jobs');
     await text(worker, 'Staff-only title').click();
     await text(worker, 'Private client').waitFor();
@@ -88,11 +90,18 @@ it('serves one visit through Reception, sends work back from an offline phone an
     await text(worker, /1 waiting to sync/).waitFor();
     await click(worker, 'Add work note');
     await label(worker, 'Work note').fill('Internal offline note');
+    await text(dialog(worker), 'Saved on phone · Draft').waitFor();
+    await click(dialog(worker), 'Close');
+    await click(worker, 'My jobs');
+    await click(worker, 'More');
+    await click(dialog(worker), 'Offline work');
+    await click(dialog(worker), 'Staff-only title');
+    await text(dialog(worker), 'Draft restored from this phone.').waitFor();
+    await worker.reload();
+    assert.equal(await label(worker, 'Work note').inputValue(), 'Internal offline note');
     await click(worker, 'Save note');
     await text(worker, /2 waiting to sync/).waitFor();
     await worker.reload();
-    await click(worker, 'My jobs');
-    await text(worker, 'Staff-only title').click();
     await text(worker, 'Internal offline note').waitFor();
     await click(worker, 'Attach a file');
     await label(worker, 'Photo or PDF').setInputFiles({ ...image, name: 'onsite.jpg' });
@@ -109,12 +118,41 @@ it('serves one visit through Reception, sends work back from an offline phone an
     await worker.mouse.down();
     await worker.mouse.move(box.x + 52, box.y + 38, { steps: 6 });
     await worker.mouse.up();
+    await text(dialog(worker), 'Saved on phone · Draft').waitFor();
+    await fits(worker, 'phone signing');
+    // Terminate the browser without allowing the page to flush a draft on exit.
+    options.offline = true;
+    await phone.kill();
+    worker = await phone.open(shop.staff);
+    assert.equal(await label(worker, 'Work completed').inputValue(), 'Cleaned the heat exchanger');
+    assert.equal(await label(worker, 'Customer name').inputValue(), 'Jo');
+    assert.equal(await worker.getByLabel(/I accept the completed work/).isChecked(), false);
+    await worker.getByLabel(/I accept the completed work/).check();
     await click(worker, 'Save and complete');
     await text(worker, /4 waiting to sync/).waitFor();
     assert.equal(await text(page, 'Cleaned the heat exchanger').count(), 0);
+    // Leave no Workshop page running when coverage returns.
+    await worker.waitForFunction(async () => (await (await navigator.serviceWorker.ready).sync.getTags()).includes('workshop-send'));
+    const blank = await phone.context.newPage();
+    const browser = await phone.context.newCDPSession(blank);
+    const ready = Promise.withResolvers();
+    browser.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => {
+      for (const reg of registrations) if (reg.scopeURL === shop.staff + '/') ready.resolve(reg.registrationId);
+    });
+    await browser.send('ServiceWorker.enable');
+    const registrationId = await Promise.race([ready.promise, new Promise((_, fail) =>
+      setTimeout(() => fail(new Error('No staff worker registration')), 8000).unref())]);
+    await worker.close();
     await phone.context.setOffline(false);
+    // Drive Chromium's sync event now instead of waiting for its discretionary retry interval.
+    await browser.send('ServiceWorker.dispatchSyncEvent', {
+      origin: shop.staff, registrationId, tag: 'workshop-send', lastChance: false,
+    });
     await text(page, 'Cleaned the heat exchanger').waitFor();
-    await text(worker, /Offline work · Up to date/).waitFor();
+    worker = await phone.context.newPage();
+    phone.page = worker;
+    await worker.goto(shop.staff);
+    await text(worker, /Offline work · Synced with office/).waitFor();
     assert.equal(await text(page, 'Internal offline note').count(), 1);
     await page.getByRole('link', { name: /onsite.jpg/ }).waitFor();
 
@@ -145,7 +183,7 @@ it('serves one visit through Reception, sends work back from an offline phone an
     assert.equal((await (await customer.request.get(url + '/open')).json()).ok, false);
     assert.deepEqual([...phone.problems, ...guest.problems, ...desk.problems], []);
   } catch (error) {
-    for (const device of [desk, phone, guest]) if (device.page)
+    for (const device of [desk, phone, guest]) if (device.page && !device.page.isClosed())
       console.error(device.problems, (await device.page.textContent('body')).slice(-800));
     throw error;
   } finally {

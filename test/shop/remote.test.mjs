@@ -1,7 +1,7 @@
 /** Use the actual Recued HTTPS route with a disposable local certificate, a
  * Workshop install and two browsers. No public DNS, router or live account. */
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes, X509Certificate } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { createRequire } from 'node:module';
@@ -61,7 +61,10 @@ it('pairs a named employee’s phones, uses the same staff app after restart and
     Object.assign(at.settings.current, { board_key: BOARD, staff_listen: { host: '127.0.0.1', port: 0 }, customer_listen: { host: '127.0.0.1', port: 0 } });
     app = await launch();
     const privateAddress = at.settings.current.staff_url;
-    browser = await chromium.launch({ args: ['--no-proxy-server', '--host-resolver-rules=MAP ' + host + ' 127.0.0.1'] });
+    // The browser process fetches the worker outside the page's TLS context.
+    const spki = new X509Certificate(cert.cert).publicKey.export({ type: 'spki', format: 'der' });
+    const local = createHash('sha256').update(spki).digest('base64');
+    browser = await chromium.launch({ args: ['--ignore-certificate-errors-spki-list=' + local, '--no-proxy-server', '--host-resolver-rules=MAP ' + host + ' 127.0.0.1'] });
     const open = async (width) => {
       const page = await browser.newPage({ ignoreHTTPSErrors: true, viewport: { width, height: 900 } });
       page.on('pageerror', (error) => errors.push(error.message));
@@ -100,7 +103,21 @@ it('pairs a named employee’s phones, uses the same staff app after restart and
     };
     const link = await issue('Make a remote code');
     await phone.goto(link);
-    await phone.waitForFunction(() => globalThis.shopApp?.me?.layouts?.length > 0);
+    await phone.waitForFunction(() => globalThis.shopApp?.offlineReady && navigator.serviceWorker.controller);
+    assert.equal(await phone.evaluate(async () => (await navigator.serviceWorker.ready).scope), base);
+    const cached = await phone.evaluate(async () => {
+      const cache = await caches.open((await caches.keys()).find((key) => key.startsWith('workshop:')));
+      return (await cache.keys()).map((req) => req.url);
+    });
+    assert.ok(cached.includes(base + 'index.html'));
+    assert.ok(cached.every((url) => url.startsWith(base) && !/api\/|\?|setup|\/p\//.test(url.slice(base.length))));
+    await phone.context().setOffline(true);
+    await phone.reload();
+    await phone.waitForFunction(() => globalThis.shopApp?.me && !shopApp.online);
+    await phone.context().setOffline(false);
+    await phone.reload();
+    await phone.waitForFunction(() => globalThis.shopApp?.online && shopApp.me);
+    assert.equal(await phone.evaluate(async (url) => (await fetch(url)).status, link.split('#')[0]), 404);
     assert.equal((await second.goto(link)).status(), 404, 'one phone only');
     assert.equal((await phone.evaluate(() => fetch('./api/setup').then((r) => r.status))), 404);
     assert.equal((await phone.evaluate(() => fetch('./recued').then((r) => r.status))), 404);
@@ -128,6 +145,9 @@ it('pairs a named employee’s phones, uses the same staff app after restart and
     await press('Remove');
     await owner.getByText(/On · 1 paired/).waitFor();
     assert.equal((await phone.goto(base)).status(), 404);
+    await phone.context().setOffline(true);
+    await assert.rejects(phone.goto(base), /ERR_FAILED|ERR_INTERNET_DISCONNECTED/);
+    await phone.context().setOffline(false);
     assert.equal((await second.goto(base)).status(), 200);
     await press('Turn off remote access');
     await owner.getByRole('dialog').getByRole('button', { name: 'Turn off', exact: true }).click();

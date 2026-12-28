@@ -38,13 +38,24 @@ export const makeStaff = ({ toolsFor, shop, door, pictures, scans, matches, secr
   };
 
   /** The person behind the cookie, or the answer that nobody is. */
-  const whoIs = async (req, res, options) => {
+  const identify = async (req, res, options) => {
     if (req.workshopStaff) return req.workshopStaff;
     const session = secrets.unseal(cookieOf(req, 'shop') ?? '');
     if (session === null || typeof session.key !== 'string') { signedOut(res, true); return null; }
     const read = await shop.who(session.key, options);
     if (!read.ok) { if (read.why === 'out') signedOut(res); else json(res, 200, { ok: false, why: read.why }); return null; }
     return { ...session, person: read.person };
+  };
+  // A browser may have paired again between waking its worker and sending
+  // a piece of work. Only the original person's session can deliver it.
+  const whoIs = async (req, res, options) => {
+    const me = await identify(req, res, options);
+    const screen = req.headers['x-screen'];
+    if (me && typeof screen === 'string' && screen.startsWith('sync-') && screen !== 'sync-' + me.person.id.slice(0, 16)) {
+      json(res, 409, { ok: false, why: 'out' });
+      return null;
+    }
+    return me;
   };
   const layoutOf = (person, id) => { const one = shop.layoutsFor(person).find((l) => l.id === id); if (one === undefined) throw new Refused(404, { why: 'layout' }); return one.layout; };
   const run = async (person, recipe, args, rank = TAP) => {

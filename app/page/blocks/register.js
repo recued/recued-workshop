@@ -1,6 +1,7 @@
 /** A staff register. Every request runs under the current person's key.
  * Changes from another screen only trigger a read. They never supply row data. */
 import { fieldPhone } from './register-offline.js';
+import { registerKey } from './field-sync.js';
 import { useZone, zone } from './register-clock.js';
 import { attention, changes, terms, touch } from './register-work.js';
 import { bulk, chooseZone, duplicates, vocabulary } from './register-tools.js';
@@ -9,7 +10,7 @@ import { button, group, h, note, sheet } from '../ui.js';
 import { day, finished, join, overdue, prepare, record, selectRows, showDate, valuesOf } from './register-model.js';
 import { choose, edit, filter, line, newRecord, saveView, settings } from './register-editor.js';
 import { importRows, fieldImport, importHistory, exportSheet } from './register-import.js';
-import { profile, quiet, results, today, work } from './register-views.js';
+import { profile, quiet, results, resumeField, today, work } from './register-views.js';
 
 const primary = {
   personal: ['Today', 'Contacts', 'Activity', 'Calendar'],
@@ -75,7 +76,7 @@ function team(d) {
 export function register(ctx) {
   const { app, screen } = ctx, field = screen.view === 'field';
   const el = h('div', { class: 'rg' }, quiet('Opening your work…'));
-  const prefix = `register/${ctx.layoutId}/${app.me.id}/`;
+  const prefix = registerKey(ctx.layoutId, app.me.id);
   const tabs = field ? [...primary.field, 'Follow-ups', 'Needs attention', 'What changed'] : [...all, ...screen.history ? ['Team history'] : []];
   let stopped = false, changed, busy = false, pending = false, version = 0, last = '', timer;
   const previous = [];
@@ -124,6 +125,8 @@ export function register(ctx) {
   };
   d.go = (next, back = false) => {
     if (!d.tabs.includes(next.tab)) return;
+    d.restore = null;
+    phone?.remember(next.id);
     if (!back && next.id) previous.push(d.page);
     else if (!back) previous.length = 0;
     const filters = ['Dispatch', 'Map', 'Follow-ups'].includes(next.tab) ? { state: 'active' } : { reverse: next.tab === 'Activity' };
@@ -135,6 +138,10 @@ export function register(ctx) {
   };
   d.open = (id, contact = false) => {
     if (d.page.id !== id) d.go({ ...d.page, id, contact });
+  };
+  if (phone) phone.openDraft = ({ id, kind }) => {
+    d.go({ tab: 'My jobs', id });
+    d.restore = { id, editor: kind };
   };
   const resume = () => {
     const draft = d.draft, row = (draft.kind === 'contact' ? d.db.clients : d.db.entries).get(draft.id);
@@ -199,7 +206,7 @@ export function register(ctx) {
     if (round !== version || stopped) return;
     // Only redraw an unchanged register when the day rolls over or another callback becomes overdue.
     const now = Date.now();
-    const snapshot = JSON.stringify([data, opened, history, phone?.on, phone?.cached, phone?.tasks.map((t) => [t.args.tap, t.problem]), day(now), data.items.filter((row) => overdue(row, now)).length]);
+    const snapshot = JSON.stringify([data, opened, history, phone?.on, phone?.cached, phone?.unfinished, phone?.drafts, phone?.tasks.map((t) => [t.args.tap, t.problem]), day(now), data.items.filter((row) => overdue(row, now)).length]);
     if (last === snapshot && !pending) return;
     pending = false; last = snapshot; d.stale = false;
     d.db = prepare(data);
@@ -210,12 +217,22 @@ export function register(ctx) {
     if (!ctx.preview && app.store.lasting && !document.hidden) void store('seen', latest || 1);
     d.opened = opened ?? false; d.history = history;
     render();
+    if (d.restore && d.restore.id === id && opened) {
+      const { editor } = d.restore;
+      d.restore = null;
+      resumeField(d, record(opened.item), opened, editor);
+    }
   };
   d.load = () => { pending = true; return load(); };
   d.refresh = () => { clearTimeout(changed); changed = setTimeout(load, 180); };
   const visible = () => { if (!document.hidden) d.refresh(); };
   const start = async () => {
     [d.draft, d.pin, d.since] = await Promise.all([field ? null : stored('draft'), stored('pin'), stored('seen')]);
+    d.restore = await phone?.restore().catch(() => null);
+    if (d.restore?.id) {
+      previous.push(d.page);
+      d.page = { tab: 'My jobs', id: d.restore.id, filters: {} };
+    }
     if (stopped) return;
     if (ctx.preview) { el.inert = true; await load(); return; }
     document.addEventListener('visibilitychange', visible);
