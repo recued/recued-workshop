@@ -1,3 +1,4 @@
+import { operations } from './operations.mjs';
 const common = ['set-up-shop-phone', 'list-photo-events', 'see-event-coverage', 'mark-photo-needed'];
 const camera = [...common, 'add-event-photo'];
 const review = [...common, 'review-event-photo', 'dismiss-event-match'];
@@ -14,6 +15,7 @@ const adapter = {
 };
 
 export default {
+  operations,
   pathWord: 'photos',
   name: 'Event Photos', pack: 'event-photos',
   guide: { directory: { recipes: library, entity: 'profile' }, scan: 'scan-event-photos', mail: 'email-event-photos', mailbox: 'event-photo-mailbox' },

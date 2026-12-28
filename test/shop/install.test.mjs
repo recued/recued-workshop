@@ -57,6 +57,14 @@ const importOne = async (on, label, csv) => {
   await dialog.getByRole('button', { name: 'Done' }).click();
   await on.locator('dialog').waitFor({ state: 'detached' });
 };
+const undoOne = async (on, name) => {
+  await on.getByRole('button', { name: 'Import history', exact: true }).click();
+  on.once('dialog', (d) => d.accept());
+  await on.getByRole('button', { name: 'Undo ' + name, exact: true }).first().click();
+  await says(on, 'Undone', 'dialog', 10_000);
+  await on.locator('dialog header button').click();
+  await on.locator('dialog').waitFor({ state: 'detached' });
+};
 const codeNow = (on = page) => codeOn(on);
 /** A person's screens say who is signed in, or ask for a name when nobody has given one. */
 const scan = async (device, link) => { const on = await device.open(link); await on.waitForSelector('#your-name, .pane'); return on; };
@@ -89,7 +97,15 @@ it('⛔ the owner’s phone is in by its code, and receives a car while nothing 
   await own.getByRole('button', { name: 'Import customers & vehicles' }).click();
   await own.locator('dialog input[type=file]').setInputFiles({ name: 'customers.csv', mimeType: 'text/csv',
     buffer: Buffer.from('Customer,Phone,Plate,Car\nLola Ruiz,+34 600 111 222,1234 ONE,Seat Ibiza') });
-  await own.locator('dialog .sheet-rows button').click();
+  await own.getByRole('button', { name: 'Keep list on this device' }).click();
+  await own.getByRole('button', { name: 'Forget saved list' }).waitFor();
+  await own.locator('dialog input[type=file]').setInputFiles({ name: 'new.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('Customer,Phone,Plate,Car\nAnother customer,012345,OTHER,Van') });
+  own.once('dialog', (dialog) => dialog.accept());
+  await own.getByRole('button', { name: 'Replace saved list on this device' }).click();
+  own.once('dialog', (dialog) => dialog.accept());
+  await own.getByRole('button', { name: 'Undo last import' }).click();
+  await own.locator('dialog .sheet-rows button', { hasText: 'Lola Ruiz' }).click();
   await own.locator('dialog').waitFor({ state: 'detached' });
   assert.equal(await own.inputValue('#field-customer_name'), 'Lola Ruiz');
   assert.equal(await own.inputValue('#field-plate'), '1234 ONE');
@@ -113,6 +129,10 @@ it('checks the preloaded booking settings and saves only the selected service th
   const { records } = await floor.owner('records.search', { owner: { publisher: 'recued-workshop', pack_slug: 'auto-repair' }, entity: 'service', limit: 100 });
   assert.equal(Number(records.find((one) => one.name === 'Pad inspection')?.price), 45.5);
   assert.ok(!records.some((one) => one.name === 'Unselected'));
+  await importOne(page, 'Import service prices', 'Service,Price\nPad inspection,55');
+  await undoOne(page, 'Pad inspection');
+  const restored = await floor.owner('records.search', { owner: { publisher: 'recued-workshop', pack_slug: 'auto-repair' }, entity: 'service', limit: 100 });
+  assert.equal(Number(restored.records.find((one) => one.name === 'Pad inspection')?.price), 45.5);
 });
 
 it('⛔ somebody added by name is in without typing it, sees their own job, and is out the moment they are turned off', async () => {
@@ -226,6 +246,10 @@ it('another industry goes on the same Recued, with its first line and counter, a
     await importOne(on, 'Import counters', 'Name\nCounter 2');
     await on.getByRole('button', { name: 'Check my setup' }).click();
     await says(on, '3 of 4 settings ready', '#business-setup', 10_000);
+    await importOne(on, 'Import counters', 'Name\nCounter 3');
+    await undoOne(on, 'Counter 3');
+    const checked = await floor.owner('records.search', { owner: { publisher: 'recued-core', pack_slug: 'queue-desk' }, entity: 'counter', limit: 100 });
+    assert.ok(!checked.records.some((row) => row.name === 'Counter 3'));
     // A name in letters that an id cannot have.
     const lines = await fold('Add a line', on); await on.fill('#ask-0-name', '取件'); await on.fill('#ask-0-code', 'B'); await lines.locator('text=Save').click(); await says(on, 'Saved');
     const give = await scan(hers, await codeNow(on)); await give.fill('#your-name', 'Cruz'); await give.click('text=Start'); await give.waitForSelector('.pane'); await give.locator('.tabs a', { hasText: 'Give a number' }).click(); await give.waitForFunction(() => document.querySelector('.form-pane #field-queue')?.options.length > 2);

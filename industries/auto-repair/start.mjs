@@ -28,7 +28,7 @@ export const intro = {
     { id: 'online', name: 'Online bookings', help: 'Let drivers choose a time and open a private quotation link.' },
   ],
   options: [{ id: 'mail', name: 'Send quotations by email' }],
-  sheets: [{ id: 'prices', name: 'Service prices', columns: ['Service', 'Price'], example: ['Brake inspection', '45.00'], help: 'Set your rates first. An exact service name updates its price. New names add bookable services.' }],
+  sheets: [{ id: 'prices', name: 'Service prices', undo: 'A new service will be turned off. For an updated price the previous price will be restored.', columns: ['Service', 'Price'], example: ['Brake inspection', '45.00'], help: 'Set your rates first. An exact service name updates its price. New names add bookable services.' }],
   reference: 'On Book a car in or Receive a car, use “Import customers & vehicles” to fill in details from a spreadsheet.',
 };
 
@@ -65,6 +65,10 @@ export const start = {
       plan.options.includes('mail') && ['Email permission', extras.includes('email-quotation') && await can('email-quotation', 'front-desk'), 'Review email access before turning it on.', 'email-quotation'],
     ];
   },
+  async undoImport({ receipt, run }) {
+    await run('save-booking-service', { service: receipt.id, name: receipt.name,
+      ...(receipt.added ? { off: true } : receipt.price === '' ? { clear: ['price'] } : { price: Number(receipt.price) }) });
+  },
   async prepare({ all, one, normal }) {
     const rates = await one(ratesOf);
     const services = await all({ entity: 'service' });
@@ -80,6 +84,7 @@ export const start = {
       const before = found ? `Update from ${found.price || 'no price'}` : 'Add';
       return { keys, label: `${before} → ${rates.currency} ${price.toFixed(2)}${found?.price_from ? ' (starting price)' : ''}`,
         version: [found?._record?.revision, rates._record?.revision], recipe: 'save-booking-service',
+        receipt: { entity: 'service', id: found?.id, name: found?.name ?? name, price: found?.price ?? '', expectedPrice: price, added: !found },
         values: { name: found?.name ?? name, price, ...(found && { service: found.id }) } };
     };
   },

@@ -1,6 +1,7 @@
 /** Organiser-only, online views. The browser keeps a batch only while its
  *  sheet is open. Storing a reference and using it for an event are two choices. */
 import { h, icon, note, sheet, working } from '../ui.js';
+import { collection } from './collection.js';
 import { newTap } from '../fields.js';
 import { action, agree, check, field, help, row } from './library-ui.js';
 import { staffDirectory } from './directory.js';
@@ -46,6 +47,15 @@ export const openLibrary = async ({ ctx, event, deliveryTab, active, directory =
   const person = (p, message) => h('span', { class: 'library-person' }, avatar(p),
     h('span', {}, h('strong', {}, p.name || 'Missing name'), help(details(p)), message && h('small', { class: p.error ? 'library-error' : '' }, message)));
   let library = [];
+  // A receipt keeps only opaque record IDs on this device. Resolve the person
+  // from a fresh authorised library before offering a reversal.
+  const key = ['library-imports', layoutId, app.me.id, event?.id || ''];
+  const receipts = () => app.store.get('kept', key).then((r) => r || []).catch(() => []);
+  const remember = async (result, kind, batch) => {
+    if (!result?.id || directory || app.me?.id !== key[2]) return;
+    await app.store.update('kept', key, (entries = []) => [{ id: result.id, kind, batch }, ...entries].slice(0, 500))
+      .catch(() => note('Saved, but this device could not keep the receipt.', 'danger'));
+  };
   const back = () => action(directory ? 'Back to directory' : 'Back to library', () => home(), 'quiet', { icon: 'back' });
   // Take a new snapshot at each step. Search never silently adds people.
   const picker = (rows, { label, selected = false, choose, edit, message, allow = () => true, permission }) => {
@@ -114,15 +124,33 @@ export const openLibrary = async ({ ctx, event, deliveryTab, active, directory =
       agree('Everyone selected agreed to matching and sharing for this event.', yes),
       action('Confirm check-in', async () => {
         if (!yes.reportValidity()) return;
-        const { n, issue } = await process(people, 'Checking in', (p) => request('enrol', { id: p.id, seen: p.seen, consent: true }));
+        const batch = Date.now();
+        const { n, issue } = await process(people, 'Checking in', async (p) => {
+          await remember(await request('enrol', { id: p.id, seen: p.seen, consent: true }), 'joined', batch);
+        });
+        // Recued revisions need not start at one. Seal the successful IDs
+        // with their first confirmed event revisions. A partial batch with
+        // no confirmation remains visible for manual review only.
+        if (here() && n && deliveryTab.contacts) {
+          const got = await ctx.look(deliveryTab.from, { album: event.id });
+          if (got && here()) {
+            const versions = new Map(got.people.filter((guest) => !guest.notice && !guest.release &&
+              people.some((p) => p.guest === guest.id && p.name === guest.name && (p.email || '') === (guest.email || '')))
+              .map((guest) => [guest.id, guest.seen]));
+            await app.store.update('kept', key, (entries = []) => entries.map((e) =>
+              e.batch === batch && e.kind === 'joined' ? { ...e, revision: versions.get(e.id) } : e)).catch(() => {});
+          }
+        }
         if (here()) await finish(n, people.length, 'checked in', issue);
       }, 'main'));
   };
   const save = async (rows) => {
+    const batch = Date.now();
     const { n, issue } = await process(rows, 'Saving profiles', async (p) => {
       const photo = await photoOf(p.file);
       if (!photo || !here()) throw new Error('Choose the photo again.');
-      await request(p.id ? 'replace' : 'add', { id: p.id, seen: p.seen, code: p.code, email: p.email, name: p.name, photo, digest: p.digest, consent: true });
+      const result = await request(p.id ? 'replace' : 'add', { id: p.id, seen: p.seen, code: p.code, email: p.email, name: p.name, photo, digest: p.digest, consent: true });
+      await remember(result, p.id ? 'replaced' : 'created', batch);
     });
     if (here()) await finish(n, rows.length, 'saved to the library', issue);
   };
@@ -200,6 +228,35 @@ export const openLibrary = async ({ ctx, event, deliveryTab, active, directory =
         preview([p]);
       }, 'main'));
   };
+  const history = async () => {
+    const entries = await receipts();
+    const list = await request('list');
+    const got = await ctx.look(deliveryTab.from, { album: event.id });
+    if (!got || !here()) return;
+    const { people } = collection(got);
+    const rows = entries.map(({ id, kind, batch, revision }) => {
+      const joined = kind === 'joined';
+      const p = list.profiles.find((v) => (joined ? v.guest : v.id) === id);
+      const guest = joined && people.find((v) => v.id === id);
+      const withdraw = deliveryTab.contacts && Number.isSafeInteger(revision) && guest?.seen === revision && !guest.approved.length && p?.state === 'joined';
+      const retire = screen.retiresProfile && kind === 'created' && p && !p.state && !p.since;
+      return h('div', {}, help(new Date(batch).toLocaleString() + ' · ' + (joined ? 'Event check-in' : kind === 'created' ? 'New profile' : 'Replaced headshot')),
+        row(p ? person(p) : help('No longer available'),
+          withdraw && action('Undo check-in', async () => {
+            if (!confirm('Withdraw ' + p.name + ' from this event? Their event reference and link will close. The reusable profile stays.')) return;
+            const latest = await ctx.look(deliveryTab.from, { album: event.id });
+            const live = latest && collection(latest).roster.get(id);
+            if (!live || live.seen !== revision || live.approved.length) throw new Error('Check-in changed. Review it in the library.');
+            const result = await ctx.tap({ recipe: deliveryTab.contacts, what: 'Withdraw person',
+              args: { id, album: event.id, seen: guest.seen, tap: newTap(), email: '', withdraw: true } });
+            if (result.done) await home('Withdrawn from this event.');
+          }),
+          retire && action('Review removal', () => manage(p, list.check)),
+          p && !retire && !withdraw && help('Review current details in the library.')));
+    });
+    show(back(), h('h3', {}, 'Import history'), help('Last 500 saves on this device for this event. Only unchanged check-ins without approved photos can be undone here. Removed headshots cannot be restored.'),
+      rows.length ? rows : help('No saved imports on this device.'));
+  };
   const manage = (p, enabled) => {
     release();
     const withdraw = async () => {
@@ -254,6 +311,7 @@ export const openLibrary = async ({ ctx, event, deliveryTab, active, directory =
         option('One profile', 'Add a headshot', 'plus', () => individual())),
       h('div', {}, h('h3', {}, `${event.title} · ${library.length} in library`),
         help(!open ? 'Check-in has closed. You can still manage library profiles.' : library.length ? 'Select guests to check in. People who joined another way may already be on the event list.' : 'Import your first profile to get started.')),
+      action('Import history', history, 'quiet'),
       library.length && picker(library, { label: 'Check in selected', choose: canJoin && enrol, allow: (p) => canJoin && !!p.photo, message: status, edit: (p) => manage(p, enabled) }));
   };
   const closed = sheet(title, () => root, { wide: true });

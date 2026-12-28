@@ -36,6 +36,16 @@ it('a manager practices, enables and reviews internal work across phone restarts
     await label(page, 'Display name').fill('Sam Lee');
     await click(page, 'Save contact');
     await click(page, 'More');
+    await click(dialog(page), 'Shift desk');
+    await click(dialog(page), 'Handover');
+    await label(dialog(page), 'Note for next shift').fill('Check new contacts');
+    await click(dialog(page), 'Leave handover');
+    await dialog(page).getByRole('button', { name: 'Mark done' }).waitFor();
+    const handover = await post(worker, '/api/operations', { layout: kit.layout, source: 'office', action: 'list' });
+    assert.equal(handover.notes[0].note, 'Check new contacts');
+    assert.equal(handover.manager, false);
+    await page.keyboard.press('Escape');
+    await click(page, 'More');
     await click(dialog(page), 'Automations');
     await click(dialog(page), 'Welcome a new contact');
     const edit = dialog(page);

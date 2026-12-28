@@ -114,3 +114,39 @@ it('filters the current board, excluding collected work from overdue jobs and ca
   const numbers = [{ stage: 'called', since: 1 }, { stage: 'waiting', since: 4 }, { stage: 'waiting', since: 3 }, { stage: 'skipped', since: 2 }];
   assert.deepEqual(desk.staffTools.summary.items.map((item) => attention(numbers, item)), [[numbers[1], numbers[2]], [numbers[2]], [numbers[3]]]);
 });
+
+it('only reverses an unchanged unlinked staff import, and keeps a later edit and any attached access intact', async (t) => {
+  const { page, review, save, at } = await installed(t, desk);
+  const add = async (name) => {
+    const cells = ['001', name, 'Counter'], [row] = await review('team', [cells]);
+    assert.equal((await save('team', cells, row)).ok, true);
+    return (await page.ask('/start-imports', {})).imports[0].key;
+  };
+  const undo = (key) => page.ask('/start-undo', { key, confirmed: true });
+  const first = await add('Kim'), second = await add('Kim Lee');
+  assert.equal((await undo(first)).ok, false);
+  assert.equal((await undo(second)).ok, true);
+  assert.equal((await undo(second)).ok, false);
+  assert.equal((await page.ask('')).team[0].name, 'Kim');
+  const third = await add('Lee');
+  const { code, revision } = (await page.ask('')).team[0];
+  assert.equal((await page.ask('/person', { name: 'Lee', job: 'counter', member: { code, revision } })).ok, true);
+  assert.equal((await undo(third)).ok, false);
+  assert.ok(at.owner.named('Lee'));
+});
+
+it('issues separate owner access for internal alerts and unattended imports with no approval or delivery grants', async (t) => {
+  const kit = kits.find((k) => k.id === 'event-photos');
+  const { at, page } = await installed(t, kit);
+  const allow = (on, importing) => page.ask('/automation', { on, importing });
+  assert.ok((await allow(true, false)).ok);
+  assert.ok((await allow(true, true)).ok);
+  const names = (role) => [...at.owner.named(kit.name + ' ' + role).may].map((k) => k.split('/').pop()).sort();
+  const c = kit.operations.camera;
+  assert.deepEqual(names('automations'), [c.read]);
+  assert.deepEqual(names('background imports'), [c.identify, c.add, c.read].sort());
+  assert.ok((await allow(false, true)).ok);
+  assert.equal(at.owner.named(kit.name + ' background imports'), undefined);
+  assert.ok(at.owner.named(kit.name + ' automations'));
+  assert.equal((await page.ask('')).backgroundImport.on, false);
+});

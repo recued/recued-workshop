@@ -94,6 +94,11 @@ on the Workshop computer. Sign in with an **Organiser** code, create or open an 
 5. **Import and scan** the camera folder or choose **Scan for faces** to include photos already awaiting review.
    The scanner runs locally. Every suggestion still needs human review before delivery.
 
+In **People Library → Import history**, check the last 500 successful saves on this device for the event.
+You can undo an unchanged check-in without approved pictures, or review removal of a new profile.
+Undoing check-in withdraws the guest from this event. Removing a profile retires its ID.
+A replaced headshot cannot be brought back from history.
+
 ### Replace or withdraw
 
 Under **Manage**, **Replace photo** updates a profile for future check-ins. It leaves existing event copies,
@@ -139,6 +144,26 @@ and scans after new imports if references or grouping are enabled. Large batches
 Keep **People** open. A dialog pauses the next check. **Stop watching**, switching events, leaving this tab in
 Workshop or closing the page stops further imports. A photo or scan already started can finish. If a drive
 disconnects, reattach it and start again. Choose **Import folder** to catch up at any time.
+
+### Background imports
+
+For a long shoot, let the Workshop computer handle new exports after you close the staff app.
+
+1. Attach a **dedicated export folder for this event** in setup. All its existing supported photos and
+   subfolders are included. For optional local matching, set up **Scan for faces** first.
+2. Choose **Background imports → Allow background imports** in setup. This grants separate access.
+   If you add matching later, turn this access off and back on to update it.
+3. As organiser open **People**, verify the selected event and choose **Background imports**.
+   Check the folder name. Only select local scanning with permission to match the photos against
+   this event's references. Choose **Start background imports**.
+4. Leave Workshop and Recued running. The watch resumes after restart, waits for stable files and
+   skips duplicates. Open **Background imports** again to check progress. If the folder changes
+   or access fails, check the drive and permissions before restarting. Use **Scan for faces** if
+   you add references later. Face grouping, approval and delivery still need a person.
+5. Use **Shift desk** to see missing photos, requests for retakes and recent imports.
+   In **Review**, open a photo to check recipients or choose **Hold** to keep it out of delivery.
+   The organiser can [enable staff alerts](../../app/SETUP.md#set-up-staff-alerts) for review backlogs.
+   **Stop background imports** before switching the folder to another event or scheduling cleanup.
 
 ## Event checklist
 

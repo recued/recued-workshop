@@ -650,10 +650,18 @@ const manage = () => {
     part(guide ? 'All settings' : 'Make it yours', !guide && h('p', { class: 'help' }, `Nothing here is needed to start. Come back with “${commands.setup}” whenever you like.`),
       guided && fold('Staff', 'Add employees, review access and record departures or returns.', guided.staff),
       fold('People and screens', state.people.map((person) => person.name).join(', '), () => people()),
+      state.backgroundImport && fold('Background imports', state.backgroundImport.on ? 'On' : 'Off', () => {
+        const { on, recipes } = state.backgroundImport;
+        const change = button(on ? 'Disable background imports' : 'Allow background imports',
+          () => does(change, '/automation', { on: !on, importing: true }, () => load()), { kind: 'main' });
+        return [h('p', {}, 'Give Workshop its own access to import from the attached folder while staff phones are closed. An organiser chooses the event and starts the watch in People.'),
+          h('p', { class: 'help' }, 'For local matching, enable Scan for faces before granting this access. You can turn access off and back on to update it. Review and delivery stay manual.'),
+          h('p', { class: 'help' }, recipes.join(' · ')), change];
+      }),
       state.automation && fold('Automation access', state.automation.on ? 'On' : 'Off', () => {
         const { on, recipes } = state.automation;
         const change = button(on ? 'Turn off and pause all rules' : 'Allow automations', () => does(change, '/automation', { on: !on }, () => load()), { kind: 'main' });
-        return [h('p', {}, 'Allow Workshop to read the register, create work and add internal notes with its own Recued key. Managers choose which rules to run under More → Automations.'),
+        return [h('p', {}, state.automation.alerts ? 'Allow Workshop to check the live list for internal staff alerts, even when nobody is signed in. Set up each rule in Shift desk → Automations.' : 'Allow Workshop to read the register, create work and add internal notes with its own Recued key. Managers choose which rules to run under More → Automations.'),
           h('p', { class: 'help' }, recipes.join(' · ')),
           h('p', { class: 'help' }, on ? 'Turning this off stops new checks. Managers will need to enable each rule again. Work already sent to Recued stays there.' :
             'You can practice without access. For live rules, leave Workshop and Recued running on this computer.'), change];

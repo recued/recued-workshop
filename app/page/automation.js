@@ -37,13 +37,8 @@ export function validate(r, db, people) {
   if (![r.kind, r.stage, r.clock, r.unit, r.action, r.owner].every((v) => typeof v === 'string')) return 'Check the rule settings.';
   if (!Object.hasOwn(kinds, r.kind) || (r.stage !== '' && !has(stagesFor(db, r.kind), r.stage))) return 'Choose an available record and stage.';
   if (!has(clocksFor(db, r.kind), r.clock)) return 'Choose an available date or time.';
-  if (!Number.isInteger(r.wait) || !Object.hasOwn(units, r.unit) || Math.abs(r.wait) > (r.unit === 'months' ? 60 : 730) ||
-      (r.wait < 0 && ['match', 'last'].includes(r.clock))) return 'Check the delay. Only a scheduled date can have a lead time.';
-  if (!short(r.zone, 80)) return 'Choose a time zone.';
-  try { local(0, r.zone); } catch { return 'Choose a valid time zone.'; }
-  if (!Array.isArray(r.days) || !r.days.length || r.days.length > 7 || !r.days.every((n) => Number.isInteger(n) && n >= 0 && n < 7) ||
-      !validTime(r.start) || !validTime(r.end) || r.start >= r.end) return 'Choose working days and an end time later than the start.';
-  if (!Array.isArray(r.holidays) || r.holidays.length > 100 || !r.holidays.every(ymd)) return 'Enter up to 100 holidays as YYYY-MM-DD.';
+  const schedule = validateSchedule(r);
+  if (schedule) return schedule;
   if (!Object.hasOwn(actions, r.action) || (r.action === 'note' && r.kind === 'contact')) return 'Choose an action for this record.';
   if (r.action === 'job' && !r.review) return 'A manager must review new jobs.';
   if (r.kind === 'contact' && r.owner === 'assigned') return 'Choose who should get this work.';
@@ -96,7 +91,7 @@ export function inHours(r, now) {
   const wall = local(now, r.zone);
   return working(r, wall.slice(0, 10)) && wall.slice(11) >= r.start && wall.slice(11) < r.end;
 }
-function matches(raw, { op, value }) {
+export function matches(raw, { op, value }) {
   const actual = String(raw ?? '').trim().toLowerCase(), desired = String(value ?? '').trim().toLowerCase();
   if (op === 'empty') return !actual;
   if (op === 'has') return !!actual;
@@ -169,3 +164,14 @@ export function recipient(r, row, people, escalation) {
   return action === 'follow' && person.job === 'field' ? '' : person.id;
 }
 const imported = (row) => row.external_id || row.external_source || row.data.imported;
+
+export function validateSchedule(r) {
+  if (!Number.isInteger(r.wait) || !Object.hasOwn(units, r.unit) || Math.abs(r.wait) > (r.unit === 'months' ? 60 : 730) ||
+      (r.wait < 0 && ['match', 'last'].includes(r.clock))) return 'Check the delay. Only a scheduled date can have a lead time.';
+  if (!short(r.zone, 80)) return 'Choose a time zone.';
+  try { local(0, r.zone); } catch { return 'Choose a valid time zone.'; }
+  if (!Array.isArray(r.days) || !r.days.length || r.days.length > 7 || !r.days.every((n) => Number.isInteger(n) && n >= 0 && n < 7) ||
+      !validTime(r.start) || !validTime(r.end) || r.start >= r.end) return 'Choose working days and an end time later than the start.';
+  if (!Array.isArray(r.holidays) || r.holidays.length > 100 || !r.holidays.every(ymd)) return 'Enter up to 100 holidays as YYYY-MM-DD.';
+  return '';
+}

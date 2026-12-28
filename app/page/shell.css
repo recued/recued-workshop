@@ -101,6 +101,9 @@ dialog .notes { position: sticky; inset: auto 0 .75rem; }
 /* ── The board ── */
 .board { display: grid; align-content: start; gap: var(--gap); }
 .board-top { display: grid; gap: .6rem; }
+.board-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem; }
+.board-tools .find { min-width: 0; width: 100%; }
+.board-tools .button { white-space: nowrap; }
 .chips { display: flex; gap: .4rem; overflow-x: auto; margin-inline: calc(var(--gap) * -1); padding: .1rem var(--gap); scrollbar-width: none; }
 .chip-button { flex: none; display: inline-flex; gap: .4rem; align-items: center; min-height: 2.4rem; padding: .3rem .85rem; border: 1px solid var(--color-border-primary); border-radius: 99px; background: var(--color-background-primary); font-size: .9rem; font-weight: 600; }
 .chip-button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-on); }
@@ -341,6 +344,7 @@ label.offer-line { cursor: pointer; }
 [data-size="desk"] .board-pane, [data-size="wall"] .board-pane { display: grid; overflow: hidden; }
 [data-size="desk"] .board, [data-size="wall"] .board { grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
 [data-size="desk"] .board-top { grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); align-items: center; }
+[data-size="desk"] .board-top:has(.board-tools) { grid-template-columns: minmax(17rem, 25rem) minmax(0, 1fr); }
 [data-size="desk"] .chips { margin: 0; padding: .1rem; }
 [data-size="desk"] .columns, [data-size="wall"] .columns { grid-auto-flow: column; grid-auto-columns: minmax(13.5rem, 1fr); overflow-x: auto; min-height: 0; }
 [data-size="desk"] .column, [data-size="wall"] .column { grid-template-rows: auto minmax(0, 1fr); min-height: 0; }

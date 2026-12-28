@@ -46,6 +46,10 @@ Workshop sets up the screens and staff roles for you. Recued keeps the records a
 3. Choose how you work and select **Check my setup**. Select **Open it on this computer**, or scan your QR code on a phone connected to the same
    [private staff network](app/SETUP.md#who-can-reach-it). Give each teammate their own code under **People and screens**.
 
+When the next person takes over, open **[Shift desk](app/SETUP.md#hand-over-a-shift)** in the staff app.
+Check what changed, leave a note for a teammate or pick up unfinished work on the same device.
+You can use it straight away. Background checks are optional.
+
 Working away from the business? [Pair a phone for remote access](app/SETUP.md#remote-staff-access)
 to use the same staff app on mobile data. In Customer Desk you can [save jobs on your phone](industries/customer-desk/README.md#work-without-a-connection)
 and pick up an unfinished visit after the phone closes the app. Remote access needs a version of Recued with staff paths.

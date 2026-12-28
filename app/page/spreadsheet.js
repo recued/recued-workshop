@@ -59,7 +59,8 @@ export const referenceButton = (ctx, fields, changed) => {
   if (!spec?.runs.includes(screen.runs) || !spec.fields.every((key) => fields.names.includes(key))) return null;
   const id = app.me.id, key = ['reference', layoutId, id];
   const open = async () => {
-    let kept = await app.store.get('kept', key).catch(() => null);
+    let entry = await app.store.get('kept', key).catch(() => null);
+    let kept = Array.isArray(entry) ? entry : entry?.rows;
     if (app.me?.id !== id) return;
     const chosen = await sheet(spec.name, (close) => {
       const list = h('div', { class: 'form' }), status = h('p', { class: 'help', role: 'status' });
@@ -80,19 +81,40 @@ export const referenceButton = (ctx, fields, changed) => {
         const keep = button(kept ? 'Replace saved list on this device' : 'Keep list on this device', () => working(keep, async () => {
           if (kept && !confirm('Replace the whole list saved on this device?')) return;
           if (app.me?.id !== id) return;
-          try { await app.store.put('kept', rows, key); kept = rows; show(rows, true); report('List saved on this device.'); }
+          try {
+            file.disabled = true;
+            const next = await app.store.update('kept', key, (current) => {
+              if (current?.at !== entry?.at || !!current !== !!entry) return;
+              return { rows, before: kept, at: Date.now() };
+            });
+            if (!next) return report('The saved list changed. Open it again.');
+            entry = next; kept = rows; show(rows, true); report('List saved on this device.');
+          }
           catch { report('Could not save here. You can still pick a row.'); }
+          finally { file.disabled = false; }
+        }));
+        const undo = button('Undo last import', () => working(undo, async () => {
+          if (app.me?.id !== id || !confirm('Restore the previous list on this device? Drafts and submitted work stay unchanged.')) return;
+          try {
+            const prior = await app.store.update('kept', key, (current) => current?.at === entry.at ? current?.before : undefined);
+            if (!prior) return report('The saved list changed. Open it again.');
+            kept = entry = prior;
+            show(kept, true); report('Restored the previous list.');
+          } catch { report('Could not restore the previous list.'); }
         }));
         const remove = button('Forget saved list', () => working(remove, async () => {
-          if (!confirm('Remove the saved list from this device?')) return;
+          if (!confirm('Remove the saved list and its previous copy from this device?')) return;
           try { await app.store.remove('kept', key); close(); } catch { report('Could not remove the saved list.'); }
         }));
-        list.replaceChildren(h('div', { class: 'row' }, saved ? remove : app.store.lasting && keep), search, results);
+        list.replaceChildren(h('div', { class: 'row' }, saved && entry?.at && h('small', {}, new Date(entry.at).toLocaleString()),
+          saved && entry?.before && undo, saved ? remove : app.store.lasting && keep), search, results);
         search.dispatchEvent(new Event('input'));
       };
+      const picker = workbook(spec, (grid) => show(referenceRows(grid, spec), false), report, () => { list.replaceChildren(); report('Reading the spreadsheet…'); });
+      const file = picker.querySelector('input[type=file]');
       if (kept) show(kept, true);
-      return h('div', { class: 'form' }, workbook(spec, (grid) => show(referenceRows(grid, spec), false), report, () => { list.replaceChildren(); report('Reading the spreadsheet…'); }),
-        h('p', { class: 'help' }, 'Up to 5,000 rows. Keep a list only on a private device. Otherwise closing discards the list. Only the row you pick goes into the draft.'), status, list);
+      return h('div', { class: 'form' }, picker,
+        h('p', { class: 'help' }, 'Up to 5,000 rows. Keep a list only on a private device. Replacing it keeps one previous copy for undo. Otherwise closing discards the list. Only the row you pick goes into the draft.'), status, list);
     }, { wide: true });
     if (chosen && app.me?.id === id) { fields.put(chosen); changed(); }
   };

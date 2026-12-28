@@ -1,3 +1,4 @@
+import { operations } from './operations.mjs';
 import { readFileSync } from 'node:fs';
 import { automations } from './automations.mjs';
 
@@ -43,6 +44,7 @@ const practice = {
   ][i], explain: ['One contact can have several activities.', 'The owner decides who can work in the office and who can see assigned jobs.', 'Choose your starting view in setup.'] })),
 };
 export default {
+  operations,
   automations,
   name: 'Customer Desk', pack: 'customer-desk', pathWord: 'customers',
   for: 'A personal contact log, a sales office or a team that schedules and completes jobs at customer sites.',

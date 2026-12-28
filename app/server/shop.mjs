@@ -150,6 +150,7 @@ export const makeShop = ({ door, config, file, seconds = { board: 3, layouts: 30
     /** The setup changed what somebody may do. Whoever has a screen open is asked about now, instead of within the next minute. */
     recheck: () => { for (const person of new Set([...screens].map((screen) => screen.person))) void check(person); },
     /** One thing was changed. Whoever has it open reads it again, except the screen that changed it and has the answer already. */
+    shift: (data, allowed) => tell('shift', data, (screen) => screen.as !== 'wall' && allowed(screen.person)),
     touched: (layout, id, by) => tell('thing', { layout, id }, (screen) => screen.id !== by && screen.person.tools !== null),
     start: async () => {
       await readLayouts().catch((error) => log(String(error?.stack ?? error)));

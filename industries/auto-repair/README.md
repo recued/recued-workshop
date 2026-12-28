@@ -15,7 +15,19 @@ It remembers your choices. Only you can grant access or turn on email. Use **Sta
 The staff board shows **Awaiting approval**, **Overdue work** and **Ready to collect**. Tap one to filter
 the cards. Tap it again to see the whole board.
 
+## Hand over the workshop
+
+Open **Shift desk** on the workshop board to check for unanswered quotations, late promises and vehicles
+ready for collection. Record a VIN, warranty or parts order under **All records** and leave a handover
+for the next mechanic. The front desk has a separate list for contact work and upcoming maintenance.
+Try **Delayed parts** under **Automations** to flag orders after three business days.
+[Adjust the timing and turn on staff alerts](../../app/SETUP.md#set-up-staff-alerts).
+
 ## Bring your spreadsheets
+
+**Import history** in setup lets you undo an unchanged service price or staff row. When you replace a
+customer and vehicle list saved on a private device, **Undo last import** restores the previous copy.
+**Forget saved list** removes both copies. Drafts and visits already submitted stay unchanged.
 
 - **Service prices**. In setup, choose **Import service prices**. Use **Service** and **Price**,
   such as Brake inspection and 45.50. Review new services and price changes before selecting rows to save.

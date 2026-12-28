@@ -290,6 +290,13 @@ const connect = () => {
     // The browser tries again by itself, except after an answer that was no open line: then ask why, and start over.
     if (live.readyState === EventSource.CLOSED) setTimeout(() => void loadMe().then(() => { if (app.me && live.readyState === EventSource.CLOSED) connect(); }), 3000);
   };
+  on('shift', ({ scope, count }) => {
+    app.shifts ??= new Map();
+    app.shifts.set(scope, count);
+    for (const el of document.querySelectorAll('[data-shift]')) {
+      if (el.dataset.shift === scope) el.textContent = count ? ' · ' + count : '';
+    }
+  });
   on('state', (state) => { const before = app.state?.recued; app.state = state; banner(); if (state.recued === 'ok' && before && before !== 'ok') { app.sender.kick(); for (const one of app.screens) if (one.ctx.reads) void one.ctx.reload(); } });
   on('board', ({ recipe, data, at }) => {
     const before = app.boards.get(recipe)?.data?.rows; app.boards.set(recipe, { data, at }); banner(); count();
@@ -330,7 +337,7 @@ const alone = (...children) => { leaveAll([]); app.screens = []; resting.clear()
 /** Nothing of the shop stays on a device whose key is off, what waited on it included: that key can send nothing more. A browser
  *  that only `lost` its cookie shows nothing either, but it keeps what was not sent, for when the same person is back. */
 const signOut = async (lost = false) => {
-  live?.close(); live = null; app.sender.stop(); app.me = null; app.boards.clear(); things.clear(); app.asked = [];
+  live?.close(); live = null; app.sender.stop(); app.me = null; app.boards.clear(); app.shifts?.clear(); things.clear(); app.asked = [];
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   // Nothing was drawn yet, so there are no words of the shop's yet either.
   if (remote) {

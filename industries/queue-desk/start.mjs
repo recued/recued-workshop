@@ -55,6 +55,13 @@ export const start = {
       plan.options.includes('wall') && ['Wall screen access', await can('now-calling', 'wall'), 'Make a wall code and open it on the display.', 'people'],
     ];
   },
+  async undoImport({ receipt, all, trash }) {
+    const tickets = await all(entity('ticket'));
+    const reference = receipt.entity + '/' + receipt.id;
+    if (tickets.some((t) => (receipt.line ? t.queue_ref : t.counter_ref) === reference)) return 'Already used. Keep this setting.';
+    if (receipt.line && (await all(entity('counter'))).some((c) => c.serves_queue_ref === reference)) return 'A counter uses this line.';
+    await trash();
+  },
   async prepare({ all, id, normal, kit }) {
     const line = id === 'lines', existing = await all(entity(line ? 'queue' : 'counter'));
     const recipe = line ? 'add-queue-service' : 'add-service-counter';
@@ -66,7 +73,8 @@ export const start = {
       const keys = ['id/' + target, 'name/' + normal(name), ...(line ? ['code/' + code] : [])];
       if (existing.some((r) => r.id === target || normal(r.name) === normal(name))) return { keys, error: 'Already exists. Existing settings will stay as they are.' };
       if (line && existing.some((r) => normal(r.code) === normal(code))) return { keys, error: 'Another line uses this letter.' };
-      return { keys, label: line ? 'Add line' : 'Add counter', recipe, values };
+      return { keys, label: line ? 'Add line' : 'Add counter', recipe, values,
+        receipt: { ...entity(line ? 'queue' : 'counter'), id: target, name, line } };
     };
   },
 };

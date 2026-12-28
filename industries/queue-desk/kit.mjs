@@ -1,3 +1,4 @@
+import { operations } from './operations.mjs';
 /** What the setup page knows of this industry: who it is for, who works there and what each may do, what it needs on its first day,
  *  and what the desk adds later. The packs know nothing of it. */
 import { intro, staffTools, start } from './start.mjs';
@@ -14,6 +15,7 @@ const line = ({ name }) => ({ queue_id: idOf(name), pick_value: name, endpoint_r
 const counter = ({ name }) => ({ counter_id: idOf(name) });
 
 export default {
+  operations,
   pathWord: 'queue',
   intro, staffTools, start,
   name: 'Queue Desk', pack: 'queue-desk-staff', brings: { 'queue-desk': { name: 'Queue Desk', publisher: 'recued-core' } },

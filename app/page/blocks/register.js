@@ -1,6 +1,7 @@
 /** A staff register. Every request runs under the current person's key.
  * Changes from another screen only trigger a read. They never supply row data. */
 import { fieldPhone } from './register-offline.js';
+import { shiftButton } from './operations.js';
 import { automations } from './automations.js';
 import { registerKey } from './field-sync.js';
 import { useZone, zone } from './register-clock.js';
@@ -30,7 +31,7 @@ const menu = (d) => sheet('More', (close) => {
     d.db.views.length > 0 && group('Saved views', d.db.views.map((v) => line(
       action(join(v.data.name, v.audience === 'office' && 'Shared'), () => d.go(v.data.page)),
       action(d.pin === v.id ? 'Unpin' : 'Pin', () => d.pinView(v.id), { kind: 'quiet' })))),
-    !d.field && line(d.ctx.screen.settings && action('Custom fields', () => settings(d)),
+    !d.field && line(shiftButton(d.ctx, 'office', '', (id) => d.open(id), close), d.ctx.screen.settings && action('Custom fields', () => settings(d)),
       !d.ctx.preview && d.ctx.app.me.layouts.some((l) => l.id === d.ctx.layoutId && l.automations) && action('Automations', () => automations(d)),
       action('Import contacts', () => d.import(false)), action('Import activities', () => d.import(true))),
     !d.field && line(

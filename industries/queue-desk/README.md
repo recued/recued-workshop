@@ -26,6 +26,17 @@ You can [import staff or link existing codes](../../app/SETUP.md#staff-in-auto-r
 - The staff board shows **Waiting**, **Longest wait** and **Set aside**. Tap a total to filter the board
   or tap **Longest wait** to find the person who has been waiting longest.
 
+## Change shifts
+
+Open **Shift desk** on **Who is in line**. Check long waits and numbers set aside. Leave a note for the
+next person, or filter the list by service and department and save the view. **Reports** measures time
+from issuing a number to its first call when Workshop observed both actions.
+
+Front desk staff can try **Long wait**, **Open another counter**, **Repeatedly set aside** and
+**Closing report** under **Automations**. Adjust the thresholds for each line.
+[Enable staff alerts](../../app/SETUP.md#set-up-staff-alerts) when ready. Calling a number still
+requires a live staff action. The wall continues to show only the public display.
+
 ## What is here
 
 - `kit.mjs` is what the setup page knows of a front desk: who works there, what each may do, and what it asks for.

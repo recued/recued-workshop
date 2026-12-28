@@ -21,7 +21,7 @@ const SET_UP = 'set-up-shop-phone';
 /** What a call came to is an answer, not an error of the app's, so it goes back as 200 with its reason. */
 const STATUS = { out: 401 };
 
-export const makeStaff = ({ automations, toolsFor, shop, door, pictures, scans, matches, secrets, config, files, old, sample, format, setup, standIns }) => {
+export const makeStaff = ({ operations, backgroundImport, automations, toolsFor, shop, door, pictures, scans, matches, secrets, config, files, old, sample, format, setup, standIns }) => {
   /** The address can change while the app runs, so it is looked at each time. */
   const cookie = (value, age) => `shop=${value}; Path=/; Max-Age=${age}; HttpOnly; SameSite=Strict${config.staff_url.startsWith('https:') ? '; Secure' : ''}`;
   /** `lost`: the browser had no cookie this app can open. That says nothing about the person's key, so the page throws nothing away. */
@@ -32,7 +32,7 @@ export const makeStaff = ({ automations, toolsFor, shop, door, pictures, scans, 
   /** Which thing a call that waits for the owner is about, so the others hear of it once it is done. */
   const held = new Map();
   const after = (req, outcome, layout, id, ran, picture, finish) => {
-    if (outcome.asked && typeof id === 'string') { if (held.size > 500) held.delete(held.keys().next().value); held.set(outcome.ref, { layout, id, ran, picture, finish }); }
+    if (outcome.asked && typeof id === 'string') { if (held.size > 500) held.delete(held.keys().next().value); held.set(outcome.ref, { ...held.get(outcome.ref), layout, id, ran, picture, finish }); }
     if (!outcome.ok) return;
     shop.refresh(ran);
     automations?.wake();
@@ -65,6 +65,18 @@ export const makeStaff = ({ automations, toolsFor, shop, door, pictures, scans, 
     if (tool === undefined) return { ok: false, why: 'off' };
     const outcome = await untilSettled(() => door.run(person.key, tool, args, rank));
     if (outcome.why === 'out') shop.out(person);
+    if (recipe === SET_UP && outcome.ok && outcome.answer?.id) person.staff = { id: outcome.answer.id, name: outcome.answer.name };
+    if (operations?.tracks(recipe)) {
+      if (outcome.asked) {
+        if (held.size > 500) held.delete(held.keys().next().value);
+        const { album, tap, id } = args;
+        held.set(outcome.ref, { ran: recipe, activity: { album, tap, id }, owner: person.id });
+      }
+      if (outcome.ok && outcome.answer?.done) {
+        if (!person.staff && person.tools?.has(SET_UP)) await run(person, SET_UP, {}, OPENED).catch(() => {});
+        await operations.changed(person, recipe, args, outcome);
+      }
+    }
     return outcome;
   };
   /** A recipe that takes the customer's link is given its fingerprint, for the thing it is about or the one this tap makes. The phone cannot
@@ -86,7 +98,7 @@ export const makeStaff = ({ automations, toolsFor, shop, door, pictures, scans, 
   const reply = (res, outcome) => (outcome.why === 'out' ? signedOut(res) : json(res, STATUS[outcome.why] ?? 200, outcome));
   const customers = () => config.customer_url.replace(/\/+$/, ''), linkOf = (layout, thing) => `${customers()}/q/${secrets.linkFor(layout, thing)}`;
 
-  const albums = staffAlbum({ config, pictures, scans, matches, secrets, layoutOf, run, reply, after });
+  const albums = staffAlbum({ backgroundImport, config, pictures, scans, matches, secrets, layoutOf, run, reply, after });
   const api = {
     /** Swaps the stand-in from the QR code, or a key itself, for a cookie no script can read. */
     'POST /api/in': async (req, res) => {
@@ -111,6 +123,19 @@ export const makeStaff = ({ automations, toolsFor, shop, door, pictures, scans, 
 
     /** The shop's words and look, for the pages where nobody is signed in. There is nothing about the shop's work in them. */
     'GET /api/look': async (req, res) => json(res, 200, { ok: true, ...shop.plain() }),
+    'POST /api/operations': async (req, res) => {
+      const me = await whoIs(req, res, { newest: true, strict: true });
+      if (!me) return;
+      const body = await jsonOf(req, 32000);
+      if (!operations || me.as === 'wall' || operations.layout !== body.layout || !operations.accessible(me.person, body.source))
+        throw new Refused(403, { ok: false, why: 'off' });
+      layoutOf(me.person, body.layout);
+      if (!me.person.staff) {
+        const identity = await run(me.person, SET_UP, {}, OPENED);
+        if (!identity.ok || !me.person.staff) throw new Refused(403, { ok: false, why: 'off' });
+      }
+      return json(res, 200, await operations.handle(me.person, body, (recipe, args) => run(me.person, recipe, args, OPENED)));
+    },
     'POST /api/register/automations': async (req, res) => {
       const me = await whoIs(req, res, { newest: true, strict: true });
       if (!me) return;
@@ -143,6 +168,7 @@ export const makeStaff = ({ automations, toolsFor, shop, door, pictures, scans, 
       const layouts = shop.layoutsFor(me.person).map((one) => {
         const hints = me.as !== 'wall' && toolsFor?.(one.id);
         const extra = me.as !== 'wall' && automations?.layout === one.id && automations.can(me.person) ? { automations: true } : {};
+        if (me.as !== 'wall' && operations?.layout === one.id && operations.list(me.person).length) extra.shifts = operations.list(me.person);
         if (!hints) return { ...one, ...extra };
         const { summary, reference } = hints;
         return { ...one, ...extra, summary, ...(reference?.runs.some((name) => me.person.tools.has(name)) && { reference }) };
@@ -156,9 +182,10 @@ export const makeStaff = ({ automations, toolsFor, shop, door, pictures, scans, 
     'GET /api/live': async (req, res, url) => {
       const me = await whoIs(req, res); if (me === null) return;
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no', connection: 'keep-alive' });
-      const screen = { id: url.searchParams.get('screen'), person: me.person, send: (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`), close: () => res.end() };
+      const screen = { as: me.as, id: url.searchParams.get('screen'), person: me.person, send: (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`), close: () => res.end() };
       const beat = setInterval(() => res.write(': here\n\n'), 15_000);
       const leave = shop.listen(screen);
+      operations?.connected(screen);
       res.on('close', () => { clearInterval(beat); leave(); });
     },
 
@@ -194,8 +221,11 @@ export const makeStaff = ({ automations, toolsFor, shop, door, pictures, scans, 
     },
     'POST /api/follow': async (req, res) => {
       const me = await whoIs(req, res); if (me === null) return;
-      const { ref } = await jsonOf(req), outcome = await door.follow(me.person.key, String(ref)), { layout, id, ran, picture, finish } = held.get(ref) ?? {};
-      if (!outcome.asked) held.delete(ref);
+      const { ref } = await jsonOf(req), outcome = await door.follow(me.person.key, String(ref)), { layout, id, ran, picture, finish, activity, owner } = held.get(ref) ?? {};
+      if (!outcome.asked) {
+        held.delete(ref);
+        if (activity && owner === me.person.id) await operations.changed(me.person, ran, activity, outcome);
+      }
       after(req, outcome, layout, id, ran, picture, finish);
       if (finish && !outcome.asked) await finish(outcome, me.person.id);
       await letGo(me.person, layout, ran, picture, outcome);

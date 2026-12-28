@@ -46,8 +46,18 @@ const privateFile = async (req, res, pictures, layout, album, part, id, small, h
   if (!file || file.type !== 'image/jpeg') refuse();
   return sendFile(req, res, file, { 'cache-control': 'private, no-store', ...headers });
 };
+export async function importPhoto({ name, album, secrets, pictures, bytes, local, suggestion, send }) {
+  const dir = folder(name, album, 'photos');
+  const tap = secrets.thingFor(name, album + '/' + hashOf(bytes));
+  const kept = await pictures.albumPhoto(dir, tap, bytes, { delivery: true });
+  if (!kept) refuse(400, 'picture');
+  const result = await send({ album, tap, suggestion: isId(suggestion) ? suggestion : '', fingerprint: kept.fingerprint });
+  if (kept.fresh && ['said', 'no', 'off'].includes(result.why)) await pictures.removeAlbumPhoto(dir, tap);
+  if (local) local.add(tap);
+  return result;
+}
 export const staffAlbum = (deps) => serveAlbums(deps, makeExports(deps), makeLibrary(deps));
-const serveAlbums = ({ config, pictures, scans, matches, secrets, layoutOf, run, reply, after }, exports, library) => async (req, res, url, person) => {
+const serveAlbums = ({ backgroundImport, config, pictures, scans, matches, secrets, layoutOf, run, reply, after }, exports, library) => async (req, res, url, person) => {
   const { layout: name, album, file, part, action, id, release, suggestion, camera, index } = Object.fromEntries(url.searchParams);
   const layout = layoutOf(person, name), screens = layout.screens.filter((s) => s.block === 'album');
   if (!screens.length) refuse(403, 'off');
@@ -74,6 +84,7 @@ const serveAlbums = ({ config, pictures, scans, matches, secrets, layoutOf, run,
   const screen = screens.find((s) => s.scans && s.savesScan && s.records);
   const fail = (say) => reply(res, { ok: false, why: 'scan', say });
   if (action === 'cleanup') {
+    if (backgroundImport?.running(album)) return fail('Stop background imports before scheduling cleanup.');
     if (!organiser || !delivery || !matches) refuse(403, 'off');
     const { days, seen, confirmed } = await jsonOf(req);
     const got = await run(person, organiser.from, { album }, OPENED);
@@ -84,7 +95,12 @@ const serveAlbums = ({ config, pictures, scans, matches, secrets, layoutOf, run,
     await matches.tidy().catch(() => {});
     return reply(res, { ok: true, cleanup: matches.status(name, album) });
   }
+  if (action === 'background') {
+    if (!backgroundImport || !organiser || !delivery) refuse(403, 'off');
+    return reply(res, await backgroundImport.handle(album, await jsonOf(req), !!screen));
+  }
   const attached = screen?.creates && scans.camera;
+  if ((camera || action === 'camera') && backgroundImport?.running()) return fail('Stop background imports before using this folder here.');
   if ((camera || action === 'camera') && !attached) refuse(403, 'off');
   const watch = url.searchParams.get('watch');
   if (action === 'stop-watch' && attached) return reply(res, attached.stop(watch, dir, person.id));
@@ -124,12 +140,8 @@ const serveAlbums = ({ config, pictures, scans, matches, secrets, layoutOf, run,
   if (action === 'add' && has('records')) {
     const local = batch ? await attached.read(batch, index) : null;
     const bytes = local?.bytes ?? await bodyOf(req, 40_000_000);
-    const tap = secrets.thingFor(name, `${album}/${hashOf(bytes)}`);
-    const kept = await pictures.albumPhoto(dir, tap, bytes, { delivery: true });
-    if (!kept) refuse(400, 'picture');
-    const result = await run(person, has('records'), { album, tap, suggestion: isId(suggestion) ? suggestion : '', fingerprint: kept.fingerprint });
-    if (kept.fresh && ['said', 'no', 'off'].includes(result.why)) await pictures.removeAlbumPhoto(dir, tap);
-    if (kept && local) local.add(tap);
+    const result = await importPhoto({ name, album, secrets, pictures, bytes, local, suggestion,
+      send: (args) => run(person, has('records'), args) });
     after(req, result, name, album, has('records'));
     return reply(res, result);
   }

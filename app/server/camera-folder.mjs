@@ -126,5 +126,10 @@ export const makeCameraFolder = (pictures, source = process.env.WORKSHOP_CAMERA_
     if (watch?.owner === owner && watch.dir === dir) watches.delete(key);
     return { ok: true };
   };
-  return { list, snapshot, read, stop };
+  const identity = async () => {
+    const folder = await checkCameraFolder(pictures, source);
+    const { dev, ino } = await lstat(folder).catch(stale);
+    return { title: basename(folder), home: hashOf(JSON.stringify([folder, dev, ino])) };
+  };
+  return { list, snapshot, read, stop, identity };
 };

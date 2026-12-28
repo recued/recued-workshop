@@ -1,5 +1,6 @@
 /** One album at a time, shared across the three tabs of this layout. A role sees only
  *  the tools on its own screen. Reads stay in memory and never enter the offline store. */
+import { shiftButton } from './operations.js';
 import { newTap } from '../fields.js';
 import { button, copyText, h, icon, note, sheet, working } from '../ui.js';
 import { collection, guestSection } from './collection.js';
@@ -237,6 +238,33 @@ export const album = (ctx) => {
     const old = monitor; monitor = null; clearTimeout(old.timer);
     void app.post(old.stop, {});
   };
+  const background = async () => {
+    const event = current;
+    const info = await request('background', {}, { action: 'status' });
+    if (!info || left || current?.id !== event.id) return;
+    await sheet('Background imports', (close) => {
+      const scan = input({ type: 'checkbox' });
+      const act = (what) => async () => {
+        if (left || event.id !== current?.id) return;
+        const reply = await request('background', {}, { action: what, instance: info.instance, home: info.attached?.home,
+          confirmed: true, scan: scan.checked, consent: scan.checked });
+        if (reply) { close(); note(reply.running ? 'Background imports on' : 'Background imports stopped', 'success'); }
+      };
+      return h('div', { class: 'rg-stack' }, h('strong', {}, event.title),
+        info.issue && help(info.issue), info.added != null && help(info.added + ' imported' +
+          (info.scanning ? ' · Scanning locally' : info.scanned ? ' · Last scan ' + new Date(info.scanned).toLocaleString() : '')),
+        !info.enabled ? help('Allow background imports in Workshop setup first.') :
+          info.other ? help('Another event has the folder. Stop that watch first.') :
+            info.running ? row(help('Running on the Workshop computer' + (info.scan ? ' with local matching' : '')),
+              action('Stop background imports', act('stop'))) :
+              !info.attached ? help('Choose a folder on the Workshop computer in setup.') :
+                h('div', { class: 'rg-stack' }, h('p', {}, 'Import all existing and new exports from “' + info.attached.title + '” and its subfolders into this event?'),
+                  help('Use a dedicated folder for this event. Imports continue after closing the app and after a restart. Stop before the next event. Approval and delivery remain manual.'),
+                  info.canScan && check(scan, 'I have permission to scan these photos against this event’s references on this computer.'),
+                  primary('Start background imports', act('start'), 'folder')));
+    });
+    await load(true);
+  };
   const startFolder = async () => {
     const event = current, folder = await request('camera', { watch: 'start' });
     if (!folder || left || event.id !== current.id) return;
@@ -406,7 +434,15 @@ export const album = (ctx) => {
     const head = h('header', { class: 'album-head' }, h('div', { class: 'album-title' }, select,
       h('p', { class: 'help' }, `${data.people.length} checked in · ${photos(data.shots.length)}`,
         screen.suggests && (data.latest ? ` · Latest match ${new Date(data.latest).toLocaleString()}` : ' · No scan results'))),
-      row(directory, screen.creates && deliveryTab && reviewTab && action('Event dashboard', overview), create, action('Refresh', () => load(true), { kind: 'quiet' })));
+      row(shiftButton(ctx, 'people', current.id, (id) => {
+        const shot = data.shots.find((s) => 'photo-' + s.id === id), person = data.people.find((p) => 'person-' + p.id === id);
+        if (shot && reviewing) return review(shot);
+        if (shot) return show(shot);
+        if (person && sharing) return preview(person);
+        if (person && screen.changes) return mark(person);
+        if (person) { byGuest = true; query = person.name; render(albums, false); }
+      }), !monitor && !draft && screen.creates && deliveryTab && app.me?.layouts?.some((l) => l.id === layoutId && l.shifts) && action('Background imports', background),
+        directory, screen.creates && deliveryTab && reviewTab && action('Event dashboard', overview), create, action('Refresh', () => load(true), { kind: 'quiet' })));
     const changeMode = (guest, unmatched = false) => {
       byGuest = guest; guestState.picks.clear(); guestState.report = ''; filter = unmatched ? 'unmatched' : '';
       render(albums, failed);

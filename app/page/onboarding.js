@@ -53,6 +53,7 @@ export const onboarding = ({ state, asked, reason, refuse, does, reveal, reload 
    *  connection stops the batch. A new preview checks what actually made it. */
   const spreadsheet = async (spec, initial) => {
     let saved = 0;
+    const batch = crypto.getRandomValues(new Uint32Array(3)).join("-");
     await sheet(`Import · ${spec.name}`, (close) => {
       const status = h('p', { role: 'status' }), content = h('div', { class: 'form' });
       const report = (message) => { status.textContent = message; };
@@ -80,7 +81,7 @@ export const onboarding = ({ state, asked, reason, refuse, does, reveal, reload 
           for (const { cells, seen } of selected) {
             if (!content.closest('dialog')?.open) break;
             report(`Saving ${saved + 1} of ${selected.length}…`);
-            const result = await asked('/start-save', { id: spec.id, cells, seen });
+            const result = await asked('/start-save', { id: spec.id, cells, seen, batch });
             if (!result.ok) {
               report(`${saved} saved before stopping. ${reason(result)} Reopen the import to check the latest values.`);
               content.replaceChildren(button('Close', () => close())); content.inert = false; return;
@@ -103,12 +104,34 @@ export const onboarding = ({ state, asked, reason, refuse, does, reveal, reload 
     if (saved) await reload(spec.id === 'team' ? 'Staff' : 'plan');
   };
 
+  const history = () => sheet('Import history', () => {
+    const list = h('div', { class: 'form' });
+    const draw = async (key) => {
+      const got = await asked(key ? '/start-undo' : '/start-imports', { key, confirmed: !!key });
+      if (!got.ok) { list.prepend(h('p', { class: 'banner warning' }, reason(got))); return; }
+      const names = [...intro.sheets, staffSheet];
+      list.replaceChildren(help('Undo checks the latest values first. Changed rows and staff linked to access stay in place.'),
+        ...got.imports.map((entry) => {
+          const spec = names.find((s) => s.id === entry.type);
+          const undo = button('Undo ' + entry.label, () => working(undo, async () => {
+            if (confirm('Undo the import of ' + entry.label + '? ' + (spec?.undo ?? 'Only the unchanged row will be removed or restored.'))) await draw(entry.key);
+          }));
+          return row(h('strong', {}, entry.label), help([new Date(entry.at).toLocaleString(), spec?.name].join(' · ')),
+            entry.done ? 'Undone' : entry.canUndo ? undo : 'No receipt');
+        }));
+      if (!got.imports.length) list.append(help('No imports yet.'));
+    };
+    void draw();
+    return list;
+  });
+
   const plan = h('section', { class: 'plan', id: 'business-setup' }, h('h2', {}, `Set up ${kit.name}`),
     help('Choose how you work. Checking remembers your choices without changing access or turning anything on.'),
     preset, description, options.map((o) => o.label),
     row(check, button(intro.practice.label, () => rehearse(intro.practice))), checklist,
     h('div', {}, h('strong', {}, 'Already have a spreadsheet?'), intro.reference && help(intro.reference)),
-    row([...intro.sheets, staffSheet].map((spec) => button(`Import ${spec.name.toLowerCase()}`, () => spreadsheet(spec)))));
+    row([...intro.sheets, staffSheet].map((spec) => button(`Import ${spec.name.toLowerCase()}`, () => spreadsheet(spec))),
+      button('Import history', history, { kind: 'quiet' })));
 
   const staff = () => {
     const list = h('ul', { class: 'people' }), lookup = h('input', { type: 'search', placeholder: 'Name or employee number', 'aria-label': 'Find staff', oninput: () => draw() });

@@ -1,0 +1,37 @@
+import { isDay, today } from '../../app/page/format.js';
+
+const stages = { received: 'Received', inspected: 'Inspected', quoted: 'Quoted', approved: 'Approved', ready: 'Ready' };
+export const operations = {
+  manage: 'receive-car', access: ['see-cars', 'see-who-to-contact'],
+  sources: {
+    cars: {
+      read: 'see-cars', opens: 'car', label: 'Workshop', stages: { ...stages, unanswered: 'With the driver', overdue: 'Past promise' },
+      fields: ['VIN', 'Warranty', 'Insurance', 'Parts on order'], age: 'Time since last change',
+      rows: ({ rows }, now) => rows.map((r) => {
+        const late = isDay(r.promised) && r.stage !== 'ready' && r.promised < today(new Date(now));
+        return { id: r.id, title: r.plate || r.car || 'Visit', detail: r.car, stage: r.stage, revision: r.revision,
+          since: Number(r.changed || r.since), flags: [r.waiting && 'unanswered', late && 'overdue'].filter(Boolean),
+          attention: late ? 'Past promise' : r.waiting ? 'Awaiting approval' : r.stage === 'ready' ? 'Ready to collect' : r.question || '' };
+      }),
+      templates: [
+        { name: 'Quotation unanswered', stage: 'unanswered', clock: 'since', wait: 2, unit: 'business', message: 'Check with the driver about {item}' },
+        { name: 'Delayed parts', field: 'base3', op: 'has', wait: 3, unit: 'business', message: 'Check the parts order for {item}', escalate: 1 },
+        { name: 'Vehicle not collected', stage: 'ready', clock: 'since', wait: 1, unit: 'business', message: 'Check collection of {item}' },
+        { name: 'Overdue repairs', stage: 'overdue', message: 'Review the promised time for {item}' },
+      ],
+    },
+    contact: {
+      read: 'see-who-to-contact', opens: 'message', label: 'To contact',
+      stages: { due: 'Next service', quotation: 'No answer yet', ready: 'Collection', tomorrow: 'Next booking', done: 'Contacted' },
+      fields: ['Preferred contact time'],
+      rows: ({ rows }) => rows.map((r) => ({ id: r.id, title: r.title || r.car || 'Contact', detail: r.what,
+        stage: r.stage, revision: r.revision, since: Number(r.since), attention: r.stage !== 'done' ? r.what || 'Follow up' : '' })),
+      templates: [{ name: 'Upcoming maintenance', stage: 'due', message: 'Prepare a service reminder for {item}' }],
+    },
+  },
+  events: Object.fromEntries(Object.entries({
+    'receive-car': 'Received', 'receive-booked-car': 'Checked in', 'move-car': 'Changed stage', 'save-check': 'Inspection updated',
+    'send-quotation': 'Shared quotation', 'record-answer': 'Recorded decision', 'save-line': 'Updated work', 'add-car-picture': 'Attached picture',
+    'hand-over-car': 'Handed over', 'cancel-visit': 'Cancelled visit', 'note-contact': 'Recorded contact',
+  }).map(([recipe, label]) => [recipe, [recipe === 'note-contact' ? 'contact' : 'cars', label, recipe === 'hand-over-car' ? 'finished' : '']])),
+};

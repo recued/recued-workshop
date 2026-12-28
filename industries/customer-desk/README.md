@@ -17,6 +17,14 @@ Pick any of these three short examples. Practice uses made-up records and saves 
 After installation, select the starting view and press **Check my setup**. Changing this choice changes
 the main tabs. Your contacts and history stay together. Open **More** to find the other views.
 
+## Hand over office work
+
+Open **More → Shift desk** for notes, recent changes and activity reports across the office.
+A colleague can take over from the note and open a live entry under **All records**.
+The office handover stays out of field staff views. The usual job list, custom fields,
+import history and automation controls remain under their existing menus.
+[How to hand over a shift](../../app/SETUP.md#hand-over-a-shift).
+
 ## Automate follow-ups
 
 Customer Desk v2.2 includes 15 starting rules. A manager can try any of them before turning anything on.

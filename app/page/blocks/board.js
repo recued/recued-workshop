@@ -1,5 +1,6 @@
 /** Things by stage. It takes a table whose rows have an `id` and a `stage`, and whatever other fields the layout's `card` names.
  *  A list to go through on a phone, columns on a desk and on a wall. */
+import { shiftButton } from './operations.js';
 import { stagesOf } from '../screens.js';
 import { h, icon, timeOf } from '../ui.js';
 
@@ -19,7 +20,9 @@ export const board = (ctx) => {
   const summary = !wall && ctx.app.me?.layouts?.find((one) => one.id === ctx.layoutId)?.summary;
   const metrics = summary && summary.from === screen.from && h('div', { class: 'board-metrics', role: 'group', 'aria-label': 'At a glance' });
   let selected = null;
-  const el = h('div', { class: 'board' }, !wall && h('div', { class: 'board-top' }, metrics, search, chips), columns);
+  const shift = !wall && shiftButton(ctx, screen.id, '', (id) => ctx.go(screen.opens, id));
+  const controls = shift ? h('div', { class: 'board-tools' }, search, shift) : search;
+  const el = h('div', { class: 'board' }, !wall && h('div', { class: 'board-top' }, metrics, controls, chips), columns);
   const highlight = (all) => {
     if (!metrics) return;
     metrics.hidden = all === null;

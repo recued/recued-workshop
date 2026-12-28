@@ -1,6 +1,6 @@
 /** The owner’s checklist and imports. They use the installed kit’s own forms
  *  and existing permissions. A staff row by itself never issues a key. */
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { normalCode as normal } from '../page/blocks/roster.js';
 import { runAsOwner, savedNow, turnOff } from './install.mjs';
 import { OwnerError } from './owner.mjs';
@@ -109,13 +109,68 @@ export const makeOnboarding = ({ kitNow, settings, shop, save, now, reaches, goe
     const row = { since: now(), ...old, ...details, revision: (old?.revision ?? 0) + 1 };
     save({ team: old ? settings.current.team.map((p) => p === old ? row : p) : [...(settings.current.team ?? []), row] });
   };
-  const apply = async ({ owner, body: { id, cells, seen } }) => {
+  const history = () => settings.current.imports ?? [];
+  const remember = (entry) => save({ imports: [entry, ...history()].slice(0, 500) });
+  const inspect = (line, kit, item) => {
+    const owner = { publisher: item.publisher ?? kit.publisher, pack_slug: item.pack ?? kit.pack.slug };
+    return line.call('records.get', { owner, entity: item.entity, id: item.id });
+  };
+  const apply = async ({ owner, body: { id, cells, seen, batch } }) => {
     const { line, kit, results: [result], proposed: [row] } = await review(owner, id, [cells]);
     if (result.error) stop(result.error);
     if (!seen || seen !== result.seen) changed();
-    if (row.employee) saveMember(row.employee);
-    else { await runAsOwner(line, kit, row.recipe, row.values); shop()?.refresh(); }
+    const entry = { key: randomUUID(), at: now(), type: id, batch: typeof batch === 'string' ? batch.slice(0, 48) : '', label: cells[0] };
+    if (row.employee) {
+      const prior = current(settings.current, row.employee.code);
+      saveMember(row.employee);
+      const member = current(settings.current, row.employee.code);
+      remember({ ...entry, label: member.name, code: member.code, prior, revision: member.revision });
+    } else {
+      await runAsOwner(line, kit, row.recipe, row.values);
+      shop()?.refresh();
+      const receipt = row.receipt;
+      if (receipt) {
+        try {
+          if (!receipt.id) receipt.id = (await source(line, kit).all(receipt)).find((r) => r.name === receipt.name)?.id;
+          const got = await inspect(line, kit, receipt);
+          if (got.record?.name === receipt.name && (receipt.expectedPrice == null || Number(got.record.price) === receipt.expectedPrice)) {
+            Object.assign(entry, { receipt, version: digest(got.record), incarnation: got.verified_incarnation });
+          }
+        } catch { /* The write succeeded. Do not offer undo without a receipt. */ }
+        remember(entry);
+      }
+    }
     return {};
+  };
+
+  const imports = () => ({ imports: history().map(({ key, batch, label, at, type, done, receipt, code }) =>
+    ({ key, batch, label, at, type, done, canUndo: !done && !!(receipt || code) })) });
+  const undo = async ({ owner, body }) => {
+    const entry = history().find((r) => r.key === body.key);
+    if (!entry || entry.done || body.confirmed !== true) changed();
+    const kit = kitOf(), { receipt, code } = entry;
+    if (code) {
+      const member = current(settings.current, code);
+      if (!member || member.revision !== entry.revision || linked(settings.current, code)) changed();
+      const rest = settings.current.team.filter((r) => r !== member);
+      save({ team: entry.prior ? [...rest, { ...entry.prior, revision: member.revision + 1 }] : rest });
+    } else {
+      if (!receipt || !kit.start.undoImport) changed();
+      const line = await owner(), got = await inspect(line, kit, receipt);
+      if (!got.record || entry.version !== digest(got.record) || got.verified_incarnation !== entry.incarnation) changed();
+      const message = await kit.start.undoImport({ ...source(line, kit), receipt,
+        run: (recipe, args) => runAsOwner(line, kit, recipe, args),
+        trash: () => {
+          if (!entry.incarnation) stop('Update Recued to allow safe removal of unchanged settings.');
+          return line.call('records.trash.move', { owner: { publisher: receipt.publisher, pack_slug: receipt.pack },
+            entity: receipt.entity, id: receipt.id, expected_version: got.record._record.version,
+            expected_revision: got.record._record.revision, expected_incarnation: entry.incarnation });
+        } });
+      if (message) stop(message);
+      shop()?.refresh();
+    }
+    save({ imports: history().map((r) => r === entry ? { ...entry, done: true } : r) });
+    return imports();
   };
 
   const memberOf = ({ code, revision }) => {
@@ -156,6 +211,8 @@ export const makeOnboarding = ({ kitNow, settings, shop, save, now, reaches, goe
       'POST /api/setup/start-check': check,
       'POST /api/setup/start-preview': async ({ owner, body }) => ({ rows: (await review(owner, body.id, body.rows)).results }),
       'POST /api/setup/start-save': apply,
+      'POST /api/setup/start-imports': imports,
+      'POST /api/setup/start-undo': undo,
       'POST /api/setup/team': staff,
     },
   };

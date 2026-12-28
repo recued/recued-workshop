@@ -60,7 +60,15 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
   const free = () => { if (open?.work?.running) throw new OwnerError('busy'); };
 
   const kitNow = () => kits.find((kit) => kit.id === settings.current?.industry);
-  const automationAccess = ({ automations: { recipes } }) => [recipes.identify, recipes.read, recipes.create, recipes.note];
+  const automationAccess = (kit) => {
+    if (kit.operations?.access) return kit.operations.access;
+    const { recipes } = kit.automations;
+    return [recipes.identify, recipes.read, recipes.create, recipes.note];
+  };
+  const importAccess = (kit) => {
+    const { identify, read, add, scan, save } = kit.operations.camera;
+    return [identify, read, add, ...(extrasOn().includes(scan) && !halfway().includes(scan) ? [scan, save] : [])];
+  };
 
   /** What got into the settings is in use. The app can stop between the two, and then it stands on the list as well. */
   const cross = () => { const { contracts = {}, people = [] } = settings.current ?? {}; unfinished.drop([...Object.values(contracts), ...people.map(({ contract_id }) => contract_id)]); };
@@ -222,7 +230,8 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
     const { people = [], staff_url, customer_url, staff_listen, customer_listen } = settings.current;
     return { ...always, ...(named?.staffNames && { remote: remote.state() }), device: shownNow(one), installed: true, moved: await movedTo(), moving: one.moving, ...(kit ? { kit: planOf(kit), goes: goes() } : {}), staff_url, customer_url, named: await named?.now(), ports: { staff: staff_listen.port, customer: customer_listen.port },
       ...(kit?.intro && { startPlan: settings.current.startPlan, team: settings.current.team ?? [] }),
-      ...(kit?.automations && { automation: { on: !!settings.current.automation_key, recipes: automationAccess(kit).map(kit.nameOf) } }),
+      ...(kit?.operations?.camera && { backgroundImport: { on: !!settings.current.import_key, recipes: importAccess(kit).map(kit.nameOf) } }),
+      ...((kit?.automations || kit?.operations?.access) && { automation: { alerts: !!kit.operations?.access, on: !!settings.current.automation_key, recipes: automationAccess(kit).map(kit.nameOf) } }),
       people: people.map(({ name, job, contract_id, employee, directory, member }) => ({ name, job, contract_id, ...(member && { member }),
         ...(kit?.guide?.directory && { linked: !!employee, directory: !!directory }) })),
       ...(kit?.guide ? { guide: guideOf(one, kit) } : {}),
@@ -333,22 +342,24 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
       });
       unfinished.drop([contract_id]); await codeFor(one, key, called, job.as); return {};
     },
-    'POST /api/setup/automation': async (one, { on }) => {
-      const kit = installed(), name = kit.name + ' automations';
-      if (!kit.automations || typeof on !== 'boolean' || on === !!settings.current.automation_key) throw new OwnerError('plan_changed');
+    'POST /api/setup/automation': async (one, { on, importing }) => {
+      const kit = installed(), name = kit.name + (importing ? ' background imports' : ' automations');
+      const supported = importing ? kit.operations?.camera : kit.automations || kit.operations?.access;
+      const field = importing ? 'import_key' : 'automation_key', role = importing ? 'imports' : 'automation';
+      if (!supported || typeof on !== 'boolean' || on === !!settings.current[field]) throw new OwnerError('plan_changed');
       if (!on) {
-        const { automation, ...contracts } = settings.current.contracts;
+        const { [role]: automation, ...contracts } = settings.current.contracts;
         // Stop locally even if Recued is down. Keep revocation on the same
         // cleanup list as any other key the owner still needs to turn off.
         noted(one, automation, name);
-        save({ automation_key: '', contracts });
+        save({ [field]: '', contracts });
         await ownerOf(one);
         await tidy(one);
         return {};
       }
       const made = await orNothing(one, async () => {
-        const grant = await makeKey(await ownerOf(one), { name, recipes: automationAccess(kit), publisher: kit.publisher }, making(one));
-        save({ automation_key: grant.key, contracts: { ...settings.current.contracts, automation: grant.contract_id } });
+        const grant = await makeKey(await ownerOf(one), { name, recipes: importing ? importAccess(kit) : automationAccess(kit), publisher: kit.publisher }, making(one));
+        save({ [field]: grant.key, contracts: { ...settings.current.contracts, [role]: grant.contract_id } });
         return grant;
       });
       unfinished.drop([made.contract_id]);

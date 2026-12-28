@@ -153,6 +153,50 @@ For staff and service lists, use the first sheet of an Excel workbook (.xlsx), C
 and 200 rows at a time. Review the example headings first. If a save stops, earlier changes stay saved.
 Open the file again to check what remains.
 
+## Hand over a shift
+
+Open **Shift desk** on a staff board, in an event or under **More** in the Customer Desk office.
+The number beside it counts open handovers and rule alerts. It stays off public pages and wall displays.
+Each list has its own notes. If a colleague can see the list they can read **all** its notes, even ones
+assigned to someone else. Leave sensitive customer information in the business record.
+
+- **Needs attention** shows open issues and alerts. Choose **Handled** after acting on an alert.
+  That acknowledges it for the team. The underlying issue can remain on the list.
+- **What changed** shows recent activity since you last marked it read. **Team history** shows
+  up to 250 recent actions. **Handover** lets you name a colleague and leave a short instruction.
+  Choose **Mark done** to close it. The desk keeps up to 100 notes, preserving open ones.
+- **All records** filters the live list. **Save view** remembers a filter on this device.
+  In Auto Repair, Queue Desk and Event Photos, open a row to add staff details or assign it.
+  Staff who manage the list can add, rename or hide **Custom fields**. Hiding a field preserves its values.
+- **Reports** compares the current list with activity over the last 8 hours, 24 hours or 7 days.
+  Counts cover the most recent 2,000 recorded actions per list or event through this Workshop installation.
+  Work done elsewhere and actions before installation may be missing.
+- **Recovery** lists saved forms, uploads and unfinished handover notes available on this device.
+  Reconnect and check the live record before submitting. Clearing the browser's storage removes drafts and
+  saved views. A lost phone or a private browser window may leave nothing to recover.
+
+### Set up staff alerts
+
+In Auto Repair, Queue Desk and Event Photos, choose **Shift desk → Automations** using a staff code
+that manages the list. Pick a template, adjust the conditions and try **Try practice** or **Preview matches**.
+Check the working days, time zone and whether to include existing matches. You can **Save paused**.
+The owner can enable **Automation access** in setup to let Workshop read the live lists for these checks.
+Then choose **Save and enable** and confirm the preview. Leave Recued and Workshop running. They check about
+once a minute, including while staff phones are asleep. An alert appears inside the staff app. It never
+calls a number, sends a customer message or approves a photo. A daily summary covers the preceding 24 hours.
+
+Turning access off stops automated checks. After granting it again, review and enable each rule separately.
+Customer Desk keeps its own [follow-up rules](../industries/customer-desk/README.md#automate-follow-ups).
+Event Photos has a separate [permission for background imports](../industries/event-photos/README.md#background-imports).
+
+### Correct a spreadsheet import
+
+Under **Set up** in the guided setup page, open **Import history**. Review the latest 500 saved rows
+and choose **Undo** for the one you need to correct. Workshop checks that the row has stayed the same.
+It leaves a linked staff account alone. It restores a previous service price, turns off a newly added service
+or moves an unused line or counter to Recued's trash. If the row has changed, is in use, or cannot be verified,
+review it directly. Undo does not recall anything already sent.
+
 ## Make it yours
 
 Use **Name, colour and logo** to change the top of every page. For a different workflow, open **Words, stages and lists**.
@@ -373,6 +417,11 @@ without an AI service or API key. With permission, staff can match camera photos
 
 The settings file is `~/.recued-workshop/config.json` unless you chose another location with `WORKSHOP_CONFIG`.
 Keep it private. Replacing its `secret` signs out every phone and invalidates existing customer links.
+
+Back up the private `shifts-*.json` files with these settings. They hold assignments, staff notes,
+custom values, alerts, read positions and activity. Event Photos also keeps its folder selection and
+import progress in `watch-*.json`. Stop the watch before moving or restoring the business, then verify
+the event and folder. Keep the settings, pictures, matching data and Recued backup together.
 
 For Customer Desk, back up the private `automations-*.json` file beside the settings along with Recued.
 It holds your rules, waiting work, decisions and delivery receipts. Keep the settings and these files together

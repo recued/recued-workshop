@@ -8,6 +8,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { actions, candidates, defaults, dueAt, inHours, messageFor, recipient, validate } from '../page/automation.js';
 import { finished, prepare } from '../page/blocks/register-model.js';
 import { writePrivately } from './config.mjs';
+import { ruleRunner } from './rule-runner.mjs';
 import { OWN } from './door.mjs';
 
 const key = () => randomBytes(12).toString('hex');
@@ -42,12 +43,7 @@ export function makeAutomations({ kit, folder, config, door, shop, now = Date.no
   const { recipes, templates } = kit.automations;
   const file = join(folder, 'automations-' + digest(kit.id, config.secret, config.recued) + '.json');
   const people = () => (config.people ?? []).filter((p) => p.job !== 'wall').map((p) => ({ id: p.contract_id, job: p.job, name: p.name }));
-  let timer, soon, checking, stopped = false, last = Promise.resolve(), checked = 0, problem = '';
-  const exclusive = (fn) => {
-    const next = last.then(fn);
-    last = next.catch(() => {});
-    return next;
-  };
+  let checked = 0, problem = '';
   // Skip disk writes on unchanged checks. A fresh read resets the comparison,
   // including after an interrupted write or a restored journal.
   let previous;
@@ -77,9 +73,9 @@ export function makeAutomations({ kit, folder, config, door, shop, now = Date.no
   });
   const connect = async () => {
     const token = config.automation_key;
-    if (!token || stopped) throw new Error(waitMessage);
+    if (!token || stopped()) throw new Error(waitMessage);
     const result = await door.tools(token, OWN);
-    const active = () => !stopped && token === config.automation_key;
+    const active = () => !stopped() && token === config.automation_key;
     if (!active() || !result.ok) throw new Error(waitMessage);
     const call = (name, args, ref) => {
       const tool = result.tools.get(recipes[name]);
@@ -272,21 +268,19 @@ export function makeAutomations({ kit, folder, config, door, shop, now = Date.no
     return view(book);
   }).catch(() => ({ ok: false, why: 'said', say: waitMessage }));
 
-  const tick = () => checking ??= exclusive(async () => {
-    if (!config.automation_key || stopped) return;
-    const book = read();
-    if (book.rules.some((item) => running(item, config))) await scan(book);
-  }).catch(() => {
-    if (!problem) log('Automation check could not finish. Check Recued and Workshop storage.');
-    problem = waitMessage;
-  }).finally(() => { checking = undefined; });
-  function wake() {
-    if (stopped || !config.automation_key || soon) return;
-    soon = setTimeout(() => { soon = null; void tick(); }, 1200);
-  }
+  const { exclusive, tick, wake, start, stop, stopped } = ruleRunner({
+    active: () => !!config.automation_key,
+    check: async () => {
+      const book = read();
+      if (book.rules.some((item) => running(item, config))) await scan(book);
+    },
+    failed: () => {
+      if (!problem) log('Automation check could not finish. Check Recued and Workshop storage.');
+      problem = waitMessage;
+    },
+  });
   return {
-    layout: kit.layout, handle, tick, wake, can: (person) => [recipes.read, recipes.manage, recipes.create, recipes.note].every((name) => person.tools?.has(name)),
-    start() { timer = setInterval(() => void tick(), 60000); wake(); },
-    stop() { stopped = true; clearInterval(timer); clearTimeout(soon); return last; },
+    layout: kit.layout, handle, tick, wake, start, stop,
+    can: (person) => [recipes.read, recipes.manage, recipes.create, recipes.note].every((name) => person.tools?.has(name)),
   };
 }

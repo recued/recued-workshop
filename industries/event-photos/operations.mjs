@@ -1,0 +1,33 @@
+import { collection } from '../../app/page/blocks/collection.js';
+
+export const operations = {
+  manage: 'start-photo-event', access: ['see-event-coverage'],
+  camera: { identify: 'set-up-shop-phone', add: 'add-event-photo', scan: 'scan-event-photos', save: 'save-event-scan', read: 'see-event-coverage' },
+  sources: {
+    people: {
+      read: 'see-event-coverage', album: true, label: 'Event', fields: ['Table number', 'Membership ID', 'Photographer'],
+      stages: { missing: 'Needs a photo', again: 'Retake', taken: 'Awaiting import', pending: 'Suggested', covered: 'Covered',
+        new: 'Awaiting review', approved: 'Approved', held: 'Held' },
+      rows: (answer) => {
+        const { people, shots } = collection(answer);
+        return [...people.map((p) => ({ id: 'person-' + p.id, title: p.name, stage: p.status, detail: p.approved.length + ' approved',
+          revision: [p.seen, p.marked, p.approved.length, p.pending.length].join('-'),
+          attention: ({ missing: 'Needs a photo', again: 'Retake', taken: 'Awaiting import', pending: 'Check suggestions' })[p.status] })),
+          ...shots.map((s, i) => ({ id: 'photo-' + s.id, title: s.caption || 'Photo ' + (i + 1), stage: s.state,
+            revision: s.seen, since: Number(s.updated), attention: s.state === 'new' ? 'Review photo' : '' }))];
+      },
+      templates: [
+        { name: 'Review backlog', stage: 'new', count: 10, message: '{count} photos need review' },
+        { name: 'Guest without a photo', stage: 'missing', wait: 30, message: 'Find a photographer for {item}' },
+        { name: 'Retake requested', stage: 'again', message: 'Arrange another photo of {item}' },
+        { name: 'Missing camera exports', stage: 'taken', wait: 15, message: 'Check camera imports for {item}' },
+      ],
+    },
+  },
+  events: {
+    'add-event-photo': ['people', 'Photo imported', 'import', 'photo-'], 'review-event-photo': ['people', 'Photo reviewed', 'finished', 'photo-'],
+    'mark-photo-needed': ['people', 'Updated shot request', '', 'person-'], 'check-in-person': ['people', 'Checked in', '', 'person-'],
+    'enrol-photo-profile': ['people', 'Imported profile', 'import', 'person-'], 'save-event-scan': ['people', 'Saved scan'],
+    'share-event-photos': ['people', 'Shared gallery', '', 'person-'], 'email-event-photos': ['people', 'Emailed gallery', '', 'person-'],
+  },
+};

@@ -77,6 +77,9 @@ it('checks headshots, enrols only with event permission, matches locally and wit
     await yes();
     await press('Confirm check-in');
     await wait('Checked in');
+    await press('Import history');
+    await button('Undo check-in').waitFor();
+    await fits(on, 'Recent imports in this event', 'dialog.sheet *');
     await on.keyboard.press('Escape');
     const original = await readFile(profile);
     assert.deepEqual(await readFile(eventCopy), original);
@@ -114,6 +117,26 @@ it('checks headshots, enrols only with event permission, matches locally and wit
     const [member] = (await desk.run('see-event-deliveries', { album: other })).people;
     assert.notEqual(p.guest, member.id);
     assert.equal(member.email, 'sam@example.org');
+
+    // A mistaken check-in can be withdrawn without touching the library
+    // headshot or the same person's approved use in another event.
+    await on.keyboard.press('Escape');
+    const extra = 'extra-event';
+    await desk.run('start-photo-event', { title: 'Extra event', tap: extra });
+    await press('Refresh');
+    await on.locator('.album-title select').selectOption(extra);
+    await press('People Library');
+    await choose().check();
+    await press('Check in selected');
+    await yes();
+    await press('Confirm check-in');
+    await wait('Checked in');
+    await press('Import history');
+    on.once('dialog', (d) => d.accept());
+    await press('Undo check-in');
+    await wait('Withdrawn from this event');
+    assert.equal((await desk.run('see-event-coverage', { album: extra })).people.length, 0);
+    assert.equal((await desk.run('see-event-deliveries', { album: other })).people.length, 1);
     await press('Manage Sam Rivera');
     on.once('dialog', (d) => d.accept());
     await press('Remove from library');
