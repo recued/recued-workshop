@@ -42,11 +42,16 @@ Workshop sets up the screens and staff roles for you. Recued keeps the records a
 2. Select **Install and start Recued** if it’s offered, then **Check Recued**. Already have [Recued](https://recued.com)?
    Start it and go straight to **Check Recued**. For your first device, [pair in Recued](app/SETUP.md#pair-your-first-device)
    and save the 24 recovery words there. Return to Workshop and select **I’ve finished pairing**.
-3. Choose how you work. Start on **This computer only** or allow phones on a
+3. Choose how you work. You can preview your business name and colours here.
+   Start on **This computer only** or allow phones on a
    [private staff network](app/SETUP.md#who-can-reach-it).
-4. Select **Review installation**, check the permissions and select **Install** for your app.
-5. Follow your checklist. Select **Open it on this computer** or scan your personal QR code if you enabled phones.
+4. Select **Review installation**. Follow any fix Workshop suggests, review the permissions and select **Install**.
+5. In **Setup assistant**, select **Check readiness** to see what to do next.
+   Select **Open it on this computer** or scan your personal QR code if you enabled phones.
    Give each teammate their own code under **People and screens**.
+
+Need a break? Choose **Save and finish later**. [Resume setup](app/SETUP.md#resume-setup) on the same computer within 30 days.
+After installation, reopen Workshop anytime to [change your choices or check readiness](app/SETUP.md#setup-assistant).
 
 Open **[Shift desk](app/SETUP.md#hand-over-a-shift) → My work** to pick up a task or pass it to a teammate.
 **End of day** shows what needs attention tomorrow. Background checks are optional.

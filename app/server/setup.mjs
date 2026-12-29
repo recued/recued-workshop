@@ -11,10 +11,11 @@ import { maintenance } from './maintenance.mjs';
 import { DEFAULTS, configFile, saver, writeConfig } from './config.mjs';
 import { Refused, askedHere, isPrivate, isThisComputer, json, jsonOf, makeLimit } from './http.mjs';
 import { checkCameraFolder, pickCameraFolder } from './camera-folder.mjs';
-import { choices, makeOnboarding } from './onboarding.mjs';
+import { makeOnboarding } from './onboarding.mjs';
+import { canStore, photoChoices, preferences, setupProgress } from './setup-progress.mjs';
 import { toolsIn } from './kits.mjs';
 import { makeFaceRuntime } from './face-runtime.mjs';
-import { install, letOut, letRun, makeKey, newEnough, newKey, prepare, savedNow, stopRun, turnOff, unlessEnded } from './install.mjs';
+import { install, letOut, letRun, makeKey, newEnough, newKey, prepare, resolvePacks, savedNow, stopRun, turnOff, unlessEnded } from './install.mjs';
 import { addressHere } from './network.mjs';
 import { exactly } from './listener.mjs';
 import { OwnerError, pairOwner, whyOf } from './owner.mjs';
@@ -39,6 +40,8 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
   faces = makeFaceRuntime({ folder: dirname(file) }), pickFolder = pickCameraFolder, attached = process.env.WORKSHOP_CAMERA_FOLDER }) => {
   const remote = makeRemote({ settings, save, named, standIns, now, log, trusts: named?.trusts });
   const folder = dirname(file), unfinished = makeUnfinished(join(folder, 'unfinished.json'));
+  const progress = setupProgress({ folder, kits, now });
+  const forget = () => { try { progress.clear(); } catch { log('Could not remove the saved setup choices.'); } };
   /** The one open page: its token, the line to Recued once there is one, what is under way, and the code last made for a device. */
   let open = null;
   /** Devices of the setup's that may still be on the owner's list: a line that was cut cannot take itself off. The next one does it. */
@@ -50,7 +53,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
   /** A page is over: the code it showed opens nothing any more, and Recued is let go of. */
   const over = async (was) => { if (was === null) return; hide(was); await named?.settled(); await letGo(was); };
   const leave = async () => { const was = open; open = null; await over(was); if (behind.length > 0) log('Recued did not confirm that the setup is off your devices. Look there, under Settings → Devices, for “Workshop setup”.'); };
-  const busy = () => open?.work?.running || (settings.current === null && installer?.status().running);
+  const busy = () => open?.work?.running || installer?.status().running;
   const close = () => { if (open !== null && !busy() && !open.maintaining && now() - open.seen > OPEN_FOR) void leave(); };
   const idle = setInterval(close, MINUTE); idle.unref();
   /** `by_itself`: the page looks again without anybody there, and that keeps it open no longer. */
@@ -167,12 +170,6 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
   };
   const shownNow = ({ device }) => { if (device === null || !standIns.isGood(device.standIn)) return null; const { standIn, ...shown } = device; return shown; };
 
-  const photoChoices = (plan) => {
-    const { capture, signup, delivery } = plan ?? {};
-    if (!['camera', 'phone', 'both'].includes(capture) || !['selfie', 'staff', 'group', 'library'].includes(signup) ||
-        !['link', 'email', 'later', 'zip'].includes(delivery)) throw new OwnerError('other');
-    return { capture, signup, delivery };
-  };
   // An older setup page sends just the kit. The wizard pins the Recued and network
   // the owner reviewed. Never open a listener just because Wi-Fi came back.
   const reviewedNetwork = async (setup) => {
@@ -186,17 +183,17 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
   const installSettings = async (one, kit, setup) => {
     if (setup === undefined) return {};
     if (!one.url || setup?.recued !== one.url || typeof setup.start !== 'boolean') throw new OwnerError('said', 'Check your Recued again before installing.');
-    const plan = kit.guide ? { photo_setup: photoChoices(setup.plan) } : kit.intro ? { startPlan: choices(kit, setup.plan) } : {};
+    const plan = preferences(kit, setup);
     await reviewedNetwork(setup);
     return plan;
   };
 
   /** All of the install. The settings are written once everything is made, and if the app cannot start with them, all of it is undone. */
-  const run = async (one, kit, plan) => {
+  const run = async (one, kit, plan, reviewed) => {
     const { work } = one, step = (id) => { if (work.stop) throw new OwnerError('stopped'); work.at = id; };
     try {
       await orNothing(one, async () => {
-        step('connect'); const { screens, customers, you } = await install(await ownerOf(one), kit, step, making(one));
+        step('connect'); const { screens, customers, you } = await install(await ownerOf(one), kit, step, making(one), reviewed);
         step('app');
         const network = await reviewedNetwork(work.setup);
         mkdirSync(pictures, { recursive: true, mode: 0o700 });
@@ -209,6 +206,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
           }, file));
         } catch (error) { rmSync(file, { force: true }); throw error; }
         // It is installed now, whatever is left of an earlier try.
+        forget();
         await tidy(one).catch(() => undefined); await codeFor(one, you.key, 'Owner', 'phone');
       });
       // The app runs. Whether it also starts by itself undoes nothing: the page says so when it does not.
@@ -223,6 +221,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
   /** What the page lists before anyone agrees: every pack, every key, and every recipe each key may run. */
   const mayDo = ({ pack, brings }, what) => [pack, ...brings].filter(({ needs }) => needs.includes(what)).map(({ name }) => name);
   const planOf = (kit) => ({ id: kit.id, name: kit.name, for: kit.for, packs: [kit.pack, ...kit.brings].map(({ name }) => name), mails: mayDo(kit, 'mail_send'), notifies: mayDo(kit, 'notification_send'),
+    design: { ...kit.pack.layout.look, name: kit.pack.layout.name, screens: kit.pack.layout.screens.slice(0, 3).map((screen) => screen.name) },
     ...(kit.intro && { intro: kit.intro }), ...(kit.guide && { practice: true }), screens: kit.keys.screens.map(kit.nameOf), starts: kit.starts, customers: kit.keys.customers.map(kit.nameOf),
     ...(Object.values(kit.operations?.sources || {}).some((s) => s.tools?.waiting) && { waiting: true }), jobs: kit.jobs.map(({ id, name, says, as, recipes }) => ({ id, name, says, as, recipes: recipes.map(kit.nameOf) })) });
   /** What turning an extra on puts there, where it is not there yet. The industry's own pack is, since the install. `mails`: packs that could send email and are not
@@ -269,10 +268,16 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     const kit = kitNow(), { work } = one, connected = one.owner?.open() === true;
     const recued = { here: command() !== null, connected, url: one.url, ...(one.checked && connected && { checked: true }) };
     if (installer && one.here && settings.current === null && !one.url) recued.installer = installer.status();
+    if (one.here && settings.current === null) {
+      const draft = progress.read();
+      if (draft) recued.resume = draft;
+    }
+    if (one.here && settings.current?.recued === DEFAULTS.recued && installer?.managed()) recued.managed = true;
     const always = { maintenance: !!one.here, recued, work, said, ...await startNow(), ...leftNow(one) };
     if (settings.current === null) { const network = await address(); return { ...always, kits: kits.map(planOf), pictures, network: network === null || network === '127.0.0.1' ? null : doorAt(network, ports.staff).staff_url }; }
     const { people = [], staff_url, customer_url, staff_listen, customer_listen } = settings.current;
     return { ...always, ...(named?.staffNames && { remote: remote.state() }), device: shownNow(one), installed: true, moved: await movedTo(), moving: one.moving, ...(kit ? { kit: planOf(kit), goes: goes() } : {}), staff_url, customer_url, named: await named?.now(), ports: { staff: staff_listen.port, customer: customer_listen.port },
+      ...(settings.current.pendingLook && { pendingLook: settings.current.pendingLook }),
       ...(kit?.intro && { startPlan: settings.current.startPlan, team: settings.current.team ?? [] }),
       ...(kit?.operations?.camera && { backgroundImport: { on: !!settings.current.import_key, recipes: importAccess(kit).map(kit.nameOf) } }),
       ...((kit?.automations || kit?.operations?.access) && { automation: { alerts: !!kit.operations?.access, on: !!settings.current.automation_key, recipes: automationAccess(kit).map(kit.nameOf) } }),
@@ -283,6 +288,14 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
   };
   const maintain = maintenance({ settings, file, kits, now, ports, begin, attached,
     connected: () => ({ status: goes(), automation: shop()?.automationHealth?.() }) });
+  const signature = (kit, setup, plan) => JSON.stringify([kit.id, setup.recued, setup.network, setup.start, plan]);
+  const reconnect = () => { throw new OwnerError('said', 'Reconnect to Recued and review your choices again.'); };
+  const checkStorage = () => {
+    if (!canStore(folder) || !canStore(pictures)) throw new OwnerError('said', 'Check free space and write access to the settings and pictures folders on this computer.');
+  };
+  const checkStart = async (setup) => {
+    if (setup.start && !await canStart()) throw new OwnerError('said', 'Automatic startup is unavailable. Turn off “Start Workshop when I sign in” and try again.');
+  };
   const api = {
     'POST /api/setup/maintenance': async (one, body, _url, req) => {
       if (!atComputer(one, req)) throw new OwnerError('here');
@@ -290,6 +303,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       try {
         const result = await maintain(one, body);
         if (result.installed) {
+          forget();
           // A connection made on the welcome page might be to a different
           // Recued. Obtain new owner access for the restored address.
           const before = { url: one.url, owner: one.owner };
@@ -374,6 +388,19 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     },
     /** From another computer's Recued: where it is, and a code from it. An install that failed before is over with that. */
     'POST /api/setup/recued': async (one, { code, url }) => { await attach(one, await typedCode('page', code, String(url ?? '').trim() || (one.url ?? DEFAULTS.recued))); if (one.work?.failed) one.work = null; return {}; },
+    'POST /api/setup/progress': (one, { draft }, _url, req) => {
+      if (!atComputer(one, req)) throw new OwnerError('here');
+      if (settings.current !== null) throw new OwnerError('already');
+      if (draft === null) progress.clear();
+      else progress.save(draft);
+      return {};
+    },
+    'POST /api/setup/recued-start': async (one, { confirmed }, _url, req) => {
+      if (!atComputer(one, req) || confirmed !== true || settings.current?.recued !== DEFAULTS.recued || !installer?.managed()) throw new OwnerError('here');
+      if (!await installer.ensureRunning().catch(() => false)) throw new OwnerError('silent');
+      shop()?.recheck();
+      return {};
+    },
     'POST /api/setup/recued-install': async (one, { confirmed }, _url, req) => {
       if (!atComputer(one, req) || confirmed !== true || !installer) throw new OwnerError('here');
       if (settings.current !== null) throw new OwnerError('already');
@@ -399,16 +426,51 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       one.work = null;
       return stateOf(one);
     },
-    'POST /api/setup/install': async (one, { kit: id, setup }) => {
+    // Readiness never pairs, grants access, installs a pack or runs a recipe.
+    // Keep the exact inventory and the owner who reviewed it on the server.
+    'POST /api/setup/review-install': async (one, { kit: id, setup }) => {
+      if (settings.current !== null) throw new OwnerError('already');
+      const kit = kits.find((each) => each.id === id);
+      if (!kit || !setup) throw new OwnerError('industry');
+      one.review = null;
+      if (!one.checked || !one.owner?.open() || setup.recued !== one.url) return { blocked: 'connection' };
+      let checking = 'computer';
+      try {
+        checkStorage();
+        checking = 'startup';
+        await checkStart(setup);
+        checking = 'network';
+        const plan = await installSettings(one, kit, setup);
+        checking = 'packs';
+        const packs = await resolvePacks(one.owner, kit);
+        if (packs.some((pack) => !pack.expected_manifest_hash)) throw new OwnerError('said', 'Recued could not verify the packs. Check for updates to Recued and try again.');
+        const review = randomBytes(18).toString('base64url');
+        one.review = { review, owner: one.owner, key: signature(kit, setup, plan), packs, until: now() + OPEN_FOR };
+        return { review };
+      } catch (error) {
+        if (!(error instanceof OwnerError)) throw error;
+        return { blocked: !one.owner.open() || error.why === 'silent' ? 'connection' : checking, problem: whyOf(error) };
+      }
+    },
+    'POST /api/setup/install': async (one, { kit: id, setup, review }) => {
       const kit = kits.find((each) => each.id === id);
       if (settings.current !== null) throw new OwnerError('already');
       if (kit === undefined) throw new OwnerError('industry');
       const plan = await installSettings(one, kit, setup);
+      const seen = one.review;
+      if (review !== undefined || seen || plan.pendingLook) {
+        if (!setup || !seen || seen.review !== review || seen.owner !== one.owner || !one.owner?.open() ||
+            seen.until < now() || seen.key !== signature(kit, setup, plan)) reconnect();
+        checkStorage();
+        await checkStart(setup);
+      }
+      one.review = null;
       const steps = ['connect', 'recued', 'packs', 'screens', ...(kit.keys.customers.length > 0 ? ['customers'] : []), 'you', ...(kit.first.length > 0 ? ['first'] : []), 'app'];
       if (setup?.start !== false && await canStart()) steps.push('by_itself');
       one.work = { running: true, kit: id, at: 'connect', steps,
-        ...(setup && { setup: { plan: plan.startPlan ?? plan.photo_setup, network: setup.network, start: setup.start, recued: one.url } }) };
-      one.running = run(one, kit, plan); return {};
+        ...(setup && { setup: { plan: plan.startPlan ?? plan.photo_setup, network: setup.network, start: setup.start, recued: one.url,
+          ...(plan.pendingLook && { appearance: plan.pendingLook }) } }) };
+      one.running = run(one, kit, plan, seen?.packs); return {};
     },
     /** Turns off what something that stopped halfway left on. A line to Recued does that by itself, as soon as there is one. */
     'POST /api/setup/tidy': async (one) => { const before = one.off; await ownerOf(one); const failed = await tidy(one); if (failed !== undefined) throw failed; return { off: one.off - before, ...leftNow(one) }; },

@@ -41,7 +41,7 @@ export const photoFields = (values, changed = () => {}) => {
   return [h('div', { class: 'row plans' }, buttons), ...fields];
 };
 
-export const albumSetup = ({ state, ask, asked, refuse, load, address, people, phone, mailbox, permission }) => {
+export const albumSetup = ({ state, ask, asked, refuse, load, address, people, phone, mailbox, permission, report, back }) => {
   const { guide, extras } = state, { choices, here } = guide;
   const scan = extras.find((one) => one.recipe === guide.scan), mail = extras.find((one) => one.recipe === guide.mail);
   const section = h('section', { class: 'plan', 'aria-label': 'Photo setup' });
@@ -52,6 +52,7 @@ export const albumSetup = ({ state, ask, asked, refuse, load, address, people, p
   };
   const change = async (path, data) => { if (await call(path, data)) await load(); };
   const choose = () => {
+    report({ dirty: true });
     const values = { capture: 'camera', signup: 'selfie', delivery: mail.on ? 'email' : 'link', ...choices };
     const next = action('Check my setup', () => change('/guide', values), 'main');
     section.replaceChildren(h('h2', {}, 'How will you run the event?'), help('Choose a starting point, then adjust any answer.'),
@@ -59,7 +60,7 @@ export const albumSetup = ({ state, ask, asked, refuse, load, address, people, p
       help('You’ll approve downloads, guest access and email separately. Your existing settings stay in place.'),
       h('div', { class: 'row' }, next, button('Try a practice event', practice), choices && button('Cancel', () => void load(), { kind: 'quiet' })));
   };
-  if (!choices) { choose(); return section; }
+  if (!choices) { choose(); return { section, inspect: () => report({ dirty: true }) }; }
 
   const { capture, signup, delivery } = choices;
   const needsLink = signup === 'selfie' || ['link', 'email'].includes(delivery);
@@ -100,14 +101,18 @@ export const albumSetup = ({ state, ask, asked, refuse, load, address, people, p
     draw();
   };
   const draw = () => {
-    const items = [];
+    const items = [], checks = [];
     let todo = 0, busy = false;
     const row = (name, level, detail, ...buttons) => {
       if (level === 'need') todo++;
       if (level === 'wait') busy = true;
       const symbol = { ok: 'check', need: 'warn', wait: 'waiting', optional: 'more' }[level];
-      items.push(h('div', { class: `plan-line ${level}` }, icon(symbol), h('div', {}, h('strong', {}, name), help(detail)),
-        buttons.some(Boolean) && h('div', { class: 'row' }, buttons)));
+      const item = h('div', { class: `plan-line ${level}`, tabindex: '-1' }, icon(symbol), h('div', {}, h('strong', {}, name), help(detail)),
+        buttons.some(Boolean) && h('div', { class: 'row' }, buttons));
+      items.push(item);
+      if (level !== 'optional') checks.push({ name, ready: level === 'ok', waiting: level === 'wait', help: detail, show: () => {
+        section.after(back); item.focus({ preventScroll: true }); item.scrollIntoView({ block: 'center' });
+      } });
     };
     const connected = status?.goes === 'ok';
     row('Recued', !status ? 'wait' : connected ? 'ok' : 'need', !status ? 'Checking the connection…' :
@@ -166,12 +171,13 @@ export const albumSetup = ({ state, ask, asked, refuse, load, address, people, p
         sender !== undefined && (!sender || mail.on ? button(sender ? 'Edit mailbox' : 'Choose mailbox', mailbox) : action('Turn on email', () => enable(mail))));
     }
     rows.replaceChildren(...items);
+    report({ items: checks, busy });
     headline.textContent = busy ? 'Checking your setup…' : todo ? `${todo} ${todo === 1 ? 'step' : 'steps'} left` : 'Ready for the event';
   };
   draw();
   // The section is attached by the caller. Stop following work if the owner leaves.
-  queueMicrotask(async () => {
-    if (!rows.isConnected) return;
+  const inspect = async () => {
+    if (!rows.isConnected) { report({ dirty: true }); return; }
     if (faces.stage || (faces.result === 'untested' && matching)) void test(faces.stage ? null : 'test');
     if (delivery === 'email') void ask(`/ask?i=${guide.mailbox}`).then((got) => {
       if (!rows.isConnected) return;
@@ -180,6 +186,7 @@ export const albumSetup = ({ state, ask, asked, refuse, load, address, people, p
     });
     status = await call('/readiness', {}) ?? { goes: 'unknown' };
     if (rows.isConnected) draw();
-  });
-  return section;
+  };
+  queueMicrotask(inspect);
+  return { section, inspect };
 };

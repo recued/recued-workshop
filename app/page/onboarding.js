@@ -27,7 +27,7 @@ export const businessFields = (intro, plan, changed) => {
   return { fields: [group, description, ...options.map((o) => o.label)], values };
 };
 
-export const onboarding = ({ state, asked, reason, refuse, does, reveal, reload }) => {
+export const onboarding = ({ state, asked, reason, refuse, does, reveal, reload, report }) => {
   const { kit, team, people } = state, { intro } = kit;
   const roles = kit.jobs.filter((job) => job.as === 'phone');
   const jobOf = (id) => roles.find((job) => job.id === id);
@@ -35,19 +35,29 @@ export const onboarding = ({ state, asked, reason, refuse, does, reveal, reload 
     aliases: [['employee id', 'staff id', 'id'], ['full name'], ['job']], example: ['001', 'Sam Rivera', roles[1].name],
     help: `Roles — ${roles.map((j) => j.name).join(' or ')}. Use text for employee numbers. Missing staff stay on the list. Nobody gets access from this file.` };
   const checklist = h('div', { class: 'slot', 'aria-live': 'polite' });
-  const { fields, values } = businessFields(intro, state.startPlan, () => checklist.replaceChildren());
-  const check = button('Check my setup', () => working(check, async () => {
+  let dirty = false;
+  const { fields, values } = businessFields(intro, state.startPlan, () => {
+    dirty = true; report({ dirty }); checklist.replaceChildren();
+  });
+  const inspect = async (save) => {
+    if (!save && dirty) { report({ dirty }); return; }
     const plan = values();
     const same = () => {
       const current = values();
       return current.preset === plan.preset && current.options.length === plan.options.length && current.options.every((id) => plan.options.includes(id));
     };
     checklist.replaceChildren(help('Checking your settings…'));
-    const saved = await asked('/start-plan', plan);
+    report({ busy: true });
+    const saved = save ? await asked('/start-plan', plan) : { ok: true };
     const result = saved.ok ? await asked('/start-check', {}) : saved;
-    if (!same()) return;
-    if (!result.ok) { checklist.replaceChildren(help('Check incomplete. Try again when connected.')); refuse(result); return; }
+    if (!checklist.isConnected || !same()) return;
+    if (saved.ok) dirty = false;
+    if (!result.ok) {
+      report({ problem: 'Could not check your saved settings. Try again when connected.' });
+      checklist.replaceChildren(help('Check incomplete. Try again when connected.')); refuse(result); return;
+    }
     const { checks, running } = result, ready = checks.filter((c) => c.ready).length;
+    report({ items: checks, problem: !running ? 'Check the connection to Recued before continuing.' : undefined });
     checklist.replaceChildren(h('strong', {}, `${ready} of ${checks.length} settings ready`),
       ...(!running ? [help('The app has not connected yet. See the message at the top of setup.')] : []),
       h('div', {}, checks.map(({ name, ready, help: hint, fix }) => h('div', { class: `plan-line ${ready ? 'ok' : 'need'}` },
@@ -55,7 +65,8 @@ export const onboarding = ({ state, asked, reason, refuse, does, reveal, reload 
         !ready && row(button('Set up', () => reveal(fix), { 'aria-label': `Set up ${name}` }))))),
       help('Checks cover saved settings and issued codes. Test your devices and any connected services before opening.'));
     check.lastChild.textContent = 'Check again';
-  }), { kind: 'main' });
+  };
+  const check = button('Check my setup', () => working(check, () => inspect(true)), { kind: 'main' });
 
   /** Review all rows first. No selection is implicit, including edits. A lost
    *  connection stops the batch. A new preview checks what actually made it. */
@@ -192,5 +203,5 @@ export const onboarding = ({ state, asked, reason, refuse, does, reveal, reload 
       row(button('Add a staff member', () => add()), button('Import staff list', () => spreadsheet(staffSheet))),
       row(filter, lookup), list);
   };
-  return { plan, staff };
+  return { plan, staff, inspect: () => working(check, () => inspect(false)) };
 };

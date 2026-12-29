@@ -1,0 +1,96 @@
+/** One place to return to after a change. Status comes from the current
+ * setup and the kit's live checks. Completing a form never marks it ready. */
+import { button, h, note, working } from './ui.js';
+import { lookPreview } from './appearance.js';
+
+const help = (...text) => h('p', { class: 'help' }, text);
+const row = (...items) => h('div', { class: 'row' }, items);
+const action = (label, task, kind = 'plain') => {
+  const press = button(label, () => working(press, task), { kind });
+  return press;
+};
+const design = 'Name, colour and logo';
+const health = 'Business health and backups';
+
+export const setupAssistant = ({ state, ask, asked, reason, refuse, load, reveal, visit, inspect, onStatus }) => {
+  const box = h('section', { class: 'plan setup-assistant', tabindex: '-1', 'aria-label': 'Setup assistant' });
+  const results = h('div', { class: 'slot', 'aria-live': 'polite' });
+  let checks, healthNotes, problem, checking = false, goes = state.goes, latest = state;
+  const pending = state.pendingLook;
+  const change = async (path, body) => {
+    const got = await asked(path, body);
+    if (!got.ok) { refuse(got); return; }
+    if (path === '/look') note('Appearance published. Other screens will refresh shortly.', 'success');
+    await load();
+  };
+  const appearance = pending && h('div', { class: 'assistant-design' },
+    h('h3', {}, 'Your proposed appearance'), lookPreview(state.design, pending),
+    help('Currently showing “', state.look.name, '”. Applying publishes the new name and style to all screens using this layout in Recued.'),
+    row(action('Apply appearance', () => change('/look', { appearance: pending }), 'main'),
+      button('Edit design', () => reveal(design)), action('Keep current design', () => change('/keep-look', {}), 'quiet')));
+  const run = async () => {
+    checking = true; problem = null; healthNotes = undefined; draw();
+    try {
+      const status = await ask('');
+      if (!box.isConnected) return;
+      if (!status.ok) { problem = reason(status); refuse(status); return; }
+      latest = status;
+      if (status.goes !== goes) onStatus(status.goes);
+      if (state.maintenance) {
+        const local = await ask('/maintenance', { action: 'health' });
+        if (!box.isConnected) return;
+        if (local.why === 'closed') { refuse(local); return; }
+        healthNotes = local.ok ? local.warnings : ['Could not check local storage and backups. Try again on this computer.'];
+      }
+      if (goes === 'ok' && box.isConnected) await inspect();
+    } finally { checking = false; draw(); }
+  };
+  const draw = () => {
+    const attention = [];
+    const add = (name, detail, label, next) => attention.push({ name, detail, label, next });
+    if (goes !== 'ok') {
+      if (goes === 'silent' && latest.recued.managed) {
+        add('Recued is not answering', 'Start the local copy that Workshop installed.', 'Start Recued', () => change('/recued-start', { confirmed: true }));
+      } else add('Check the connection', 'See the message above before continuing.', 'View connection', () => visit('status'));
+    }
+    if (state.unfinished.length || state.damaged) add('A previous change stopped', 'Review any permissions left in Recued.', 'Review changes', () => visit('left'));
+    if (latest.by_itself?.on && !latest.by_itself.came) add('Automatic startup needs attention', 'Check the sign-in settings on this computer.', 'Review startup', () => reveal('Starts by itself'));
+    if (latest.moved && !latest.staff_url.startsWith('http://127.0.0.1:')) {
+      const changed = latest.moved !== state.moved;
+      add('Staff address changed', 'Confirm the new network before making codes.', changed ? 'Refresh setup' : 'Review address', changed ? load : () => visit('moved'));
+    }
+    if (latest.remote?.cleanup) add('Finish removing remote access', 'Verify the staff address is off in Recued.', 'Review remote access', () => reveal('Remote staff access'));
+    if (latest.named?.on?.trouble) add('Customer address needs attention', 'Review the last attempt to open the customer page.', 'Review customer access', () => reveal('A page for your customers'));
+    for (const extra of state.extras.filter((item) => item.half)) {
+      add(extra.name, 'This change stopped halfway. Review who should have access.', 'Review access', () => reveal(extra.name));
+    }
+    if (checks?.dirty) add('Your preferences changed', 'Confirm your answers to update the checklist.', 'Review answers', () => visit('plan'));
+    for (const item of checks?.items ?? []) {
+      if (!item.ready && !item.waiting && goes === 'ok') add(item.name, item.help, 'Show next step', item.show ?? (() => reveal(item.fix)));
+    }
+    const items = checks?.items ?? [], ready = items.filter((item) => item.ready).length;
+    const next = attention[0];
+    const heading = checking ? 'Checking your setup…' : problem || checks?.problem ? 'Check incomplete'
+      : next ? next.name : checks?.busy ? 'Checking your settings…' : items.length ? 'Your selected settings passed' : 'Check your saved settings';
+    const detail = checking ? 'Reviewing access and saved choices.' : problem ?? checks?.problem ?? next?.detail ??
+      (items.length ? 'Test your devices and any connected services before opening.' : 'Get a list of what’s ready and what needs attention for the way you work.');
+    const completed = !checking && !checks?.busy && items.length > 0 && !checks?.dirty && !problem && !checks?.problem;
+    results.replaceChildren(h('h3', {}, heading), h('p', {}, detail),
+      ...[completed && row(h('progress', { max: items.length, value: ready, 'aria-label': 'Checks passed' }), help(ready + ' of ' + items.length + ' settings checked and ready')),
+        !checking && row(next && !problem && !checks?.problem && action(next.label, next.next, 'main'),
+          action('Check readiness', run, next ? 'plain' : 'main')),
+        healthNotes?.length && h('details', {}, h('summary', {}, 'Computer and backup reminders (' + healthNotes.length + ')'),
+          ...healthNotes.map((text) => help(text)), button('Review business health', () => reveal(health))),
+        healthNotes?.length === 0 && help('No current warnings for local storage, backups or background work.'),
+      ].filter(Boolean));
+  };
+  box.append(h('h2', {}, 'Setup assistant'));
+  if (appearance) box.append(appearance);
+  box.append(results, row(button('Your preferences', () => visit('plan'), { kind: 'quiet' }),
+    !pending && button('Customize appearance', () => reveal(design), { kind: 'quiet' }),
+    button('Manage access', () => reveal('People and screens'), { kind: 'quiet' })));
+  draw();
+  return { box, report: (result) => { checks = result; draw(); }, connection: (status) => {
+    if (status !== goes) { goes = status; checks = undefined; draw(); }
+  } };
+};

@@ -7,6 +7,8 @@ import { maintenancePanel } from './maintenance-setup.js';
 import { albumSetup } from './album-setup.js';
 import { onboarding } from './onboarding.js';
 import { forgetGuide, installGuide, setupSteps } from './setup-guide.js';
+import { appearanceFields } from './appearance.js';
+import { setupAssistant } from './setup-assistant.js';
 
 const commands = JSON.parse(document.body.dataset.commands);
 const root = document.querySelector('#app'), page = h('main', { class: 'setup' });
@@ -216,16 +218,21 @@ const request = async (...args) => {
   page.inert = true;
   try { return await ask(...args); } finally { page.inert = false; }
 };
-const closeSetup = () => h('div', { class: 'row end' }, button('Close the setup', (event) => does(event.currentTarget, '/close', {}, ({ gone }) => {
+const finishSetup = async (later = false) => {
+  const got = await request('/close', {});
+  if (!got.ok) { refuse(got); return; }
+  const { gone } = got;
   forgetGuide();
-  show(h('h1', {}, 'The setup is closed'),
+  show(h('h1', {}, later ? 'Setup saved' : 'The setup is closed'),
+    later && h('p', {}, 'Open setup again on this computer and choose Resume setup. Reconnect to Recued to continue.'),
     h('p', { class: 'lead' }, gone && 'It is no longer among the devices in your Recued. ', state.installed && 'The app goes on running.'),
     !gone && h('p', { class: 'banner warning', role: 'alert' }, icon('warn'), h('span', {}, 'Recued did not confirm that the setup is off your devices. Look there, under Settings → Devices, and revoke “Workshop setup” if it is still in the list.')),
     h('p', {}, `To open it again, run “${commands.setup}”.`),
     state.installed && h('div', { class: 'row' }, h('a', { class: 'button main', href: '/' }, 'Open the app')));
-})));
+};
+const closeSetup = () => h('div', { class: 'row end' }, button('Close the setup', () => finishSetup()));
 const choose = (retry) => installGuide({
-  state, fold, maintenance, ask: request, poll: ask, codeForm, reason, refuse, review, retry,
+  state, fold, maintenance, ask: request, poll: ask, codeForm, reason, refuse, review, retry, finishLater: () => finishSetup(true),
   show: (steps, heading, lead, ...inside) => show(steps, heading, lead, leftOn(true), ...inside, state.recued.connected && closeSetup()),
   install: (go, body) => working(go, async () => {
     const got = await request('/install', body);
@@ -236,7 +243,12 @@ const choose = (retry) => installGuide({
 const watch = async () => {
   for (;;) {
     const { work } = state, at = work.steps.indexOf(work.at), code = wantsCode(work.failed), filled = work.steps.includes('first') && at >= work.steps.indexOf('first');
-    const again = async () => { const got = await ask('/install', { kit: work.kit, setup: work.setup }); if (got.ok) await load(); else refuse(got); };
+    const again = async () => {
+      const got = await ask('');
+      if (!got.ok) { refuse(got); return; }
+      state = got;
+      choose(work);
+    };
     show(setupSteps(3), h('h1', {}, work.failed ? 'It is not installed yet' : 'Installing your app'), work.failed && h('p', { class: 'banner danger', role: 'alert' }, icon('warn'), h('span', {}, reason(work.failed))),
       h('ol', { class: 'steps', 'aria-live': 'polite' }, work.steps.map((step, i) => h('li', { class: i < at || work.done ? 'done' : i === at ? (work.failed ? 'failed' : 'now') : '' }, icon(i < at || work.done ? 'check' : work.failed && i === at ? 'close' : 'waiting'), STEPS[step]))),
       work.failed && at > work.steps.indexOf('packs') && state.unfinished.length === 0 && !state.damaged && h('p', { class: 'help' }, `The keys it had made are turned off again. The packs${filled ? ', and anything it had filled in for the first day,' : ''} stay in your Recued. That does no harm, and the next try goes on with them.`), work.failed && leftOn(!code),
@@ -437,15 +449,17 @@ const extraForm = async ({ recipe, name, needs, packs = [], mails = [], jobs, on
 };
 
 const lookForm = () => {
-  const name = h('input', { type: 'text', maxlength: 60, value: state.look.name ?? '' }), accent = h('input', { type: 'color', value: state.look.accent ?? '#0b5fa5' }), file = h('input', { type: 'file', accept: 'image/svg+xml,image/png,image/jpeg' });
+  const editor = appearanceFields(state.design, state.pendingLook), file = h('input', { type: 'file', accept: 'image/svg+xml,image/png,image/jpeg' });
   const logo = async (data) => { const got = await ask('/logo', { data }); if (!got.ok) { refuse(got); return false; } state.look.logo = data !== null; return true; };
   const save = button('Save', () => void working(save, async () => {
     if (file.files[0] && !(await logo(await new Promise((done) => { const reader = new FileReader(); reader.onload = () => done(reader.result); reader.onerror = () => done(''); reader.readAsDataURL(file.files[0]); })))) return;
-    const got = await asked('/look', { name: name.value, accent: accent.value }); if (!got.ok) { refuse(got); return; }
+    const got = await asked('/look', { appearance: editor.value() }); if (!got.ok) { refuse(got); return; }
     note('Saved. Every screen follows within a minute.', 'success'); await load();
   }), { kind: 'main' });
   const drop = state.look.logo && button('Take the logo away', () => void working(drop, async () => { if (await logo(null)) save.click(); }));
-  return h('div', { class: 'form' }, field('look-name', 'The name at the top', name), field('look-accent', 'The colour', accent, 'The other colours are made from it, so that everything can be read.'), field('look-logo', state.look.logo ? 'Another logo' : 'A logo', file, 'SVG, PNG or JPG.'), h('div', { class: 'row' }, save, drop));
+  return h('div', { class: 'form' }, editor.fields, field('look-logo', state.look.logo ? 'Another logo' : 'A logo', file, 'SVG, PNG or JPG.'),
+    h('p', { class: 'help' }, 'Saving publishes the design to all screens using this layout in Recued.'),
+    h('div', { class: 'row' }, save, drop));
 };
 
 /** A layout can name a recipe the app's own keys may not run. An AI may have written it, so nothing is turned on before the owner has read
@@ -628,20 +642,41 @@ const manage = () => {
   });
   const reveal = (label) => {
     const target = [...page.querySelectorAll('details.fold')].find((one) => one.querySelector('summary strong').textContent === label);
-    if (target) { target.open = true; target.scrollIntoView({ block: 'start' }); }
+    if (target) { target.open = true; target.querySelector('summary').focus({ preventScroll: true }); target.scrollIntoView({ block: 'start' }); }
+    return target;
   };
-  const guided = kit.intro && onboarding({ state, asked, reason, refuse, does, reveal, reload: async (where) => {
+  const title = h('h1', {}), status = h('div', { class: 'slot', 'aria-live': 'polite' });
+  const moved = state.moved && (nearby(staff_url) || state.moving?.why ? movedAway() : fold('Connect staff phones', 'The app is available only on this computer.', movedAway));
+  const back = button('Back to setup assistant', () => {
+    back.remove();
+    assistant.box.focus({ preventScroll: true });
+    assistant.box.scrollIntoView({ block: 'start' });
+  }, { kind: 'quiet', icon: 'back' });
+  const assistant = setupAssistant({ state, ask, asked, reason, refuse, load,
+    onStatus: (goes) => tell(goes),
+    reveal: (label) => reveal(label)?.after(back),
+    inspect: () => (guided || album)?.inspect(),
+    visit: (where) => {
+      const target = { plan: guided?.plan || album?.section, status: title, left, moved }[where];
+      if (target) {
+        if (where === 'plan') target.after(back);
+        target.tabIndex = -1; target.focus({ preventScroll: true }); target.scrollIntoView({ block: 'start' });
+      }
+    },
+  });
+  const guided = kit.intro && onboarding({ state, asked, reason, refuse, does, reveal, report: assistant.report, reload: async (where) => {
     await load();
     if (where === 'Staff') reveal('Staff');
     else page.querySelector(where === 'device' ? '.code' : '#business-setup')?.scrollIntoView({ block: 'start' });
   } });
-  const guide = state.guide && albumSetup({
-    state, ask, asked, refuse, load, people: () => reveal('People and screens'), phone: () => reveal(state.remote?.url ? 'Remote staff access' : 'A safe address for the shop’s phones'),
+  const album = state.guide && albumSetup({
+    state, ask, asked, refuse, load, report: assistant.report, back, people: () => reveal('People and screens'), phone: () => reveal(state.remote?.url ? 'Remote staff access' : 'A safe address for the shop’s phones'),
     mailbox: () => reveal(asks[state.guide.mailbox].name), permission: (recipe) => reveal(extras.find((extra) => extra.recipe === recipe).name),
     address: () => { if (named && !customer_url) stays = NAMED; reveal('A page for your customers'); },
   });
-  const firsts = fresh ? askFolds((before) => before !== undefined) : [], title = h('h1', {}), status = h('div', { class: 'slot', 'aria-live': 'polite' });
+  const firsts = fresh ? askFolds((before) => before !== undefined) : [], guide = album?.section;
   const tell = (goes) => {
+    assistant.connection(goes);
     const why = GOES[goes], anew = goes === 'board_key_off' && button('Make a new key for the screens', () => does(anew, '/screens', {}, () => load()), { kind: 'main' });
     title.textContent = guide ? `Set up ${kit.name}` : !fresh ? 'The app’s setup' : why === undefined ? `${kit.name} is ready` : `${kit.name} is installed`;
     status.replaceChildren(...(why === undefined ? [] : [h('p', { class: 'banner warning' }, icon('warn'), h('span', {}, typeof why === 'function' ? why(kit) : why)), ...(anew ? [h('div', { class: 'row' }, anew)] : [])]));
@@ -650,7 +685,7 @@ const manage = () => {
   show(fresh && setupSteps(4), title, h('p', { class: 'lead' }, look.name && look.name.toLowerCase() !== kit.name.toLowerCase() ? `${look.name}, with ${kit.name}` : guide ? 'Check guests in, review their photos and share private galleries.' : kit.for),
     fresh && state.by_itself?.came && h('p', { class: 'help' }, 'It runs by itself from now on, also after the computer was off. You can close the window you started it in.'),
     status, leftOn(), one && device(one),
-    state.moved && (nearby(staff_url) || state.moving?.why ? movedAway() : fold('Connect staff phones', 'The app is available only on this computer.', movedAway)),
+    assistant.box, moved,
     guide,
     firsts.length > 0 && part(`Before ${asks.find(({ before }) => before).before}`, ...firsts),
     guided && guided.plan,

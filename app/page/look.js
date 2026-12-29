@@ -22,6 +22,17 @@ const BASE = {
   dark: { background: '#191c20', text: '#eef0f2', info: '#8ab8f2', danger: '#f2a29b', success: '#85d19c', warning: '#f0be6b' },
 };
 export const ACCENT = '#33566b';
+// Theme accents override the shared colour. On an explicit colour change
+// keep the existing backgrounds and let variables() adjust contrast for each.
+export const accentChoice = (base, accent) => {
+  if (!base?.colors || base.accent === accent) return { accent };
+  const colors = {};
+  for (const [theme, palette] of Object.entries(base.colors)) {
+    colors[theme] = { ...palette };
+    delete colors[theme].accent;
+  }
+  return { accent, colors };
+};
 export const CORNERS = { square: [0, 0, 0], soft: [6, 10, 14], round: [10, 18, 26] };
 export const FONTS = {
   system: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif',

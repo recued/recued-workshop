@@ -48,7 +48,7 @@ const MAY = { access: 'write' };
  *  before any is installed: who made it, and which version it is. Then Recued is told to install exactly what was looked at.
  *  Ours are installed again when they are there: that is how Recued lets a pack do more than it could. A pack of somebody else's that is there
  *  stays as the owner has it, unless it is older than the `oldest` that will do. */
-const putPacks = async (owner, { pack, brings }) => {
+export const resolvePacks = async (owner, { pack, brings }) => {
   const { installed_versions = [] } = await owner.call('packs.list', undefined, 2 * MINUTES), there = new Map(installed_versions.map((one) => [one.slug, one])), all = [...brings, pack];
   const byWhom = ({ name, publisher }, found) => { if (found.publisher !== publisher) refused('other_pack', name); };
   // The app and our packs belong together: a recipe that is newer than the app may ask for what the app does not send.
@@ -61,6 +61,13 @@ const putPacks = async (owner, { pack, brings }) => {
     if (manifest === null && failure.code !== 'unresolved') refused('pack', failure.message);
     if (manifest === null || older(one, manifest)) refused('unpublished', one.name);
     byWhom(one, manifest); newer(one, manifest); seen.push({ slug: one.slug, granted_permissions: one.needs, install_scope: MAY, expected_manifest_hash: manifest_review_hash });
+  }
+  return seen;
+};
+const putPacks = async (owner, kit, reviewed) => {
+  const seen = await resolvePacks(owner, kit);
+  if (reviewed && JSON.stringify(seen) !== JSON.stringify(reviewed)) {
+    refused('said', 'The available packs changed. Go back and review the installation again.');
   }
   for (const what of seen) { const { result } = await owner.call('packs.installBySlug', what, 5 * MINUTES); if (result?.ok !== true) refused('pack', result?.failure?.message); }
 };
@@ -111,10 +118,10 @@ export const runAsOwner = async (owner, kit, recipe_id, config, { service, name 
 
 /** All of it, one step after the other. `step` is told which one, so the page can show how far it is, and `made` of every contract. When something
  *  goes wrong, those are turned off again: nobody has their keys. The packs stay, and do nothing by themselves. */
-export const install = async (owner, kit, step, made) => {
+export const install = async (owner, kit, step, made, reviewed) => {
   const key = (name, recipes) => makeKey(owner, { name, recipes, publisher: kit.publisher }, made), keys = {};
   step('recued'); await newEnough(owner);
-  step('packs'); await putPacks(owner, kit);
+  step('packs'); await putPacks(owner, kit, reviewed);
   step('screens'); keys.screens = await key(`${kit.name}: screens`, kit.keys.screens);
   if (kit.keys.customers.length > 0) { step('customers'); keys.customers = await key(`${kit.name}: customers’ page`, kit.keys.customers); }
   step('you'); keys.you = await key('Owner', kit.jobs[0].recipes);

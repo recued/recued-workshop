@@ -293,8 +293,8 @@ label.offer-line { cursor: pointer; }
 .slots:empty { display: none; }
 .days > [role="radiogroup"] { display: contents; }
 .slots > .button { min-height: 2.9rem; padding: .4rem .3rem; line-height: 1.2; }
-.slot, .choice { position: relative; cursor: pointer; }
-.slot input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+label.slot, .choice { position: relative; cursor: pointer; }
+label.slot > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
 .slot-face { display: grid; align-content: center; justify-items: center; gap: .05rem; min-height: 2.9rem; height: 100%; padding: .4rem .3rem; border: 1px solid var(--color-border-primary); border-radius: var(--border-radius-sm); background: var(--color-background-primary); font-variant-numeric: tabular-nums; line-height: 1.2; text-align: center; }
 .slot-face small { font-size: .75rem; opacity: .85; overflow-wrap: anywhere; }
 .slot:hover .slot-face { border-color: var(--accent); }
@@ -426,6 +426,19 @@ input[type="color"] { width: 5rem; height: 2.75rem; padding: .2rem; border: 1px 
 .plan h2 { font-size: 1.2rem; }
 .plan progress { width: 100%; height: .75rem; accent-color: var(--accent); }
 .plan .pair-code { font: 600 1.6rem ui-monospace, monospace; letter-spacing: .06em; user-select: all; }
+.setup-assistant { border-top: .25rem solid var(--accent); }
+.setup-assistant .slot, .assistant-design { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; }
+.assistant-design { padding-bottom: 1rem; border-bottom: 1px solid var(--color-border-secondary); }
+.appearance-editor { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+.appearance-editor .field:first-child { grid-column: 1 / -1; }
+.appearance-editor .field { min-width: 0; margin: 0; align-content: start; }
+.appearance-editor select { min-height: 2.75rem; }
+.appearance-editor input[type=color] { width: 100%; padding: .2rem; cursor: pointer; }
+.appearance-preview { padding: calc(1rem * var(--space)); font-family: var(--font-sans); background: var(--color-background-primary); color: var(--color-text-primary); border: 1px solid var(--color-border-primary); border-radius: var(--border-radius-lg); overflow-wrap: anywhere; }
+.appearance-preview strong { font-size: 1.25rem; }
+.appearance-preview div { display: flex; gap: .35rem; flex-wrap: wrap; margin-top: calc(.85rem * var(--space)); }
+.appearance-preview span { padding: calc(.5rem * var(--space)) .75rem; border-radius: var(--border-radius-md); color: var(--accent-text); background: var(--accent-soft); }
+.appearance-preview span:first-child { background: var(--accent); color: var(--accent-on); }
 .plan h2 + .help, .plan-title + .help { margin-top: -.55rem; }
 .plan-field { border: none; margin: 0; padding: 0; min-width: 0; }
 .plan-field legend { padding: 0 0 .45rem; font-size: .95rem; font-weight: 600; }

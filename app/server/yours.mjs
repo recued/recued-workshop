@@ -7,6 +7,8 @@ import QRCode from 'qrcode';
 import { letRun, runAsOwner, savedList, savedNow } from './install.mjs';
 import { appNeeds, layoutProblems, mergeLayout, parsed, recipesOf } from './layout.mjs';
 import { OwnerError, whyOf } from './owner.mjs';
+import { appearanceOf } from './setup-progress.mjs';
+import { accentChoice } from '../page/look.js';
 import { makeSecrets } from './secrets.mjs';
 
 const LOGOS = { 'image/svg+xml': 'svg', 'image/png': 'png', 'image/jpeg': 'jpg' };
@@ -128,11 +130,21 @@ export const makeYours = ({ settings, kitNow, shop, format, folder, save, tailsc
     },
 
     /** The shop's name and colour, on top of whatever else it changed. A draft that waits is somebody's work, so it is left alone. */
-    'POST /api/setup/look': async ({ owner, body: { name, accent } }) => {
+    'POST /api/setup/keep-look': () => {
+      if (settings.current.pendingLook) save({ pendingLook: null });
+      return {};
+    },
+    'POST /api/setup/look': async ({ owner, body }) => {
+      const { name, accent, ...style } = body.appearance ? appearanceOf(body.appearance) : { name: body.name, accent: body.accent };
       const line = await owner(), row = await rowOf(line); if (row?.draft) throw new OwnerError('draft_waits');
-      const own = parsed(row?.changes) ?? {}, next = { ...own, name: String(name ?? '').trim() || own.name || kitNow().pack.layout.name, look: { ...own.look, accent, logo: logoIn(folder) !== undefined } };
+      const current = parsed(row?.changes);
+      if (current === undefined) throw new OwnerError('layout', 'Review the saved layout in Recued before changing the appearance.');
+      const own = current ?? {}, base = mergeLayout(kitNow().pack.layout, own).look;
+      const next = { ...own, name: String(name ?? '').trim() || own.name || kitNow().pack.layout.name,
+        look: { ...own.look, ...style, ...accentChoice(base, accent), logo: logoIn(folder) !== undefined } };
       const wrong = problemsIn(next); if (wrong.length > 0) throw new OwnerError('layout', wrong.join(' '));
       await change(line, 'Save a draft', { changes: JSON.stringify(next), note: 'Name and colour, in the app’s setup' }); await change(line, 'Publish the draft'); await shop()?.readLayouts();
+      if (settings.current.pendingLook) save({ pendingLook: null });
       return {};
     },
     /** The logo is a file beside the settings, so an update of the app leaves it alone. */
@@ -184,6 +196,7 @@ export const makeYours = ({ settings, kitNow, shop, format, folder, save, tailsc
   const about = async () => {
     const { name, look, screens } = layoutNow(), { customer_url: url } = settings.current, books = screens.some((screen) => screen.block === 'book');
     return { asks: kitNow().asks.map(({ recipe, name: called, why, before, list, extra }) => ({ name: called ?? kitNow().nameOf(recipe), why, before, several: list !== undefined, extra })), look: { name, accent: look?.accent, logo: logoIn(folder) !== undefined },
+      design: { ...look, name, screens: screens.slice(0, 3).map((screen) => screen.name) },
       ...(books ? { book: url ? { url, svg: await QRCode.toString(url, { type: 'svg', margin: 1 }) } : {} } : {}) };
   };
   return { api, about, reaches };

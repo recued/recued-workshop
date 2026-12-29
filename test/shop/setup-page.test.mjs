@@ -25,6 +25,95 @@ const press = (page, name, where = 'main') => page.locator(`${where} button`, { 
 const fold = async (page, title) => { await page.locator('.fold', { hasText: title }).first().locator('summary').click(); };
 const none = async (page, text) => assert.equal(await page.locator(`text=${text}`).count(), 0, `it says “${text}”`);
 
+it('saves customization, rechecks access on resume and guides the owner to an unfinished setting', async () => {
+  const { at, page } = await opened();
+  const click = (name) => page.getByRole('button', { name, exact: true }).click();
+  await click('Set up Auto Repair');
+  await click('Check Recued');
+  await page.getByLabel('Full-service workshop').check();
+  await page.getByLabel('Staff phones on this network').check();
+  await page.getByLabel('Customize the name and appearance').check();
+  await page.fill('#look-name', 'West End');
+  await page.fill('#look-accent', '#573174');
+  await page.getByLabel('Spacing', { exact: true }).selectOption('roomy');
+  await click('Dark preview');
+  await says(page, 'West End', '.appearance-preview');
+  await click('Save and finish later');
+  await says(page, 'Setup saved', 'h1');
+  assert.deepEqual(at.owner.devices(), []);
+  assert.equal(at.settings.current, null);
+  await page.goto(at.link());
+  await click('Resume setup');
+  await says(page, 'Connect to Recued', 'h1');
+  assert.equal(at.asked, 1);
+  await click('Check Recued');
+  assert.ok(await page.getByLabel('Full-service workshop').isChecked());
+  assert.ok(await page.getByLabel('This computer only').isChecked());
+  assert.equal(await page.inputValue('#look-name'), 'West End');
+  assert.equal(await page.inputValue('#look-accent'), '#573174');
+  assert.equal(await page.getByLabel('Spacing', { exact: true }).inputValue(), 'roomy');
+  await click('Review installation');
+  await says(page, 'Installation checks passed', 'h2');
+  assert.doesNotMatch(await page.evaluate(() => JSON.stringify([sessionStorage, localStorage])), /West End/);
+  assert.deepEqual(at.names(), []);
+  await click('Install Auto Repair');
+  await says(page, 'Your proposed appearance', '.setup-assistant');
+  assert.equal(existsSync(join(at.folder, 'setup-progress.json')), false);
+  assert.equal(at.settings.current.pendingLook.name, 'West End');
+  await page.reload();
+  await click('Keep current design');
+  await page.getByRole('button', { name: 'Apply appearance' }).waitFor({ state: 'detached' });
+  assert.equal(at.settings.current.pendingLook, null);
+  await click('Check readiness');
+  await says(page, 'Shop rates', '.setup-assistant');
+  await click('Show next step');
+  assert.ok(await page.locator('.fold', { hasText: 'Your repair shop’s rates' }).first().evaluate((target) => target.open));
+  at.owner.records['auto-repair/rates/shop'] = { hourly_rate: 80, currency: 'CAD' };
+  await click('Back to setup assistant');
+  await click('Check readiness');
+  await says(page, 'Booking hours', '.setup-assistant');
+  await says(page, '1 of 5 settings', '.setup-assistant');
+  await fits(page, 'assistant after resuming');
+});
+
+it('reconnects after a lost review and offers manual startup if automatic startup becomes unavailable', async () => {
+  const computer = makeComputer(), { at, page } = await opened({ more: { starter: computer.starter } });
+  const click = (name) => page.getByRole('button', { name, exact: true }).click();
+  await click('Set up Auto Repair');
+  await click('Check Recued');
+  await page.getByLabel('Full-service workshop').check();
+  at.owner.failOn(1, { gone: true });
+  await click('Review installation');
+  await says(page, 'Reconnect to Recued', '.banner');
+  at.owner.back();
+  await click('Reconnect to Recued');
+  await click('Check Recued');
+  assert.ok(await page.getByLabel('Full-service workshop').isChecked());
+  assert.ok(await page.getByLabel('Start Workshop when I sign in').isChecked());
+  computer.starter.can = async () => false;
+  await click('Review installation');
+  await click('Start manually instead');
+  await says(page, 'Installation checks passed', 'h2');
+  await click('Install Auto Repair');
+  await page.locator('.code').waitFor();
+  assert.equal(computer.tried, 0);
+  assert.equal(at.settings.current.startPlan.preset, 'full');
+});
+
+it('blocks installation until the packs are available and recovers without issuing another owner code', async () => {
+  const owner = makeOwner(), { at, page } = await opened({ owner });
+  await press(page, 'Set up Auto Repair'); await press(page, 'Check Recued');
+  await press(page, 'Review installation');
+  await says(page, 'Shop App', '.banner');
+  assert.equal(await page.getByRole('button', { name: 'Install Auto Repair', exact: true }).count(), 0);
+  assert.deepEqual(at.names(), []);
+  Object.assign(owner.market, MARKET);
+  await press(page, 'Run checks again');
+  await page.getByRole('button', { name: 'Install Auto Repair', exact: true }).waitFor();
+  assert.equal(at.asked, 1);
+  assert.deepEqual(owner.packs, {});
+});
+
 it('lets the owner cancel, retry and reload a Recued download without requesting a pairing code', async () => {
   let count = 0, status = { available: true, step: 'idle', running: false };
   const installer = {

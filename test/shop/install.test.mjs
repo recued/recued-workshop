@@ -305,6 +305,9 @@ it('installs Event Photos and can turn on the optional scan reader without givin
     await guide.getByLabel('Decide later').check();
     await press('Check my setup');
     await guide.getByText('Ready for the event').waitFor();
+    const assistant = on.getByRole('region', { name: 'Setup assistant' });
+    await assistant.getByRole('button', { name: 'Check readiness' }).click();
+    await assistant.getByText('Your selected settings passed').waitFor();
     await guide.getByText(/Use Import folder on the People tab/).waitFor();
     assert.equal(await guide.getByText(/Guest access|Local face matching|Email delivery/).count(), 0);
     assert.deepEqual(booth.kept().extras ?? [], []);
@@ -398,13 +401,25 @@ it('installs Customer Desk with private visit access only and opens the chosen s
   try {
     const at = office.start(), on = await device.open(await at.link());
     await on.click('.pick-kit >> text=Customer Desk');
-    await reviewInstall(on, { preset: 'Sales Office' });
+    await on.getByRole('button', { name: 'Set up Customer Desk' }).click();
+    await on.getByRole('button', { name: 'Check Recued', exact: true }).click();
+    await on.getByLabel('Customize the name and appearance').check();
+    await on.fill('#look-name', 'Robin’s office');
+    await on.fill('#look-accent', '#742757');
+    await on.getByLabel('Text style', { exact: true }).selectOption('serif');
+    await reviewInstall(on, { connected: true, preset: 'Sales Office' });
     await on.click('.go .main');
     await says(on, 'Customer Desk is ready', 'h1', 90_000);
+    await on.getByRole('button', { name: 'Apply appearance', exact: true }).click();
+    await says(on, 'Robin’s office', '.lead');
+    assert.equal(office.kept().pendingLook, null);
     assert.ok(await on.getByLabel('Sales Office', { exact: true }).isChecked());
     await on.getByRole('button', { name: 'Check my setup' }).click();
     await says(on, '1 of 1 settings ready', '#business-setup', 10_000);
     const page = await scan(owner, await codeNow(on));
+    const { look } = await page.evaluate(async () => (await fetch('/api/look')).json());
+    assert.equal(look.font, 'serif');
+    for (const theme of ['light', 'dark']) assert.equal(look.colors?.[theme]?.accent ?? look.accent, '#742757');
     await page.fill('#your-name', 'Robin');
     await page.click('text=Start');
     await page.getByRole('button', { name: 'Sales', exact: true }).click();

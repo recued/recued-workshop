@@ -28,7 +28,7 @@ const action = (title, task, kind = 'main') => {
 const warning = (text) => h('p', { class: 'banner danger', role: 'alert' }, icon('warn'), h('span', {}, text));
 const mb = (n) => (n / 1048576).toFixed(1) + ' MB';
 
-export const connectRecued = ({ state, name, render, first, preferences, ask, poll, codeForm, reason, refuse, fold }) => {
+export const connectRecued = ({ state, name, render, first, preferences, ask, poll, codeForm, reason, refuse, fold, checkpoint }) => {
   const message = h('div', { class: 'slot' });
   const failed = (got) => {
     if (got.why === 'closed') { refuse(got); return; }
@@ -42,6 +42,7 @@ export const connectRecued = ({ state, name, render, first, preferences, ask, po
   };
   const check = async () => {
     message.replaceChildren(h('p', { role: 'status' }, 'Checking Recued…'));
+    await checkpoint();
     const got = await ask('/check-recued', {});
     if (got.ok) checked(got); else failed(got);
   };
@@ -103,6 +104,7 @@ export const connectRecued = ({ state, name, render, first, preferences, ask, po
     setTimeout(update, 500);
   };
   const download = async () => {
+    await checkpoint();
     const got = await ask('/recued-install', { confirmed: true });
     if (got.ok) watch(got.installer); else failed(got);
   };

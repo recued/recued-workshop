@@ -63,20 +63,34 @@ without connecting to Recued. **Set up my own business** takes you to the connec
    [Recued](https://recued.com) 26.12.26 or newer? Start it, or [connect to another computer](#recued-on-another-computer).
    Select **Check Recued**. [Pair your first device](#pair-your-first-device) if prompted.
    Checking connects Workshop temporarily as the owner. Leave Recued running while your team works.
-3. **Preferences** — Pick a starting point for your business. Leave **This computer only** selected or enable
+3. **Preferences** — Pick a starting point for your business. Select **Customize the name and appearance**
+   to try your own name, colour, text style, spacing and corners. Try **Dark preview** to see both themes.
+   Leave **This computer only** selected or enable
    **Staff phones on this network** on a [private staff network](#who-can-reach-it).
    Where supported, you can also choose whether Workshop starts when you sign in.
-4. **Install** — Select **Review installation**. Expand **View allowed actions** for each key to see what it
+4. **Install** — Select **Review installation**. Workshop checks the connection, local folders, startup choice,
+   staff address and required packs before creating any keys. Follow the suggested fix if a check fails.
+   For example, if your network changed, you can choose **Use this computer only**.
+   Expand **View allowed actions** for each key to see what it
    can do without asking you again. Go **Back** to change a choice. When ready, select the install button,
    such as **Install Queue Desk**. Workshop gets the matching packs from
    [Recued’s marketplace](https://recued.com/publishers/recued-workshop), prepares your app and shows its progress.
    If a pack needs updating, update it in Recued and retry.
-5. **Open** — Follow the [checklist for your app](#your-first-task). Select **Open it on this computer**
+5. **Open** — Use the [setup assistant](#setup-assistant) and follow the [checklist for your app](#your-first-task). Select **Open it on this computer**
    or scan your personal QR code if you enabled phones. Select **Done** to end the link. Give others their
    own codes under [People and screens](#people-and-screens).
 
-Refreshing the tab keeps your choices while setup is open. Select **Close the setup** to end the temporary
-owner connection. If setup expires, [open it again](#open-setup-again-start-or-stop).
+### Resume setup
+
+Choose **Save and finish later** on the preferences or review page to close the temporary owner connection.
+Workshop also saves changes as you go. Wait for **Choices saved** before closing the window.
+On the same computer, [open setup again](#open-setup-again-start-or-stop) and select **Resume setup**.
+Reconnect to Recued, choose whether to allow phones and review the permissions again. Installation waits for your approval.
+
+Workshop keeps one set of choices for 30 days after the last save. The file `setup-progress.json` beside
+your Workshop settings holds the app, preferences, proposed appearance and startup choice. It leaves out
+addresses, pairing codes, keys and permissions. **Forget saved choices** clears it. Workshop also clears it
+after installation or a successful restore, or when you reopen setup after it expires.
 
 If setup stops halfway, follow the message and try again. Workshop turns off the keys it just made, as soon
 as Recued answers. Setup lists any that are still active. Installed packs and starting settings stay in place.
@@ -111,6 +125,19 @@ Workshop installs Recued for your account under `%LOCALAPPDATA%\recued\bin` on W
 `~/.local/lib/recued` on Mac and Linux. It leaves the system search path alone.
 To stop this copy after stopping Workshop, run `& "$env:LOCALAPPDATA\recued\bin\recued.exe" stop` in
 PowerShell or `~/.local/lib/recued/recued stop` in a Mac or Linux terminal.
+
+### Setup assistant
+
+After installation, [reopen setup](#open-setup-again-start-or-stop) whenever you need help.
+
+- If you tried a design, compare it with the current name. **Apply appearance** publishes the change to
+  everyone using that layout in Recued. **Edit design** lets you make adjustments or add a logo.
+  **Keep current design** discards the suggestion. You can [customize it later](#make-it-yours).
+- Select **Check readiness** to check your saved choices and access. On the setup computer, it also checks
+  for storage and backup warnings. Follow the suggested step and check again after making a change.
+  If the copy of Recued that Workshop installed has stopped, you can select **Start Recued**.
+- Open **Your preferences** to change how you work or **Manage access** to review staff and devices.
+  Check your [first task](#your-first-task) and try each device and connected service before opening for business.
 
 ### Your first task
 
