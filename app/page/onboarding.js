@@ -3,6 +3,7 @@
 import { button, h, icon, sheet, working } from './ui.js';
 import { mappedRows, workbook } from './spreadsheet.js';
 import { rehearse } from './practice.js';
+import { reviewChange } from './team-setup.js';
 
 const help = (text) => h('p', { class: 'help' }, text);
 const row = (...items) => h('div', { class: 'row' }, items);
@@ -170,7 +171,10 @@ export const onboarding = ({ state, asked, reason, refuse, does, reveal, reload,
     const member = (entry) => {
       const { name, code, job, revision, since, left } = entry, account = accountOf(entry);
       const perform = async (run, label, action, why, target = account) => {
-        if (!await confirmAction(`${name} · ${code}`, why, label)) return;
+        const approved = action === 'leave' && account
+          ? await reviewChange({ state, ask: asked, person: account, leaving: true })
+          : await confirmAction(`${name} · ${code}`, why, label);
+        if (!approved) return;
         if (action === 'issue') await does(run, '/person', { name, job, member: { code, revision } }, () => reload('device'));
         else await does(run, '/team', { code, revision, action, confirmed: true, contract_id: target?.contract_id ?? null }, () => reload('Staff'));
       };

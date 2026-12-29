@@ -80,6 +80,7 @@ await writeFile(join(folder, 'Start here.txt'), [
   '6. Select Review installation and follow any suggested fixes. Review the permissions and select Install.',
   '7. In Setup assistant, apply your design if you want it. Select Check readiness and follow your checklist.',
   '8. Choose Start guided training to try a sample task. Open Opening checklist to test your devices and links.',
+  '   Open Team readiness to check staff access. Each teammate can practise in My training on their device.',
   '   If you get stuck, choose Something isn’t working and select the problem you see.',
   '9. Open Updates and recovery to check for updates and make a verified Workshop backup.',
   '   Back up business records separately in Recued. Enter your recovery words only in Recued.',

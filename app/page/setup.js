@@ -5,6 +5,7 @@ import { button, copyText, group, h, icon, note, sheet, wear, working } from './
 import { WORDS, makeSay } from './words.js';
 import { maintenancePanel } from './maintenance-setup.js';
 import { albumSetup } from './album-setup.js';
+import { reviewChange } from './team-setup.js';
 import { onboarding } from './onboarding.js';
 import { forgetGuide, installGuide, setupSteps } from './setup-guide.js';
 import { appearanceFields } from './appearance.js';
@@ -367,8 +368,7 @@ const people = () => {
   name.addEventListener('keydown', (event) => { if (event.key === 'Enter') add.click(); });
   const turnOff = (person, closeReview) => {
     const off = button('Turn off', async () => {
-      if (await sheet(`Turn off “${person.name}”?`, (close) => [h('p', {}, 'Their phone is signed out. What they did stays in Recued.'),
-        h('div', { class: 'row end' }, button('Cancel', () => close(false)), button('Turn off', () => close(true), { kind: 'main' }))])) {
+      if (await reviewChange({ state, ask, person })) {
         await does(off, '/off', { contract_id: person.contract_id }, () => { closeReview?.(); return load(); });
       }
     });
@@ -378,10 +378,7 @@ const people = () => {
     state.guide?.directory && staffAccess(turnOff),
     h('ul', { class: 'people' }, state.people.map((person) => {
       const again = button('New code', async () => {
-        if (state.remote?.url && !await sheet('Replace the personal code?', (close) => [
-          h('p', {}, 'This signs ' + person.name + ' out on every local and remote device. Scan the new code on each device they want to keep.'),
-          h('div', { class: 'row end' }, button('Cancel', () => close(false)), button('Replace code', () => close(true), { kind: 'main' })),
-        ])) return;
+        if (!await reviewChange({ state, ask, person, replace: true })) return;
         await does(again, '/code', { contract_id: person.contract_id }, made);
       });
       const enable = button('Enable directory', async () => {

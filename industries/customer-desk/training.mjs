@@ -1,5 +1,14 @@
 export const training = {
   title: 'From a call to a finished visit',
+  handover: 'In the office, filter open jobs by assignee and reassign outstanding visits. Check upcoming follow-ups and any offline work on the old phone.',
+  practice: {
+    manager: { screen: 'office', title: 'Cover an absence', detail: 'Alex will be away tomorrow and still has two visits on the calendar. How do you hand them over?',
+      options: ['Send a reminder to Alex', 'Reassign both visits and check the new schedule'], answer: 1, hint: 'The next worker needs the visits in My work.', result: 'Both visits have a new assignee' },
+    office: { screen: 'office', title: 'Follow up with Sam', detail: 'Sam asks for a call on Friday after the visit. What will help the next person follow through?',
+      options: ['Record a dated follow-up with an owner', 'Leave an undated note'], answer: 0, hint: 'Make sure the office can find it on Friday.', result: 'Friday follow-up planned' },
+    field: { screen: 'field', title: 'Check the sync', detail: 'Your phone was offline when you finished. The office cannot see your report yet. What next?',
+      options: ['Clear the app and start over', 'Reconnect and check that pending work has synced'], answer: 1, hint: 'Keep the phone’s saved changes until the office receives them.', result: 'Visit synced with the office' },
+  },
   advice: 'Open My work on the worker’s phone. Check the job’s assignee and date. A saved offline change has to sync before the office can see it.',
   steps: [
     { role: 'Office', jobs: ['manager', 'office'], screen: 'office', title: 'Log an incoming call',

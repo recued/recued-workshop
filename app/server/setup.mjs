@@ -2,6 +2,7 @@
  *  program on this computer, who is handed a pass, or, once the app is installed, for someone with a pairing code from its Recued. Recued
  *  is asked for nothing until a button needs it, and is let go of as soon as the page is closed. No key of the owner's is ever written down. */
 import { makeFirstDay } from './first-day.mjs';
+import { keepTraining, makeTeamTraining } from './team-training.mjs';
 import { makeTemplates } from './setup-templates.mjs';
 import { makeRemote } from './remote.mjs';
 import { randomBytes } from 'node:crypto';
@@ -38,8 +39,13 @@ const originOf = (typed) => { try { const { protocol, origin } = new URL(exactly
  *  that runs, and `end` ends this program. `starter` puts it on the computer's list of what it starts, `by_itself` says that it was started by
  *  that, and `said` is the file it then writes to. `named` gives the customers' page a name on the internet. */
 export const makeSetup = ({ kits, file = configFile(), settings, begin, installer = null, shop = () => null, format = '', ports = { staff: 8790, customer: 8791 }, pictures = join(homedir(), 'Shop pictures'),
-  local = findRecued, askCode = codeFrom, pair = pairOwner, address = addressHere, get = fetch, now = Date.now, standIns = makeStandIns({ now }), log = () => {}, starter = null, tailscale = null, save = saver(settings, file), named = null, by_itself = false, said = null, end = () => {},
+  local = findRecued, askCode = codeFrom, pair = pairOwner, address = addressHere, get = fetch, now = Date.now, standIns = makeStandIns({ now }), log = () => {}, starter = null, tailscale = null, save: persist = saver(settings, file), named = null, by_itself = false, said = null, end = () => {},
   faces = makeFaceRuntime({ folder: dirname(file) }), pickFolder = pickCameraFolder, attached = process.env.WORKSHOP_CAMERA_FOLDER }) => {
+  const save = (change) => {
+    const rows = settings.current?.staffProgress;
+    // Retire training together with a departing account or changed identity.
+    return persist(change.people && rows ? { ...change, staffProgress: keepTraining(change.people, rows) } : change);
+  };
   const remote = makeRemote({ settings, save, named, standIns, now, log, trusts: named?.trusts });
   const folder = dirname(file), unfinished = makeUnfinished(join(folder, 'unfinished.json'));
   const progress = setupProgress({ folder, kits, now });
@@ -244,6 +250,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
   const yours = makeYours({ settings, kitNow, shop, format, folder, get, save, tailscale });
   const templates = makeTemplates({ folder, kits, settings, save, now, shop });
   const firstDay = makeFirstDay({ settings, now, kitNow, shop, remote, goes, current: () => { close(); return open; } });
+  const teamTraining = makeTeamTraining({ settings, now, kitNow, save, firstDay, goes, folder });
   const onboarding = makeOnboarding({ kitNow, settings, shop, save, now, reaches: yours.reaches, goes });
   const guided = () => {
     const kit = installed();
@@ -258,6 +265,17 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     return kit;
   };
   const updatePerson = (person, fields) => save({ people: settings.current.people.map((p) => p === person ? { ...p, ...fields } : p) });
+  const staffAccess = async (one) => {
+    const kit = directoryKit(), accounts = [];
+    for (const { contract_id, employee, employeeSince } of settings.current.people) {
+      if (!employee) continue;
+      const record = await savedNow(await ownerOf(one), kit, { entity: kit.guide.directory.entity, id: employee });
+      const status = !record?.active || !record.staff_since ? 'removed' : record.left_on ? 'former'
+        : employeeSince !== record.staff_since ? 'returned' : 'active';
+      accounts.push({ contract_id, status, code: record?.code, name: record?.name });
+    }
+    return { accounts };
+  };
   const guideOf = (one, kit) => {
     const source = attached || settings.current.camera_folder;
     return { ...kit.guide, mailbox: kit.asks.findIndex((ask) => ask.recipe === kit.guide.mailbox),
@@ -309,6 +327,21 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     },
     'GET /api/setup/opening': (one) => ({ day: firstDay.view(one) }),
     'POST /api/setup/opening': (one, body) => firstDay.owner(one, body),
+    'POST /api/setup/team-readiness': async (one, { check }) => {
+      if (!installed().training) throw new OwnerError('industry');
+      const view = teamTraining.view();
+      if (check === true) {
+        const { tokens } = await (await ownerOf(one)).call('chat.inbound_token.list');
+        const live = new Set(tokens.filter((t) => t.revoked_at == null).map((t) => t.contract_id));
+        for (const entry of view.accounts) entry.active = live.has(entry.contract);
+        if (kitNow().guide?.directory && view.accounts.some((a) => a.linked)) {
+          const { accounts } = await staffAccess(one);
+          for (const entry of view.accounts) entry.employment = accounts.find((a) => a.contract_id === entry.contract)?.status;
+        }
+        view.checked = now();
+      }
+      return { view };
+    },
     // Only the stored destinations are tested. Never accept an address or
     // request a fresh key as a way to diagnose an existing account.
     'POST /api/setup/diagnose': async (one, { issue, contract }) => {
@@ -362,17 +395,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
         return result;
       } finally { one.maintaining = false; one.seen = now(); }
     },
-    'POST /api/setup/staff-access': async (one) => {
-      const kit = directoryKit(), accounts = [];
-      for (const { contract_id, employee, employeeSince } of settings.current.people) {
-        if (!employee) continue;
-        const record = await savedNow(await ownerOf(one), kit, { entity: kit.guide.directory.entity, id: employee });
-        const status = !record?.active || !record.staff_since ? 'removed' : record.left_on ? 'former'
-          : employeeSince !== record.staff_since ? 'returned' : 'active';
-        accounts.push({ contract_id, status, code: record?.code, name: record?.name });
-      }
-      return { accounts };
-    },
+    'POST /api/setup/staff-access': staffAccess,
     'POST /api/setup/staff-link': async (one, { contract_id, code, seen, unlink }) => {
       const kit = directoryKit(), person = personAt(contract_id);
       if (kit.jobs.find((job) => job.id === person.job)?.as !== 'phone') throw new OwnerError('job');
@@ -581,6 +604,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       try {
         const key = await newKey(owner, { contract_id, name });
         remote.revoke(contract_id); firstDay.forget(contract_id);
+        teamTraining.forgetDevice(contract_id);
         await codeFor(one, key, name, kit.jobs.find((job) => job.id === id)?.as ?? 'phone', contract_id);
       } finally { shop()?.recheck(); }
       return {};
@@ -636,7 +660,10 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     'POST /api/setup/hide': async (one) => { hide(one); return {}; },
     'POST /api/setup/close': async () => { await leave(); return { gone: behind.length === 0 }; },
     ...Object.fromEntries(Object.entries({ ...yours.api, ...onboarding.api, ...named?.api, ...remote.api }).map(([name, does]) => [name, (one, body, url) => { installed(); return does({ owner: () => ownerOf(one), body, url, hide: (name) => {
-      if (name !== undefined) remote.revoke(settings.current.people.find((person) => person.name === name)?.contract_id);
+      if (name !== undefined) {
+        const contract = settings.current.people.find((person) => person.name === name)?.contract_id;
+        remote.revoke(contract); firstDay.forget(contract);
+      }
       if (name === undefined || one.device?.name === name) hide(one);
     } }); }])),
   };
@@ -676,5 +703,5 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     await faces.stop();
     await Promise.race([last, new Promise((done) => { setTimeout(done, 5000).unref(); })]); await leave();
   };
-  return { route, stop, faces, remote, firstDay, kits, toolsFor: toolsIn(kits) };
+  return { route, stop, faces, remote, firstDay, teamTraining, kits, toolsFor: toolsIn(kits) };
 };

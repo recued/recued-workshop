@@ -1,5 +1,12 @@
 export const training = {
   title: 'Serve your first visitor',
+  handover: 'Check numbers being served or set aside, agree who covers each counter and review any shared tablets.',
+  practice: {
+    'front-desk': { screen: 'give', title: 'Choose the service', detail: 'A visitor needs a different service from the last person. What should you check?',
+      options: ['Which line covers the request', 'Which number is the lowest'], answer: 0, hint: 'The service determines the right line.', result: 'Visitor directed to the right line' },
+    counter: { screen: 'ticket', title: 'Handle a missed call', detail: 'The next visitor did not come to the counter after you called again. What should you do?',
+      options: ['Mark them served', 'Set the number aside'], answer: 1, hint: 'They have not received service yet.', result: 'Number set aside' },
+  },
   advice: 'Check that the person selected the correct line and counter. The wall screen shows calls and cannot issue or serve a number.',
   steps: [
     { role: 'Front desk', jobs: ['front-desk'], screen: 'give', title: 'Issue a number',

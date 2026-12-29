@@ -754,3 +754,33 @@ input[type="color"] { width: 5rem; height: 2.75rem; padding: .2rem; border: 1px 
 .template-tasks strong { display: block; font-size: .93rem; margin-bottom: .18rem; }
 .template-tools { gap: .5rem; overflow-wrap: anywhere; }
 .template-message { padding: .8rem; border-radius: var(--border-radius-sm); background: var(--color-background-secondary); }
+
+/* Personal staff training and the owner's view */
+.training-welcome, .welcome-heading { display: flex; align-items: center; justify-content: space-between; gap: .6rem; overflow-wrap: anywhere; }
+.training-welcome { padding: .3rem var(--gap); background: var(--accent-soft); color: var(--accent-text); }
+.training-welcome > button:first-child { display: grid; text-align: start; gap: .15rem; flex: 1; min-height: 2.75rem; align-content: center; padding: .2rem 0; font-size: .89rem; border: none; background: none; }
+.training-welcome strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.training-welcome > button { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.training-welcome .button { color: inherit; flex: none; }
+.top .button.quiet { padding-inline: .4rem; white-space: nowrap; font-size: .86rem; }
+.welcome-heading { flex-wrap: wrap; }
+.welcome-heading strong { font-size: 1.2rem; }
+.team-readiness, .team-results, .team-member, .team-details { min-width: 0; display: grid; gap: var(--gap); overflow-wrap: anywhere; }
+.team-totals, .team-filters { display: grid; gap: .65rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.team-totals > div { padding: .8rem; background: var(--accent-soft); border-radius: var(--border-radius-md); }
+.team-totals strong { color: var(--accent-text); font-size: 1.45rem; }
+.team-totals p { color: var(--accent-text); }
+.team-member { padding-block: var(--gap); align-items: start; border-top: 1px solid var(--color-border-secondary); }
+.team-member strong { font-size: 1.08rem; }
+.team-details { gap: .5rem; }
+.team-details progress { width: min(19rem, 100%); height: .6rem; accent-color: var(--accent); }
+.team-details [role=status]:empty { display: none; }
+.team-filters input, .team-filters select { min-width: 0; width: 100%; padding: .65rem; border-radius: var(--border-radius-sm); border: 1px solid var(--color-border-primary); background: var(--color-background-primary); }
+@media (min-width: 44rem) {
+  .team-totals { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .team-filters { grid-template-columns: 2fr 1fr; }
+  .team-member { grid-template-columns: 1fr 2.6fr; }
+}
+@media (max-width: 31rem) {
+  .team-filters { grid-template-columns: minmax(0, 1fr); }
+}

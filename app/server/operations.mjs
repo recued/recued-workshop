@@ -26,9 +26,32 @@ const record = (s, what, at, who, item, type, wait) => {
 const idOf = (source, album) => source + '/' + (album || '');
 const clean = (r) => Object.fromEntries(Object.keys(ruleDefaults('UTC')).map((k) => [k, r[k]]));
 
+const shiftFile = (folder, config, industry = config.industry) => join(folder, 'shifts-' + hashOf(JSON.stringify([industry, config.secret, config.recued])).slice(0, 24) + '.json');
+
+// Only counts go to setup. A stored assignment can outlive the live row.
+// Never infer that someone's business work is finished from this journal.
+export function handoverCounts(folder, config) {
+  const result = new Map();
+  const add = (id, key) => {
+    if (!id) return;
+    const row = result.get(id) ?? { notes: 0, assignments: 0 };
+    row[key]++;
+    result.set(id, row);
+  };
+  try {
+    const file = shiftFile(folder, config);
+    if (existsSync(file)) for (const list of Object.values(JSON.parse(readFileSync(file, 'utf8')))) {
+      for (const note of list.notes) if (!note.done) add(note.assigned, 'notes');
+      for (const detail of Object.values(list.details)) add(detail.assigned, 'assignments');
+      for (const [key, task] of Object.entries(list.work ?? {})) if (key.startsWith('alert/')) add(task.assigned, 'assignments');
+    }
+    return result;
+  } catch { return null; }
+}
+
 export function makeOperations({ kit, folder, shop, door, config, matches, now = Date.now, log = () => {} }) {
   const { sources, events, manage } = kit.operations;
-  const file = join(folder, 'shifts-' + hashOf(JSON.stringify([kit.id, config.secret, config.recued])).slice(0, 24) + '.json');
+  const file = shiftFile(folder, config, kit.id);
   const read = () => existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
   const save = (book) => writePrivately(file, JSON.stringify(book));
   const enabled = () => !!kit.operations.access && !!config.automation_key && !!config.contracts?.automation;

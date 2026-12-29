@@ -1,4 +1,5 @@
 import { officePages, registerPages } from './register-pages.js';
+import { personalTraining } from './my-training.js';
 /** The shell: signs a device in, keeps it up to date, and shows the screens its layout and its key allow. What is on them is
  *  in `blocks/`; which there are, and every word of the industry, comes from the layout. */
 import { album } from './blocks/album.js';
@@ -156,6 +157,7 @@ const parse = () => {
 
 const bannerEl = h('div', { class: 'banners', 'aria-live': 'polite' });
 const banner = () => steady(drawBanner);
+const training = personalTraining(app, banner, (lost) => signOut(lost));
 app.checkStorage = async (ask = false) => {
   const state = await storageState(store, navigator.storage, ask);
   app.storage = { state, message: app.say(`storage_${state}`) };
@@ -168,6 +170,7 @@ const drawBanner = () => {
   const open = app.waiting.checks.filter((c) => c.state !== 'first').length + app.waiting.pictures.length;
   bannerEl.replaceChildren(...[
     state && h('p', { class: `banner ${state[1]}` }, icon(state[0] === 'behind' ? 'waiting' : 'warn'), h('span', {}, `${say(state[0])}${read.length > 0 ? ` ${say('seen_at', { time: fmt.moment(Math.min(...read)) })}` : ''}`)),
+    training.banner(),
     ...app.asked.filter((one) => one.ref).map((one) => h('p', { class: 'banner info' }, icon('waiting'), h('span', {}, say('asked', { what: one.what })))),
     open > 0 && h('p', { class: 'banner quiet' }, icon('waiting'), h('span', {}, say('to_send', { count: open }))),
     app.me && (['low', 'unavailable'].includes(app.storage?.state) || (open && app.storage?.state === 'temporary')) &&
@@ -258,7 +261,7 @@ const draw = () => {
 
   const switcher = app.me.layouts.length > 1 && h('select', { class: 'switch', 'aria-label': say('choose'), onchange: (event) => app.go(event.target.value, '') }, app.me.layouts.map((l) => h('option', { value: l.id, selected: l.id === layoutId }, l.layout.name)));
   top = put(top, wall ? h('header', { class: 'top wall-top' }, logo(layout.look), h('p', { class: 'wall-name' }, layout.name), h('p', { class: 'wall-clock' }))
-    : h('header', { class: 'top' }, isOne ? h('button', { type: 'button', class: 'button icon-only', 'aria-label': say('back'), onclick: () => app.back() }, icon('back')) : logo(layout.look), title, switcher));
+    : h('header', { class: 'top' }, isOne ? h('button', { type: 'button', class: 'button icon-only', 'aria-label': say('back'), onclick: () => app.back() }, icon('back')) : logo(layout.look), title, switcher, training.entry()));
   nav = put(nav, h('nav', { class: 'tabs', hidden: wall || mine.length < 2 }, mine.map((s) => h('a', { href: hashOf(layoutId, s.id), data: { screen: s.id }, 'aria-current': s === screen || (isOne && s === home) ? 'page' : undefined }, h('span', {}, s.name), s.counts && h('span', { class: 'count', hidden: true })))));
   count();
   panes.className = `panes${shown.length > 1 ? ' two' : ''}`;
@@ -292,7 +295,7 @@ let live = null, lost = 0;
 const connect = () => {
   live?.close(); live = new EventSource(`./api/live?screen=${here}`);
   const on = (name, task) => live.addEventListener(name, (event) => task(JSON.parse(event.data)));
-  live.onopen = () => { clearTimeout(lost); lost = 0; const was = app.online; app.online = true; banner(); app.sender.kick(); if (!was) void loadMe().then((ok) => ok && steady(redraw)); for (const one of app.screens) if (!was) { if (one.ctx.reads) void one.ctx.reload(); one.shown.refresh?.(); } };
+  live.onopen = () => { clearTimeout(lost); lost = 0; const was = app.online; app.online = true; banner(); app.sender.kick(); if (!was) void loadMe().then((ok) => { if (ok) { steady(redraw); training.greet(); } }); for (const one of app.screens) if (!was) { if (one.ctx.reads) void one.ctx.reload(); one.shown.refresh?.(); } };
   live.onerror = () => {
     lost ||= setTimeout(() => { app.online = false; banner(); }, 4000);
     // The browser tries again by itself, except after an answer that was no open line: then ask why, and start over.
@@ -305,7 +308,7 @@ const connect = () => {
       if (el.dataset.shift === scope) el.textContent = count ? ' · ' + count : '';
     }
   });
-  on('state', (state) => { const before = app.state?.recued; app.state = state; banner(); if (state.recued === 'ok' && before && before !== 'ok') { app.sender.kick(); for (const one of app.screens) if (one.ctx.reads) void one.ctx.reload(); } });
+  on('state', (state) => { const before = app.state?.recued; app.state = state; banner(); if (state.recued === 'ok' && before && before !== 'ok') { training.greet(); app.sender.kick(); for (const one of app.screens) if (one.ctx.reads) void one.ctx.reload(); } });
   on('board', ({ recipe, data, at }) => {
     const before = app.boards.get(recipe)?.data?.rows; app.boards.set(recipe, { data, at }); banner(); count();
     for (const one of app.screens) {
@@ -345,6 +348,7 @@ const alone = (...children) => { leaveAll([]); app.screens = []; resting.clear()
 /** Nothing of the shop stays on a device whose key is off, what waited on it included: that key can send nothing more. A browser
  *  that only `lost` its cookie shows nothing either, but it keeps what was not sent, for when the same person is back. */
 const signOut = async (lost = false) => {
+  training.reset();
   live?.close(); live = null; app.sender.stop(); app.me = null; app.boards.clear(); app.shifts?.clear(); things.clear(); app.asked = [];
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   // Nothing was drawn yet, so there are no words of the shop's yet either.
@@ -452,6 +456,7 @@ const start = async () => {
   if (!location.hash.startsWith('#/')) { const place = await store.get('kept', 'place').catch(() => null) ?? ''; if (place.startsWith('#/')) history.replaceState(null, '', place); }
   await app.sender.recover(); await app.waitingChanged();
   route(); connect();
+  training.greet();
   addEventListener('hashchange', moved); wide.addEventListener('change', draw);
   setInterval(() => tick(app.fmt), 15_000);
   setInterval(() => { const clock = document.querySelector('.wall-clock'); if (clock) clock.textContent = app.fmt.time(Date.now()); }, 1000);

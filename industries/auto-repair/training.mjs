@@ -1,5 +1,12 @@
 export const training = {
   title: 'From arrival to an approved repair',
+  handover: 'Review cars still in the shop, unfinished inspections and quotes waiting for an answer. Agree who will speak to each driver.',
+  practice: {
+    'front-desk': { screen: 'quotation', title: 'Wait for the driver', detail: 'Sam has received your quote but has not answered. Can you mark the job approved?',
+      options: ['Yes, it was delivered', 'Wait for Sam’s decision'], answer: 1, hint: 'Sending the quote does not establish consent.', result: 'Waiting for the driver’s decision' },
+    mechanic: { screen: 'inspect', title: 'Hand over the finding', detail: 'The worn pads need work. The driver has not yet approved a repair. What comes next?',
+      options: ['Pass the finding and parts to the front desk', 'Mark the repair complete'], answer: 0, hint: 'The front desk needs the details to prepare a quote.', result: 'Finding ready for the front desk' },
+  },
   advice: 'Check the person’s role and open Cars. The mechanic needs an active visit. Front desk staff handle driver contact and approval.',
   steps: [
     { role: 'Front desk', jobs: ['front-desk'], screen: 'receive', title: 'Receive a car',

@@ -9,7 +9,7 @@ const stale = () => { throw new OwnerError('said', 'This step changed. Reopen th
 const expired = { ok: false, why: 'expired' };
 const minutes = 15 * 60_000;
 const correct = (step, choice) => !step.options || step.answer === choice;
-const withoutAnswer = ({ answer, jobs, screen, ...step }) => step;
+export const withoutAnswer = ({ answer, jobs, screen, ...step }) => step;
 
 export const makeFirstDay = ({ settings, now, current, shop, kitNow, remote, goes }) => {
   const address = (kind) => {
@@ -161,5 +161,5 @@ export const makeFirstDay = ({ settings, now, current, shop, kitNow, remote, goe
     day.results = day.results.filter((entry) => entry.kind === 'customer' || (entry.contract && entry.contract !== contract));
     if (day.invite?.contract === contract || (day.invite?.seat && !day.invite.contract)) day.invite = null;
   };
-  return { owner, view, staff, customer, forget };
+  return { owner, view, staff, customer, forget, identify };
 };

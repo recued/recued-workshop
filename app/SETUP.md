@@ -193,6 +193,50 @@ An update started here needs a verified Workshop backup made within 24 hours tha
 local files and backed-up settings. Review expires after 15 minutes. If the release, the backup or the
 files change, repeat the checks. A reminder interval longer than a day does not change this safeguard.
 
+### Team readiness
+
+Open **Setup assistant → Team readiness**. Each row shows a staff account or a current employee
+without linked access. You can search by name, role or employee number and filter the list.
+Wall screens have separate codes under [People and screens](#people-and-screens).
+
+1. **Give access** lets you review a new employee’s role and make a personal code. If you already
+   made a code for them, choose **Open Staff → Link existing access**. Workshop keeps two people
+   with the same name separate. Use **Manage accounts** to add someone directly.
+2. Ask them to scan their own code and open the staff app. **Refresh progress** shows the first
+   confirmed local opening since the last code change, registered remote devices and completed steps.
+   Use the [Opening checklist](#opening-checklist) to test a device now.
+3. **Check access** asks Recued which accounts have active codes. **Check role** checks one account’s
+   standard permissions. In Event Photos, **Check access** also checks linked employees in Staff Directory.
+   Use **Review employment** to find accounts without a link or with a former, removed or returning employee.
+   Confirm the person’s current status before sharing a new code.
+
+#### My training
+
+On a paired phone or computer, tap the welcome message or **My training**. Your walkthrough uses
+examples for your role. For instance, a service worker can finish a sample visit and practise checking
+that the phone has sent it to the office. You can choose **Later** and use the app right away.
+
+The setup owner can see how many steps you finished and when. Workshop saves each completed step
+on the setup computer, even if the owner closes setup. Reopen **My training** to continue after
+closing the browser, restarting Workshop or pairing a replacement phone. Reconnect before practising.
+Training sends no customer messages and changes no business records.
+
+Personal training needs an account paired with a personal Workshop code. Older pairings that only
+identify a role can still do [guided training](#guided-training) with the owner. A different employee
+link, new role or changed exercise starts fresh. Training history stays on this installation and
+is left out of templates and portable backups.
+
+#### Replacing a phone or handling a departure
+
+- **Replace phone** shows the consequences before you choose **Replace code**. If the old phone is
+  available, sync pending changes first. For a lost phone, replace the code immediately. Pair each
+  device you want to keep, including any [remote phones](#remote-staff-access). Training stays with the account.
+- **Review departure** shows open local handovers and saved assignments. Some saved assignments may
+  already be finished. Review **Shift desk → Team work** in the staff app, delegate anything outstanding
+  and check the original records and unsent changes separately. Workshop does not reassign work automatically.
+- **Mark as left** moves a linked employee to Former and turns off their account. **Turn off** removes
+  a standalone account. Review any additional accounts. For Event Photos, also update the [Staff Directory](../industries/event-photos/README.md#departures-and-returns).
+
 ### Guided training
 
 In **Setup assistant**, choose **Start guided training**. Try the steps yourself, or choose **Hand off to staff**
@@ -220,7 +264,8 @@ Check any live services you depend on separately.
 
 The tester confirms mobile data or use of another device. Workshop cannot detect either automatically.
 Each test link works once for up to 15 minutes. It cannot sign anyone in. Device results last 15 minutes.
-The training and checks clear when the setup session ends.
+This group exercise and the device checks clear when the setup session ends.
+Each person’s [My training](#my-training) progress is saved separately.
 
 ### Something isn’t working
 

@@ -1,5 +1,14 @@
 export const training = {
   title: 'From camera to private gallery',
+  handover: 'Check open events, unfinished imports, reviews and unsent galleries. Transfer any originals. Mark departures separately in Staff Directory and review linked accounts.',
+  practice: {
+    photographer: { screen: 'people', title: 'Check a second batch', detail: 'You have photos from two events. Where should the second batch go?',
+      options: ['Check the event name before importing', 'Append it to the last open event'], answer: 0, hint: 'Each event has its own people and permissions.', result: 'Batch matched to the correct event' },
+    reviewer: { screen: 'review', title: 'Handle an uncertain match', detail: 'A second picture may show someone else. Should you approve it for Sam?',
+      options: ['Approve every suggestion', 'Hold the picture until the name is confirmed'], answer: 1, hint: 'Suggestions need a person to check them.', result: 'Uncertain picture held for review' },
+    organiser: { screen: 'delivery', title: 'Check the recipient', detail: 'A guest asks for another person’s selection. What should you do?',
+      options: ['Check permission and the recipient first', 'Send the entire gallery'], answer: 0, hint: 'Only the intended recipient should get the approved selection.', result: 'Recipient and permission checked' },
+  },
   advice: 'Check that the photographer and reviewer opened the same event. Look in Review for pending suggestions. Only approved photos appear in the gallery.',
   steps: [
     { role: 'Photographer', jobs: ['photographer', 'organiser'], screen: 'people', title: 'Import a camera batch',

@@ -45,13 +45,18 @@ it('lets only setup link an account after reviewing the employee and detects for
   assert.deepEqual((await page.ask('/staff-access', {})).accounts, []);
   assert.equal((await page.ask('/staff-link', { ...link, seen: 7 })).ok, true);
   const status = async () => (await page.ask('/staff-access', {})).accounts[0].status;
+  const readiness = async () => (await page.ask('/team-readiness', { check: true })).view.accounts[0];
   assert.equal(await status(), 'active');
   record.left_on = since;
   assert.equal(await status(), 'former');
+  const current = await readiness();
+  assert.equal(current.active, true);
+  assert.equal(current.employment, 'former');
   assert.equal((await page.ask('/staff-link', link)).ok, false);
   delete record.left_on;
   record.staff_since = '2026-02-20T00:00:00Z';
   assert.equal(await status(), 'returned');
+  assert.equal((await readiness()).employment, 'returned');
   assert.equal((await page.ask('/staff-permission', { contract_id, confirmed: true })).ok, false);
   assert.deepEqual([...may], grants);
   assert.equal((await page.ask('/off', { contract_id })).ok, true);

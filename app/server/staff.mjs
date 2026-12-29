@@ -226,7 +226,11 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
       if (!setup?.firstDay) throw new Refused(404, { why: 'page' });
       const body = await jsonOf(req, 2048);
       const me = await whoIs(req, res, { newest: true, strict: true });
-      if (me) json(res, 200, setup.firstDay.staff(me, req.workshopStaff?.id, body, hashOf(cookieOf(req, 'shop') ?? '')));
+      if (!me) return;
+      if (body.action === 'welcome' || body.action === 'my-step') {
+        return json(res, 200, setup.teamTraining.staff(me, req.workshopStaff?.id, body));
+      }
+      json(res, 200, setup.firstDay.staff(me, req.workshopStaff?.id, body, hashOf(cookieOf(req, 'shop') ?? '')));
     },
     'GET /api/me': async (req, res) => {
       const me = await whoIs(req, res); if (me === null) return;
@@ -240,9 +244,11 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
         return { ...one, ...extra, summary, ...(reference?.runs.some((name) => me.person.tools.has(name)) && { reference }) };
       });
       const named = new Set(layouts.flatMap(({ layout }) => [...recipesOf(layout)]));
-      const setup = me.person.tools.has(SET_UP) ? SET_UP : undefined;
-      const tools = Object.fromEntries([...me.person.tools].filter(([name]) => named.has(name) || name === setup).map(([name, { title, fields, required }]) => [name, { title, fields, required }]));
-      json(res, 200, { ok: true, as: me.as, id: me.person.id.slice(0, 16), build: files.build, state: shop.status(), layouts, tools, ...(setup ? { setup } : {}) });
+      const personal = setup?.teamTraining?.eligible(me, req.workshopStaff?.id);
+      const register = me.person.tools.has(SET_UP) ? SET_UP : undefined;
+      const tools = Object.fromEntries([...me.person.tools].filter(([name]) => named.has(name) || name === register).map(([name, { title, fields, required }]) => [name, { title, fields, required }]));
+      json(res, 200, { ok: true, as: me.as, id: me.person.id.slice(0, 16), build: files.build, state: shop.status(), layouts, tools,
+        ...(personal && { training: true }), ...(register && { setup: register }) });
     },
     /** The open line to one screen: the board when it changes, Recued's state, and the news that its key was turned off. */
     'GET /api/live': async (req, res, url) => {

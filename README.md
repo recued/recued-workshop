@@ -61,6 +61,10 @@ You can share preferences, colours and a short task list. Each location sets up 
 Then open the [Opening checklist](app/SETUP.md#opening-checklist) to test your devices and links.
 If you get stuck, choose **Something isn’t working** and pick the problem you see.
 
+**Bringing someone new onto the team?** Open [Team readiness](app/SETUP.md#team-readiness) in **Setup assistant**.
+Give them their own code. They can open **My training** in the staff app to practise their role and
+pick up where they left off. You can check their progress, replace a phone or review a departure here.
+
 Open **[Shift desk](app/SETUP.md#hand-over-a-shift) → My work** to pick up a task or pass it to a teammate.
 **End of day** shows what needs attention tomorrow. Background checks are optional.
 
