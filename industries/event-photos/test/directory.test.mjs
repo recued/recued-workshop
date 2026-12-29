@@ -26,10 +26,11 @@ it('syncs reviewed changes, keeps departures separate and returns without a head
     const csv = async (rows, complete = false) => {
       await press('Sync spreadsheet');
       await on.getByLabel('Staff spreadsheet', { exact: true }).setInputFiles({ name: 'staff.csv', mimeType: 'text/csv',
-        buffer: Buffer.from('Employee number,Name,Department,Branch\n' + rows) });
+        buffer: Buffer.from('Employee number,Name,Department,Branch,Payroll\n' + rows) });
       if (complete) await on.getByLabel('This is the complete active staff list.', { exact: false }).check();
       await press('Preview changes');
       await wait('Review spreadsheet changes');
+      await wait('These columns will be skipped · Payroll');
     };
     await press('Staff Directory');
     await csv('001,Sam Rivera,Events,North\n002,Alex Chen,Front desk,West');
@@ -37,6 +38,7 @@ it('syncs reviewed changes, keeps departures separate and returns without a head
     await yes();
     await press('Apply selected changes');
     await wait('2 of 2 staff changes saved.');
+    await wait('Verified · 2');
     await press('Back to directory');
     await wait('Sam Rivera');
     await fits(on, 'Directory before the first event');
@@ -49,6 +51,8 @@ it('syncs reviewed changes, keeps departures separate and returns without a head
     await yes();
     await press('Apply selected changes');
     await wait('1 of 1 staff changes saved.');
+    const report = await on.getByRole('link', { name: 'Download row report' }).getAttribute('href');
+    assert.equal(decodeURIComponent(report.split(',')[1]), 'Data row,Result\r\n1,Verified\r\n2,Not selected');
     const saved = await entries();
     assert.equal(saved.length, 2);
     assert.equal(saved.find((p) => p.code === '001').branch, 'East');

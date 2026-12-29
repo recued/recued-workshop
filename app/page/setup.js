@@ -653,6 +653,7 @@ const manage = () => {
     onStatus: (goes) => tell(goes),
     reveal: (label) => reveal(label)?.after(back),
     inspect: () => (guided || album)?.inspect(),
+    imports: () => guided,
     visit: (where) => {
       const target = { plan: guided?.plan || album?.section, status: title, left, moved }[where];
       if (target) {

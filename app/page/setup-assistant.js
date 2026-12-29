@@ -5,6 +5,7 @@ import { lookPreview } from './appearance.js';
 import { openingSetup } from './opening-setup.js';
 import { templateTools } from './templates-setup.js';
 import { teamReadiness } from './team-setup.js';
+import { bringData } from './import-setup.js';
 
 const help = (...text) => h('p', { class: 'help' }, text);
 const row = (...items) => h('div', { class: 'row' }, items);
@@ -15,7 +16,7 @@ const action = (label, task, kind = 'plain') => {
 const design = 'Name, colour and logo';
 const health = 'Business health and backups';
 
-export const setupAssistant = ({ state, ask, asked, reason, refuse, load, reveal, visit, inspect, onStatus }) => {
+export const setupAssistant = ({ state, ask, asked, reason, refuse, load, reveal, visit, inspect, onStatus, imports }) => {
   const box = h('section', { class: 'plan setup-assistant', tabindex: '-1', 'aria-label': 'Setup assistant' });
   const results = h('div', { class: 'slot', 'aria-live': 'polite' });
   const reminder = h('div', { class: 'row', 'aria-live': 'polite' });
@@ -112,6 +113,7 @@ export const setupAssistant = ({ state, ask, asked, reason, refuse, load, reveal
   box.append(results, row(button('Your preferences', () => visit('plan'), { kind: 'quiet' }),
     !pending && button('Customize appearance', () => reveal(design), { kind: 'quiet' }),
     button('Manage access', () => reveal('People and screens'), { kind: 'quiet' }),
+    state.kit.transfer && button('Bring your data', () => bringData({ state, guided: imports(), reveal })),
     state.opening && button('Team readiness', () => teamReadiness({ state, ask, asked, reason, refuse, reveal, load }))));
   if (state.templates) box.append(templateTools({ state, ask, reason, refuse, load }));
   if (state.maintenance) {

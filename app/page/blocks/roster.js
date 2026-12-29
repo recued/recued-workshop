@@ -31,7 +31,7 @@ export const parseCsv = (csv) => {
   return rows;
 };
 
-export const tablePeople = ([header, ...rows]) => {
+export const peopleSheet = ([header, ...rows], staff = false) => {
   const names = (header ?? []).map((s) => normalCode(s).replace(/[_-]+/g, ' '));
   const column = (...choices) => {
     const hits = names.flatMap((v, i) => choices.includes(v) ? [i] : []);
@@ -42,12 +42,15 @@ export const tablePeople = ([header, ...rows]) => {
   const email = column('email', 'email address', 'contact email'), photo = column('photo', 'filename', 'file name', 'file');
   const department = column('department', 'dept'), branch = column('branch', 'location');
   if (key === undefined || (name ?? full) === undefined) throw new Error('Put ID and Name in the first row. Email and Photo are optional.');
-  return rows.filter((row) => row.some((v) => text(v))).map((row) => ({
+  const used = [key, name, full, email, ...(staff ? [department, branch] : [photo])];
+  const skipped = header.flatMap((value, i) => used.includes(i) ? [] : [text(value) || 'Column ' + (i + 1)]);
+  return { skipped, rows: rows.filter((row) => row.some((v) => text(v))).map((row) => ({
     department: text(row[department]), branch: text(row[branch]),
     code: text(row[key]), name: text(row[name]) || text(row[full]), email: text(row[email]), filename: text(row[photo]),
     error: row.length > names.length ? 'Extra cells in row' : row[key] instanceof Date || (typeof row[key] === 'number' && !Number.isSafeInteger(row[key])) ? 'Use a text ID' : '',
-  }));
+  })) };
 };
+export const tablePeople = (grid) => peopleSheet(grid).rows;
 
 export const readTable = async (file) => {
   if (!file || file.size > 5_000_000) throw new Error('Choose an Excel or CSV file up to 5 MB.');
@@ -62,7 +65,7 @@ export const readTable = async (file) => {
   return parseCsv(await file.text());
 };
 
-export const readPeople = async (file) => tablePeople(await readTable(file));
+export const readPeople = async (file, staff) => peopleSheet(await readTable(file), staff);
 
 const image = /\.(jpe?g|png|webp)$/i;
 export const headshots = (files) => [...files].filter((file) => image.test(file.name) &&
@@ -114,6 +117,27 @@ export const flagCopies = (rows, library) => {
     else if (existing.has(p.digest) && existing.get(p.digest) !== p.id) p.error = 'Photo already in library';
   }
 };
+
+// Re-read the destination. The same code with the wrong photo or a changed
+// address cannot count as a verified save, even if the write was accepted.
+export const checkedPhotos = (expected, profiles) => {
+  const byCode = indexBy(profiles, p => p.code);
+  return expected.map(p => {
+    const found = byCode(p.code), current = found[0];
+    return found.length === 1 && (!p.id || current.id === p.id) && current.photo && p.digest && current.digest === p.digest &&
+      current.name === p.name && (current.email || '') === (p.email || '') ? 'verified' : 'uncertain';
+  });
+};
+
+export const directoryResults = (changes, size, attempted) => changes.slice(0, size).map((p, i) => {
+  const expected = attempted?.get(i);
+  if (expected) return p.kind === 'same' && (!expected.id || expected.id === p.id) &&
+    ['code', 'name', 'email', 'department', 'branch'].every(key => p.prior[key] === expected[key] || (!p.prior[key] && !expected[key]))
+    ? 'verified' : 'uncertain';
+  if (p.kind === 'same') return 'same';
+  if (p.error) return p.error === 'Duplicate employee number' ? 'duplicate' : 'conflict';
+  return attempted ? 'skipped' : p.kind === 'hire' ? 'add' : 'update';
+});
 
 // Suggest changes only by stable employee number. A partial or ambiguous file
 // cannot produce a list of departures. Blanks never erase existing details.

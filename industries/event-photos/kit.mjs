@@ -17,6 +17,17 @@ const adapter = {
 };
 
 export default {
+  transfer: {
+    notes: 'Keep employee numbers and guest IDs as text. Importing a profile does not grant app access, check anyone in or share photos.',
+    files: [
+      { title: 'Staff directory', role: 'Organiser', screen: 'people',
+        steps: 'Open Staff Directory → Sync spreadsheet. Review each employee number, check the results and add headshots when ready.',
+        limit: 'A partial list is enough. Only mark a complete list if you want to review departures separately.' },
+      { title: 'Guest profiles', role: 'Organiser', screen: 'people',
+        steps: 'Choose the event. In People Library choose Spreadsheet + photos. Match IDs and headshots, review duplicates and confirm consent.',
+        limit: 'Enable local matching first. Missing or conflicting photos need review. Keep your originals.' },
+    ],
+  },
   training, templates,
   operations,
   pathWord: 'photos',

@@ -75,15 +75,15 @@ export const start = {
     return ([name, amount]) => {
       const keys = [normal(name)], price = Number(amount);
       if (!rates?.currency) return { error: 'Set your rates first.' };
-      if (!name || name.length > 100 || !/^\d{1,9}(?:\.\d{1,2})?$/.test(amount) || price <= 0) return { error: 'Give a name and a positive price such as 45.50.' };
+      if (!name || name.length > 100 || !/^\d{1,9}(?:\.\d{1,2})?$/.test(amount) || price <= 0) return { keys: name ? keys : [], error: 'Give a name and a positive price such as 45.50.' };
       const matches = services.filter((s) => normal(s.name) === normal(name));
-      if (matches.length > 1) return { keys, error: 'More than one service has this name.' };
+      if (matches.length > 1) return { keys, kind: 'conflict', error: 'More than one service has this name.' };
       const [found] = matches;
-      if (found?.off) return { keys, error: 'This service is no longer offered. Review it in settings.' };
-      if (found && Number(found.price) === price) return { keys, error: 'Price already matches.' };
+      if (found?.off) return { keys, kind: 'conflict', error: 'This service is no longer offered. Review it in settings.' };
+      if (found && Number(found.price) === price) return { keys, kind: 'same', error: 'Price already matches.' };
       const before = found ? `Update from ${found.price || 'no price'}` : 'Add';
       return { keys, label: `${before} → ${rates.currency} ${price.toFixed(2)}${found?.price_from ? ' (starting price)' : ''}`,
-        version: [found?._record?.revision, rates._record?.revision], recipe: 'save-booking-service',
+        kind: found ? 'update' : 'add', version: [found?._record?.revision, rates._record?.revision], recipe: 'save-booking-service',
         receipt: { entity: 'service', id: found?.id, name: found?.name ?? name, price: found?.price ?? '', expectedPrice: price, added: !found },
         values: { name: found?.name ?? name, price, ...(found && { service: found.id }) } };
     };

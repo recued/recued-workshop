@@ -103,9 +103,45 @@ it('opens a file without a connection or account number, checks losses, finishes
     await page.getByText('Import finished', { exact: true }).waitFor();
     const sameIds = (await read()).clients.filter(row => row.external_id === '001');
     assert.deepEqual(Object.fromEntries(sameIds.map(row => [row.external_account_id, row.name])), { Main: 'Robin', 'Main-2': 'Pat' });
+    await click(page, 'Save and close');
+    await page.getByRole('button', { name: 'Other spreadsheet', exact: true }).waitFor();
+    // A second employee imports one of the names between preview and approval.
+    // A manager must see a fresh comparison before creating anything.
+    // Setup opens a new tab. Navigating the current one would dismiss the
+    // open sheet and return to the previous location like the Back button.
+    page = await mobile.context.newPage();
+    page.setDefaultTimeout(12_000);
+    page.on('pageerror', e => mobile.problems.push(e.message));
+    await page.goto(shop.staff + '/#/' + kit.layout + '/office?bring=1');
+    await click(page, 'Import from a file');
+    await click(page, 'Other spreadsheet');
+    const second = page.getByRole('dialog', { name: 'Import a contact list' });
+    await second.locator('input[type=file]').setInputFiles({ name: 'again.csv', mimeType: 'text/csv',
+      buffer: Buffer.from('Name,Phone,Email\nJamie,5550102,JAMIE@example.com\nTaylor,5550108,\nNew name,5550109,') });
+    const check = name => second.locator('.sheet-rows label', { hasText: name }).getByRole('checkbox');
+    assert.equal(await check('Jamie').isChecked(), false);
+    assert.equal(await check('Taylor').isChecked(), true);
+    await click(worker, 'More');
+    await click(worker.locator('dialog'), 'Import contacts');
+    await worker.locator('dialog input[type=file]').setInputFiles({ name: 'other.csv', mimeType: 'text/csv',
+      buffer: Buffer.from('Name,Mobile\nTaylor,(555) 0108') });
+    await click(worker, 'Import rows');
+    await worker.locator('dialog').waitFor({ state: 'detached' });
+    await click(page, 'Import rows');
+    await second.getByText(/The register changed/).waitFor();
+    assert.equal(await check('Taylor').isChecked(), false);
+    assert.equal((await read()).clients.filter(row => row.name === 'New name').length, 0);
+    await fits(page, 'possible matches before import');
+    await click(page, 'Import rows');
+    await second.waitFor({ state: 'detached' });
+    const clients = (await read()).clients;
+    for (const name of ['Jamie', 'Taylor', 'New name']) assert.equal(clients.filter(c => c.name === name).length, 1);
+    await click(page, 'More');
+    await click(page.locator('dialog'), 'Import history');
+    await page.getByText(/3 source rows · 1 saved · 0 already present · 0 missing · 2 left out/).waitFor();
     assert.deepEqual(mobile.problems, []);
   } catch (error) {
-    if (mobile.page && !mobile.page.isClosed()) console.error(mobile.problems, (await mobile.page.textContent('body')).slice(-1550));
+    if (mobile.page && !mobile.page.isClosed()) console.error(mobile.problems, (await mobile.context.pages().at(-1).textContent('body')).slice(-1550));
     throw error;
   } finally { await mobile.end(); await office.end(); await shop.stop(); }
 });

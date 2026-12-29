@@ -18,6 +18,12 @@ const booksIn = ({ service, at, core, of }) => { const id = service.toLowerCase(
 const MECHANIC = ['set-up-shop-phone', 'see-cars', 'see-car', 'save-check', 'save-line', 'move-car', 'add-car-picture'];
 
 export default {
+  transfer: {
+    notes: 'Set shop rates before moving prices. The customer list fills new forms. It does not create bookings or bring over old repair jobs.',
+    files: [{ title: 'Customers and vehicles', role: 'Front desk', screen: 'receive',
+      steps: 'Choose Import customers & vehicles on Receive a car. Compare the new list with this device by plate or customer details.',
+      limit: 'Up to 5,000 rows. Keep the list only on a private device. Replacing it keeps one previous copy for undo.' }],
+  },
   training, templates,
   operations,
   pathWord: 'repair',

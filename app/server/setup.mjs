@@ -230,6 +230,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
   const mayDo = ({ pack, brings }, what) => [pack, ...brings].filter(({ needs }) => needs.includes(what)).map(({ name }) => name);
   const planOf = (kit) => ({ id: kit.id, name: kit.name, for: kit.for, packs: [kit.pack, ...kit.brings].map(({ name }) => name), mails: mayDo(kit, 'mail_send'), notifies: mayDo(kit, 'notification_send'),
     design: { ...kit.pack.layout.look, name: kit.pack.layout.name, screens: kit.pack.layout.screens.slice(0, 3).map((screen) => screen.name) },
+    ...(kit.transfer && { transfer: { ...kit.transfer, layout: kit.layout } }),
     ...(kit.intro && { intro: kit.intro }), ...(kit.guide && { practice: true }), screens: kit.keys.screens.map(kit.nameOf), starts: kit.starts, customers: kit.keys.customers.map(kit.nameOf),
     ...(Object.values(kit.operations?.sources || {}).some((s) => s.tools?.waiting) && { waiting: true }), jobs: kit.jobs.map(({ id, name, says, as, recipes }) => ({ id, name, says, as, recipes: recipes.map(kit.nameOf) })) });
   /** What turning an extra on puts there, where it is not there yet. The industry's own pack is, since the install. `mails`: packs that could send email and are not

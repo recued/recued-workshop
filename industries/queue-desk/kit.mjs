@@ -17,6 +17,9 @@ const line = ({ name }) => ({ queue_id: idOf(name), pick_value: name, endpoint_r
 const counter = ({ name }) => ({ counter_id: idOf(name) });
 
 export default {
+  transfer: {
+    notes: 'Start with service lines, then add counters and staff. Existing numbers and settings stay in place. Past tickets and today’s waiting list cannot be imported.',
+  },
   training, templates,
   operations,
   pathWord: 'queue',

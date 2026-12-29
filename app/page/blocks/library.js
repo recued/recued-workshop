@@ -6,7 +6,8 @@ import { newTap } from '../fields.js';
 import { action, agree, check, field, help, row } from './library-ui.js';
 import { staffDirectory } from './directory.js';
 import { pictureOf } from './signup.js';
-import { flagCopies, headshots, normalCode, pairPeople, readPeople, validDetails } from './roster.js';
+import { checkedPhotos, flagCopies, headshots, normalCode, pairPeople, readPeople, validDetails } from './roster.js';
+import { reportLink, skippedNotice, summaryOf } from '../file-review.js';
 
 const initials = (name) => name.split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase();
 const quality = { none: 'No face found', many: 'Several faces', small: 'Face too small', edge: 'Face cut off', light: 'Check lighting',
@@ -152,7 +153,13 @@ export const openLibrary = async ({ ctx, event, deliveryTab, active, directory =
       const result = await request(p.id ? 'replace' : 'add', { id: p.id, seen: p.seen, code: p.code, email: p.email, name: p.name, photo, digest: p.digest, consent: true });
       await remember(result, p.id ? 'replaced' : 'created', batch);
     });
-    if (here()) await finish(n, rows.length, 'saved to the library', issue);
+    if (here()) await home(n + ' of ' + rows.length + ' saved to the library. ' + issue, !!issue, (profiles) => {
+      const results = checkedPhotos(rows, profiles);
+      return h('div', {}, row(h('strong', {}, summaryOf(results)), reportLink(results)),
+        help('The report follows the selected profiles in save order.'),
+        results.includes('uncertain') && h('p', { class: 'banner warning' }, 'Check these IDs before retrying · ',
+          rows.filter((_, i) => results[i] === 'uncertain').map(p => p.code).join(', ')));
+    });
   };
   const inspect = async (people) => {
     const { n, issue } = await process(people, 'Checking headshots', async (p) => {
@@ -172,9 +179,10 @@ export const openLibrary = async ({ ctx, event, deliveryTab, active, directory =
       picker(rows, { label: 'Save selected profiles', selected: true, choose: save, message: (p) => p.error || 'One clear face' }),
       ready < rows.length && help('Choose a clearer headshot or correct the list and import again. Existing IDs are skipped.'));
   };
-  const preview = (rows, select = true, unused = 0) => {
+  const preview = (rows, select = true, unused = 0, skipped = []) => {
     const issues = rows.filter((p) => p.error).length;
     show(back(), h('h3', {}, 'Review people and headshots'),
+      skippedNotice(skipped),
       help(`Review ${rows.length} ${rows.length === 1 ? 'person' : 'people'}${unused ? ' · ' + unused + ' extra photos ignored' : ''}. Check the pairings before scanning.`),
       picker(rows, { label: 'Check selected photos', selected: select, choose: inspect, message: (p) => p.error || 'Ready to check',
         permission: 'I have permission to check and keep these profiles for reuse across events.' }),
@@ -203,13 +211,14 @@ export const openLibrary = async ({ ctx, event, deliveryTab, active, directory =
       help('Choose JPEG, PNG or WebP files up to 25 MB each. Subfolders are included. Originals stay where they are.'),
       action('Preview import', async () => {
         if ((source && !sheetFile.reportValidity()) || !files.reportValidity()) return;
-        const rows = source ? await readPeople(sheetFile.files[0]) : roster ? records.map((p) => ({
+        const file = source ? await readPeople(sheetFile.files[0]) : undefined;
+        const rows = source ? file.rows : roster ? records.map((p) => ({
           code: p.code, email: p.email || '', name: p.name || p.full || p.code, stem: p.stem,
         })) : null;
         const selected = headshots(files.files);
         const pairs = pairPeople(rows, selected, library);
         const used = new Set(pairs.map((p) => p.file).filter(Boolean));
-        if (here()) preview(pairs, !roster, selected.length - used.size);
+        if (here()) preview(pairs, !roster, selected.length - used.size, file?.skipped);
       }, 'main'));
   };
   const individual = (prior) => {
@@ -282,8 +291,8 @@ export const openLibrary = async ({ ctx, event, deliveryTab, active, directory =
   };
   const staff = directory && staffDirectory({ ctx, deliveryTab, request, show, here, back, person, individual, preview, process,
     read: () => library, register: (profiles) => { library = profiles; } });
-  const home = async (notice, warning = false) => {
-    if (staff) return staff(notice, warning);
+  const home = async (notice, warning = false, verify) => {
+    if (staff) return staff(notice, warning, verify);
     release();
     show(help('Opening the library…'));
     let result;
@@ -302,6 +311,7 @@ export const openLibrary = async ({ ctx, event, deliveryTab, active, directory =
     };
     const status = (p) => p.state === 'joined' ? 'Checked in' : p.state === 'withdrawn' ? 'Withdrawn from this event' : !p.photo ? 'Missing photo' : '';
     show(notice && h('p', { class: 'banner ' + (warning ? 'warning' : 'success'), role: 'status' }, notice),
+      verify?.(library),
       h('div', {}, h('h3', {}, 'Import existing people'), help('Save headshots once. Choose who agreed to take part in each event.')),
       !enabled && h('p', { class: 'banner warning' }, 'Install and turn on local face matching in setup to check and use headshots.'),
       h('div', { class: 'library-options' },

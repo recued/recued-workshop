@@ -41,14 +41,43 @@ export function changes(db, since) {
   }
   return [...entries.values()].sort((a, b) => b.at - a.at);
 }
+function matchKeys(row) {
+  const norm = (s) => s?.trim().normalize('NFKC').toLowerCase().replace(/\s+/g, ' ');
+  const numbers = [row.mobile, row.data.work, row.data.home].map((x) => x?.replace(/\D/g, '')).filter((x) => x?.length >= 7);
+  return [['Email', norm(row.email)], ...numbers.map((x) => ['Phone', x]), ['Name', norm(row.name)]].filter(([, v]) => v);
+}
+
+// Each match is a prompt for a person. Never link, merge or overwrite by
+// name, phone or email. Include both sides of repeats inside the new list.
+export function possibleContacts(rows, clients) {
+  const stored = new Map(), incoming = new Map();
+  for (const person of clients) {
+    if (person.archived) continue;
+    for (const [label, value] of matchKeys(person)) {
+      const key = label + '/' + value;
+      if (!stored.has(key)) stored.set(key, []);
+      stored.get(key).push(person);
+    }
+  }
+  const matches = rows.map(() => new Set());
+  for (const [i, row] of rows.entries()) {
+    for (const [label, value] of matchKeys(row)) {
+      const key = label + '/' + value, other = incoming.get(key);
+      if (other !== undefined && other !== i) {
+        matches[i].add(label + ' also in row ' + (other + 1));
+        matches[other].add(label + ' also in row ' + (i + 1));
+      } else incoming.set(key, i);
+      const list = stored.get(key);
+      if (list) matches[i].add(label + ' matches ' + list[0].name + (list.length > 1 ? ' and ' + (list.length - 1) + ' more' : ''));
+    }
+  }
+  return matches.map((set) => [...set]);
+}
 export function duplicatePairs(clients) {
   const seen = new Map(), found = new Map();
   for (const row of clients) {
     if (row.archived) continue;
-    const norm = (s) => s?.trim().normalize('NFKC').toLowerCase().replace(/\s+/g, ' ');
-    const numbers = [row.mobile, row.data.work, row.data.home].map((x) => x?.replace(/\D/g, '')).filter((x) => x?.length >= 7);
-    for (const [label, value] of [['Email', norm(row.email)], ...numbers.map((x) => ['Phone', x]), ['Name', norm(row.name)]]) {
-      if (!value) continue;
+    for (const [label, value] of matchKeys(row)) {
       const key = label + '/' + value, other = seen.get(key);
       if (!other) seen.set(key, row);
       else if (other.id !== row.id) {

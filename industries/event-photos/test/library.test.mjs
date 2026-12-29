@@ -59,6 +59,7 @@ it('checks headshots, enrols only with event permission, matches locally and wit
     assert.equal((await desk.post(api + 'list', {})).profiles.length, 0);
     await press('Save selected profiles');
     await choose().waitFor();
+    await wait('Verified · 1');
     assert.equal(await choose().isChecked(), false);
     await fits(on, 'People Library');
     const [p] = (await desk.post(api + 'list', {})).profiles;

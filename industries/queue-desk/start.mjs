@@ -69,10 +69,16 @@ export const start = {
     return ([name, letter]) => {
       const code = letter?.toUpperCase(), values = { name, ...(line && { code }), ...fill({ name }) };
       const target = values.queue_id ?? values.counter_id;
-      if (!name || name.length > 80 || !target || (line && !/^[A-Z]$/.test(code))) return { error: line ? 'Use a name and one letter, A to Z.' : 'Use a distinct name.' };
-      const keys = ['id/' + target, 'name/' + normal(name), ...(line ? ['code/' + code] : [])];
-      if (existing.some((r) => r.id === target || normal(r.name) === normal(name))) return { keys, error: 'Already exists. Existing settings will stay as they are.' };
-      if (line && existing.some((r) => normal(r.code) === normal(code))) return { keys, error: 'Another line uses this letter.' };
+      const validCode = line && /^[A-Z]$/.test(code);
+      const keys = [...(target ? ['id/' + target] : []), ...(name ? ['name/' + normal(name)] : []), ...(validCode ? ['code/' + code] : [])];
+      if (!name || name.length > 80 || !target || (line && !validCode)) return { keys, error: line ? 'Use a name and one letter, A to Z.' : 'Use a distinct name.' };
+      const matches = existing.filter((r) => r.id === target || normal(r.name) === normal(name) || (line && normal(r.code) === normal(code)));
+      if (matches.length) {
+        const [prior] = matches;
+        if (matches.length === 1 && prior.status === 'open' && normal(prior.name) === normal(name) && (!line || normal(prior.code) === normal(code)))
+          return { keys, kind: 'same', error: 'Already open with these settings.' };
+        return { keys, kind: 'conflict', error: line ? 'Name or letter in use. Check the existing lines.' : 'Check the existing counter with this name.' };
+      }
       return { keys, label: line ? 'Add line' : 'Add counter', recipe, values,
         receipt: { ...entity(line ? 'queue' : 'counter'), id: target, name, line } };
     };

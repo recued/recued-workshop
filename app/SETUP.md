@@ -409,10 +409,44 @@ Turning access off stops automated checks. After granting it again, review and e
 Customer Desk keeps its own [follow-up rules](../industries/customer-desk/README.md#automate-follow-ups).
 Event Photos has a separate [permission for background imports](../industries/event-photos/README.md#background-imports).
 
+### Bring your data
+
+After installation, open **Setup assistant → Bring your data**. Keep the original files and
+back up your business records in Recued before changing them. Start with a few rows.
+You can use an export without connecting your old account.
+
+| App | What to choose | What stays separate |
+| --- | --- | --- |
+| [Auto Repair](../industries/auto-repair/README.md#bring-your-spreadsheets) | Set the shop rates, then choose **Service prices**. For customers and vehicles, open the front desk app. | A saved customer list stays on that device. It fills forms for new work. |
+| [Queue Desk](../industries/queue-desk/README.md) | Choose **Service lines**, then **Counters**. Check names and letters. | Existing numbers and waiting lists stay in place. |
+| [Customer Desk](../industries/customer-desk/README.md#move-from-another-crm) | A manager opens **Contacts → Import from a file**. Choose the old app for linked history or **Other spreadsheet** for a contact list. | Check omitted data in the preview and keep your original export. |
+| [Event Photos](../industries/event-photos/README.md#prepare-the-list) | An organiser can sync **Staff Directory** before an event. Use **People Library** for guests and headshots. | Check-ins, photo sharing and access each need a separate decision. |
+
+Staff links open a new tab on this computer. Use a browser already paired for the role shown.
+To pair it, open **People and screens** and use your personal code. A setup session alone cannot open records.
+
+#### Check a setup spreadsheet
+
+1. Choose a list here in setup. **Staff** is available in Auto Repair, Queue Desk and Customer Desk.
+   Importing staff details gives nobody a sign-in code.
+2. Download the example, or choose a CSV, TSV or Excel file up to 5 MB. Use the first worksheet,
+   with headings and up to 200 data rows. Format identifiers as text to keep leading zeros.
+3. Open **Match your columns** to adjust the suggestions. Check the skipped columns.
+   Only matched cells go to Workshop. Rows that match stay unchanged. Correct repeated entries,
+   conflicts and invalid rows in the original file before trying those rows again.
+4. Select what to add or change and choose **Save selected**. Workshop reads the saved values again.
+   **Verified** means the selected values match now. A lost reply can leave more matches than acknowledgements.
+   **Check saved data** means the result is uncertain. **Not attempted** means the row was never sent.
+5. Choose **Download row report** to keep the results. Numbers start at 1 after the heading and skip
+   empty lines. The report contains only row numbers and results. Keep it with the file you used.
+   After an interruption, reopen the same file with the same column choices to see what still needs work.
+
 ### Correct a spreadsheet import
 
-Under **Set up** in the guided setup page, open **Import history**. Review the latest 500 saved rows
-and choose **Undo** for the one you need to correct. Workshop checks that the row has stayed the same.
+Under **Bring your data**, open **Review setup imports** or use **Import history** under **Set up**.
+Choose **Check saved rows** to compare that import's remaining receipts with current records.
+History covers the latest 500 saved setup rows. A missing receipt cannot confirm a save.
+Choose **Undo** for the one you need to correct. Workshop checks that the row has stayed the same.
 It leaves a linked staff account alone. It restores a previous service price, turns off a newly added service
 or moves an unused line or counter to Recued's trash. If the row has changed, is in use, or cannot be verified,
 review it directly. Undo does not recall anything already sent.

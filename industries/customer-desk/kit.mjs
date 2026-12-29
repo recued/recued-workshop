@@ -47,6 +47,12 @@ const practice = {
   ][i], explain: ['One contact can have several activities.', 'The owner decides who can work in the office and who can see assigned jobs.', 'Choose your starting view in setup.'] })),
 };
 export default {
+  transfer: {
+    notes: 'Use the same address book for repeat vendor exports. Review the loss report before approving. Open Saved imports to check results. Keep attachments and original exports separately.',
+    files: [{ title: 'Contacts and history', role: 'Manager', screen: 'office',
+      steps: 'Choose Import from a file. Select your old service or Contact log files for linked history. Check the source totals and matching IDs.',
+      limit: 'For a list of up to 200 contacts, choose Other spreadsheet. Check possible duplicates before adding anyone.' }],
+  },
   training, templates,
   operations,
   automations, migrations,

@@ -37,6 +37,8 @@ permissions. Check any custom layouts against [the album block](../../app/LAYOUT
   guest profiles individually. Check **complete active staff list** only when every active employee is included.
   An incomplete list, duplicate numbers, retired IDs or invalid rows cannot trigger automatic departures.
   Fix flagged rows to preview possible departures. **Apply selected changes** never marks anyone as former.
+  Check skipped columns and download the row report after saving. **Verified** means the directory
+  now matches the selected employee details. Possible departures are outside that file and report.
   A stopped batch keeps the changes already made. Preview the file again to see what remains.
 - **New** includes people added to staff or reactivated within 30 days. **Refresh due** flags reusable photos
   checked at least 365 days ago. This is a reminder in the directory. It sends no messages. Select a department
@@ -94,6 +96,8 @@ on the Workshop computer. Sign in with an **Organiser** code, create or open an 
 5. **Import and scan** the camera folder or choose **Scan for faces** to include photos already awaiting review.
    The scanner runs locally. Every suggestion still needs human review before delivery.
 
+After a headshot import, check the results against the selected profiles. The row report follows
+the selection in save order. Review any flagged IDs before trying again.
 In **People Library → Import history**, check the last 500 successful saves on this device for the event.
 You can undo an unchanged check-in without approved pictures, or review removal of a new profile.
 Undoing check-in withdraws the guest from this event. Removing a profile retires its ID.

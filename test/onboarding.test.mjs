@@ -124,8 +124,12 @@ it('only reverses an unchanged unlinked staff import, and keeps a later edit and
   };
   const undo = (key) => page.ask('/start-undo', { key, confirmed: true });
   const first = await add('Kim'), second = await add('Kim Lee');
+  const recheck = key => page.ask('/start-recheck', { key });
+  assert.equal((await recheck(first)).rows[0].status, 'changed');
+  assert.equal((await recheck(second)).rows[0].status, 'verified');
   assert.equal((await undo(first)).ok, false);
   assert.equal((await undo(second)).ok, true);
+  assert.equal((await recheck(second)).rows[0].status, 'undone');
   assert.equal((await undo(second)).ok, false);
   assert.equal((await page.ask('')).team[0].name, 'Kim');
   const third = await add('Lee');

@@ -35,6 +35,7 @@ export const readKits = async (root = ROOT) => {
       id, pathWord: kit.pathWord ?? 'shop', name: kit.name, for: kit.for, publisher: pack.publisher, layout: own.id.slice(0, -'-layout'.length), nameOf,
       ...(kit.intro ? { intro: kit.intro, staffTools: kit.staffTools, start: kit.start } : {}),
       ...(kit.training && { training: kit.training }),
+      ...(kit.transfer && { transfer: kit.transfer }),
       ...(kit.templates && { templates: kit.templates }),
       ...(kit.guide ? { guide: kit.guide } : {}),
       ...(kit.operations && { operations: kit.operations }),

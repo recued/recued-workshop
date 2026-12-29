@@ -68,9 +68,9 @@ pick up where they left off. You can check their progress, replace a phone or re
 Open **[Shift desk](app/SETUP.md#hand-over-a-shift) → My work** to pick up a task or pass it to a teammate.
 **End of day** shows what needs attention tomorrow. Background checks are optional.
 
-Already have a contact list? In Customer Desk, open **Contacts → Import from a file** as a manager.
-Bring a [spreadsheet or export from your old app](industries/customer-desk/README.md#move-from-another-crm).
-You can check it before saving without connecting any accounts.
+**Already have data?** Open [Bring your data](app/SETUP.md#bring-your-data) in **Setup assistant**.
+Choose what to move, try a small file and check the saved results. Customer Desk also accepts
+[exports from your old CRM](industries/customer-desk/README.md#move-from-another-crm) without connecting an account.
 
 Before updating or moving to another computer, open **Setup assistant → Updates and recovery**.
 Workshop can [check for updates](app/SETUP.md#updates-and-recovery), remind you when a copy is due and

@@ -54,11 +54,14 @@ const importOne = async (on, label, csv) => {
   await dialog.locator('input[type=checkbox]:enabled').first().check();
   await dialog.getByRole('button', { name: 'Save selected' }).click();
   await says(on, '1 saved.', 'dialog [role=status]', 10_000);
+  await says(on, '1 of 1 selected rows verified.', 'dialog [role=status]', 10_000);
   await dialog.getByRole('button', { name: 'Done' }).click();
   await on.locator('dialog').waitFor({ state: 'detached' });
 };
 const undoOne = async (on, name) => {
   await on.getByRole('button', { name: 'Import history', exact: true }).click();
+  await on.getByRole('button', { name: 'Check saved rows' }).first().click();
+  await on.getByText('Verified', { exact: true }).first().waitFor();
   on.once('dialog', (d) => d.accept());
   await on.getByRole('button', { name: 'Undo ' + name, exact: true }).first().click();
   await says(on, 'Undone', 'dialog', 10_000);
@@ -104,9 +107,12 @@ it('⛔ the owner’s phone is in by its code, and receives a car while nothing 
   await own.locator('dialog input[type=file]').setInputFiles({ name: 'customers.csv', mimeType: 'text/csv',
     buffer: Buffer.from('Customer,Phone,Plate,Car\nLola Ruiz,+34 600 111 222,1234 ONE,Seat Ibiza') });
   await own.getByRole('button', { name: 'Keep list on this device' }).click();
+  await own.getByText('1 saved and verified on this device.').waitFor();
   await own.getByRole('button', { name: 'Forget saved list' }).waitFor();
   await own.locator('dialog input[type=file]').setInputFiles({ name: 'new.csv', mimeType: 'text/csv',
-    buffer: Buffer.from('Customer,Phone,Plate,Car\nAnother customer,012345,OTHER,Van') });
+    buffer: Buffer.from('Customer,Phone,Plate,Car,Private notes\nAnother customer,012345,OTHER,Van,hidden') });
+  await own.getByText('These columns will be skipped · Private notes').waitFor();
+  await own.getByText(/1 would be removed from this device/).waitFor();
   own.once('dialog', (dialog) => dialog.accept());
   await own.getByRole('button', { name: 'Replace saved list on this device' }).click();
   own.once('dialog', (dialog) => dialog.accept());

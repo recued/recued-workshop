@@ -14,13 +14,13 @@ const linked = (settings, code) => settings.people.find((p) => p.member && norma
 
 const employeeRow = (kit, settings) => ([code, name, role]) => {
   const job = staffJob(kit, role), old = current(settings, code);
-  const keys = [normal(code)];
+  const keys = code ? [normal(code)] : [];
   if (!code || code.length > 100 || !name || name.length > 60 || !job) return { keys, error: 'Check the employee number, name and role.' };
-  if (old?.left) return { keys, error: 'Former staff. Review the return in Staff first.' };
-  if (old?.name === name && old.job === job.id) return { keys, error: 'Already on staff.' };
-  if (linked(settings, code)) return { keys, error: 'A code is linked. Review access before changing this person.' };
+  if (old?.left) return { keys, kind: 'conflict', error: 'Former staff. Review the return in Staff first.' };
+  if (old?.name === name && old.job === job.id) return { keys, kind: 'same', error: 'Already on staff.' };
+  if (linked(settings, code)) return { keys, kind: 'conflict', error: 'A code is linked. Review access before changing this person.' };
   return { keys, label: old ? `Update ${old.name} · ${staffJob(kit, old.job).name}` : 'Add to staff', version: old?.revision,
-    employee: { code: old?.code ?? code, name, job: job.id } };
+    kind: old ? 'update' : 'add', employee: { code: old?.code ?? code, name, job: job.id } };
 };
 
 /** Only the choices the kit actually offers, both at install and when revisiting setup. */
@@ -40,9 +40,22 @@ export const makeOnboarding = ({ kitNow, settings, shop, save, now, reaches, goe
   const source = (line, kit) => ({
     one: (item) => savedNow(line, kit, item),
     all: async ({ publisher = kit.publisher, pack = kit.pack.slug, entity }) => {
-      const result = await line.call('records.search', { owner: { publisher, pack_slug: pack }, entity, limit: 200 });
-      if (result.next_cursor || result.records.length >= 200) stop('This list is too large to check here. Review it in Recued.');
-      return result.records;
+      const records = [], cursors = new Set(), ids = new Set();
+      let cursor;
+      do {
+        const page = await line.call('records.search', { owner: { publisher, pack_slug: pack }, entity, limit: 200, ...(cursor && { cursor }) });
+        for (const record of page.records) {
+          if (!record.id || ids.has(record.id)) stop('The saved list changed while reading it. Compare again.');
+          ids.add(record.id); records.push(record);
+        }
+        cursor = page.next_cursor;
+        if (cursor !== undefined) {
+          if (!cursor || !page.records.length || cursors.has(cursor)) stop('Could not check the whole list. Compare again.');
+          if (cursors.size >= 49) stop('This list is too large to check here. Review it in Recued.');
+          cursors.add(cursor);
+        }
+      } while (cursor);
+      return records;
     },
   });
   const check = async ({ owner }) => {
@@ -101,9 +114,9 @@ export const makeOnboarding = ({ kitNow, settings, shop, save, now, reaches, goe
       seen.add(key);
     }
     const results = proposed.map((row, i) => {
-      if (row.keys?.some((k) => duplicate.has(k))) return { error: 'Repeated in this file. Check both rows.' };
-      if (row.error) return { error: row.error };
-      return { label: row.label, seen: digest([kit.id, id, rows[i], row]) };
+      if (row.keys?.some((k) => duplicate.has(k))) return { kind: 'duplicate', error: 'Repeated in this file. Check both rows.' };
+      if (row.error) return { kind: row.kind ?? 'invalid', error: row.error };
+      return { kind: row.kind ?? 'add', label: row.label, seen: digest([kit.id, id, rows[i], row]) };
     });
     return { line, kit, results, proposed };
   };
@@ -127,7 +140,7 @@ export const makeOnboarding = ({ kitNow, settings, shop, save, now, reaches, goe
       const prior = current(settings.current, row.employee.code);
       saveMember(row.employee);
       const member = current(settings.current, row.employee.code);
-      remember({ ...entry, label: member.name, code: member.code, prior, revision: member.revision });
+      remember({ ...entry, label: member.name, code: member.code, prior, revision: member.revision, version: digest(member) });
     } else {
       await runAsOwner(line, kit, row.recipe, row.values);
       shop()?.refresh();
@@ -148,13 +161,40 @@ export const makeOnboarding = ({ kitNow, settings, shop, save, now, reaches, goe
 
   const imports = () => ({ imports: history().map(({ key, batch, label, at, type, done, receipt, code }) =>
     ({ key, batch, label, at, type, done, canUndo: !done && !!(receipt || code) })) });
+  const unchanged = (entry, member) => member && member.revision === entry.revision &&
+    (!entry.version || entry.version === digest(member));
+  // Only follow a receipt from our own history. A recheck never supplies
+  // record addresses, runs a recipe, or makes a row eligible for undo.
+  const recheck = async ({ owner, body }) => {
+    const kit = kitOf(), first = history().find(r => r.key === body.key);
+    if (!first) changed();
+    const entries = first.batch ? history().filter(r => r.batch === first.batch && r.type === first.type) : [first];
+    const line = entries.some(r => r.receipt && !r.done) && await owner();
+    const rows = [];
+    for (const entry of entries) {
+      const { key, done, code, receipt } = entry;
+      let status = 'unverified';
+      if (done) status = 'undone';
+      else if (code) {
+        const member = current(settings.current, code);
+        status = !member ? 'missing' : !unchanged(entry, member) ? 'changed' : entry.version ? 'verified' : 'unverified';
+      } else if (receipt) {
+        try {
+          const got = await inspect(line, kit, receipt);
+          status = !got.record ? 'missing' : entry.version === digest(got.record) && entry.incarnation === got.verified_incarnation ? 'verified' : 'changed';
+        } catch { /* A read failure cannot establish that the record is missing. */ }
+      }
+      rows.push({ key, status });
+    }
+    return { rows };
+  };
   const undo = async ({ owner, body }) => {
     const entry = history().find((r) => r.key === body.key);
     if (!entry || entry.done || body.confirmed !== true) changed();
     const kit = kitOf(), { receipt, code } = entry;
     if (code) {
       const member = current(settings.current, code);
-      if (!member || member.revision !== entry.revision || linked(settings.current, code)) changed();
+      if (!unchanged(entry, member) || linked(settings.current, code)) changed();
       const rest = settings.current.team.filter((r) => r !== member);
       save({ team: entry.prior ? [...rest, { ...entry.prior, revision: member.revision + 1 }] : rest });
     } else {
@@ -215,6 +255,7 @@ export const makeOnboarding = ({ kitNow, settings, shop, save, now, reaches, goe
       'POST /api/setup/start-preview': async ({ owner, body }) => ({ rows: (await review(owner, body.id, body.rows)).results }),
       'POST /api/setup/start-save': apply,
       'POST /api/setup/start-imports': imports,
+      'POST /api/setup/start-recheck': recheck,
       'POST /api/setup/start-undo': undo,
       'POST /api/setup/team': staff,
     },

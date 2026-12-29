@@ -153,6 +153,7 @@ export function register(ctx) {
   d.import = entry => d.full(desk => importRows(desk, entry));
   if (!field && !ctx.preview && screen.settings && ctx.can(screen.settings) && app.me.layouts.some(l => l.id === ctx.layoutId && l.migrations))
     d.importFile = () => migrate(d);
+  if (d.importFile && app.at?.screen === screen.id && app.at.query.get('bring') === '1') d.page.tab = 'Contacts';
   d.write = async (key, args, what) => {
     if (!ctx.can(screen[key])) { note('This action needs another staff role.', 'danger'); return false; }
     if (phone?.on && ['progress', 'notes'].includes(key)) return phone.save(key, args, d.db.who);

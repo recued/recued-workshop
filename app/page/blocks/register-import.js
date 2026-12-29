@@ -1,11 +1,12 @@
 /** Small spreadsheets, reviewed on the device. No connection to the source system. */
 import { sqlUTC } from './register-clock.js';
 import { choose, field } from './register-editor.js';
-import { importBatches, undoValues } from './register-work.js';
+import { importBatches, possibleContacts, undoValues } from './register-work.js';
 import { newTap } from '../fields.js';
 import { mappedRows, unmappedColumns, workbook } from '../spreadsheet.js';
 import { button, group, h, note, sheet, working } from '../ui.js';
-import { iso, showDate, stages, valuesOf } from './register-model.js';
+import { iso, prepare, showDate, stages, valuesOf } from './register-model.js';
+import { reportLink } from '../file-review.js';
 
 const slots = Array.from({ length: 10 }, (_, i) => 's' + (i + 1));
 const source = ['Source', 'UserID', 'SyncID', 'ID', 'DateUpdate', 'isDeleted'];
@@ -103,7 +104,7 @@ function skippedColumns(names) {
 const simpleList = {
   name: 'Import a contact list', columns: ['Name', 'Phone', 'Email', 'Company'],
   example: ['Robin Lee', '5550101', 'robin@example.com', 'Example'],
-  help: 'Choose up to 200 contacts. You can match different column names here. Each row adds a new contact. Uploading the same list twice creates duplicates.',
+  help: 'Choose up to 200 contacts. Match your columns, then review names, phones and emails. Possible matches start unchecked. Each selected row adds a separate contact.',
 };
 const contactFields = {
   Name: ['Full name', 'Name', 'Display name', 'Contact name'], Mobile: ['Mobile phone', 'Mobile', 'Phone', 'Phone number', 'Cell'],
@@ -148,39 +149,101 @@ function matchContacts([header, ...rows], controls, review, error) {
     h('details', { open: !picks.get('Name').value }, h('summary', {}, 'More contact fields'), h('div', { class: 'rg-grid' }, fields.slice(4)))));
   draw();
 }
+// Compare the entire current register, including records outside the visible
+// window. Never fall back to the view on the phone after a failed refresh.
+export async function freshRegister(d) {
+  const data = d.ctx.tool(d.ctx.screen.from)?.fields?.register_prefix
+    ? await d.query({ action: 'all', fresh: true }) : await d.ctx.look(d.ctx.screen.from, {});
+  if (!Array.isArray(data?.clients) || !Array.isArray(data.items) || data.who !== d.db.who)
+    throw new Error('Reconnect with the same account to check the register.');
+  return prepare(data);
+}
+
 export function importRows(d, entry, { simple = false } = {}) {
   const format = simple ? simpleList : spec(entry);
   return sheet(format.name, (close) => {
     const feedback = h('p', { role: 'status' }), list = h('div', { class: 'rg-stack' });
     const controls = h('div', { class: 'rg-form' });
     const utc = h('input', { type: 'checkbox' });
+    const actor = d.ctx.app.me.id;
+    const active = () => feedback.closest('dialog')?.open && d.ctx.app.me?.id === actor;
+    const compare = (grid, db) => {
+      const { rows, skipped } = preview(grid, db, entry, utc.checked);
+      const matches = !entry && rows.some(r => !keyOf(r)) ? possibleContacts(rows, db.clients.values()) : [];
+      return { rows, skipped, matches };
+    };
+    let current = d.db;
     const review = (grid, skippedNames) => {
-      const { rows, skipped } = preview(grid, d.db, entry, utc.checked);
-      const fresh = rows.filter(row => !row.replace).length;
-      checkCapacity(d, d.db, entry ? 0 : fresh, entry ? fresh : 0);
-      const batch = { id: newTap(), at: Date.now(), total: rows.length + skipped, skipped, type: entry ? 'Activities' : 'Contacts' };
-      const jobs = rows.map((row) => {
-        const tap = newTap();
-        row.data.imported = { ...batch, tap };
-        return { id: newTap(), ...row.replace, tap, ...valuesOf(row) };
-      });
-      feedback.textContent = `${jobs.length} new · ${skipped} already imported · ${rows.filter((r) => r.archived).length} archived`;
+      const before = compare(grid, current);
+      const { rows, skipped, matches } = before;
+      const selected = () => rows.filter((_, i) => !checks[i] || checks[i].checked);
+      const count = () => {
+        const n = selected().length;
+        feedback.textContent = n + ' selected · ' + skipped + ' already imported · ' + selected().filter(r => r.archived).length + ' archived' +
+          (matches.length ? ' · ' + checks.filter((check, i) => check && matches[i].length).length + ' possible duplicates' : '');
+        confirm.disabled = !n;
+      };
+      const checks = rows.map((r, i) => matches[i] && !keyOf(r) && h('input', { type: 'checkbox', checked: !matches[i].length, onchange: count }));
       const confirm = button('Import rows', (e) => working(e.currentTarget, async () => {
-        file.hidden = true; controls.hidden = true; utc.disabled = true;
-        while (jobs.length) {
-          const edit = jobs[0].seen !== undefined;
-          if (!await d.write(entry ? edit ? 'changes' : 'adds' : edit ? 'edits' : 'creates', jobs[0], format.name)) {
-            feedback.textContent = `Stopped with ${jobs.length} left. Check the saved rows before retrying.`;
-            await d.load(); return;
+        const chosen = selected();
+        if (!chosen.length || !active()) return;
+        file.hidden = true; controls.hidden = true; utc.disabled = true; list.inert = true;
+        feedback.textContent = 'Comparing with current records…';
+        try {
+          current = await freshRegister(d);
+          if (!active()) return;
+          if (JSON.stringify(before) !== JSON.stringify(compare(grid, current))) {
+            review(grid, skippedNames);
+            list.prepend(h('p', { class: 'banner warning' }, 'The register changed. Review the new matches and select rows again.'));
+            return;
           }
-          jobs.shift();
-          feedback.textContent = `Saved ${rows.length - jobs.length} of ${rows.length}`;
+          const fresh = chosen.filter(r => !r.replace).length;
+          checkCapacity(d, current, entry ? 0 : fresh, entry ? fresh : 0);
+        } catch (err) { error(err.message); return; }
+        finally { file.hidden = false; controls.hidden = false; utc.disabled = false; list.inert = false; }
+        file.hidden = true; controls.hidden = true; utc.disabled = true;
+        list.replaceChildren();
+        const omitted = rows.length - chosen.length;
+        const batch = { id: newTap(), at: Date.now(), total: rows.length + skipped, skipped, omitted, type: entry ? 'Activities' : 'Contacts' };
+        const jobs = chosen.map((r) => {
+          const tap = newTap(), data = { ...r.data, imported: { ...batch, tap } };
+          return { id: newTap(), ...r.replace, tap, ...valuesOf({ ...r, data }) };
+        });
+        let attempted = 0;
+        for (const job of jobs) {
+          if (!active()) break;
+          feedback.textContent = 'Saving ' + (++attempted) + ' of ' + jobs.length;
+          const edit = job.seen !== undefined;
+          if (!await d.write(entry ? edit ? 'changes' : 'adds' : edit ? 'edits' : 'creates', job, format.name)) break;
         }
-        await d.load(); close(); note(feedback.textContent, 'success');
-      }), { kind: 'main', disabled: !rows.length });
+        await d.load();
+        const verify = async () => {
+          if (!active()) return;
+          feedback.textContent = 'Checking saved rows…';
+          const db = await freshRegister(d).catch(() => null);
+          if (!active()) return;
+          const outcomes = jobs.map((job, i) => {
+            if (i >= attempted) return 'pending';
+            const row = (entry ? db?.entries : db?.clients)?.get(job.id);
+            return row?.last_tap === job.tap && Object.entries(valuesOf(row)).every(([k, value]) => job[k] === value) ? 'verified' : 'uncertain';
+          });
+          const n = outcomes.filter(k => k === 'verified').length;
+          const message = n + ' of ' + jobs.length + ' verified.' + (omitted ? ' ' + omitted + ' left out.' : '');
+          if (n === jobs.length) { close(); note(message, 'success'); return; }
+          feedback.textContent = message + ' Review Import history before retrying. No more rows will be sent.';
+          list.replaceChildren(...[simple && reportLink(rows.map(r => outcomes[chosen.indexOf(r)] ?? 'skipped')),
+            button('Check again', (ev) => working(ev.currentTarget, verify))].filter(Boolean));
+        };
+        await verify();
+      }), { kind: 'main' });
       list.replaceChildren(...skippedColumns(skippedNames),
-        h('div', { class: 'sheet-rows' }, rows.map((r) => h('p', {}, r.archived && 'Archived · ', r.name ?? r.subject,
-        entry && ' · ' + d.db.clients.get(r.client).name))), confirm);
+        h('div', { class: 'sheet-rows' }, rows.map((r, i) => h(checks[i] ? 'label' : 'p', {}, checks[i],
+          h('span', {}, (i + 1) + ' · ', r.archived && 'Archived · ', r.name ?? r.subject,
+            checks[i] && h('small', { class: 'help' }, [r.email, r.mobile, r.data.company].filter(Boolean).map(v => ' · ' + v)),
+            entry && ' · ' + current.clients.get(r.client).name, checks[i] && matches[i].length > 0 &&
+              h('p', { class: 'help' }, 'Possible duplicate · ' + matches[i].join(' · ')))))),
+        ...[simple && reportLink(matches.map(m => m.length ? 'possible' : 'add')), confirm].filter(Boolean));
+      count();
     };
     const error = (message) => { list.replaceChildren(); feedback.textContent = message; };
     const file = workbook(format, (grid) => simple ? matchContacts(grid, controls, review, error) :
@@ -232,7 +295,7 @@ export function importHistory(d) {
   const batches = importBatches(d.db);
   return sheet('Import history', (close) => h('div', {}, !batches.length && h('p', {}, 'No tracked imports yet.'),
     batches.map((batch) => {
-      const saved = batch.total, skipped = batch.skipped, missing = batch.expected - saved - skipped;
+      const saved = batch.total, skipped = batch.skipped, omitted = batch.omitted || 0, missing = batch.expected - saved - skipped - omitted;
       const result = h('p', { role: 'status' });
       const undo = button('Undo import', (e) => working(e.currentTarget, async () => {
         if (!confirm(`Archive ${batch.safe.length} untouched records from this import? Changes to other records stay in place.`)) return;
@@ -251,7 +314,7 @@ export function importHistory(d) {
         await d.load(); close(); note(`Archived ${n} of ${batch.safe.length} records.`);
       }));
       return group(batch.type + ' · ' + showDate(batch.at),
-        h('p', {}, `${batch.expected} source rows · ${saved} saved · ${skipped} already present · ${missing} missing`),
+        h('p', {}, `${batch.expected} source rows · ${saved} saved · ${skipped} already present · ${missing} missing`, omitted && ' · ' + omitted + ' left out' || ''),
         h('p', { class: 'help' }, `${batch.undone.length} undone · ${batch.protected.length} protected by edits or linked work. Undo archives untouched rows.`),
         d.ctx.screen.settings && batch.safe.length > 0 && undo, result);
     })));

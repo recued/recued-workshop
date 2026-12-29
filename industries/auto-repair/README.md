@@ -30,6 +30,11 @@ the original **Parts on order** field. Clear that field when those orders arrive
 
 ## Bring your spreadsheets
 
+Open [Bring your data](../../app/SETUP.md#bring-your-data) in **Setup assistant** to choose a list.
+Check the headings, skipped columns and existing values. Before replacing a customer list, review
+changed rows and entries that would disappear. Empty cells in the new list replace old values too.
+Workshop checks the saved copy on the device. It creates no bookings or visits from the file.
+
 **Import history** in setup lets you undo an unchanged service price or staff row. When you replace a
 customer and vehicle list saved on a private device, **Undo last import** restores the previous copy.
 **Forget saved list** removes both copies. Drafts and visits already submitted stay unchanged.

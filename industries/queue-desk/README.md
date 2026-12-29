@@ -20,6 +20,8 @@ In **Preferences**, choose **Single counter**, **Multiple counters** or **Multip
 Select the wall screen option if you use one. After installation, select **Check my setup** and follow the remaining steps.
 You can [import staff or link existing codes](../../app/SETUP.md#staff-in-auto-repair-customer-desk-and-queue-desk).
 
+- Open [Bring your data](../../app/SETUP.md#bring-your-data) to match spreadsheet headings, review
+  duplicates and verify saved rows. Use it for settings and staff. Past tickets and waiting lists cannot be imported.
 - **Import service lines** takes a **Name** and an unused **Code** such as Collections and B.
 - **Import counters** takes a **Name** such as Counter 2. Review and select what to add.
   Existing names and letters are skipped. Your original numbers stay in place.

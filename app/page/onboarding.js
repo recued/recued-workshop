@@ -1,7 +1,7 @@
 /** Owner setup shared by the guided kits. The industry supplies the choices,
  *  examples and checks, and the ordinary setup forms make the changes. */
 import { button, h, icon, sheet, working } from './ui.js';
-import { mappedRows, workbook } from './spreadsheet.js';
+import { importSetup } from './import-setup.js';
 import { rehearse } from './practice.js';
 import { reviewChange } from './team-setup.js';
 
@@ -69,60 +69,7 @@ export const onboarding = ({ state, asked, reason, refuse, does, reveal, reload,
   };
   const check = button('Check my setup', () => working(check, () => inspect(true)), { kind: 'main' });
 
-  /** Review all rows first. No selection is implicit, including edits. A lost
-   *  connection stops the batch. A new preview checks what actually made it. */
-  const spreadsheet = async (spec, initial) => {
-    let saved = 0;
-    const batch = crypto.getRandomValues(new Uint32Array(3)).join("-");
-    await sheet(`Import · ${spec.name}`, (close) => {
-      const status = h('p', { role: 'status' }), content = h('div', { class: 'form' });
-      const report = (message) => { status.textContent = message; };
-      const review = async (rows) => {
-        content.replaceChildren();
-        report('Checking the rows…');
-        const preview = await asked('/start-preview', { id: spec.id, rows });
-        if (!preview.ok) { report(reason(preview)); return; }
-        const choices = preview.rows.map(({ label, seen, error }, i) => {
-          const input = h('input', { type: 'checkbox', disabled: !!error, onchange: () => count() });
-          return { input, seen, cells: rows[i], el: h('label', {}, input, h('span', {}, h('strong', {}, rows[i].join(' · ')), help(error ?? label))) };
-        });
-        const allowed = choices.filter((one) => one.seen);
-        const chosen = () => allowed.filter((one) => one.input.checked);
-        const count = () => {
-          const n = chosen().length;
-          report(`${n} selected · ${choices.length - allowed.length} skipped · ${choices.length} total`);
-          apply.disabled = !n;
-        };
-        const apply = button('Save selected', () => working(apply, async () => {
-          const selected = chosen();
-          if (!selected.length) return;
-          content.inert = true;
-          if (picker) picker.inert = true;
-          for (const { cells, seen } of selected) {
-            if (!content.closest('dialog')?.open) break;
-            report(`Saving ${saved + 1} of ${selected.length}…`);
-            const result = await asked('/start-save', { id: spec.id, cells, seen, batch });
-            if (!result.ok) {
-              report(`${saved} saved before stopping. ${reason(result)} Reopen the import to check the latest values.`);
-              content.replaceChildren(button('Close', () => close())); content.inert = false; return;
-            }
-            saved++;
-          }
-          report(`${saved} saved.${spec.id === 'team' ? ' Review Staff to grant access separately.' : ''}`);
-          content.inert = false; content.replaceChildren(button('Done', () => close(), { kind: 'main' }));
-        }), { kind: 'main' });
-        const select = (value) => { for (const one of allowed) one.input.checked = value; count(); };
-        content.replaceChildren(h('div', { class: 'sheet-rows' }, choices.map((one) => one.el)),
-          row(allowed.length > 1 && button('Select available', () => select(true)), allowed.length > 1 && button('Clear selection', () => select(false)), apply));
-        count();
-      };
-      const picker = !initial && workbook(spec, (grid) => review(mappedRows(grid, spec)), report, () => { content.replaceChildren(); report('Reading the spreadsheet…'); });
-      if (initial) void review([initial]);
-      return h('div', { class: 'form' }, picker, !initial && help('Up to 200 rows. Only these columns go to Workshop for review. Close to stop after the current row.'),
-        status, content);
-    }, { wide: true });
-    if (saved) await reload(spec.id === 'team' ? 'Staff' : 'plan');
-  };
+  const spreadsheet = (spec, initial) => importSetup({ spec, initial, asked, reason, reload });
 
   const history = () => sheet('Import history', () => {
     const list = h('div', { class: 'form' });
@@ -130,14 +77,32 @@ export const onboarding = ({ state, asked, reason, refuse, does, reveal, reload,
       const got = await asked(key ? '/start-undo' : '/start-imports', { key, confirmed: !!key });
       if (!got.ok) { list.prepend(h('p', { class: 'banner warning' }, reason(got))); return; }
       const names = [...intro.sheets, staffSheet];
+      const batches = new Set(), statuses = new Map();
+      const titles = { verified: 'Verified', changed: 'Changed since import', missing: 'No longer found', unverified: 'Could not verify', undone: 'Undone' };
+      const checkBatch = (entry) => {
+        const batch = entry.batch || entry.key;
+        if (batches.has(batch)) return;
+        batches.add(batch);
+        return button('Check saved rows', (e) => working(e.currentTarget, async () => {
+          for (const item of got.imports) if ((item.batch || item.key) === batch) statuses.get(item.key).textContent = 'Checking…';
+          const result = await asked('/start-recheck', { key: entry.key });
+          if (!result.ok) {
+            for (const item of got.imports) if ((item.batch || item.key) === batch) statuses.get(item.key).textContent = reason(result);
+            return;
+          }
+          for (const { key, status } of result.rows) if (statuses.has(key)) statuses.get(key).textContent = titles[status];
+        }));
+      };
       list.replaceChildren(help('Undo checks the latest values first. Changed rows and staff linked to access stay in place.'),
         ...got.imports.map((entry) => {
           const spec = names.find((s) => s.id === entry.type);
+          const status = h('span', { role: 'status' });
+          statuses.set(entry.key, status);
           const undo = button('Undo ' + entry.label, () => working(undo, async () => {
             if (confirm('Undo the import of ' + entry.label + '? ' + (spec?.undo ?? 'Only the unchanged row will be removed or restored.'))) await draw(entry.key);
           }));
-          return row(h('strong', {}, entry.label), help([new Date(entry.at).toLocaleString(), spec?.name].join(' · ')),
-            entry.done ? 'Undone' : entry.canUndo ? undo : 'No receipt');
+          return row(checkBatch(entry), h('strong', {}, entry.label), help([new Date(entry.at).toLocaleString(), spec?.name].join(' · ')),
+            !entry.done && status, entry.done ? 'Undone' : entry.canUndo ? undo : 'No receipt');
         }));
       if (!got.imports.length) list.append(help('No imports yet.'));
     };
@@ -207,5 +172,5 @@ export const onboarding = ({ state, asked, reason, refuse, does, reveal, reload,
       row(button('Add a staff member', () => add()), button('Import staff list', () => spreadsheet(staffSheet))),
       row(filter, lookup), list);
   };
-  return { plan, staff, inspect: () => working(check, () => inspect(false)) };
+  return { plan, staff, spreadsheet, sheets: [...intro.sheets, staffSheet], history, inspect: () => working(check, () => inspect(false)) };
 };

@@ -3,7 +3,8 @@
 import { h } from '../ui.js';
 import { action, agree, check, field, help, row } from './library-ui.js';
 import { newTap } from '../fields.js';
-import { normalCode, pairPeople, readPeople, staffChanges, staffFlags, validEmployee } from './roster.js';
+import { directoryResults, normalCode, pairPeople, readPeople, staffChanges, staffFlags, validEmployee } from './roster.js';
+import { reportLink, skippedNotice, summaryOf } from '../file-review.js';
 
 const labels = { active: 'Active', new: 'New', former: 'Former', missing: 'Missing photo', refresh: 'Refresh due', guest: 'Other profiles' };
 const kinds = { hire: 'New employee', edit: 'Updated details', link: 'Existing profile', return: 'Returning', leave: 'Possible departure', conflict: 'Needs attention', same: 'Unchanged' };
@@ -35,7 +36,7 @@ export const staffDirectory = ({ ctx, deliveryTab, request, show, here, back, pe
       choices.map((v) => h('option', { value: v, selected: v === value }, v)));
     return select;
   };
-  const home = async (notice, warning = false) => {
+  const home = async (notice, warning = false, verify) => {
     show(help('Opening directory…'));
     try { await list(); }
     catch (err) { show(banner(err.message, true), action('Try again', () => home())); return; }
@@ -73,7 +74,7 @@ export const staffDirectory = ({ ctx, deliveryTab, request, show, here, back, pe
     }
     paint();
     const due = inGroup('refresh').length;
-    show(banner(notice, warning), h('div', { class: 'row directory-actions' }, screen.addsStaff && action('Add employee', () => edit(), 'main', { icon: 'plus' }),
+    show(banner(notice, warning), verify?.(read()), h('div', { class: 'row directory-actions' }, screen.addsStaff && action('Add employee', () => edit(), 'main', { icon: 'plus' }),
       screen.addsStaff && screen.editsStaff && action('Sync spreadsheet', spreadsheet, 'plain', { icon: 'paper' }),
       enabled && inGroup('missing').length > 0 && action('Add missing photos', attach, 'plain', { icon: 'folder' })),
       controls,
@@ -188,25 +189,31 @@ export const staffDirectory = ({ ctx, deliveryTab, request, show, here, back, pe
       help('Leave unchecked for a partial list. Each departure must be reviewed separately.'),
       action('Preview changes', async () => {
         if (!input.reportValidity()) return;
-        const complete = full.checked, rows = await readPeople(input.files[0]);
-        await compare(rows, complete);
+        const complete = full.checked, file = await readPeople(input.files[0], true);
+        await compare(file, complete);
       }, 'main'));
   };
 
-  const compare = async (rows, complete, notice, warning) => {
+  const compare = async (file, complete, notice, warning, attempted) => {
+    const { rows, skipped } = file;
     const { retired } = await list(rows.filter(validEmployee).map((p) => p.code));
     const changes = staffChanges(rows, read(), retired, complete);
     const picked = new Set(), ok = check(), count = h('strong', { role: 'status' });
     const blocked = changes.some((c) => c.error);
-    const goBack = () => action('Back to changes', () => compare(rows, complete), 'quiet', { icon: 'back' });
+    const outcomes = directoryResults(changes, rows.length, attempted);
+    const goBack = () => action('Back to changes', () => compare(file, complete), 'quiet', { icon: 'back' });
     const save = action('Apply selected changes', async () => {
       if (!picked.size || !ok.reportValidity()) return;
       const selected = [...picked];
-      const { n, issue } = await process(selected, 'Updating staff', (p) => request(p.kind === 'link' ? 'edit' : p.kind, dataOf(p)));
+      const sent = new Map();
+      const { n, issue } = await process(selected, 'Updating staff', (p) => {
+        sent.set(changes.indexOf(p), p);
+        return request(p.kind === 'link' ? 'edit' : p.kind, dataOf(p));
+      });
       if (!here()) return;
       const outcome = `${n} of ${selected.length} staff changes saved. ${issue}`;
-      try { await compare(rows, complete, outcome, !!issue); }
-      catch (err) { show(back(), banner(outcome + ' ' + err.message, true)); }
+      try { await compare(file, complete, outcome, !!issue, sent); }
+      catch (err) { show(back(), banner(outcome + ' Could not verify the result. ' + err.message, true), goBack()); }
     }, 'main');
     const sync = () => { count.textContent = `${picked.size} selected`; save.disabled = !picked.size; ok.checked = false; };
     const section = (key) => {
@@ -239,6 +246,8 @@ export const staffDirectory = ({ ctx, deliveryTab, request, show, here, back, pe
     sync();
     const selectable = changes.some((p) => ['hire', 'edit', 'link'].includes(p.kind) || (p.kind === 'return' && screen.returnsStaff));
     show(back(), banner(notice, warning), title('Review spreadsheet changes'),
+      skippedNotice(skipped), row(h('strong', {}, summaryOf(outcomes)), reportLink(outcomes)),
+      outcomes.includes('uncertain') && banner('Saved details differ from the selection. Check each employee before continuing.', true),
       help(`${rows.length} rows · Matched by employee number. Confirm the identity before changing a name. No changes are preselected.`),
       complete && blocked && banner('Resolve the flagged rows before checking for departures.', true),
       Object.keys(kinds).map(section), selectable && agree(permission, ok), selectable && row(save, count),

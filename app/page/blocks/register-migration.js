@@ -263,5 +263,5 @@ export async function migrate(d) {
   await pick().catch(() => progress('This device could not open saved work.'));
   const result = await done;
   stopped = true; sources?.stop();
-  if (result === 'spreadsheet' && app.me?.id === actor) await importRows(d, false, { simple: true });
+  if (result === 'spreadsheet' && app.me?.id === actor) await d.full((desk) => importRows(desk, false, { simple: true }));
 }

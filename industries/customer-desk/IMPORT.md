@@ -137,7 +137,15 @@ For a one-time list of up to 200 contacts, choose **Other spreadsheet**. The fir
 have column names. Pick a column for the person's name or company and check the other suggestions.
 For example, you can match a column called **Telephone** to **Mobile phone** without editing the file.
 Use **More contact fields** for separate first and last names. Review skipped columns before choosing
-**Import rows**. Each row creates a new contact. To preserve record IDs across repeat imports, use
+**Import rows**. The preview flags a shared email, phone or name in the file or the active contacts.
+Possible matches start unchecked. For two new people who share a phone, check both if you want
+two contacts. For a repeated row, select just one. Each selected row creates a separate contact.
+The preview report lists data row numbers and results without personal details.
+
+Workshop checks again before saving and asks you to review if the matches changed.
+Open **More → Import history** to distinguish rows left out by choice from missing rows.
+If saving stops, compare with the original file before trying again.
+To preserve record IDs across repeat imports, use
 the named app or the [contact log format](#move-one-account).
 
 ### Optional connected account
