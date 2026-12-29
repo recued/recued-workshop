@@ -139,6 +139,34 @@ After installation, [reopen setup](#open-setup-again-start-or-stop) whenever you
 - Open **Your preferences** to change how you work or **Manage access** to review staff and devices.
   Check your [first task](#your-first-task) and try each device and connected service before opening for business.
 
+### Updates and recovery
+
+On the computer running Workshop, open **Setup assistant → Updates and recovery**.
+You can also open **Business health and backups** directly.
+
+1. Choose **Check for updates**. Workshop asks GitHub for the latest Workshop release and asks Recued
+   about its version, updates, installed app packs and scheduled backup checks. Opening setup alone
+   makes no release checks. Where the assistant cannot check, it says so.
+2. Finish uploads, sync all phones and pause changes and imports. [Make a verified Workshop backup](#back-up-or-move-workshop)
+   and make a separate backup of the business records in Recued. **Enter recovery words only in Recued.**
+3. Check for updates again. If a pack needs attention, review it in Recued. If the pack is newer than
+   Workshop, look for a compatible Workshop release first.
+4. **For Workshop**, follow **How to update Workshop safely**. With a desktop ZIP, unpack the new copy
+   in its own folder. Stop the old Workshop before opening the new one under the same computer account.
+   Keep the old folder until your checks pass. If startup fails, stop the new copy before trying the old one.
+5. **For Recued**, Workshop can start a signed update for a local copy it installed. Check the version,
+   any database changes and any early rollout notice. Confirm the separate records backup and that work
+   has stopped. Choose **Update Recued** and confirm the restart. Everyone using this Recued server may
+   briefly lose access. For a major release or a server managed elsewhere, use Recued’s update process.
+6. Select **Check update result**. You can reopen setup after an interruption and check again.
+   If the result stays unknown, check the running version in Recued before closing the unresolved check.
+   Closing it does not establish whether the update succeeded. Recued handles rollback.
+7. Run **Check readiness** and use the [Opening checklist](#opening-checklist) before staff resume work.
+
+An update started here needs a verified Workshop backup made within 24 hours that still matches the
+local files and backed-up settings. Review expires after 15 minutes. If the release, the backup or the
+files change, repeat the checks. A reminder interval longer than a day does not change this safeguard.
+
 ### Guided training
 
 In **Setup assistant**, choose **Start guided training**. Try the steps yourself, or choose **Hand off to staff**
@@ -526,13 +554,17 @@ offers.example.com {
 ## Back up or move Workshop
 
 1. On the computer running Workshop, [open setup](#open-setup-again-start-or-stop). Choose **Business health and backups**.
-   Review connection, storage, automation and import warnings. The check looks for local backup folders from
-   the past seven days. **Preview restore** checks the actual contents. Check unsent work on each phone too.
+   Review connection, storage, automation and import warnings. Under **Remind me in setup**, choose daily,
+   weekly (the default) or every 30 days. Reminders appear in setup. You still start each backup yourself.
+   Check unsent work on each phone too.
 2. Finish uploads and pause changes. Make a separate backup of **Recued** for the business records.
    Choose a new passphrase of at least 12 characters, then **Make encrypted backup**. Keep the passphrase
-   separately. There is no reset. Copy the entire new `.workshop` folder to another drive.
+   separately. There is no reset. Workshop reads back and checks every file. Wait for **Backup created
+   and verified**, then copy the entire new `.workshop` folder to another drive.
 3. Select the backup, enter the passphrase and **Preview restore**. Check the business app, date, Recued
-   address and file counts. On a running installation, **Restore a separate copy** writes a private, stopped
+   address and file counts. Each preview is valid for 15 minutes. Preview a backup from an earlier
+   Workshop version to verify it. Only a copy from this installation counts for reminders.
+   On a running installation, **Restore a separate copy** writes a private, stopped
    copy beside the configuration. Keep it secure because the restored files contain access keys and media.
 4. To move, stop the old Workshop. Keep the same Recued server and address, or restore Recued there first.
    On the new computer open a fresh Workshop setup and choose **Move from another computer**. Copy your

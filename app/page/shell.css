@@ -731,3 +731,10 @@ input[type="color"] { width: 5rem; height: 2.75rem; padding: .2rem; border: 1px 
   #printed-visit { display: grid; gap: 12pt; color: black; border: none; background: white; }
   #printed-visit .help { color: #333; }
 }
+
+/* Owner setup, updates and recovery. */
+.care-result { display: grid; gap: .65rem; min-width: 0; overflow-wrap: anywhere; }
+.care-result:empty { display: none; }
+.care-result strong { padding-top: .45rem; }
+.care-result summary { padding: .25rem 0; min-height: 2.75rem; font-weight: 600; }
+.care-steps { display: grid; gap: .6rem; padding-inline-start: 1.4rem; line-height: 1.5; }

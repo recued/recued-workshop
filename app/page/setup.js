@@ -116,8 +116,8 @@ const part = (title, ...inside) => h('section', { class: 'part' }, h('h2', {}, t
 /** One thing that can be changed. It is asked for only when it is opened. */
 const fold = (title, says, fill) => { const body = h('div', { class: 'fold-body' }), el = h('details', { class: 'fold' }, h('summary', {}, h('span', {}, h('strong', {}, title), says && h('span', { class: 'help' }, says)), icon('next')), body); let filled = false;
   el.addEventListener('toggle', async () => { if (!el.open || filled) return; filled = true; body.replaceChildren(h('p', { class: 'help' }, 'One moment…')); const inside = await fill(() => { filled = false; el.open = false; }); if (inside === null) { filled = false; el.open = false; } else body.replaceChildren(...[inside].flat()); }); return el; };
-const maintenance = () => state.maintenance && fold(state.installed ? 'Business health and backups' : 'Move from another computer',
-  'Check local files, make a backup or preview a restore.', () => maintenancePanel({ installed: !!state.installed, asked, refuse, load }));
+const maintenance = (report) => state.maintenance && fold(state.installed ? 'Business health and backups' : 'Move from another computer',
+  'Check local files, make a backup or preview a restore.', () => maintenancePanel({ installed: !!state.installed, asked, refuse, load, report }));
 const show = (...inside) => { page.replaceChildren(...inside.flat().filter(Boolean)); root.replaceChildren(page); };
 
 /** Where Recued is and a code from it, for a Recued on another computer. */
@@ -691,7 +691,7 @@ const manage = () => {
     firsts.length > 0 && part(`Before ${asks.find(({ before }) => before).before}`, ...firsts),
     guided && guided.plan,
     part(guide ? 'All settings' : 'Make it yours', !guide && h('p', { class: 'help' }, `Nothing here is needed to start. Come back with “${commands.setup}” whenever you like.`),
-      maintenance(),
+      maintenance(assistant.care),
       guided && fold('Staff', 'Add employees, review access and record departures or returns.', guided.staff),
       fold('People and screens', state.people.map((person) => person.name).join(', '), () => people()),
       state.backgroundImport && fold('Background imports', state.backgroundImport.on ? 'On' : 'Off', () => {

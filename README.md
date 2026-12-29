@@ -64,7 +64,9 @@ Already have a contact list? In Customer Desk, open **Contacts → Import from a
 Bring a [spreadsheet or export from your old app](industries/customer-desk/README.md#move-from-another-crm).
 You can check it before saving without connecting any accounts.
 
-To move Workshop to another computer, [make and check a backup](app/SETUP.md#back-up-or-move-workshop).
+Before updating or moving to another computer, open **Setup assistant → Updates and recovery**.
+Workshop can [check for updates](app/SETUP.md#updates-and-recovery), remind you when a copy is due and
+[verify your encrypted backup](app/SETUP.md#back-up-or-move-workshop). Back up business records separately in Recued.
 
 Working away from the business? [Pair a phone for remote access](app/SETUP.md#remote-staff-access)
 to use the same staff app on mobile data. In Customer Desk you can [save jobs on your phone](industries/customer-desk/README.md#work-without-a-connection)

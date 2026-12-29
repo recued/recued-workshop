@@ -289,7 +289,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       ...(kit?.guide ? { guide: guideOf(one, kit) } : {}),
       ...(kit ? { ...await yours.about(), extras: kit.extras.map((extra) => ({ recipe: extra.recipe, name: extra.name, needs: extra.needs, jobs: extra.jobs, ...putBy(kit, extra), on: extrasOn().includes(extra.recipe), half: halfway().includes(extra.recipe) })) } : {}) };
   };
-  const maintain = maintenance({ settings, file, kits, now, ports, begin, attached,
+  const maintain = maintenance({ settings, file, kits, now, ports, begin, attached, ownerOf, installer, get,
     connected: () => ({ status: goes(), automation: shop()?.automationHealth?.() }) });
   const signature = (kit, setup, plan) => JSON.stringify([kit.id, setup.recued, setup.network, setup.start, plan]);
   const reconnect = () => { throw new OwnerError('said', 'Reconnect to Recued and review your choices again.'); };

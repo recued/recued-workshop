@@ -93,7 +93,7 @@ export const openingSetup = ({ state, ask, asked, reason, refuse, reveal, visit,
       remoteOn() && device('remote'),
       current.customer_url && device('customer'),
       state.maintenance && line('Workshop backup', health === undefined ? 'Check for a recent local copy.' :
-        health === null ? 'Could not check backups.' : health ? 'Local copy found within the last week.' : 'Make your first backup or refresh an older one.',
+        health === null ? 'Could not check backups.' : health ? 'A verified local copy is within your reminder interval.' : 'Make a new backup or preview an existing one.',
         !!health, button('Review backups', () => reveal('Business health and backups'))),
       help('Check results apply to this setup session. Device results last 15 minutes. A new browser or Home Screen app needs its own pairing.'),
     ].filter(Boolean));

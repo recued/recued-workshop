@@ -16,6 +16,19 @@ const health = 'Business health and backups';
 export const setupAssistant = ({ state, ask, asked, reason, refuse, load, reveal, visit, inspect, onStatus }) => {
   const box = h('section', { class: 'plan setup-assistant', tabindex: '-1', 'aria-label': 'Setup assistant' });
   const results = h('div', { class: 'slot', 'aria-live': 'polite' });
+  const reminder = h('div', { class: 'row', 'aria-live': 'polite' });
+  let careSeen = false;
+  const care = (local) => {
+    careSeen = true;
+    const due = local.due ?? !local.recentBackup;
+    const message = local.update?.pending ? 'Check the last Recued update before continuing.' : due ? 'A verified Workshop backup is due.' : '';
+    reminder.replaceChildren(button('Updates and recovery', () => reveal(health)), help(message));
+    if (local.warnings) {
+      healthNotes = local.warnings;
+      recentBackup = local.recentBackup;
+      draw();
+    }
+  };
   let checks, healthNotes, recentBackup, problem, checking = false, goes = state.goes, latest = state;
   const pending = state.pendingLook;
   const change = async (path, body) => {
@@ -42,8 +55,11 @@ export const setupAssistant = ({ state, ask, asked, reason, refuse, load, reveal
         const local = await ask('/maintenance', { action: 'health' });
         if (!box.isConnected) return;
         if (local.why === 'closed') { refuse(local); return; }
-        healthNotes = local.ok ? local.warnings : ['Could not check local storage and backups. Try again on this computer.'];
-        recentBackup = local.ok ? local.recentBackup : null;
+        if (local.ok) care(local);
+        else {
+          healthNotes = ['Could not check local storage and backups. Try again on this computer.'];
+          recentBackup = null;
+        }
       }
       if (goes === 'ok' && box.isConnected) await inspect();
     } finally { checking = false; draw(); }
@@ -94,9 +110,16 @@ export const setupAssistant = ({ state, ask, asked, reason, refuse, load, reveal
   box.append(results, row(button('Your preferences', () => visit('plan'), { kind: 'quiet' }),
     !pending && button('Customize appearance', () => reveal(design), { kind: 'quiet' }),
     button('Manage access', () => reveal('People and screens'), { kind: 'quiet' })));
+  if (state.maintenance) {
+    box.append(reminder);
+    reminder.append(button('Updates and recovery', () => reveal(health)));
+    void ask('/maintenance?by_itself', { action: 'summary' }).then((info) => {
+      if (!careSeen && info.ok && box.isConnected) care(info);
+    });
+  }
   if (opening) box.append(opening.box);
   draw();
-  return { box, report: (result) => { checks = result; draw(); }, connection: (status) => {
+  return { box, care, report: (result) => { checks = result; draw(); }, connection: (status) => {
     if (status !== goes) { goes = status; latest = { ...latest, goes }; checks = undefined; draw(); }
   } };
 };

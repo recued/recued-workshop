@@ -6,6 +6,7 @@ import { createWriteStream } from 'node:fs';
 import { chmod, mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
+import pkg from '../../package.json' with { type: 'json' };
 
 // Same public release key as Recued's platform installers. This is independent
 // of the OS code signing certificate used to distribute a desktop application.
@@ -63,7 +64,7 @@ export const stageRelease = async (folder, target, { get = fetch, now = Date.now
   progress = () => {}, signal = new AbortController().signal } = {}) => {
   const download = async (url, limit, file, step) => {
     const timed = AbortSignal.any([signal, AbortSignal.timeout(file ? 600_000 : 30_000)]);
-    const response = await get(url, { redirect: 'error', signal: timed, headers: { 'user-agent': 'recued-workshop/3.1' } });
+    const response = await get(url, { redirect: 'error', signal: timed, headers: { 'user-agent': 'recued-workshop/' + pkg.version } });
     if (response.status !== 200 || !response.body) throw new Error('download');
     const size = Number(response.headers.get('content-length')) || 0;
     if (size > limit) { await response.body.cancel(); throw new Error('integrity'); }
