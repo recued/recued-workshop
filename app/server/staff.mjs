@@ -122,16 +122,20 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
     const me = await whoIs(req, res, { newest: true, strict: true });
     if (!me) return;
     const denied = () => { throw new Refused(403, { ok: false, why: 'off' }); };
-    if (!migrations || me.as === 'wall' || !migrations.can(me.person)) denied();
-    const office = layoutOf(me.person, migrations.layout).screens.find(s => s.block === 'register' && s.view === 'office');
-    if (!office?.settings) denied();
+    if (!migrations || me.as === 'wall' || !migrations.can(me.person, layoutOf(me.person, migrations.layout))) denied();
     if (!me.person.staff) {
       const identity = await run(me.person, SET_UP, {}, OPENED);
       if (!identity.ok || !me.person.staff) denied();
     }
     if (req.method === 'GET') {
-      const archive = migrations.archive(me.person, url.searchParams.get('id'));
+      const format = url.searchParams.get('report');
+      const archive = migrations.archive(me.person, url.searchParams.get('id'), format);
       if (!archive) denied();
+      if (format) {
+        res.writeHead(200, { 'content-type': format === 'txt' ? 'text/plain; charset=utf-8' : 'application/json',
+          'cache-control': 'no-store', 'content-disposition': 'attachment; filename="migration-report.' + format + '"' });
+        return res.end(archive);
+      }
       res.writeHead(200, { 'content-type': 'application/zip', 'cache-control': 'no-store', 'content-disposition': 'attachment; filename="migration.zip"' });
       return pipeline(archive, res);
     }
@@ -223,7 +227,7 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
       const layouts = shop.layoutsFor(me.person).map((one) => {
         const hints = me.as !== 'wall' && toolsFor?.(one.id);
         const extra = me.as !== 'wall' && automations?.layout === one.id && automations.can(me.person) ? { automations: true } : {};
-        if (me.as !== 'wall' && migrations?.layout === one.id && migrations.can(me.person)) extra.migrations = true;
+        if (me.as !== 'wall' && migrations?.layout === one.id && migrations.can(me.person, one.layout)) extra.migrations = true;
         if (me.as !== 'wall' && operations?.layout === one.id && operations.list(me.person).length) extra.shifts = operations.list(me.person);
         if (!hints) return { ...one, ...extra };
         const { summary, reference } = hints;

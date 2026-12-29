@@ -9,16 +9,24 @@ const MAX = 20_000_000;
 const formats = /\.(csv|tsv|xlsx|json)$/i;
 const check = (ok, message = 'Check the file format and size.') => { if (!ok) throw new Error(message); };
 
-export function sourceFiles(files) {
-  check(Array.isArray(files) && files.length && files.length <= 2, 'Choose contacts and optionally one history file.');
+export function sourceFiles(files, profile = {}) {
+  const sections = profile.sections;
+  check(Array.isArray(files) && files.length && files.length <= (sections?.length ?? 2),
+    sections ? 'Choose one file for each list.' : 'Choose contacts and optionally one history file.');
+  const seen = new Set();
   let total = 0;
-  return files.map(({ name, bytes }) => {
+  return files.map(({ name, bytes, section }, i) => {
     check(typeof name === 'string' && name.length <= 255 && !/[\\/\x00-\x1f]/.test(name) &&
       (formats.test(name) || /\.zip$/i.test(name)) && typeof bytes === 'string');
     const data = Buffer.from(bytes, 'base64');
     total += data.length;
     check(data.length && data.toString('base64') === bytes && total <= MAX, 'Choose files up to 20 MB in total.');
-    return { name, data };
+    if (sections) {
+      check(sections.includes(section) && (i || section === sections[0]) && !seen.has(section), 'Choose one file for each list, starting with contacts.');
+      check(data.length <= 5_000_000 && /\.(csv|tsv|xlsx)$/i.test(name), 'Choose CSV, TSV or Excel files up to 5 MB each.');
+      seen.add(section);
+    }
+    return { name, data, section: sections ? section : /\.zip$/i.test(name) ? 'archive' : i ? 'activities' : 'contacts' };
   });
 }
 
@@ -43,7 +51,7 @@ async function contents(data, budget, sheet = false) {
 }
 
 export async function readSourceFiles(input, profile) {
-  const files = sourceFiles(input), budget = { left: 50_000_000 };
+  const files = sourceFiles(input, profile), budget = { left: 50_000_000 };
   const ignored = [], tables = {};
   const add = async ({ name, data }, key) => {
     if (!key || !formats.test(name)) { ignored.push(name); return; }
@@ -69,7 +77,7 @@ export async function readSourceFiles(input, profile) {
     const entries = await contents(files[0].data, budget);
     for (const file of entries) await add(file, profile.table(file.name));
   } else {
-    for (const [i, file] of files.entries()) await add(file, i ? 'activities' : 'contacts');
+    for (const file of files) await add(file, file.section);
   }
   check(tables.contacts, 'No contact list found. Choose the contacts file separately.');
   return { tables, ignored };

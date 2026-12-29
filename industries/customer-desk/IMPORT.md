@@ -42,26 +42,44 @@ an offset are UTC** if the source saved those times in UTC. Check any dates flag
    **Simplified** and **Unavailable or unverified**. History needs a single contact in the supplied
    list. Unlinked or ambiguous history and archived records are excluded. Tasks and activities become
    logs at creation time. Deals, workflows, permissions and attachments stay outside Customer Desk.
-2. Download the comparison and, if needed, the private source copy. It contains the supplied files or
-   the pages actually read, including skipped data. Keep your original backup too. The connection reads
-   selected properties and cannot recover fields it never received.
-3. Choose whether to keep the source copy on the Workshop computer after verification. Acknowledge
-   the changes and choose **Approve import**. Workshop checks again before saving, then verifies the
-   result. Matching IDs preserve existing edits. Check the differences in the final comparison.
-4. You can close the browser once Workshop is reading the source. After a pause or restart, sign in
-   as the same manager, choose **Resume and compare** and review again. A cancelled import leaves
-   saved rows in place. In **More → Import history**, undo untouched activities before contacts.
-5. Only the original manager can reopen this transfer. Download what you need before choosing
-   **Remove saved copy and report** to make room for the next account. Keep downloaded copies private.
+2. Expand **How many values stay in the source?** to see the number of filled cells in each
+   unsupported column. **Download loss report** gives you a text file with all the excluded IDs,
+   adjustments, reasons and existing differences. **Download comparison** gives you the full JSON
+   report. The phone shows a sample when the lists are long.
+3. Choose **Keep a private copy** if you need the original files on Workshop after verification.
+   Acknowledge the changes and choose **Approve import**. Workshop checks again before saving,
+   then verifies the result. Matching IDs preserve existing edits. Review any differences.
+4. You can close the browser once Workshop is reading the source. Leave Workshop and Recued running.
+   After a pause or restart, sign in as the same manager, choose **Resume and compare** and review again.
+5. Choose **Save and close** when finished. You can start another import and keep the report.
 
 Each list can contain up to 50,000 rows and 500 columns. Uploads are limited to 20 MB combined,
 with up to 250 entries per archive and 50 MB expanded. Connected reads stop at 50 MB or 2,000 pages.
 Workshop reads up to 1,000 records at a time from Recued. It holds the full register in memory on
 the Workshop computer. Ordinary office searches send one page to your phone. Tools such as
-**Possible duplicates**, **Import history** and the older contact log comparison can still read
+**Possible duplicates**, **Import history** and a device-only contact log comparison can still read
 the complete register on your device. Use a computer for those tools on a large account.
 Split large files into smaller groups with each contact and its history together. Choose the same
 address book for every group.
+
+### Saved imports
+
+Workshop handles one background import at a time. To switch accounts before finishing, pause
+the import if needed and choose **Save for later**. Resolve any pending request in Recued first.
+Only the original manager can open these files and reports in the staff app.
+
+- In **More → Migration assistant → Saved imports**, choose **Review saved import → Resume and compare**.
+  Workshop checks the current register, skips IDs already saved and waits for your approval again.
+- Choose **View report** for a finished import. **Download source copy** saves a ZIP with the
+  original files or the pages actually received, including skipped data. A connection can only
+  supply fields it has permission to read. Keep your original backup too.
+- Workshop encrypts the files and reports on the business computer. It keeps source data for
+  unfinished imports and removes it after verification unless you chose to keep it. Reports
+  can include filenames, IDs, dates and field names. Downloads are unencrypted. Store them privately.
+- **Remove source copy only** keeps the finished report. **Delete saved import** removes the report
+  and any remaining source copy, including the restart point for unfinished work. Neither action
+  changes records already saved in Recued. To undo untouched rows, use **More → Import history**,
+  starting with activities and then contacts. Shared business settings stay in place.
 
 ### Other spreadsheet
 
@@ -94,29 +112,28 @@ columns are listed for review and skipped. Leave out passwords and staff access 
 ## Move one account
 
 In **More → Migration assistant → Contact log files**, a manager can compare a whole source account before saving.
-Use a private device with browser storage. Back up Recued and pause automations that might act on
-new records. Test a few rows first. Run the import from one device at a time.
+Back up Recued and pause automations that might act on new records. Test a few rows first.
 
 1. Select **Contacts**. Add **Activities**, **Categories** and **Settings** if available.
    Each file needs the same `Source` and `UserID`. Contacts and activities need `SyncID` or `ID`.
-   Each file can be up to 5 MB. The assistant checks up to 50,000 rows per data file and one settings row.
-   Large accounts also depend on Recued being able to return the complete register.
+   Use UTF-8 CSV, TSV or the first sheet of an Excel workbook. Each file can be up to 5 MB.
+   The assistant checks up to 50,000 rows per data file and one settings row.
 2. Use the columns below. For categories, use `Source,UserID,SyncID,ID,Name,isDeleted`.
    Match `CategoryID` to the category’s `SyncID` or its fallback `ID`. Active category names become
    suggestions. Deleted names can label historical contacts. Activities require an active contact.
    An unmatched or archived contact stops the comparison. Resolve that link before saving.
 3. For UTC data from the old system, select **Times without an offset are UTC**. Choose **Compare account**.
-   Check sample times in the viewer’s zone, links, field names and counts. Approve any business-wide
-   changes to field settings or suggested categories. Start migration and leave this window open.
-4. Closing the window pauses after the current row. Reopen the assistant as the same manager on the
-   same device, choose **Review migration**, then select **Resume migration**. The assistant reads the register again and skips saved IDs.
-   It keeps a copy of the source files in this browser until verification or **Forget source files**.
-   If the device loses its storage, compare the same files again. Keep the original files safe.
-5. **Download comparison** saves a JSON report with counts, sample timestamps, source IDs and the names
-   of fields that differ. Matching and different records both count towards the saved register total.
-   Records outside the file stay in Recued. A repeat comparison preserves existing edits and reports
-   differences. Review these before switching. **Forget report** removes the last local report.
-   Check **Import history** before undoing a batch. Undoing a batch leaves business settings in place.
+   Check sample times in your time zone, links, field names and counts. If the files change shared
+   categories or field settings, confirm those changes separately before **Approve import**.
+4. Workshop can finish on the business computer while your phone is closed. Review any differences
+   before switching. Choose **Save and close** to keep the report in [Saved imports](#saved-imports).
+   Records outside the file stay in Recued.
+
+For the older on-device workflow, choose **Use this device only** on a private device with browser
+storage. Keep the window open after **Start migration**. Closing it pauses after the current row.
+Open the assistant with the same manager code on the same device and choose **Resume migration**.
+The browser keeps the source until verification or **Forget source files**. **Forget report**
+removes the last local report. If the device loses its storage, compare the original files again.
 
 ## Identity and dates
 
@@ -154,7 +171,8 @@ details interpret plain MySQL timestamps there as UTC. Birthdays are calendar da
 
 - Supply a display name, first or last name, or company. A name is never used to look up a contact.
 - Join the source category on its account and reference. Export its name in `Category` and its original
-  reference in `CategoryID`. The contact keeps both. There is no separate category-table upload.
+  reference in `CategoryID`. The contact keeps both. **Contact log files** can also resolve the name
+  from a separate categories file.
 - Birthday uses `YYYY-MM-DD`. Gender is optional text. CreateDate and DateUpdate are source metadata.
 - To import history for an archived contact, load the contact as active, add its history, then archive it
   after any open work is resolved.

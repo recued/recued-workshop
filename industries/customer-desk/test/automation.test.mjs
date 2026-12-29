@@ -102,6 +102,7 @@ it('a manager practices, enables and reviews internal work across phone restarts
     await file('Activities', 'Source,UserID,SyncID,ClientID,Description,Date,s10\nold,007,a1,c1,Welcome,2026-12-12 01:15:00,Unit 1');
     await dialog(page).getByLabel('Times without an offset are UTC').check();
     await file('Settings', 'Source,UserID,s10,sn10\nold,007,0,Unit number');
+    await dialog(page).getByLabel(/Use this device only/).check();
     await click(dialog(page), 'Compare account');
     // Close the assistant after the contact reaches Recued, before the acknowledgement returns.
     const pause = async (route) => {

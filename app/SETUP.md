@@ -438,7 +438,8 @@ offers.example.com {
 
 The encrypted folder includes Workshop settings, staff references, local work, saved media and local
 photo matching data. Protect these copies and apply your retention policy to them when removing photos.
-It excludes the Recued database, phone drafts, unsent uploads, source spreadsheets, original camera folders,
+It excludes the Recued database, phone drafts, unsent uploads, source spreadsheets, saved import reports
+and restart points, original camera folders,
 local scanner software, network certificates and system startup settings. A restored app starts on this
 computer only. Set up remote access and any attached folders again.
 
@@ -471,6 +472,12 @@ For Customer Desk, back up the private `automations-*.json` file beside the sett
 It holds your rules, waiting work, decisions and delivery receipts. Keep the settings and these files together
 when moving the app. Run one copy of Workshop for the business. Restoring older receipts can repeat work,
 so pause rules and check the register before enabling them again after a restore.
+
+Customer Desk keeps the current migration in `migration-*` and **Saved imports** in `imports-*`
+beside the settings. Before moving computers, finish or pause the import. Download any reports and
+source files you need and store them privately. To preserve restart points, stop Workshop and back
+up those folders separately with the original settings. Reopening them requires the same Workshop
+secret, Recued address, business app and manager identity.
 
 Recued holds the business records. Alongside its settings, Workshop keeps the last working layouts,
 information about which picture belongs to which item, and pending customer responses without names.

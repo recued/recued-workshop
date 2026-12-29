@@ -103,6 +103,7 @@ export function migrationPlan(data, db) {
   const dates = activities.filter((r) => r.when_at || r.bell);
   const info = { omitted: Object.entries(unmapped).filter(([, columns]) => columns.length), source: contacts[0].external_source, user: contacts[0].external_account_id, counts, changes, categories: categories.size,
     categoriesToAdd: additions.length, linked: activities.length, timestamps: dates.length, zone: zone(),
+    suggestions: additions.map(c => c.name),
     fields: fields ? ten(fields.fields) : [], verifiedFields: fields ? !updateFields : undefined,
     examples: dates.slice(0, 3).map((r) => [r.external_id, r.when_at || r.bell, showDate(r.when_at || r.bell)]) };
   return { jobs, info, settings, updateFields, review: updateFields || additions.length > 0 };
@@ -144,22 +145,24 @@ export async function migrate(d) {
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   };
   // The comparison can come from a Workshop computer in another time zone.
-  const report = (saved) => {
+  const report = (saved, downloads) => {
     const info = { ...saved, zone: zone(), examples: saved.examples.map(([id, time]) => [id, time, showDate(time)]) };
     return stack(group(info.source + ' · ' + info.user,
-      info.omitted?.length > 0 && group('Columns that will be skipped', info.omitted.map(([name, columns]) => help(name + ' · ' + columns.join(', '))),
+      !downloads && info.omitted?.length > 0 && group('Columns that will be skipped', info.omitted.map(([name, columns]) => help(name + ' · ' + columns.join(', '))),
         help('Keep your original files to preserve this information.')),
       info.counts.map((r) => h('p', {}, r.type + ' · ' + r.source + ' source · ' + r.saved + ' saved this run · ' + r.matched +
         ' matching · ' + r.changed + ' different · ' + r.pending + ' missing · ' + r.archived + ' archived in source · ' +
         r.inRegister + ' already in this account · ' + r.outsideFile + ' outside this file')),
       info.categories > 0 && help('Categories · ' + info.categories + ' · New suggestions · ' + info.categoriesToAdd),
+      info.suggestions?.length > 0 && group('New categories for everyone', info.suggestions.slice(0, 15).map(help),
+        info.categoriesToAdd > 15 && help('Download the comparison to see all names.')),
       help('Linked activities · ' + info.linked + ' · With dates · ' + info.timestamps + ' · ' + info.zone),
       info.examples.map(([id, time, display]) => help([id, time, display].join(' · '))),
       info.fields.length > 0 && group(info.verifiedFields ? 'Fields match' : 'Review business-wide field settings',
         info.fields.map(([, name, visible]) => help(name + (visible ? ' · Visible' : ' · Hidden')))),
       info.changes.length > 0 && group('Kept existing records', help('Already saved values differ. No edits will be overwritten. See the report for all differences.'),
         info.changes.slice(0, 15).map((c) => help(c.type + ' · ' + c.id + ' · ' + c.fields.join(', ')))),
-      button('Download comparison', () => download(info))));
+      downloads ?? button('Download comparison', () => download(info))));
   };
   const show = async (data) => {
     const db = await read(data);
@@ -233,13 +236,17 @@ export async function migrate(d) {
     const inputs = Object.fromEntries(['Contacts', 'Activities', 'Categories', 'Settings'].map((name) =>
       [name.toLowerCase(), h('input', { type: 'file', accept: '.csv,.tsv,.xlsx', 'aria-label': name + ' file' })]));
     const utc = h('input', { type: 'checkbox' });
-    page.replaceChildren(stack(h('h3', {}, 'Contact log files on this device'), help('Choose one account. Include Source, UserID and stable IDs. Use CSV, TSV or the first sheet of an Excel file, up to 5 MB each.'),
+    const local = h('input', { type: 'checkbox' });
+    page.replaceChildren(stack(h('h3', {}, 'Contact log files'), help('Choose one account. Include Source, UserID and stable IDs. Use CSV, TSV or the first sheet of an Excel file, up to 5 MB each.'),
       Object.entries(inputs).map(([key, input]) => h('label', { class: 'field' }, key === 'contacts' ? 'Contacts' : key + ' (optional)', input)),
       h('label', { class: 'field check' }, utc, 'Times without an offset are UTC'),
+      sources && help('Workshop can finish on the business computer after you close this window. A private copy stays there until you finish or cancel.'),
+      sources && h('label', { class: 'field check' }, local, 'Use this device only and keep this window open while saving'),
       run('Compare account', async () => {
         try {
           const data = { id: newTap(), at: Date.now(), utc: utc.checked, who: d.db.who };
           if (!inputs.contacts.files.length) fail('Choose the contacts file.');
+          if (sources && !local.checked) return await sources.contactLog(inputs, utc.checked);
           for (const [name, input] of Object.entries(inputs)) if (input.files[0]) data[name] = await readTable(input.files[0]);
           await show(data);
         } catch (e) { progress(e.message); }

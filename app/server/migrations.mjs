@@ -2,12 +2,10 @@
  * The key stays in memory. After a restart the manager signs in and reviews
  * again. Source pages are committed before their cursors, never the reverse. */
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
-import yazl from 'yazl';
-import { writePrivately } from './config.mjs';
-import { hashOf, makeSecrets } from './secrets.mjs';
+import { lossReport, reviewOf } from './migration-report.mjs';
+import { migrationStore } from './migration-store.mjs';
+import { hashOf } from './secrets.mjs';
 import { OWN } from './door.mjs';
 import { readSourceFiles, sourceFiles } from './migration-files.mjs';
 
@@ -22,42 +20,49 @@ const reason = (error) => error.path ? disk : error.message || timeout;
 const active = (job) => phases.includes(job?.phase);
 
 export function makeMigrations({ kit, config, folder, door, shop, automations, delay = wait }) {
-  const { profiles, convert, readPage, connectedTables, prepare, plan, write } = kit.migrations;
-  const screen = kit.pack.layout.screens.find(s => s.block === 'register' && s.view === 'office');
-  const required = [screen.from, screen.settings, screen.creates, screen.adds, screen.edits, screen.changes];
-  const can = (person) => required.every(name => person.tools?.has(name));
-  const scope = JSON.stringify([kit.id, config.recued, config.secret]);
-  const path = join(folder, 'migration-' + hashOf(scope).slice(0, 20));
-  const box = makeSecrets(hashOf('migration-source/' + scope));
-  const put = (file, data) => writePrivately(join(path, file), box.seal({ file, data }));
-  const get = (file) => {
-    const saved = box.unseal(readFileSync(join(path, file), 'utf8'));
-    check(saved?.file === file, 'The saved import could not be read. Use the original export.');
-    return saved.data;
+  const { profiles, convert, readPage, connectedTables, compare: reconcile, write, target } = kit.migrations;
+  const { read, writes, ready: compatible } = target(kit.pack.layout);
+  const required = [read, ...Object.values(writes)];
+  const can = (person, layout) => {
+    if (!required.every(name => person.tools?.has(name))) return false;
+    if (!layout) return true;
+    const configured = target(layout);
+    return configured?.read === read && Object.keys(writes).every(action => configured.writes[action] === writes[action]);
   };
+  const store = migrationStore(folder, JSON.stringify([kit.id, config.recued, config.secret]));
+  const put = (file, data) => store.put(job, file, data);
+  const get = file => store.get(job, file);
   let job = null, unreadable = false;
   let work, pause = false, stopping = false;
   const save = () => put('state', job);
   // A damaged transfer must neither prevent the office opening nor be
   // replaced by a new import before the owner can recover the original.
   try {
-    if (existsSync(join(path, 'state'))) job = get('state');
+    job = store.current();
     if (active(job)) { job.phase = 'paused'; job.message = 'Workshop restarted. Resume to check the saved work.'; }
   } catch { unreadable = true; }
   const viewer = (person) => person.staff?.id;
   const allowed = (person) => can(person) && viewer(person) && viewer(person) === job?.actor;
-  const available = (person, profile) => profile.streams && Object.values(profile.streams).every(name => person.tools.has(name)) &&
-    config.extras?.includes(profile.streams.contacts) && !config.halfway?.includes(profile.streams.contacts);
-  const options = (person) => Object.entries(profiles).map(([id, profile]) => ({ id, name: profile.name, history: profile.history,
+  const available = (person, profile) => {
+    const streams = Object.values(profile.streams ?? {});
+    return streams.length && streams.every(name => person.tools.has(name)) &&
+      config.extras?.includes(streams[0]) && !config.halfway?.includes(streams[0]);
+  };
+  const options = (person) => Object.entries(profiles).filter(([, p]) => !p.sections).map(([id, profile]) => ({ id, name: profile.name, history: profile.history,
     guide: profile.guide, example: profile.example, historyExample: profile.historyExample,
     ...(available(person, profile) && { connection: true }) }));
-  const view = (person) => {
-    if (!job) return { ok: true, options: options(person) };
+  const summary = (current, dir) => {
+    const { id, source, account, phase, message, saved, total, connected, review, retained, pages, at, finished, setup } = current;
+    const read = Object.fromEntries(Object.entries(current.read).map(([k, { count, done }]) => [k, { count, done }]));
+    return { id, source, name: profiles[source]?.name ?? source, account, phase, message, saved, total, read, connected, review,
+      retained, pages, at, finished, setup, active: active(current),
+      ...(review && !active(current) && { report: reviewOf(store.get(current, 'report', dir)) }) };
+  };
+  const history = person => store.list(viewer(person)).map(row => ({ ...row, name: profiles[row.source]?.name ?? row.source }));
+  const view = person => {
+    if (!job) return { ok: true, options: options(person), history: history(person) };
     if (!allowed(person)) return { ok: false, say: 'Another manager has an import open. Ask them to finish it first.' };
-    const { id, source, account, phase, message, saved, total, connected, review, retained, pages } = job;
-    const read = Object.fromEntries(Object.entries(job.read).map(([k, { count, done }]) => [k, { count, done }]));
-    return { ok: true, job: { id, source, name: profiles[source].name, account, phase, message, saved, total, read, connected, review, retained, pages,
-      active: active(job), ...(review && !active(job) && { report: get('report') }) } };
+    return { ok: true, job: summary(job) };
   };
   const ready = () => {
     check(!pause && !stopping, 'Paused. Resume to compare against the latest saved records.');
@@ -133,24 +138,20 @@ export function makeMigrations({ kit, config, folder, door, shop, automations, d
     return connectedTables(pages);
   };
   const compare = async (person, data) => {
-    const live = await request(person, screen.from, {});
-    check(live?.who === job.actor && Array.isArray(live.items) && Array.isArray(live.clients), permissions);
+    const live = await request(person, read, {});
     ready();
-    const result = plan(data, prepare(live));
-    check(!result.review, 'Apply business-wide settings separately before importing.');
-    return result;
+    return reconcile(data, live, job.actor);
   };
   const present = (info, losses) => {
-    put('report', { ...info, losses });
+    const transfer = { id: job.id, provider: profiles[job.source].name, started: new Date(job.at).toISOString(),
+      via: job.connected ? 'connection' : 'files', utc: job.utc, files: job.files, pages: job.pages,
+      received: Object.fromEntries(Object.entries(job.read).map(([name, r]) => [name, { count: r.count, expected: r.expected }])) };
+    put('report', { ...info, losses, transfer });
     job.review = fresh();
-  };
-  const removeSource = () => {
-    rmSync(join(path, 'files'), { force: true });
-    for (let i = 0; i < job.pages; i++) rmSync(join(path, 'page-' + i), { force: true });
   };
   // The verification receipt is durable before any source bytes are removed.
   if (job?.phase === 'complete' && !job.retained) {
-    try { removeSource(); } catch { job.message = 'Records verified. Remove the saved copy to finish cleanup.'; }
+    try { store.removeSource(job); } catch { job.message = 'Records verified. Remove the saved copy to finish cleanup.'; }
   }
   const run = async (person, apply) => {
     await verified(person);
@@ -167,10 +168,12 @@ export function makeMigrations({ kit, config, folder, door, shop, automations, d
     checkpoint(apply ? 'checking' : 'comparing');
     const { data, losses } = convert(job, await source(profile));
     const current = await compare(person, data);
-    const { jobs, info } = current;
+    const { jobs, info, setup } = current;
+    if (profile.accountInFile) { job.account = info.user; job.origin = info.source; }
+    job.setup = !!setup;
     job.saved = info.counts.reduce((n, r) => n + r.saved, 0);
     job.total = job.saved + jobs.length;
-    const fingerprint = hashOf(JSON.stringify([info, losses, jobs]));
+    const fingerprint = hashOf(JSON.stringify([info, losses, jobs, setup]));
     if (!apply || job.fingerprint !== fingerprint) {
       job.fingerprint = fingerprint;
       present(info, losses);
@@ -181,12 +184,20 @@ export function makeMigrations({ kit, config, folder, door, shop, automations, d
     job.counts ??= info.counts;
     data.counts = job.counts;
     checkpoint('saving');
+    if (setup) {
+      await verified(person);
+      guardRules();
+      const result = await request(person, writes[setup.action], setup.args, true);
+      check(result?.done, timeout);
+      job.setup = false;
+      save();
+    }
     let checked = -25;
     for (let index = 0; index < jobs.length;) {
       if (index - checked >= 25) { await verified(person); guardRules(); checked = index; }
       ready();
       const { action, args } = write(data, jobs[index]);
-      const batch = kit.migrations.batches?.[action];
+      const batch = !profile.individual && kit.migrations.batches?.[action];
       const rows = [args];
       if (batch && person.tools.has(batch)) {
         let bytes = Buffer.byteLength(JSON.stringify(args));
@@ -198,17 +209,18 @@ export function makeMigrations({ kit, config, folder, door, shop, automations, d
         }
       }
       const response = rows.length > 1 ? await request(person, batch, { rows: rows.map(kit.migrations.batchRow) }, true)
-        : await request(person, screen[action], args, true);
+        : await request(person, writes[action], args, true);
       check(response?.done && response.id === args.id && (rows.length === 1 || response.count === rows.length), timeout);
       job.saved += rows.length; index += rows.length;
       if (index - checked >= 25) save();
     }
     checkpoint('verifying');
     const final = await compare(person, data);
-    check(!final.jobs.length && final.info.counts.every(r => r.matched + r.changed === r.source), 'Some records are missing. Compare again before continuing.');
-    present({ ...final.info, completed: new Date().toISOString() }, losses);
+    check(!final.setup && !final.jobs.length && final.info.counts.every(r => r.matched + r.changed === r.source), 'Some records are missing. Compare again before continuing.');
+    job.finished = Date.now();
+    present({ ...final.info, completed: new Date(job.finished).toISOString() }, losses);
     checkpoint('complete', final.info.changes.length ? 'Finished with differences. Check the comparison.' : 'All selected records accounted for.');
-    if (!job.retained) removeSource();
+    if (!job.retained) store.removeSource(job);
   };
   function launch(person, apply) {
     pause = false;
@@ -230,26 +242,44 @@ export function makeMigrations({ kit, config, folder, door, shop, automations, d
   const handle = (person, body) => {
     try {
       check(!stopping && can(person) && viewer(person), permissions);
+      const actor = viewer(person);
+      if (body.action === 'history') return { ok: true, history: history(person), busy: !!job || unreadable };
+      if (['inspect', 'deleteSaved', 'discardSource'].includes(body.action)) {
+        const { job: saved, dir } = store.saved(actor, body.id);
+        if (body.action === 'inspect') return { ok: true, archived: summary(saved, dir), busy: !!job || unreadable };
+        check(body.confirmed === true, 'Confirm removal first.');
+        if (body.action === 'deleteSaved') store.clear(saved, dir);
+        else store.forgetSource(saved, dir);
+        return { ok: true, history: history(person), busy: !!job || unreadable };
+      }
       check(!unreadable, 'The saved import could not be opened. Ask the owner to restore the Workshop data before starting another import.');
       if (body.action === 'status') return view(person);
-      if (body.action === 'start') {
+      if (body.action === 'restore') {
         check(!job && !work, 'Finish the current import first.');
-        const fields = person.tools.get(screen.from).fields;
-        check(fields?.register_part && fields.register_cursor, 'Update the register pack in Recued before using a background import.');
+        job = store.restore(actor, body.id);
+        launch(person, false);
+      } else if (body.action === 'start') {
+        check(!job && !work, 'Finish the current import first.');
+        check(compatible(person.tools.get(read).fields), 'Update the register pack in Recued before using a background import.');
         const { source, account, connected } = body;
         check(typeof source === 'string' && Object.hasOwn(profiles, source), 'Choose a source.');
-        const profile = profiles[source], read = {};
+        const profile = profiles[source], streams = {};
+        let files;
         if (connected === true) {
           check(available(person, profile), permissions);
-          for (const key of Object.keys(profile.streams)) if (key === 'contacts' || body.history === true)
-            read[key] = { count: 0, cursor: '', seen: [], done: false };
+          const keys = Object.keys(profile.streams);
+          for (const key of body.history === true ? keys : keys.slice(0, 1))
+            streams[key] = { count: 0, cursor: '', seen: [], done: false };
         } else {
-          check(typeof account === 'string' && /^[\w.@-]{1,100}$/.test(account), 'Enter one stable account ID, using letters, numbers, dots, dashes or underscores.');
-          sourceFiles(body.files);
-          put('files', body.files);
+          check(profile.accountInFile || typeof account === 'string' && /^[\w.@-]{1,100}$/.test(account), 'Enter one stable account ID, using letters, numbers, dots, dashes or underscores.');
+          files = sourceFiles(body.files, profile).map(({ name, data, section }, i) => ({
+            name, section, bytes: data.length, sha256: hashOf(data), copy: 'source-' + i + '.' + name.split('.').at(-1),
+          }));
         }
-        job = { id: fresh(), at: Date.now(), actor: viewer(person), source, account: connected === true ? '' : account,
-          connected: connected === true, utc: body.utc === true, read, saved: 0, pages: 0, bytes: 0, retained: true };
+        const next = { id: fresh(), format: 2, at: Date.now(), actor, source, files, account: connected === true || profile.accountInFile ? '' : account,
+          connected: connected === true, utc: body.utc === true, read: streams, saved: 0, pages: 0, bytes: 0, retained: false };
+        if (files) store.put(next, 'files', body.files);
+        job = next;
         launch(person, false);
       } else {
         check(job && allowed(person) && body.id === job.id, 'Reopen this migration with the original manager code.');
@@ -259,26 +289,37 @@ export function makeMigrations({ kit, config, folder, door, shop, automations, d
           if (body.action === 'resume' && ['paused', 'review'].includes(job.phase)) launch(person, false);
           else if (body.action === 'approve' && job.phase === 'review' && body.review === job.review && body.accepted === true) {
             guardRules();
+            check(!job.setup || body.settings === true, 'Confirm the changes to shared settings before importing.');
             job.retained = body.keep === true;
             launch(person, true);
+          } else if (body.action === 'park' && ['review', 'paused', 'complete'].includes(job.phase)) {
+            check(!job.pending, 'Resolve the pending request in Recued and resume before putting this import away.');
+            store.park(job);
+            job = null;
           } else if (body.action === 'clear' && body.confirmed === true) {
             check(!job.pending, 'Resolve the pending request in Recued and resume before clearing this import.');
-            rmSync(path, { recursive: true, force: true });
+            store.clear(job);
             job = null;
           } else refuse('Review the latest comparison before continuing.');
         }
       }
       return view(person);
-    } catch (error) { return { ok: false, say: reason(error) }; }
+    } catch (error) {
+      return { ok: false, say: error.code === 'ENOENT' ? 'This saved import is unavailable.' : reason(error) };
+    }
   };
-  const archive = (person, id) => {
-    if (!job || job.id !== id || !allowed(person) || !job.review || work || (job.phase === 'complete' && !job.retained)) return null;
-    const zip = new yazl.ZipFile();
-    zip.addBuffer(Buffer.from(JSON.stringify(get('report'), null, 2)), 'comparison.json');
-    if (!job.connected) sourceFiles(get('files')).forEach(({ name, data }, i) => zip.addBuffer(data, 'source-' + i + '.' + name.split('.').at(-1)));
-    else for (let i = 0; i < job.pages; i++) zip.addBuffer(Buffer.from(JSON.stringify(get('page-' + i))), 'page-' + i + '.json');
-    zip.end();
-    return zip.outputStream;
+  const archive = (person, id, format = null) => {
+    if (!can(person) || !viewer(person)) return null;
+    try {
+      if (job?.id === id && (work || !allowed(person))) return null;
+      const { job: item, dir } = job?.id === id ? { job } : store.saved(viewer(person), id);
+      if (!item.review) return null;
+      if (format === null) return store.archive(item, profiles[item.source], dir);
+      const info = store.get(item, 'report', dir);
+      if (format === 'txt') return lossReport(info);
+      if (format === 'json') return JSON.stringify(info, null, 2);
+      return null;
+    } catch { return null; }
   };
   return { can, handle, archive, layout: kit.layout, idle: () => work, saving: () => ['saving', 'verifying'].includes(job?.phase),
     stop: async () => { stopping = true; await work; } };

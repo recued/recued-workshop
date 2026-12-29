@@ -86,12 +86,18 @@ to the directory containing the unmodified Node.js archives. The optional photo 
   The kit declares the required packs and connections. When the owner turns an add-on on, Workshop sets them up.
   For add-ons such as [email](../industries/auto-repair/email), `fetches` names the recipe that checks
   whether Recued can fetch files from Workshop.
-- For a register migration, keep the source headings, contact links and loss report in the industry
-  kit. See [Customer Desk](../industries/customer-desk/migration.mjs). A connected source uses an
-  optional [read-only pack](../industries/customer-desk/hubspot/pack.mjs) with one recipe call per
-  page. Return the account ID, records and next cursor. Leave credentials in Recued. The shared
-  [worker](../app/server/migrations.mjs) saves each page, waits for the manager to approve the
-  comparison, writes in small groups and reads the register again to verify the result.
+- For register migrations, follow [Customer Desk](../industries/customer-desk/migration.mjs).
+  Keep source headings, record links, stable IDs and loss reasons in the kit. Use `profiles`
+  and `convert` to describe each source. Set `sections` for named files, `accountInFile` for IDs
+  supplied with the rows, and `individual` if a batch recipe would drop fields.
+  `target(layout)` selects the read and write recipes and checks the installed fields with `ready`.
+  `compare(data, live, actor)` checks access and returns `jobs`, report `info` and optionally a
+  separate `setup` change for shared settings. `write` prepares each approved record.
+- The shared [worker](../app/server/migrations.mjs) checks the comparison again before saving,
+  verifies the final register and keeps encrypted restart points and reports per manager.
+  For an optional [read-only connection](../industries/customer-desk/hubspot/pack.mjs), put the
+  main list first in `streams`, followed by optional history. Return the account ID, rows and next
+  cursor from each page. Workshop saves the page before advancing. Leave credentials in Recued.
 
 ## Release checks
 

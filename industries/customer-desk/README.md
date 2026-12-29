@@ -252,13 +252,18 @@ Keep a backup of your old system. Open the staff app as a manager and choose
 | A list with your own headings | Choose **Other spreadsheet**. Match your columns and check the names. Each row adds a new contact, so use each list once. |
 | [Files from your old contact log](IMPORT.md#move-one-account) | Choose **Contact log files** to include activities, categories and custom fields. |
 
-For a CRM export, choose **Prepare comparison**. Check which records will be skipped, which columns
-stay only in the source copy and what will change meaning. For example, Salesforce tasks become
-past activity. They won't tell your staff what to do next.
+Choose **Prepare comparison** for a CRM export or **Compare account** for a contact log.
+Check the skipped records, the columns that stay in the original file and what changes meaning.
+For example, Salesforce tasks become past activity. **Download loss report** gives you the full list
+of affected IDs and reasons in a text file.
 
-Choose **Approve import** when you're ready. You can close your phone while Workshop and Recued
-keep running. Return as the same manager to check progress. For more files from the same account,
-choose the same address book so saved records are recognised.
+Choose **Approve import** when you're ready. Contact logs need separate confirmation for changes
+to shared categories and fields. You can close your phone while Workshop and Recued keep running.
+Use the same manager code to check progress and the same address book for later exports from that account.
+
+Use **Save for later** to put unfinished work aside or **Save and close** to keep a finished report.
+Find both under **Saved imports**. Workshop removes the original files after verification unless
+you choose to keep a private copy. Keep your own backup.
 See [export instructions, limits and recovery](IMPORT.md#vendor-files-and-connected-accounts).
 
 ## Bring a spreadsheet

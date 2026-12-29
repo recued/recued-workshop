@@ -54,6 +54,9 @@ it('opens a file without a connection or account number, checks losses, finishes
     await click(page, 'Approve import');
     await page.getByText(/tick the acknowledgement/).waitFor();
     assert.equal((await read()).clients.length, 1);
+    const retain = page.getByLabel(/Keep a private copy/);
+    assert.equal(await retain.isChecked(), false);
+    await retain.check();
     await page.getByLabel(/I understand what/).check();
     await click(page, 'Approve import');
     await page.getByText(/You can close this window/).waitFor();
@@ -105,4 +108,78 @@ it('opens a file without a connection or account number, checks losses, finishes
     if (mobile.page && !mobile.page.isClosed()) console.error(mobile.problems, (await mobile.page.textContent('body')).slice(-1550));
     throw error;
   } finally { await mobile.end(); await office.end(); await shop.stop(); }
+});
+
+it('keeps a contact log on Workshop across phone restarts, applies reviewed settings and lets only its manager retrieve the source', { timeout: 180_000 }, async () => {
+  const people = { Manager: kit.jobs[0].recipes, Second: kit.jobs[0].recipes, Board: kit.keys.screens };
+  const shop = await startShop({ packs: ['shop-app', kit.pack.slug], people }, { industry: kit.id });
+  const mobile = makeDevice({ more: { timezoneId: 'America/Toronto' } }), other = makeDevice({ size: 'desk' });
+  try {
+    for (const name of Object.keys(people)) await shop.floor.allowAhead(name);
+    const sign = () => signIn(mobile, shop.staff, shop.floor.people.Manager.key, { name: 'Manager' });
+    const second = await signIn(other, shop.staff, shop.floor.people.Second.key, { name: 'Second' });
+    let page = await sign();
+    await click(page, 'Import from a file');
+    await click(page, 'Contact log files');
+    const file = (label, text) => page.getByLabel(label + ' file').setInputFiles({
+      name: label + '.csv', mimeType: 'text/csv', buffer: Buffer.from(text) });
+    await file('Contacts', 'Source,UserID,SyncID,FirstName,CategoryID,Other\nold,007,001,Robin,grp,Private value');
+    await file('Categories', 'Source,UserID,SyncID,Name\nold,007,grp,Home');
+    await file('Activities', 'Source,UserID,SyncID,ClientID,Description,Duration,Date,BellTime,s10\nold,007,a1,001,Call back,7,2026-12-12 01:15:00,2026-12-14 12:05:00,Unit 1');
+    await file('Settings', 'Source,UserID,s10,sn10\nold,007,0,Unit number');
+    await page.getByLabel('Times without an offset are UTC').check();
+    await click(page, 'Compare account');
+    await page.getByText(/Only in the source copy · Other/).waitFor();
+    await click(page, 'Save for later');
+    await page.getByRole('button', { name: 'Contact log files', exact: true }).waitFor();
+    await mobile.close();
+    page = await sign();
+    await click(page, 'Import from a file');
+    await click(page, 'Saved imports');
+    await page.getByText('Contact log · old · 007', { exact: true }).waitFor();
+    await page.getByText(/Contacts\.csv · Activities\.csv/).waitFor();
+    await click(page, 'Review saved import');
+    await click(page, 'Resume and compare');
+    await page.getByLabel(/I understand what/).check();
+    await click(page, 'Approve import');
+    await page.getByText(/Confirm the changes to shared settings/).waitFor();
+    await page.getByLabel(/Apply these category/).check();
+    await page.getByLabel(/Keep a private copy/).check();
+    await click(page, 'Approve import');
+    await page.getByText('Import finished', { exact: true }).waitFor();
+    await click(page, 'Save and close');
+    await page.getByRole('button', { name: 'Contact log files', exact: true }).waitFor();
+    await click(page, 'Saved imports');
+    await fits(page, 'private import history');
+    await click(page, 'View report');
+    const href = text => page.getByRole('link', { name: text, exact: true }).getAttribute('href');
+    const source = await href('Download source copy'), report = await href('Download loss report');
+    const status = (where, link) => where.evaluate(async url => (await fetch(url)).status, link);
+    assert.equal(await status(second, source), 403);
+    assert.equal(await status(second, report), 403);
+    assert.equal(await status(page, source), 200);
+    const text = await page.evaluate(async url => (await fetch(url)).text(), report);
+    assert.match(text, /Source only · Other · 1 non-empty cell\r/);
+    assert.doesNotMatch(text, /Private value/);
+    page.once('dialog', prompt => prompt.accept());
+    await click(page, 'Remove source copy only');
+    await page.getByText(/Report only/).waitFor();
+    assert.equal(await status(page, source), 403);
+    assert.equal(await status(page, report), 200);
+    const answer = await second.evaluate(async layout => (await (await fetch('/api/run', { method: 'POST',
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ layout, recipe: 'read-customer-desk', reads: true }) })).json()).answer, kit.layout);
+    assert.equal(answer.clients.length, 1);
+    assert.equal(answer.clients[0].category, 'Home');
+    assert.equal(answer.clients[0].external_account_id, '007');
+    assert.equal(answer.items.length, 1);
+    assert.equal(answer.items[0].client, answer.clients[0].id);
+    assert.equal(answer.items[0].duration, 7);
+    assert.equal(answer.items[0].bell, '2026-12-14T12:05:00.000Z');
+    assert.equal(JSON.parse(answer.items[0].details).values.s10, 'Unit 1');
+    assert.equal(JSON.parse(answer.preferences.details).fields.find(f => f.id === 's10').enabled, false);
+    assert.deepEqual(mobile.problems, []);
+  } catch (error) {
+    if (mobile.page && !mobile.page.isClosed()) console.error(mobile.problems, (await mobile.page.textContent('body')).slice(-1500));
+    throw error;
+  } finally { await mobile.end(); await other.end(); await shop.stop(); }
 });

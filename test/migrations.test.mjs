@@ -8,6 +8,7 @@ import yazl from 'yazl';
 import { Open } from 'unzipper-esm';
 import { readKits } from '../app/server/kits.mjs';
 import { makeMigrations } from '../app/server/migrations.mjs';
+import { hashOf, makeSecrets } from '../app/server/secrets.mjs';
 import { readSourceFiles } from '../app/server/migration-files.mjs';
 import { workbook } from '../app/server/register-export.mjs';
 import { importBatches } from '../app/page/blocks/register-work.js';
@@ -34,6 +35,11 @@ function start(t, source, batches = false) {
     assert.equal(key, manager.key);
     if ([contacts, activities].includes(recipe)) return source(recipe, args.after);
     if (recipe.name === screen.from) return success(live);
+    if (recipe === screen.settings) {
+      assert.equal(args.seen, live.preferences?._record.revision ?? 0);
+      live.preferences = { ...args, _record: { revision: args.seen + 1 } };
+      return success({ done: true });
+    }
     if (recipe === kit.migrations.batches.creates || recipe === kit.migrations.batches.adds) {
       assert.ok(args.rows.length <= 25);
       const rows = recipe === kit.migrations.batches.creates ? live.clients : live.items;
@@ -277,4 +283,130 @@ it('keeps a file import when the same account connects later and links new notes
   assert.equal(saved.phase, 'complete');
   assert.equal(desk.live.clients.length, 2);
   assert.equal(desk.live.items[0].client, original);
+});
+
+it('can put away an in-progress checkpoint from the previous version immediately after restarting', async t => {
+  const desk = start(t);
+  const files = [file('contacts.csv', 'Record ID,First Name\n001,Robin')];
+  const { id } = await desk.run('start', { source: 'hubspot', account: 'Main', files });
+  // The previous format sealed the file name and payload without a transfer ID.
+  const scope = JSON.stringify([kit.id, 'local', 'sample-secret']);
+  const box = makeSecrets(hashOf('migration-source/' + scope));
+  const dir = join(desk.folder, 'migration-' + hashOf(scope).slice(0, 20));
+  const old = { id, actor: desk.manager.staff.id, source: 'hubspot', account: 'Main', connected: false,
+    at: Date.now(), phase: 'comparing', read: {}, saved: 0, pages: 0, bytes: 0, retained: true };
+  for (const [file, data] of Object.entries({ state: old, files }))
+    writeFileSync(join(dir, file), box.seal({ file, data }));
+  await desk.restart();
+  assert.equal(desk.view().phase, 'paused');
+  await desk.run('park');
+  await desk.restart();
+  const job = await desk.run('restore', { id });
+  assert.equal(job.phase, 'review', job.message);
+  assert.equal(job.total, 1);
+  assert.equal(desk.live.clients.length, 0);
+});
+
+it('requires consent for shared fields and rechecks intervening business edits before any writes', async t => {
+  const desk = start(t, null, true);
+  const files = [
+    { section: 'contacts', ...file('Contacts.csv', 'Source,UserID,SyncID,Name\nlegacy,001,21,Robin') },
+    { section: 'settings', ...file('Settings.csv', 'Source,UserID,s10,sn10\nlegacy,001,0,Unit number') },
+  ];
+  const initial = await desk.run('start', { source: 'contact-log', files });
+  assert.equal(initial.setup, true);
+  const consent = { id: initial.id, review: initial.review, accepted: true };
+  assert.match(desk.user('approve', consent).say, /shared settings/);
+  desk.live.preferences = { details: '{"currency":"CAD"}', _record: { revision: 4 } };
+  const again = await desk.run('approve', { ...consent, settings: true });
+  assert.equal(again.phase, 'review', again.message);
+  assert.notEqual(again.review, consent.review);
+  assert.equal(desk.live.clients.length, 0);
+  assert.equal(desk.live.preferences._record.revision, 4);
+  const done = await desk.run('approve', { review: again.review, accepted: true, settings: true });
+  assert.equal(done.phase, 'complete', done.message);
+  const settings = JSON.parse(desk.live.preferences.details);
+  assert.equal(settings.currency, 'CAD');
+  assert.equal(settings.fields.find(f => f.id === 's10').enabled, false);
+  assert.equal(desk.live.clients.length, 1);
+  assert.equal(desk.current().archive(desk.manager, initial.id), null);
+});
+
+it('saves an interrupted transfer beside another account and requires a fresh review before resuming it', async t => {
+  const desk = start(t);
+  const input = { source: 'hubspot', account: 'Main', files: [file('list.csv', 'Record ID,First Name\n001,Robin\n002,Lee')] };
+  const first = await desk.run('start', input);
+  desk.interrupt();
+  const paused = await desk.run('approve', { review: first.review, accepted: true });
+  assert.equal(paused.phase, 'paused');
+  assert.equal(desk.live.clients.length, 1);
+  await desk.run('park');
+  const other = await desk.run('start', { ...input, account: 'Elsewhere' });
+  assert.equal(desk.user('restore', { id: first.id }).ok, false);
+  const done = await desk.run('approve', { review: other.review, accepted: true });
+  assert.equal(done.phase, 'complete');
+  await desk.run('park');
+  await desk.restart();
+  assert.deepEqual(new Set(desk.user('history').history.map(h => h.id)), new Set([first.id, other.id]));
+  const second = { ...desk.manager, staff: { id: 'someone-else' } };
+  assert.deepEqual(desk.current().handle(second, { action: 'history' }).history, []);
+  for (const action of ['restore', 'inspect', 'deleteSaved', 'discardSource']) {
+    assert.equal(desk.current().handle(second, { action, id: first.id, confirmed: true }).ok, false);
+  }
+  assert.equal(desk.current().archive(second, first.id), null);
+  assert.equal(desk.user('restore', { id: '../' + first.id }).ok, false);
+  const again = await desk.run('restore', { id: first.id });
+  assert.equal(again.phase, 'review', again.message);
+  assert.equal(again.saved, 1);
+  assert.equal(again.total, 2);
+  assert.notEqual(again.review, first.review);
+  assert.equal(desk.user('approve', { id: first.id, review: first.review, accepted: true }).ok, false);
+  assert.equal((await desk.run('approve', { review: again.review, accepted: true })).phase, 'complete');
+  assert.deepEqual(desk.live.clients.filter(c => c.external_account_id === 'Main').map(c => c.external_id), ['001', '002']);
+  assert.equal(desk.user('inspect', { id: other.id }).archived.phase, 'complete');
+  assert.equal(desk.user('deleteSaved', { id: other.id }).ok, false);
+  assert.ok(desk.user('deleteSaved', { id: other.id, confirmed: true }).ok);
+  assert.equal(desk.view().id, first.id);
+  assert.equal(desk.live.clients.length, 4);
+});
+
+it('keeps an encrypted receipt with all exclusions and adjustments after deleting the original source independently', async t => {
+  const desk = start(t);
+  const excluded = Array.from({ length: 28 }, (_, i) => 'n' + i + ',unknown,Unlinked,');
+  const contacts = 'Record ID,First Name,Custom detail\n001,Robin,Never imported';
+  const notes = ['Record ID,Associated Contact IDs,Note Body,Activity date', '0001,001,Conversation,unknown', ...excluded].join('\n');
+  const initial = await desk.run('start', { source: 'hubspot', account: 'Main', files: [
+    file('Original contacts.csv', contacts), file('Notes.csv', notes)] });
+  assert.equal(initial.report.losses.tables[1].excluded.length, 20);
+  assert.equal(initial.report.losses.tables[1].excludedCount, 28);
+  const { id } = await desk.run('approve', { review: initial.review, accepted: true, keep: true });
+  await desk.run('park');
+  await desk.restart();
+  const download = format => desk.current().archive(desk.manager, id, format);
+  const listing = desk.user('history').history[0];
+  assert.deepEqual(listing.filenames, ['Original contacts.csv', 'Notes.csv']);
+  assert.equal(listing.saved, 2);
+  const zip = await Open.buffer(await buffer(download()));
+  const original = await zip.files.find(f => f.path === 'source-0.csv').buffer();
+  assert.equal(original.toString(), contacts);
+  const receipt = JSON.parse(download('json'));
+  assert.equal(receipt.transfer.files[0].name, 'Original contacts.csv');
+  assert.equal(receipt.transfer.files[0].copy, 'source-0.csv');
+  assert.equal(receipt.losses.tables[0].archiveDetails[0].populated, 1);
+  assert.equal(receipt.losses.tables[1].excluded.length, 28);
+  assert.equal(receipt.losses.tables[1].changedRows[0].id, '0001');
+  const text = download('txt');
+  assert.match(text, /Excluded · n27 · Missing or ambiguous contact link/);
+  assert.match(text, /Adjusted · 0001 · Date/);
+  assert.doesNotMatch(text, /Never imported/);
+  assert.equal(desk.user('discardSource', { id, confirmed: true }).ok, true);
+  await desk.restart();
+  assert.equal(download(), null);
+  assert.equal(download('txt'), text);
+  const storage = readdirSync(desk.folder, { recursive: true, withFileTypes: true }).filter(f => f.isFile());
+  assert.deepEqual(storage.map(f => f.name).sort(), ['report', 'state']);
+  for (const f of storage) assert.doesNotMatch(readFileSync(join(f.parentPath, f.name), 'utf8'), /Original contacts|Never imported|person-key|Missing or ambiguous/);
+  assert.ok(desk.user('deleteSaved', { id, confirmed: true }).ok);
+  assert.equal(download('txt'), null);
+  assert.equal(desk.live.items.length, 1);
 });
