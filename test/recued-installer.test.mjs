@@ -1,0 +1,188 @@
+import assert from 'node:assert/strict';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, it } from 'node:test';
+import { setTimeout as wait } from 'node:timers/promises';
+import { makeRecuedInstaller } from '../app/server/recued-installer.mjs';
+import { stageRelease } from '../app/server/recued-release.mjs';
+import { endAll, start } from './helpers/setup.mjs';
+
+const root = (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'workshop-release-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  return folder;
+};
+const version = '26.12.28', sha = (data) => createHash('sha256').update(data).digest('hex');
+// A tiny independent release signed with a throwaway test key.
+const release = ({ platform = 'windows-x64', path = 'index.html', sequence = 63, change, corrupt } = {}) => {
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519'), id = Buffer.from('test-key');
+  const signature = (bytes, note) => {
+    const sig = sign(null, createHash('blake2b512').update(bytes).digest(), privateKey);
+    const proof = sign(null, Buffer.concat([sig, Buffer.from(note)]), privateKey);
+    return ['untrusted comment: test', Buffer.concat([Buffer.from('ED'), id, sig]).toString('base64'), 'trusted comment: ' + note, proof.toString('base64')].join('\n');
+  };
+  const artifacts = {}, bodies = new Map(), base = 'https://releases.recued.com';
+  const add = (key, name, data) => {
+    const url = base + '/artifacts/' + sequence + '/' + name;
+    const note = 'recued ' + (key === 'webclient' ? 'webclient ' : 'binary ') + name + ' v' + version;
+    artifacts[key] = { url, sha256: sha(data), sig: signature(data, note) };
+    bodies.set(url, corrupt === key ? 'incomplete' : data);
+  };
+  add(platform, 'recued-' + platform + (platform.startsWith('windows') ? '.exe' : ''), 'server');
+  add('lib-' + platform, 'better_sqlite3-' + platform + '.node', 'database');
+  const files = [path, 'webclient-bundle-manifest.json', 'assets/main.js'].map((path) => ({ path, base64: Buffer.from(path).toString('base64'), sha256: sha(path) }));
+  add('webclient', 'webclient-' + version + '.bundle.json', JSON.stringify({ schema: 1, files, version }));
+  const manifest = { schema_version: 1, sequence, min_launcher_version: 2, expires_at: '2036-01-01T00:00:00Z', channels: { stable: { version, artifacts } } };
+  change?.(manifest, artifacts);
+  const url = base + '/stable/manifest.json', bytes = JSON.stringify(manifest);
+  bodies.set(url, corrupt === 'manifest' ? bytes + ' ' : bytes);
+  bodies.set(url + '.minisig', signature(bytes, 'recued release manifest seq ' + sequence));
+  const requested = [];
+  return { requested, stage: (folder, target, opts) => stageRelease(folder, target, {
+    ...opts, now: () => Date.UTC(2026, 11, 29),
+    publicKey: Buffer.concat([Buffer.from('Ed'), id, Buffer.from(publicKey.export({ format: 'jwk' }).x, 'base64url')]).toString('base64'),
+    get: async (url, init) => {
+      requested.push(url);
+      assert.equal(init.redirect, 'error');
+      assert.ok(bodies.has(url));
+      return new Response(bodies.get(url));
+    },
+  }) };
+};
+
+const setup = (home, extra = {}) => {
+  const calls = [], env = { LOCALAPPDATA: home };
+  const installer = makeRecuedInstaller({ home, platform: 'win32', arch: 'x64', uid: 1000, env, free: async () => true, ready: async () => true,
+    find: () => null, stage: release().stage, run: async (exe, args) => {
+      assert.equal(readFileSync(exe, 'utf8'), 'server');
+      calls.push(args);
+      return { stdout: version + '\r\n' };
+    }, ...extra });
+  return { installer, calls, bin: join(home, 'recued', 'bin') };
+};
+const done = async (installer) => {
+  for (let i = 0; i < 500 && installer.status().running; i++) await wait(10);
+  const result = installer.status();
+  assert.equal(result.running, false);
+  return result;
+};
+
+it('installs one signed Windows release together and starts only its own copy again', async (t) => {
+  const home = root(t), { installer, calls, bin } = setup(home);
+  assert.equal(installer.start(), true);
+  assert.equal(installer.start(), false);
+  assert.equal((await done(installer)).step, 'ready');
+  assert.deepEqual(calls, [['--version'], ['self-test'], ['start', '--require-enrolled']]);
+  assert.equal(readFileSync(join(bin, 'lib/better_sqlite3.node'), 'utf8'), 'database');
+  assert.equal(readFileSync(join(bin, 'webclient/assets/main.js'), 'utf8'), 'assets/main.js');
+  assert.equal(readFileSync(join(bin, '.release-sequence'), 'utf8'), '63\n');
+  const next = setup(home);
+  assert.equal(await next.installer.ensureRunning(), true);
+  assert.deepEqual(next.calls, [['start', '--require-enrolled']]);
+  const other = join(home, 'another-recued.exe');
+  writeFileSync(other, 'another installation');
+  assert.equal(await setup(home, { find: () => other }).installer.ensureRunning(), false);
+});
+
+it('refuses stale or changed releases, a different host, mismatched signatures and unsafe bundle paths before execution', async (t) => {
+  for (const options of [
+    { sequence: 62 }, { corrupt: 'manifest' }, { corrupt: 'lib-windows-x64' },
+    { change: (m) => { m.expires_at = '2026-12-28'; } },
+    { change: (_, a) => { a.webclient.url = 'https://example.com/files'; } },
+    { change: (_, a) => { a.webclient.sig = a['windows-x64'].sig; } },
+    { path: '../outside' }, { path: 'C:\\temp\\outside' },
+  ]) {
+    const home = root(t), { stage, requested } = release(options), { installer, calls } = setup(home, { stage });
+    assert.ok(installer.start());
+    assert.equal((await done(installer)).issue, 'integrity');
+    assert.ok(requested.every((url) => url.startsWith('https://releases.recued.com/')));
+    assert.deepEqual(calls, []);
+    assert.deepEqual(readdirSync(join(home, 'recued')), []);
+  }
+});
+
+it('leaves an existing command, database, occupied port or competing installation untouched', async (t) => {
+  const home = root(t), { stage, requested } = release();
+  assert.equal(setup(home, { find: () => '/custom/recued' }).installer.start(), false);
+  const busy = setup(home, { stage, free: async () => false }).installer;
+  busy.start();
+  assert.equal((await done(busy)).issue, 'port');
+  assert.deepEqual(requested, []);
+  const { installer, bin } = setup(home, { stage: async (...args) => {
+    const v = await stage(...args);
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'recued.exe'), 'existing');
+    return v;
+  } });
+  installer.start();
+  assert.equal((await done(installer)).issue, 'existing');
+  assert.equal(readFileSync(join(bin, 'recued.exe'), 'utf8'), 'existing');
+  assert.equal(await installer.ensureRunning(), false);
+  const other = root(t);
+  mkdirSync(join(other, 'recued'));
+  writeFileSync(join(other, 'recued/recued-server.db'), 'mine');
+  assert.equal(setup(other).installer.start(), false);
+});
+
+it('recognizes existing Linux settings and keeps a custom database or port out of automatic setup', (t) => {
+  const home = root(t), location = join(home, 'settings'), file = join(location, 'recued', 'config.toml');
+  const onLinux = (env) => setup(home, { platform: 'linux', env }).installer;
+  assert.ok(onLinux({}).status().available);
+  assert.equal(onLinux({ DB_PATH: 'custom.db' }).start(), false);
+  assert.equal(onLinux({ RECUED_BOOTSTRAP_BIND_PORT: '12345' }).start(), false);
+  mkdirSync(join(location, 'recued'), { recursive: true });
+  writeFileSync(file, 'existing');
+  const old = onLinux({ XDG_CONFIG_HOME: location });
+  assert.ok(old.status().existing);
+  assert.equal(old.start(), false);
+  assert.equal(readFileSync(file, 'utf8'), 'existing');
+});
+
+it('cleans up a failed native test and retries startup without reinstalling a verified Mac copy', async (t) => {
+  const home = root(t), { stage, requested } = release({ platform: 'macos-arm64' });
+  let fail = 'self-test';
+  const { installer } = setup(home, { platform: 'darwin', arch: 'arm64', stage, run: async (path, args) => {
+    if (args[0] === fail) throw new Error('private output');
+    return { stdout: version };
+  } });
+  installer.start();
+  assert.equal((await done(installer)).issue, 'test');
+  assert.deepEqual(readdirSync(join(home, '.local/lib')), []);
+  fail = 'start';
+  installer.start();
+  assert.equal((await done(installer)).issue, 'start');
+  assert.equal(existsSync(join(home, '.local/lib/recued/recued')), true);
+  assert.ok(!JSON.stringify(installer.status()).includes('private output'));
+  const before = requested.length;
+  fail = null;
+  installer.start();
+  assert.equal((await done(installer)).step, 'ready');
+  assert.equal(requested.length, before);
+});
+
+afterEach(endAll);
+it('requires the local setup pass and consent, serializes with app setup and cancels without pairing or leaving files', async (t) => {
+  const home = root(t), started = Promise.withResolvers();
+  const { installer } = setup(home, { stage: async (dir, target, { signal }) => {
+    writeFileSync(join(dir, 'partial'), 'partial');
+    started.resolve();
+    await wait(10_000, null, { signal });
+  } });
+  const at = await start({ local: null, more: { installer } }), page = await at.open();
+  const path = '/recued-install', confirm = { confirmed: true };
+  assert.equal((await at.page().ask(path, confirm)).why, 'closed');
+  assert.equal((await page.ask(path, {})).why, 'here');
+  assert.equal((await page.ask(path, confirm, { 'x-forwarded-for': '127.0.0.1' })).why, 'here');
+  assert.equal((await page.ask(path, confirm)).ok, true);
+  await started.promise;
+  assert.equal((await page.ask(path, confirm)).why, 'busy');
+  assert.equal((await page.ask('/check-recued', {})).why, 'busy');
+  assert.equal((await page.ask('/maintenance', { action: 'restore' })).why, 'busy');
+  assert.equal((await page.ask(path + '/cancel', {})).ok, true);
+  assert.equal((await done(installer)).step, 'cancelled');
+  assert.deepEqual(readdirSync(join(home, 'recued')), []);
+  assert.equal(at.asked, 0);
+  assert.deepEqual(at.paired, []);
+});

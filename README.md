@@ -39,8 +39,9 @@ Workshop sets up the screens and staff roles for you. Recued keeps the records a
 ## Use an app with your team
 
 1. [Open Workshop](app/SETUP.md#open-workshop-for-the-first-time), choose your app and select **Set up**.
-2. Select **Check Recued**. If you need [Recued](https://recued.com) **26.12.26 or newer**, install it separately,
-   finish its first setup and select **Check again** in Workshop. Leave Recued running while your team works.
+2. Select **Install and start Recued** if it’s offered, then **Check Recued**. Already have [Recued](https://recued.com)?
+   Start it and go straight to **Check Recued**. For your first device, [pair in Recued](app/SETUP.md#pair-your-first-device)
+   and save the 24 recovery words there. Return to Workshop and select **I’ve finished pairing**.
 3. Choose how you work. Start on **This computer only** or allow phones on a
    [private staff network](app/SETUP.md#who-can-reach-it).
 4. Select **Review installation**, check the permissions and select **Install** for your app.

@@ -1,6 +1,7 @@
 /** The first run uses the same plans as the owner's settings. The guide
  *  waits for an explicit connection before asking Recued for anything. */
-import { button, group, h, icon, working } from './ui.js';
+import { button, group, h, icon } from './ui.js';
+import { connectRecued } from './recued-setup.js';
 import { practice, rehearse } from './practice.js';
 import { businessFields } from './onboarding.js';
 import { photoFields, photoPlan, photoSummary } from './album-setup.js';
@@ -29,7 +30,7 @@ const help = (...text) => h('p', { class: 'help' }, text);
 const row = (...inside) => h('div', { class: 'row' }, inside);
 const primary = (title, action) => button(title, action, { kind: 'main' });
 
-export const installGuide = ({ state, show, fold, maintenance, ask, codeForm, reason, refuse, review, install, retry }) => {
+export const installGuide = ({ state, show, fold, maintenance, ask, poll, codeForm, reason, refuse, review, install, retry }) => {
   const { kits } = state, savedDraft = read();
   const draft = kits.some((k) => k.id === savedDraft.id) ? savedDraft : {};
   let kit = kits.find((k) => k.id === (retry?.kit ?? draft.id)) ?? kits[0];
@@ -69,34 +70,7 @@ export const installGuide = ({ state, show, fold, maintenance, ask, codeForm, re
     draw();
     render(0, 'Choose your app', 'Try a practice session or set up your own business.', group('Available apps', h('div', { class: 'kits' }, cards)), actions, maintenance());
   };
-  const connect = () => {
-    const { here, connected, url } = state.recued;
-    const message = h('div', { class: 'slot' });
-    const checked = (got) => { Object.assign(state, got); preferences(); };
-    const failed = (got) => {
-      if (got.why === 'closed') { refuse(got); return; }
-      message.replaceChildren(h('p', { class: 'banner danger', role: 'alert' }, icon('warn'), h('span', {}, reason(got))));
-      message.scrollIntoView({ block: 'nearest' });
-    };
-    const check = primary(connected ? 'Continue' : here ? 'Check Recued' : 'Check again', () => working(check, async () => {
-      message.replaceChildren(h('p', { role: 'status' }, 'Checking Recued…'));
-      const got = await ask('/check-recued', {});
-      if (got.ok) checked(got); else failed(got);
-    }));
-    const other = fold('Recued runs on another computer', 'Or use a pairing code from this computer.',
-      () => codeForm('Connect', '/check-recued', checked, { failed, request: ask }));
-    const reconnect = url && !connected && !url.startsWith('http://127.0.0.1:');
-    if (reconnect) other.open = true;
-    render(1, 'Connect to Recued', `${kit.name} keeps your business records in your own Recued.`,
-      h('section', { class: 'plan' },
-        h('h2', {}, connected ? 'Connected to your Recued' : reconnect ? 'Reconnect to your Recued' : here ? 'Recued found on this computer' : 'Get Recued for this computer'),
-        connected || reconnect ? h('p', {}, url) : !here ? h('p', {}, 'Open ', h('a', { href: 'https://recued.com', target: '_blank', rel: 'noopener noreferrer' }, 'recued.com'),
-          ', install Recued, then return to this tab. Workshop will look again when you’re ready.') : null,
-        !connected && !reconnect && help('Start Recued 26.12.26 or newer. If this is your first time, finish setup in Recued and keep your 24 recovery words safe. Never enter them here.'),
-        help('Checking connects Workshop temporarily as the owner. You’ll review the app and its permissions before installing.'),
-        row(button('Back', first), !reconnect && check)),
-      other, message);
-  };
+  const connect = () => connectRecued({ state, name: kit.name, render, first, preferences, ask, poll, codeForm, reason, refuse, fold });
   const preferences = () => {
     const update = (value) => { plan = value; remember(); };
     if (!state.network) phones = false;
@@ -125,6 +99,6 @@ export const installGuide = ({ state, show, fold, maintenance, ask, codeForm, re
         help('Connected to your Recued at ', setup.recued)),
       review(kit, setup), h('div', { class: 'go row' }, button('Back', preferences), go));
   };
-  if (stage > 1 && !state.recued.checked) stage = 1;
+  if (state.recued.installer?.running || (stage > 1 && !state.recued.checked)) stage = 1;
   [first, connect, preferences, confirm][stage]();
 };

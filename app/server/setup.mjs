@@ -19,7 +19,7 @@ import { addressHere } from './network.mjs';
 import { exactly } from './listener.mjs';
 import { OwnerError, pairOwner, whyOf } from './owner.mjs';
 import { proofOf, takePass } from './pass.mjs';
-import { codeFrom, findRecued } from './recued.mjs';
+import { answering, codeFrom, findRecued } from './recued.mjs';
 import { makeSecrets, same } from './secrets.mjs';
 import { makeStandIns } from './stand-ins.mjs';
 import { makeUnfinished } from './unfinished.mjs';
@@ -34,7 +34,7 @@ const originOf = (typed) => { try { const { protocol, origin } = new URL(exactly
 /** `settings.current` is the app's own settings, or null before it is set up. `begin` starts the app with new ones, also in the place of one
  *  that runs, and `end` ends this program. `starter` puts it on the computer's list of what it starts, `by_itself` says that it was started by
  *  that, and `said` is the file it then writes to. `named` gives the customers' page a name on the internet. */
-export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = () => null, format = '', ports = { staff: 8790, customer: 8791 }, pictures = join(homedir(), 'Shop pictures'),
+export const makeSetup = ({ kits, file = configFile(), settings, begin, installer = null, shop = () => null, format = '', ports = { staff: 8790, customer: 8791 }, pictures = join(homedir(), 'Shop pictures'),
   local = findRecued, askCode = codeFrom, pair = pairOwner, address = addressHere, get = fetch, now = Date.now, standIns = makeStandIns({ now }), log = () => {}, starter = null, tailscale = null, save = saver(settings, file), named = null, by_itself = false, said = null, end = () => {},
   faces = makeFaceRuntime({ folder: dirname(file) }), pickFolder = pickCameraFolder, attached = process.env.WORKSHOP_CAMERA_FOLDER }) => {
   const remote = makeRemote({ settings, save, named, standIns, now, log, trusts: named?.trusts });
@@ -50,7 +50,8 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
   /** A page is over: the code it showed opens nothing any more, and Recued is let go of. */
   const over = async (was) => { if (was === null) return; hide(was); await named?.settled(); await letGo(was); };
   const leave = async () => { const was = open; open = null; await over(was); if (behind.length > 0) log('Recued did not confirm that the setup is off your devices. Look there, under Settings → Devices, for “Workshop setup”.'); };
-  const close = () => { if (open !== null && !open.work?.running && !open.maintaining && now() - open.seen > OPEN_FOR) void leave(); };
+  const busy = () => open?.work?.running || (settings.current === null && installer?.status().running);
+  const close = () => { if (open !== null && !busy() && !open.maintaining && now() - open.seen > OPEN_FOR) void leave(); };
   const idle = setInterval(close, MINUTE); idle.unref();
   /** `by_itself`: the page looks again without anybody there, and that keeps it open no longer. */
   const mine = (req, by_itself) => { close(); if (open === null || !same(String(req.headers['x-setup'] ?? ''), open.token)) return null; if (!by_itself) open.seen = now(); return open; };
@@ -58,7 +59,9 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
   let last = Promise.resolve();
   const inTurn = (task) => { const next = last.then(task); last = next.catch(() => undefined); return next; };
   /** Nothing cuts into an install: its keys would be left behind. */
-  const free = () => { if (open?.work?.running) throw new OwnerError('busy'); };
+  const free = () => { if (busy()) throw new OwnerError('busy'); };
+  const atComputer = (one, req) => one.here && askedHere(req) && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
+    && !req.headers.forwarded && !req.headers['x-forwarded-for'];
 
   const kitNow = () => kits.find((kit) => kit.id === settings.current?.industry);
   const automationAccess = (kit) => {
@@ -108,7 +111,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
   // The owner may have installed Recued since opening the guide.
   const command = () => typeof local === 'function' ? local() : local;
   /** Recued as its owner. On this computer its own command gives the code; from another one, somebody has to type it. */
-  const ownerOf = async (one, missing = 'code') => {
+  const ownerOf = async (one, missing = 'code', firstPair = null) => {
     if (one.owner?.open()) return one.owner;
     const wanted = settings.current?.recued ?? one.url;
     // The app, or this page, works with a Recued at another address. The one here is not even asked then: Recued keeps one code at a time, so
@@ -116,7 +119,15 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
     if (wanted !== null && !wanted.startsWith('http://127.0.0.1:')) throw new OwnerError('code');
     const path = command();
     if (path === null) throw new OwnerError(missing);
-    const { code, url } = await askCode(path); if (wanted !== null && originOf(wanted) !== originOf(url)) throw new OwnerError('code');
+    const { code, url, first } = await askCode(path, { first: !!firstPair });
+    if (first) {
+      if (!firstPair) throw new OwnerError('new');
+      if (!await answering(url)) throw new OwnerError('silent');
+      if (open !== one) throw new OwnerError('closed');
+      firstPair({ code, url });
+      return null;
+    }
+    if (wanted !== null && originOf(wanted) !== originOf(url)) throw new OwnerError('code');
     return attach(one, await lineTo(url, code));
   };
   const typedCode = async (from, code, address) => {
@@ -257,6 +268,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
   const stateOf = async (one) => {
     const kit = kitNow(), { work } = one, connected = one.owner?.open() === true;
     const recued = { here: command() !== null, connected, url: one.url, ...(one.checked && connected && { checked: true }) };
+    if (installer && one.here && settings.current === null && !one.url) recued.installer = installer.status();
     const always = { maintenance: !!one.here, recued, work, said, ...await startNow(), ...leftNow(one) };
     if (settings.current === null) { const network = await address(); return { ...always, kits: kits.map(planOf), pictures, network: network === null || network === '127.0.0.1' ? null : doorAt(network, ports.staff).staff_url }; }
     const { people = [], staff_url, customer_url, staff_listen, customer_listen } = settings.current;
@@ -273,8 +285,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
     connected: () => ({ status: goes(), automation: shop()?.automationHealth?.() }) });
   const api = {
     'POST /api/setup/maintenance': async (one, body, _url, req) => {
-      if (!one.here || !askedHere(req) || !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
-        || req.headers.forwarded || req.headers['x-forwarded-for']) throw new OwnerError('here');
+      if (!atComputer(one, req)) throw new OwnerError('here');
       one.maintaining = true;
       try {
         const result = await maintain(one, body);
@@ -363,12 +374,21 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
     },
     /** From another computer's Recued: where it is, and a code from it. An install that failed before is over with that. */
     'POST /api/setup/recued': async (one, { code, url }) => { await attach(one, await typedCode('page', code, String(url ?? '').trim() || (one.url ?? DEFAULTS.recued))); if (one.work?.failed) one.work = null; return {}; },
+    'POST /api/setup/recued-install': async (one, { confirmed }, _url, req) => {
+      if (!atComputer(one, req) || confirmed !== true || !installer) throw new OwnerError('here');
+      if (settings.current !== null) throw new OwnerError('already');
+      if (one.url || !installer.start()) throw new OwnerError('recued_changed');
+      return { installer: installer.status() };
+    },
     // Only a deliberate press may request an owner code. Looking for the local
     // command, including after a manual install, never pairs a practice session.
-    'POST /api/setup/check-recued': async (one, { code, url }) => {
+    'POST /api/setup/check-recued': async (one, { code, url }, _address, req) => {
       if (settings.current !== null) throw new OwnerError('already');
-      const owner = code === undefined ? await ownerOf(one, 'missing')
+      let firstPair;
+      const receive = !one.url && atComputer(one, req) ? (pairing) => { firstPair = pairing; } : null;
+      const owner = code === undefined ? await ownerOf(one, 'missing', receive)
         : await attach(one, await typedCode('page', code, String(url ?? '').trim() || DEFAULTS.recued));
+      if (firstPair) return { firstPair };
       one.checked = false;
       try { await newEnough(owner); } catch (error) {
         one.owner = null;
@@ -521,6 +541,11 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
       one = mine(req, url.searchParams.has('by_itself'));
       if (one === null) return json(res, 200, { ok: false, why: 'closed', installed: settings.current !== null });
       if (name === 'GET /api/setup') return json(res, 200, { ok: true, ...(await stateOf(one)) });
+      if (name === 'GET /api/setup/recued-install' || name === 'POST /api/setup/recued-install/cancel') {
+        if (!installer || !atComputer(one, req) || settings.current !== null || one.url) throw new OwnerError('here');
+        if (req.method === 'POST') installer.cancel();
+        return json(res, 200, { ok: true, installer: installer.status(), here: command() !== null });
+      }
       if (name === 'POST /api/setup/maintenance' && body.action === 'restore') res.setHeader('connection', 'close');
       if (api[name] === undefined) throw new Refused(404, { why: 'page' });
       return json(res, 200, { ok: true, ...(await inTurn(() => { free(); if (open !== one) throw new OwnerError('closed'); return api[name](one, body, url, req); })) });
@@ -534,6 +559,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
   /** When the program ends, what is under way ends first: an install turns off what it had made, and anything else gets a moment to finish. */
   const stop = async () => {
     clearInterval(idle);
+    await installer?.stop();
     if (open?.work?.running) { open.work.stop = true; log('Turning off what was made so far. One moment.'); await open.running; }
     await faces.stop();
     await Promise.race([last, new Promise((done) => { setTimeout(done, 5000).unref(); })]); await leave();

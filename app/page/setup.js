@@ -31,6 +31,7 @@ const WHY = {
   staff_unavailable: 'Workshop could not verify its staff address. Check the hostname and public port in Recued, then try again.',
   silent: 'Recued did not answer. Start it, then try again.',
   missing: 'Workshop could not find Recued yet. Finish installing it on this computer, then select Check again. You can also connect with a pairing code.',
+  recued_changed: 'Workshop could not start the installation. Reload this page to check for an existing Recued.',
   command: 'Recued is on this computer, but it gave no pairing code. Run “recued status” in a terminal to see what it needs, then try again.',
   stranger: (port) => `At port ${port} on this computer, where Recued should be, a program of another account answers. So nothing was sent there. Close that program and start Recued. If it is your Recued, and runs in another account or as administrator, use its https address.`,
   unknown: (port) => `This computer does not say whose program answers at port ${port}, where Recued should be. So nothing was sent there. Use Recued’s https address: its certificate says who answers.`,
@@ -224,7 +225,7 @@ const closeSetup = () => h('div', { class: 'row end' }, button('Close the setup'
     state.installed && h('div', { class: 'row' }, h('a', { class: 'button main', href: '/' }, 'Open the app')));
 })));
 const choose = (retry) => installGuide({
-  state, fold, maintenance, ask: request, codeForm, reason, refuse, review, retry,
+  state, fold, maintenance, ask: request, poll: ask, codeForm, reason, refuse, review, retry,
   show: (steps, heading, lead, ...inside) => show(steps, heading, lead, leftOn(true), ...inside, state.recued.connected && closeSetup()),
   install: (go, body) => working(go, async () => {
     const got = await request('/install', body);

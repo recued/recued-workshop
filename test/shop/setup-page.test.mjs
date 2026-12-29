@@ -25,6 +25,42 @@ const press = (page, name, where = 'main') => page.locator(`${where} button`, { 
 const fold = async (page, title) => { await page.locator('.fold', { hasText: title }).first().locator('summary').click(); };
 const none = async (page, text) => assert.equal(await page.locator(`text=${text}`).count(), 0, `it says “${text}”`);
 
+it('lets the owner cancel, retry and reload a Recued download without requesting a pairing code', async () => {
+  let count = 0, status = { available: true, step: 'idle', running: false };
+  const installer = {
+    status: () => status, stop: () => {},
+    start: () => {
+      count++;
+      status = { available: true, running: true, cancellable: true, step: 'server', received: 5242880, size: 10485760 };
+      return true;
+    },
+    cancel: () => { status = { step: 'cancelled', available: true, running: false }; },
+  };
+  const { at, page } = await opened({ local: () => status.managed ? '/new/recued' : null, more: { installer } });
+  await press(page, 'Set up Auto Repair');
+  assert.equal(count, 0);
+  await press(page, 'Install and start Recued');
+  await says(page, '5.0 MB of 10.0 MB', '.help');
+  await press(page, 'Cancel download');
+  await says(page, 'Download cancelled', '.help');
+  await press(page, 'Install and start Recued');
+  await page.getByRole('progressbar').waitFor();
+  await page.reload();
+  await says(page, 'Downloading Recued', 'h2');
+  assert.equal(count, 2);
+  status = { step: 'failed', issue: 'integrity', running: false, available: true };
+  await says(page, 'could not verify this release', '.banner');
+  await press(page, 'Install and start Recued');
+  await page.getByRole('progressbar').waitFor();
+  status = { step: 'ready', managed: true, available: true, running: false };
+  await says(page, 'Recued is running', 'h2');
+  assert.equal(at.asked, 0);
+  await press(page, 'Check Recued');
+  await says(page, 'Choose how you work', 'h1');
+  assert.equal(at.asked, 1);
+  assert.equal(at.settings.current, null);
+});
+
 it('finds Recued after a manual install, resumes at review and keeps the chosen access and startup settings', async () => {
   let available = false;
   const computer = makeComputer();

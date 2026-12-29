@@ -14,7 +14,7 @@ to skip the command-line instructions. Choose the download for your computer und
 3. Follow the [browser steps](#in-the-browser).
 
 The Windows and Mac desktop ZIPs are unsigned previews. They include Node.js 24.x and the files Workshop
-needs to open. Recued is a separate installation. A source ZIP from GitHub has no **Open Workshop** launcher.
+needs to open. You can install Recued from the guide. A source ZIP from GitHub has no **Open Workshop** launcher.
 
 ### Windows
 
@@ -59,11 +59,10 @@ without connecting to Recued. **Set up my own business** takes you to the connec
 
 1. **App** — Choose your app and select its **Set up** button. To restore a backup instead, use
    [Move from another computer](#back-up-or-move-workshop).
-2. **Recued** — Start [Recued](https://recued.com) 26.12.26 or newer and select **Check Recued**.
-   If Workshop cannot find it, install Recued separately, complete its first setup and select **Check again**
-   in the same tab. Keep the 24 recovery words safe. Workshop never needs them.
-   You can also [connect to another computer](#recued-on-another-computer).
-   This step gives Workshop temporary owner access to check Recued.
+2. **Recued** — Select **Install and start Recued** for a new copy on this computer. Already use
+   [Recued](https://recued.com) 26.12.26 or newer? Start it, or [connect to another computer](#recued-on-another-computer).
+   Select **Check Recued**. [Pair your first device](#pair-your-first-device) if prompted.
+   Checking connects Workshop temporarily as the owner. Leave Recued running while your team works.
 3. **Preferences** — Pick a starting point for your business. Leave **This computer only** selected or enable
    **Staff phones on this network** on a [private staff network](#who-can-reach-it).
    Where supported, you can also choose whether Workshop starts when you sign in.
@@ -81,6 +80,37 @@ owner connection. If setup expires, [open it again](#open-setup-again-start-or-s
 
 If setup stops halfway, follow the message and try again. Workshop turns off the keys it just made, as soon
 as Recued answers. Setup lists any that are still active. Installed packs and starting settings stay in place.
+
+### Pair your first device
+
+1. Select **Open Recued**. Leave Workshop open in the first tab.
+2. In Recued, fill in **Server details**. Use **Copy address** and **Copy code** in Workshop, one at a time.
+   Only the newest code works. If it expires, go back and select **Check Recued** again.
+3. For a new business, select **Create a recovery key**, then **Generate a new recovery key**.
+   Write the 24 words down in order and keep them private. Confirm them in Recued and select **Pair this browser**.
+   If you’re restoring existing business records, use Recued’s restore option and your original key.
+4. Return to Workshop and select **I’ve finished pairing**. Never give Workshop the recovery words.
+
+### Installing Recued from Workshop
+
+The guide offers a fresh installation on Windows, macOS and Linux on x64 or ARM64. Use your normal
+computer account, an internet connection and at least 512 MB of free space. Workshop downloads the stable
+server, database library and browser app from `releases.recued.com`. It checks Recued’s release signatures,
+file hashes, version and startup test before putting the files in place. These checks cover Recued.
+The Workshop preview ZIP itself is unsigned.
+
+- You can cancel during download or refresh the page to check progress. If startup fails, select **Start Recued**
+  to retry with the verified copy.
+- Workshop leaves existing installations and databases alone. If the button is missing, start your existing
+  Recued or follow the instructions at [recued.com](https://recued.com), then select **Check again**.
+- Stopping Workshop leaves Recued running. When you open an installed app that uses this local copy,
+  Workshop starts Recued again if needed. Recued has its own network settings. **This computer only**
+  controls access to Workshop’s staff screens.
+
+Workshop installs Recued for your account under `%LOCALAPPDATA%\recued\bin` on Windows or
+`~/.local/lib/recued` on Mac and Linux. It leaves the system search path alone.
+To stop this copy after stopping Workshop, run `& "$env:LOCALAPPDATA\recued\bin\recued.exe" stop` in
+PowerShell or `~/.local/lib/recued/recued stop` in a Mac or Linux terminal.
 
 ### Your first task
 

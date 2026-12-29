@@ -15,7 +15,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeLog, makeStarter, takeGiven } from './by-itself.mjs';
 import { makeCaddy } from './caddy.mjs';
-import { commands, configFile, readConfig, saver } from './config.mjs';
+import { DEFAULTS, commands, configFile, readConfig, saver } from './config.mjs';
+import { makeRecuedInstaller } from './recued-installer.mjs';
 import { makeCustomer } from './customer.mjs';
 import { makeDoor } from './door.mjs';
 import { Refused, askedHere, fromOwnPage, handler, json, makeFiles } from './http.mjs';
@@ -45,8 +46,8 @@ import { logoIn } from './yours.mjs';
 const PAGE = resolve(dirname(fileURLToPath(import.meta.url)), '../page');
 const SHARED = ['shell.css', 'ui.js', 'steady.js', 'words.js', 'look.js', 'format.js', 'fields.js', 'times.js', 'screens.js', 'blocks/offer.js', 'blocks/book.js', 'blocks/signup.js', 'blocks/visit.js', 'blocks/visit-report.js'];
 const GUIDES = ['blocks/roster.js', 'read-excel-file.min.js', 'spreadsheet.js', 'onboarding.js', 'practice.js', 'practice-portrait.jpg', 'practice-wide.jpg'];
-const SETUP = [...GUIDES, 'shell.css', 'ui.js', 'words.js', 'look.js', 'format.js', 'setup.html', 'setup.js', 'setup-guide.js', 'maintenance-setup.js', 'album-setup.js', 'icon.svg'];
-const STAFF = [...SHARED, 'operations-model.js', 'blocks/operations.js', 'blocks/shift-work.js', 'automation.js', 'blocks/automations.js', 'index.html', 'app.js', 'store.js', 'things.js', 'send.js', 'camera.js', 'pictures.js', 'share.js', 'fill.js', 'setup.html', 'setup.js', 'setup-guide.js', 'maintenance-setup.js', 'album-setup.js', 'sw.js', 'icon.svg', 'app.webmanifest',
+const SETUP = [...GUIDES, 'shell.css', 'ui.js', 'words.js', 'look.js', 'format.js', 'setup.html', 'setup.js', 'setup-guide.js', 'recued-setup.js', 'maintenance-setup.js', 'album-setup.js', 'icon.svg'];
+const STAFF = [...SHARED, 'operations-model.js', 'blocks/operations.js', 'blocks/shift-work.js', 'automation.js', 'blocks/automations.js', 'index.html', 'app.js', 'store.js', 'things.js', 'send.js', 'camera.js', 'pictures.js', 'share.js', 'fill.js', 'setup.html', 'setup.js', 'setup-guide.js', 'recued-setup.js', 'maintenance-setup.js', 'album-setup.js', 'sw.js', 'icon.svg', 'app.webmanifest',
   'background.js', 'staff-request.js', 'blocks/field-sync.js', 'blocks/field-draft.js',
   'register.css', 'register-pages.js', 'blocks/register-clock.js', 'blocks/register-visit.js', 'blocks/register-offline.js', 'blocks/register-work.js', 'blocks/register-tools.js', 'blocks/register.js', 'blocks/register-model.js', 'blocks/register-summary.js', 'blocks/register-editor.js', 'blocks/register-schedule.js', 'blocks/register-views.js', 'blocks/register-import.js', 'blocks/register-migration.js', 'blocks/register-sources.js',
   'blocks/library.js', 'blocks/library-ui.js', 'blocks/directory.js',
@@ -218,13 +219,17 @@ export const run = async (args = process.argv.slice(2), given = {}) => {
   const chosen = process.env.WORKSHOP_ADDRESS, address = chosen ? async () => chosen : () => addressHere();
   const kits = await readKits(), pathWord = () => kits.find((kit) => kit.id === settings.current?.industry)?.pathWord ?? 'shop';
   const save = saver(settings, file), named = makeNamed({ settings, save, pathWord, caddy: makeCaddy({ folder, log: print }), router: makeRouter(), log: print, ...given.named });
-  const standIns = makeStandIns(), setup = makeSetup({ kits, file, settings, begin, shop: () => app?.shop ?? null, format: FORMAT, ports, standIns, log: print, address, starter, tailscale: makeTailscale(), save, named, by_itself, said: by_itself ? log : null, end: () => { setTimeout(() => end(false), 50); } });
+  const installer = makeRecuedInstaller();
+  const standIns = makeStandIns(), setup = makeSetup({ kits, file, settings, begin, installer, shop: () => app?.shop ?? null, format: FORMAT, ports, standIns, log: print, address, starter, tailscale: makeTailscale(), save, named, by_itself, said: by_itself ? log : null, end: () => { setTimeout(() => end(false), 50); } });
   // A closed window ends it as Ctrl+C does. Then nobody is left to read what it says, and that must not end it early.
   for (const out of [process.stdout, process.stderr]) out.on('error', () => undefined);
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, () => end(true));
 
   if (settings.current === null) { only = await startSetup({ setup, port: ports.staff }); show(leavePass(folder, only.port)); return; }
   const config = settings.current;
+  if (config.recued === DEFAULTS.recued && installer.managed()) {
+    await installer.ensureRunning().catch(() => print('Workshop could not start Recued. Start Recued and reopen the setup.'));
+  }
   try { app = await startApp(config, { folder, setup, standIns }); } catch (error) {
     if (error.code !== 'EADDRINUSE') throw error;
     // The one in a window has the doors, and leaves them to this one when it is closed.

@@ -73,13 +73,19 @@ const fits = (what, on = page) => fitsIn(on, what);
 it('⛔ a Recued that nobody has opened yet is told what to do first, and nothing is left there', async () => {
   await page.waitForSelector('.kits'); await fits('the choice'); assert.deepEqual(await page.locator('.pick-kit strong').allTextContents(), ['Auto Repair', 'Customer Desk', 'Event Photos', 'Queue Desk']);
   assert.deepEqual(await page.evaluate(() => [location.origin, location.hash, document.cookie]), [shop.base, '', ''], 'the pass has left the address, and there is no cookie');
-  await page.click('text=Set up Auto Repair'); await page.click('text=Check Recued'); await says(page, 'keep the 24 words', '.banner'); await fits('what is wrong'); assert.ok(!existsSync(shop.file), 'no settings'); await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.click('text=Set up Auto Repair'); await page.click('text=Check Recued'); await says(page, 'Keep the 24 words', '.plan'); await fits('the first pairing code'); assert.ok(!existsSync(shop.file), 'no settings');
+  const code = await page.textContent('.pair-code');
+  assert.ok(code && !await page.evaluate((value) => JSON.stringify([sessionStorage, localStorage, location.href]).includes(value), code));
+  const status = await page.evaluate(async () => (await fetch('/api/setup', { headers: { 'x-setup': sessionStorage.getItem('setup') } })).json());
+  assert.equal(status.recued.connected, false);
+  assert.ok(!JSON.stringify(status).includes(code) && !shop.said().includes(code));
+  assert.equal(await page.getByRole('link', { name: 'Open Recued' }).getAttribute('href'), 'https://app.recued.com/pair');
   // Its owner does that now. Before, nobody could have looked.
   await floor.open(); contractsBefore = (await contracts()).map((one) => one.contract_id); assert.deepEqual(await setups(), []); assert.deepEqual((await contracts()).filter((one) => /Auto Repair|^Owner$/.test(one.display_name)), []);
 });
 
 it('⛔ one press installs it, with keys that can run what the page said and nothing else', async () => {
-  await reviewInstall(page); await page.click('.go .main'); await says(page, 'Auto Repair is ready', 'h1', 90_000); await fits('the page right after'); const kept = shop.kept(), kit = REPAIR(kits);
+  await page.click('text=I’ve finished pairing'); await reviewInstall(page, { connected: true }); await page.click('.go .main'); await says(page, 'Auto Repair is ready', 'h1', 90_000); await fits('the page right after'); const kept = shop.kept(), kit = REPAIR(kits);
   assert.deepEqual((await contracts()).filter((one) => !contractsBefore.includes(one.contract_id)).map((one) => one.display_name).sort(), ['Auto Repair: customers’ page', 'Auto Repair: screens', 'Owner']);
   for (const [contract_id, recipes] of [[kept.contracts.screens, kit.keys.screens], [kept.contracts.customers, kit.keys.customers], [kept.people[0].contract_id, kit.jobs[0].recipes]]) {
     const { grants } = await floor.owner('contract.grant.read', { contract_id }); assert.deepEqual(grants.filter((one) => one.granted).map((one) => one.entry_key).sort(), recipes.map((id) => `recipe.recued-workshop/${id}`).sort());
