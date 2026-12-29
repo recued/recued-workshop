@@ -3,8 +3,8 @@
 export function reviewOf(report) {
   const { losses, changes } = report;
   return { ...report, changes: changes.slice(0, 15), suggestions: report.suggestions?.slice(0, 15), losses: { ...losses,
-    tables: losses.tables.map(({ changedRows, excluded, ...table }) => ({
-      ...table, excluded: excluded.slice(0, 20), excludedCount: excluded.length,
+    tables: losses.tables.map(({ changedRows, excluded, links, ...table }) => ({
+      ...table, links: links?.slice(0, 20), excluded: excluded.slice(0, 20), excludedCount: excluded.length,
     })) } };
 }
 
@@ -27,6 +27,7 @@ export function lossReport(info) {
     }
   }
   rows.push('', 'Compared with the register');
+  for (const part of losses.parts ?? []) rows.push('Combined · ' + clean(part.name) + ' · ' + part.count + ' rows');
   for (const r of info.counts) rows.push([r.type, r.source + ' compared', r.saved + ' saved this run', r.matched + ' matching',
     r.changed + ' different', r.pending + ' missing', r.outsideFile + ' outside the file'].join(' · '));
   for (const name of info.suggestions ?? []) rows.push('New shared category · ' + clean(name));
@@ -39,6 +40,7 @@ export function lossReport(info) {
       rows.push('  Source only · ' + clean(field) + (populated == null ? '' : ' · ' + populated + (populated === 1 ? ' non-empty cell' : ' non-empty cells')));
     for (const [reason, n] of Object.entries(table.changed)) rows.push('  ' + n + ' · ' + clean(reason));
     for (const r of table.changedRows ?? []) rows.push(['  Adjusted', r.id, r.field, r.reason].map(clean).join(' · '));
+    for (const r of table.links ?? []) rows.push(['  Matched', r.id, 'Contact ' + r.client].map(clean).join(' · '));
     for (const r of table.excluded) rows.push(['  Excluded', r.id, r.reason].map(clean).join(' · '));
   }
   for (const [name, list] of [['Outside the import', losses.ignored], ['Simplified', losses.simplified],

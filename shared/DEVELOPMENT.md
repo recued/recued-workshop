@@ -88,8 +88,12 @@ to the directory containing the unmodified Node.js archives. The optional photo 
   whether Recued can fetch files from Workshop.
 - For register migrations, follow [Customer Desk](../industries/customer-desk/migration.mjs).
   Keep source headings, record links, stable IDs and loss reasons in the kit. Use `profiles`
-  and `convert` to describe each source. Set `sections` for named files, `accountInFile` for IDs
-  supplied with the rows, and `individual` if a batch recipe would drop fields.
+  and `convert` to describe each source. For [vendor exports](../industries/customer-desk/vendor-profiles.mjs),
+  `files` describes the required first list and optional lists with examples. The profile's
+  `table` maps ZIP names to those sections. Use `sections` for a separate custom upload form,
+  `accountInFile` for IDs supplied with the rows, and `individual` if a batch recipe would drop fields.
+  A profile with `matching` can offer a second reviewed comparison before the first write.
+  Keep any optional matching off until the manager requests it.
   `target(layout)` selects the read and write recipes and checks the installed fields with `ready`.
   `compare(data, live, actor)` checks access and returns `jobs`, report `info` and optionally a
   separate `setup` change for shared settings. `write` prepares each approved record.

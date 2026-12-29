@@ -248,7 +248,9 @@ Keep a backup of your old system. Open the staff app as a manager and choose
 
 | What you have | What to choose |
 | --- | --- |
-| An export from HubSpot, Salesforce or Pipedrive | Choose the app by name. Select the contacts file and any history file, or one ZIP. |
+| HubSpot, Salesforce, Pipedrive or Zoho CRM | Choose the app by name. Select your contacts and any separate history files, or a ZIP containing them. |
+| OnePageCRM or Capsule CRM | Choose the contact export with history included. You only need one file. |
+| [Jobber](IMPORT.md#jobber-clients-and-visits) | Choose your clients CSV and optionally the visits report. Preview service locations and completed visits. |
 | A list with your own headings | Choose **Other spreadsheet**. Match your columns and check the names. Each row adds a new contact, so use each list once. |
 | [Files from your old contact log](IMPORT.md#move-one-account) | Choose **Contact log files** to include activities, categories and custom fields. |
 

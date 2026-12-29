@@ -49,13 +49,15 @@ export function makeMigrations({ kit, config, folder, door, shop, automations, d
       config.extras?.includes(streams[0]) && !config.halfway?.includes(streams[0]);
   };
   const options = (person) => Object.entries(profiles).filter(([, p]) => !p.sections).map(([id, profile]) => ({ id, name: profile.name, history: profile.history,
-    guide: profile.guide, example: profile.example, historyExample: profile.historyExample,
+    guide: profile.guide, files: profile.files,
+    example: profile.example, historyExample: profile.historyExample,
     ...(available(person, profile) && { connection: true }) }));
   const summary = (current, dir) => {
     const { id, source, account, phase, message, saved, total, connected, review, retained, pages, at, finished, setup } = current;
     const read = Object.fromEntries(Object.entries(current.read).map(([k, { count, done }]) => [k, { count, done }]));
     return { id, source, name: profiles[source]?.name ?? source, account, phase, message, saved, total, read, connected, review,
       retained, pages, at, finished, setup, active: active(current),
+      matching: current.matching, matchingOption: !current.counts && profiles[source]?.matching,
       ...(review && !active(current) && { report: reviewOf(store.get(current, 'report', dir)) }) };
   };
   const history = person => store.list(viewer(person)).map(row => ({ ...row, name: profiles[row.source]?.name ?? row.source }));
@@ -144,7 +146,7 @@ export function makeMigrations({ kit, config, folder, door, shop, automations, d
   };
   const present = (info, losses) => {
     const transfer = { id: job.id, provider: profiles[job.source].name, started: new Date(job.at).toISOString(),
-      via: job.connected ? 'connection' : 'files', utc: job.utc, files: job.files, pages: job.pages,
+      via: job.connected ? 'connection' : 'files', utc: job.utc, matching: job.matching, files: job.files, pages: job.pages,
       received: Object.fromEntries(Object.entries(job.read).map(([name, r]) => [name, { count: r.count, expected: r.expected }])) };
     put('report', { ...info, losses, transfer });
     job.review = fresh();
@@ -277,7 +279,8 @@ export function makeMigrations({ kit, config, folder, door, shop, automations, d
           }));
         }
         const next = { id: fresh(), format: 2, at: Date.now(), actor, source, files, account: connected === true || profile.accountInFile ? '' : account,
-          connected: connected === true, utc: body.utc === true, read: streams, saved: 0, pages: 0, bytes: 0, retained: false };
+          connected: connected === true, utc: body.utc === true, matching: false,
+          read: streams, saved: 0, pages: 0, bytes: 0, retained: false };
         if (files) store.put(next, 'files', body.files);
         job = next;
         launch(person, false);
@@ -287,7 +290,11 @@ export function makeMigrations({ kit, config, folder, door, shop, automations, d
         else {
           check(!work, 'Wait for the current step to finish.');
           if (body.action === 'resume' && ['paused', 'review'].includes(job.phase)) launch(person, false);
-          else if (body.action === 'approve' && job.phase === 'review' && body.review === job.review && body.accepted === true) {
+          else if (body.action === 'match' && job.phase === 'review' && body.review === job.review &&
+            profiles[job.source].matching && !job.counts && typeof body.matching === 'boolean') {
+            job.matching = body.matching;
+            launch(person, false);
+          } else if (body.action === 'approve' && job.phase === 'review' && body.review === job.review && body.accepted === true) {
             guardRules();
             check(!job.setup || body.settings === true, 'Confirm the changes to shared settings before importing.');
             job.retained = body.keep === true;

@@ -183,3 +183,58 @@ it('keeps a contact log on Workshop across phone restarts, applies reviewed sett
     throw error;
   } finally { await mobile.end(); await other.end(); await shop.stop(); }
 });
+
+it('brings in a service business from its client and visit reports with an optional second comparison on a phone', { timeout: 140_000 }, async () => {
+  const people = { Manager: kit.jobs[0].recipes, Board: kit.keys.screens };
+  const shop = await startShop({ packs: ['shop-app', kit.pack.slug], people }, { industry: kit.id });
+  const mobile = makeDevice({ more: { timezoneId: 'America/Toronto' } });
+  try {
+    for (const name of Object.keys(people)) await shop.floor.allowAhead(name);
+    const page = await signIn(mobile, shop.staff, shop.floor.people.Manager.key, { name: 'Manager' });
+    const input = (label, name, text) => page.getByLabel(label, { exact: true }).setInputFiles({
+      name, mimeType: 'text/csv', buffer: Buffer.from(text) });
+    await click(page, 'Import from a file');
+    await click(page, 'OnePageCRM');
+    const dialog = page.getByRole('dialog', { name: 'Migration assistant' });
+    assert.equal(await dialog.locator('input[type=file]').count(), 1);
+    await input('Contacts or ZIP', 'onepagecrm_contacts.csv', 'Contact ID,First name,Notes,Call notes\n001,Lee,Asked about a visit,Confirmed');
+    await click(page, 'Prepare comparison');
+    await page.getByText(/Linked activities · 2 · With dates · 0/).waitFor();
+    page.once('dialog', prompt => prompt.accept());
+    await click(page, 'Cancel import');
+    await click(page, 'Jobber');
+    await input('Clients or ZIP', 'Clients.csv', [
+      'J-ID,First name,Email,Main Phone,Property Street 1,Property City',
+      '023_11,Robin,robin@example.org,555-0143,1 King St,Toronto',
+      '023_12,Robin,robin@example.org,555-0143,2 Queen St,Toronto',
+    ].join('\n'));
+    await input('Visits (optional)', 'Visits.csv', [
+      'Job #,Date,Visit title,Client email,Client phone,Visit completed,Time tracked',
+      '705,2026-10-15,Repaired pump,robin@example.org,5550143,Yes,1:05',
+      '706,2026-10-17,Return visit,robin@example.org,5550143,No,',
+    ].join('\n'));
+    await click(page, 'Prepare comparison');
+    await page.getByText(/Visits · 0 of 2/).waitFor();
+    await click(page, 'Compare with additional matching');
+    await page.getByText(/Visits · 1 of 2/).waitFor();
+    await page.getByText('Review matched IDs').click();
+    await page.getByText('job-705@2026-10-15 → 023').waitFor();
+    await fits(page, 'visit matching');
+    await page.getByLabel(/I understand what/).check();
+    await click(page, 'Approve import');
+    await page.getByText('Import finished', { exact: true }).waitFor();
+    const answer = await page.evaluate(async layout => (await (await fetch('/api/run', { method: 'POST',
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ layout, recipe: 'read-customer-desk', reads: true }) })).json()).answer, kit.layout);
+    assert.equal(answer.clients.length, 1);
+    assert.equal(answer.clients[0].external_id, '023');
+    assert.equal(JSON.parse(answer.clients[0].details).sites.length, 2);
+    assert.equal(answer.items.length, 1);
+    assert.equal(answer.items[0].subject, 'Repaired pump');
+    assert.equal(answer.items[0].duration, 65);
+    assert.equal(answer.items[0].client, answer.clients[0].id);
+    assert.deepEqual(mobile.problems, []);
+  } catch (error) {
+    if (mobile.page && !mobile.page.isClosed()) console.error(mobile.problems, (await mobile.page.textContent('body')).slice(-1600));
+    throw error;
+  } finally { await mobile.end(); await shop.stop(); }
+});

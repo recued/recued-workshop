@@ -72,12 +72,11 @@ it('imports each offered file example with its history on an installation withou
   assert.equal(desk.user('start', { source: 'hubspot', connected: true }).ok, false);
   for (const option of options) {
     const zip = new yazl.ZipFile();
-    zip.addBuffer(Buffer.from(option.example), 'Contacts.csv');
-    zip.addBuffer(Buffer.from(option.historyExample), option.history + '.csv');
+    for (const list of option.files) zip.addBuffer(Buffer.from(list.example), list.label + '.csv');
     zip.end();
     const job = await desk.run('start', { source: option.id, account: 'Main', files: [file('Export.zip', await buffer(zip.outputStream))] });
     assert.equal(job.phase, 'review', job.message);
-    assert.equal(job.total, 2, option.name);
+    assert.equal(job.total, ['salesforce', 'pipedrive'].includes(option.id) ? 3 : 2, option.name);
     assert.deepEqual(job.report.losses.ignored, []);
     const saved = await desk.run('approve', { review: job.review, accepted: true });
     assert.equal(saved.phase, 'complete', saved.message);
@@ -85,7 +84,7 @@ it('imports each offered file example with its history on an installation withou
     assert.equal(person.external_source, option.id);
     assert.equal(person.name, 'Robin Lee');
     assert.equal(entry.client, person.id);
-    assert.equal(entry.when_at, '2026-02-03T16:00:00.000Z');
+    assert.equal(entry.when_at, option.history ? '2026-02-03T16:00:00.000Z' : '');
     await desk.run('clear', { confirmed: true });
   }
 });
@@ -409,4 +408,171 @@ it('keeps an encrypted receipt with all exclusions and adjustments after deletin
   assert.ok(desk.user('deleteSaved', { id, confirmed: true }).ok);
   assert.equal(download('txt'), null);
   assert.equal(desk.live.items.length, 1);
+});
+
+const archive = async entries => {
+  const zip = new yazl.ZipFile();
+  for (const [name, data] of Object.entries(entries)) zip.addBuffer(Buffer.from(data), name);
+  zip.end();
+  return buffer(zip.outputStream);
+};
+
+it('reads separate Zoho ZIPs, retains text IDs and excludes notes outside the contact module', async t => {
+  const desk = start(t);
+  const contacts = await archive({ 'export/Contacts_001.csv': 'Record Id,First Name,Mailing City,Mobile,Custom,Date of Birth\nzcrm_00001,Pat,Toronto,00123,secret,03/04/2001' });
+  const notes = await archive({ 'Notes_Contacts.csv': [
+    'Record Id,Parent Id,Parent Module,Note Title,Note Content,Created Time',
+    'n01,zcrm_00001,Contacts,,First call,2026-02-03 08:00:00-0800',
+    'n02,zcrm_00001,Deals,Unrelated,Contract,',
+    'n03,00001,Contacts,No link,Second call,',
+  ].join('\n') });
+  const files = [file('Contacts.zip', contacts), file('Notes.zip', notes)];
+  const job = await desk.run('start', { source: 'zoho', account: 'Main', files });
+  assert.equal(job.phase, 'review', job.message);
+  assert.deepEqual(job.report.losses.tables[1].excluded.map(r => r.id), ['n02', 'n03']);
+  assert.match(desk.current().archive(desk.manager, job.id, 'txt'), /Adjusted · zcrm_00001 · Birthday/);
+  assert.equal(job.report.losses.tables[0].archiveDetails[0].populated, 1);
+  const result = await desk.run('approve', { review: job.review, accepted: true });
+  assert.equal(result.phase, 'complete', result.message);
+  assert.equal(desk.live.clients[0].external_id, 'zcrm_00001');
+  assert.equal(desk.live.clients[0].mobile, '00123');
+  assert.equal(JSON.parse(desk.live.clients[0].details).birthday, '');
+  assert.equal(desk.live.items[0].client, desk.live.clients[0].id);
+  assert.equal(desk.live.items[0].subject, 'First call');
+  assert.equal(desk.live.items[0].when_at, '2026-02-03T16:00:00.000Z');
+  assert.equal(desk.live.items.length, 1);
+  await assert.rejects(readSourceFiles([...files.slice(0, 1), file('Notes.zip', await archive({ 'Deals.csv': 'Other\n1' }))], profiles.zoho), /No .* list found/);
+});
+
+it('keeps embedded transcripts together, skips archived contacts and flags updated history on repeat exports', async t => {
+  const desk = start(t, null, true);
+  const input = text => ({ source: 'onepagecrm', account: 'Main', files: [file('onepagecrm_contacts.csv', [
+    'Contact ID,First name,Email (Home),Email (Work),Notes,Call notes,Meeting notes,Archived',
+    '007,Lee,home@test.net,work@test.net,"Line 1,\nLine 2",' + text + ',Met in person,no',
+    '009,Lee,,,Hidden,Private,,yes',
+  ].join('\n'))] });
+  const first = await desk.run('start', input('Call'));
+  assert.equal(first.total, 4, first.message);
+  assert.equal(first.report.losses.tables[0].excluded[0].id, '009');
+  const done = await desk.run('approve', { review: first.review, accepted: true });
+  assert.equal(done.phase, 'complete', done.message);
+  assert.equal(desk.live.clients[0].email, 'work@test.net');
+  assert.deepEqual(desk.live.items.map(i => i.subject), ['Line 1,\nLine 2', 'Call', 'Met in person']);
+  assert.ok(desk.live.items.every(i => i.client === desk.live.clients[0].id && !i.when_at));
+  await desk.run('park');
+  const repeat = await desk.run('start', input('Call with changes'));
+  assert.equal(repeat.total, 0);
+  assert.deepEqual(repeat.report.changes.map(row => row.id), ['calls:007']);
+  assert.equal(desk.live.items[1].subject, 'Call');
+});
+
+it('keeps project files outside Capsule and never treats an unknown last column as contact history', async t => {
+  const desk = start(t);
+  const zip = await archive({
+    'Data/Contacts.csv': 'Contact ID,Organisation,History,Internal\n001,Company,"First visit\nSecond visit",private',
+    'Data/Opportunities.csv': 'ID,History\n1,Not a contact',
+    'Data/Projects.csv': 'ID,History\n2,Not a contact',
+  });
+  const first = await desk.run('start', { source: 'capsule', account: 'Main', files: [file('capsule.zip', zip)] });
+  assert.deepEqual(first.report.losses.ignored, ['Opportunities.csv', 'Projects.csv']);
+  assert.deepEqual(first.report.losses.tables[0].archive, ['Internal']);
+  await desk.run('approve', { review: first.review, accepted: true });
+  assert.equal(desk.live.clients[0].name, 'Company');
+  assert.deepEqual(desk.live.items.map(r => r.subject), ['First visit\nSecond visit']);
+  await desk.run('park');
+  const repeat = await desk.run('start', { source: 'capsule', account: 'Main', files: [
+    file('Contacts.csv', 'Contact ID,Organisation,Private data\n001,Company,unmapped')] });
+  assert.match(repeat.report.losses.unavailable.join(' '), /No history/);
+  assert.equal(repeat.total, 0);
+});
+
+it('keeps Pipedrive note IDs separate from activity IDs and supports Notes alone on a later import', async t => {
+  const desk = start(t);
+  const contacts = file('People.csv', 'Person - ID,Person - Name\n01,Lee');
+  const note = text => ({ section: 'notes', ...file('Notes.csv', 'Note - ID,Note - Person ID,Note - Content\n21,01,' + text) });
+  const first = await desk.run('start', { source: 'pipedrive', account: 'Main', files: [contacts,
+    file('Activities.csv', 'Activity - ID,Person ID,Subject\n21,01,Meeting'), note('Noted')] });
+  assert.equal(first.total, 3, first.message);
+  await desk.run('approve', { review: first.review, accepted: true });
+  assert.deepEqual(desk.live.items.map(i => i.external_id), ['21', 'note:21']);
+  assert.equal(JSON.parse(desk.live.items[1].details).sourceId, '21');
+  await desk.run('park');
+  const again = await desk.run('start', { source: 'pipedrive', account: 'Main', files: [contacts, note('Updated')] });
+  assert.equal(again.total, 0);
+  assert.equal(again.report.changes[0].id, 'note:21');
+  assert.equal(again.report.counts[1].outsideFile, 1);
+});
+
+it('requires review for Jobber matching, protects ambiguous visits and groups properties without duplicate clients', async t => {
+  const desk = start(t, null, true);
+  const clients = [
+    'J-ID,First Name,Email,Main Phone,Property Street 1,Property City',
+    '001_7,Lee,lee@example.org,555-1234,1 King St,Toronto',
+    '001_8,Lee,lee@example.org,555-1234,2 Queen St,Toronto',
+    '002_9,Sam,shared@example.org,555-2222,3 Beach St,Toronto',
+    '003_1,Kim,shared@example.org,555-2222,4 Beach St,Toronto',
+  ];
+  const visits = [
+    'Visit ID,Jobber Client ID,Job #,Date,Visit title,Client email,Client phone,Visit completed,Time tracked',
+    'v01,001,31,2026-12-03T09:00:00-0500,Visit,,,Yes,1:15',
+    ',,32,2026-12-04,Check pump,LEE@example.org,5551234,Yes,0:30',
+    'v03,,33,2026-12-05,Shared,shared@example.org,5552222,Yes,0:30',
+    'v04,999,34,2026-12-05,Wrong ID,lee@example.org,5551234,Yes,0:15',
+    'v05,001,35,2026-12-06,Unfinished,,,No,',
+    ',001,36,2026-12-07,First,,,Yes,0:10',
+    ',001,36,2026-12-07,Second,,,Yes,0:20',
+    'v08,,37,2026-12-08,Email alone,lee@example.org,,Yes,',
+  ];
+  const input = rows => ({ source: 'jobber', account: 'Main', files: [
+    file('Clients.csv', rows.join('\n')), file('Visits.csv', visits.join('\n'))] });
+  const job = await desk.run('start', input(clients));
+  assert.equal(job.total, 4, job.message);
+  assert.equal(job.report.losses.tables[1].included, 1);
+  const checked = await desk.run('match', { review: job.review, matching: true });
+  assert.notEqual(checked.review, job.review);
+  assert.equal(desk.user('approve', { id: job.id, review: job.review, accepted: true }).ok, false);
+  assert.equal(desk.live.clients.length, 0);
+  const report = checked.report.losses.tables[1];
+  assert.deepEqual(report.links, [{ id: 'job-32@2026-12-04', client: '001' }]);
+  assert.equal(report.excludedCount, 6);
+  assert.deepEqual(report.excluded.map(e => e.id), ['v03', 'v04', 'v05', 'Visits row 7', 'Visits row 8', 'v08']);
+  await desk.run('park');
+  await desk.restart();
+  const reopened = await desk.run('restore', { id: job.id });
+  assert.equal(reopened.total, 5);
+  const done = await desk.run('approve', { review: reopened.review, accepted: true });
+  assert.equal(done.phase, 'complete', done.message);
+  assert.deepEqual(done.report.changes, []);
+  assert.equal(desk.live.clients.length, 3);
+  const person = desk.live.clients[0];
+  assert.deepEqual(JSON.parse(person.details).sites.map(site => site.address), ['1 King St, Toronto', '2 Queen St, Toronto']);
+  assert.deepEqual(desk.live.items.map(i => i.duration), [75, 30]);
+  assert.ok(desk.live.items.every(i => i.client === person.id && i.kind === 'log'));
+  assert.equal(desk.live.items[0].when_at, '2026-12-03T14:00:00.000Z');
+  assert.equal(desk.live.items[1].when_at, '');
+  assert.match(JSON.parse(desk.live.items[1].details).notes, /2026-12-04/);
+  const receipt = desk.current().archive(desk.manager, job.id, 'txt');
+  assert.match(receipt, /Matched · job-32@2026-12-04 · Contact 001/);
+  assert.doesNotMatch(receipt, /example.org|5551234/);
+  await desk.run('park');
+  const next = await desk.run('start', input([clients[0], ...clients.slice(1).reverse()]));
+  const repeat = await desk.run('match', { review: next.review, matching: true });
+  assert.equal(repeat.total, 0);
+  assert.deepEqual(repeat.report.changes, []);
+});
+
+it('combines consecutive ZIP parts in order and refuses gaps, mixed headings and duplicate uploads', async () => {
+  const first = 'Contact ID,First name,Email (Home),Email (Work)\n001,Sam,home@test.net,',
+    second = 'Contact ID,First name,Email (Home),Email (Work)\n002,Lee,other@test.net,work@test.net';
+  const parts = { 'Contacts_002.csv': second, 'Contacts_001.csv': first };
+  const load = async entries => readSourceFiles([file('export.zip', await archive(entries))], profiles.onepagecrm);
+  const result = convert({ source: 'onepagecrm', account: 'Main' }, await load(parts));
+  assert.deepEqual(result.losses.parts.map(p => p.name), ['Contacts_001.csv', 'Contacts_002.csv']);
+  const [header, ...people] = result.data.contacts;
+  assert.deepEqual(people.map(r => r[header.indexOf('Email')]), ['home@test.net', 'work@test.net']);
+  assert.deepEqual(result.losses.tables[0].changedRows.map(c => [c.id, c.field]), [['002', 'Email (Home)']]);
+  await assert.rejects(load({ 'Contacts_001.csv': first, 'Contacts_003.csv': second }), /consecutive/);
+  await assert.rejects(load({ ...parts, 'Contacts_002.csv': 'Contact ID,First name\n002,Lee' }), /columns/);
+  await assert.rejects(readSourceFiles([file('Export.zip', await archive({ 'Contacts.csv': profiles.zoho.example,
+    'Notes.csv': profiles.zoho.historyExample })), file('Notes.csv', profiles.zoho.historyExample)], profiles.zoho), /only once/);
 });

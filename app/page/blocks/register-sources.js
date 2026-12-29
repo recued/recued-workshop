@@ -17,7 +17,7 @@ const encode = (file) => new Promise((resolve, reject) => {
   reader.onerror = () => reject(new Error('Could not read this file.'));
   reader.readAsDataURL(file);
 });
-function coverage({ tables, ignored, simplified, unavailable }) {
+function coverage({ tables, ignored, parts, simplified, unavailable }) {
   const summary = tables.reduce((n, t) => {
     n.excluded += t.excludedCount ?? t.excluded.length;
     n.columns += t.archive.length;
@@ -26,12 +26,16 @@ function coverage({ tables, ignored, simplified, unavailable }) {
   }, { excluded: 0, columns: 0, changes: 0 });
   return group('What will transfer',
     h('p', {}, 'Records excluded · ' + summary.excluded + ' · Source-only columns · ' + summary.columns + ' · Adjusted values · ' + summary.changes),
+    parts?.length > 0 && h('details', {}, h('summary', {}, 'Files combined · ' + parts.length),
+      parts.map(part => help(part.name + ' · ' + part.count + ' rows'))),
     tables.map(t => group(t.label + ' · ' + t.included + ' of ' + t.source,
     h('details', {}, h('summary', {}, 'View field mapping'), t.mapped.map(help)),
     t.archive.length > 0 && h('p', {}, 'Only in the source copy · ' + t.archive.join(', ')),
     t.archiveDetails?.length > 0 && h('details', {}, h('summary', {}, 'How many values stay in the source?'),
       t.archiveDetails.map(({ field, populated }) => help(field + ' · ' + populated + (populated === 1 ? ' non-empty cell' : ' non-empty cells')))),
     Object.entries(t.changed).map(([reason, n]) => h('p', {}, n + ' · ' + reason)),
+    t.links?.length > 0 && h('details', {}, h('summary', {}, 'Review matched IDs'),
+      t.links.map(link => help(link.id + ' → ' + link.client)), help('Download the loss report for the full list.')),
     t.excluded.length > 0 && h('details', {}, h('summary', {}, (t.excludedCount ?? t.excluded.length) + ((t.excludedCount ?? t.excluded.length) === 1 ? ' record excluded' : ' records excluded')),
       t.excluded.slice(0, 20).map(r => help(r.id + ' · ' + r.reason)), help('Download the loss report for every ID and reason.')))),
   ignored.length > 0 && group('Outside the import', ignored.map(help)),
@@ -170,6 +174,10 @@ export function migrationSources(d, { page, progress, report, active, pick, spre
         job.active && help('You can close this window. Leave Workshop and Recued running. Open Migration assistant to check progress.')),
       job.report && coverage(job.report.losses), job.report && report(job.report, downloads),
       job.report && help('Downloads contain private information and are not encrypted. Store them in a safe place.'),
+      !archived && phase === 'review' && job.matchingOption && job.report.losses.missingIds > 0 &&
+        group('Records without IDs · ' + job.report.losses.missingIds, help(job.matchingOption),
+          run(job.matching ? 'Compare with original IDs only' : 'Compare with additional matching',
+            () => refresh('match', { id, review, matching: !job.matching }))),
       !archived && phase === 'review' && group('Your decision',
         check('Keep a private copy of the supplied data on the Workshop computer after import', keep),
         help('Workshop removes the source files after verification unless you keep a copy. The report keeps IDs and field names. Keep your own backup too.'),
@@ -189,36 +197,31 @@ export function migrationSources(d, { page, progress, report, active, pick, spre
   };
   const select = (option, connected = false) => {
     progress('');
-    const history = tick(true), utc = tick(), contacts = file(true), entries = file(false);
+    const history = tick(true), utc = tick();
+    const lists = option.files.map(list => ({ ...list, input: file(true) }));
     const book = connected ? null : addressBook(d.db, option);
-    const attachment = field(option.history + ' (optional)', entries);
-    contacts.addEventListener('change', () => {
-      const zip = /\.zip$/i.test(contacts.files[0]?.name || '');
-      if (zip) entries.value = '';
-      entries.disabled = zip;
-      attachment.hidden = zip;
-    });
     const action = run('Prepare comparison', async () => {
       const body = { source: option.id, connected, utc: utc.checked };
       if (connected) body.history = history.checked;
       else {
-        if (!contacts.files.length) return progress('Choose your contacts file first.');
+        if (!lists[0].input.files.length) return progress('Choose your ' + lists[0].label.toLowerCase() + ' file first.');
         body.account = book.value();
-        const selected = [contacts.files[0], ...entries.files];
-        if (selected.reduce((n, f) => n + f.size, 0) > 20000000) return progress('Choose up to 20 MB in total.');
-        body.files = await Promise.all(selected.map(encode));
+        const selected = lists.filter(list => list.input.files.length);
+        if (selected.reduce((n, list) => n + list.input.files[0].size, 0) > 20000000) return progress('Choose up to 20 MB in total.');
+        body.files = await Promise.all(selected.map(async ({ section, input }) => ({ section, ...await encode(input.files[0]) })));
       }
       if (active() && page.contains(action)) await refresh('start', body);
     }, main);
     page.replaceChildren(stack(h('h3', {}, option.name + (connected ? ' account' : ' files')),
       connected ? check('Include ' + option.history.toLowerCase() + ' linked to contacts', history) : stack(
         help(option.guide),
-        field('Contacts or ZIP', contacts), attachment,
-        help('Choose CSV, Excel (first sheet), TSV or JSON files, or a single ZIP containing both lists. Up to 20 MB total and 50,000 rows per list.'),
+        lists.map(({ label, input }, i) => field(label + (i ? ' (optional)' : ' or ZIP'), input)),
+        help('Choose CSV, Excel (.xlsx, first sheet), TSV, JSON or ZIP. Up to 20 MB total and 50,000 rows per list.'),
+        lists.length > 1 && help('If one ZIP contains everything, choose it in the first box and leave the others empty.'),
         book.controls,
         h('details', {}, h('summary', {}, 'Example files and date settings'),
-          line(sample('Contacts', option.example), sample(option.history, option.historyExample)),
-          help('The example files show how one contact links to one activity. Only tick the box if your old app saved times in UTC.'),
+          line(lists.map(list => sample(list.label, list.example))),
+          help('The examples show which headings to keep. Only tick the box if your old app saved times in UTC.'),
           check('Times without an offset are UTC', utc))),
       help('Workshop keeps a private copy on the business computer for review. Nothing is added to your contacts until you approve.'),
       line(action, button('Back', pick))));

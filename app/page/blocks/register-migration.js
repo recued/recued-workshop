@@ -68,6 +68,7 @@ export function migrationPlan(data, db) {
     for (const [i, row] of rows.entries()) {
       if (scope !== account(row)) fail('Select files for just one source account.');
       const entry = !!row.kind, original = prior.get(keyOf(row));
+      if (!entry && data.sites?.has(row.external_id)) row.data.sites = data.sites.get(row.external_id);
       if (!entry && data.categories && row.data.categoryId) {
         const name = categories.get(row.data.categoryId);
         if (!name) fail('Missing category for contact ' + row.external_id + '.');

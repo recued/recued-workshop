@@ -10,15 +10,29 @@ and ask colleagues to wait before editing the same records.
 
 ### Vendor files
 
-Choose your old app and select the files you exported. Open **Example files and date settings**
-for two sample files showing how one contact links to one activity.
+Choose your old app. Open **Example files and date settings** for a sample of each list
+Customer Desk accepts. Try the examples in a test account or compare your own small export
+before moving everything. The available headings and history vary by export.
 
 - In [HubSpot](https://knowledge.hubspot.com/import-and-export/export-records), select the view you
   want under **CRM → Contacts**. Export a CSV with English headings and **Record ID**. Notes are separate.
 - Ask your [Salesforce administrator](https://help.salesforce.com/s/articleView?id=sf.admin_exportdata.htm&language=en_US)
-  for **Contact.csv** and optionally **Task.csv** from the Data Export backup.
+  for **Contact.csv** and optionally **Task.csv** and **Note.csv** from the Data Export backup.
+  The notes reader accepts classic notes. [Enhanced Notes](https://help.salesforce.com/s/articleView?id=000271001&language=en_US&type=1)
+  and their files stay outside the import.
 - In [Pipedrive](https://support.pipedrive.com/en/article/exporting-data-from-pipedrive), use
-  **Tools and apps → Export data**. Export **People** and, if needed, **Activities** separately.
+  **Tools and apps → Export data**. Export **People**, **Activities** and **Notes** separately.
+  Include the person ID in each history file. Choose plain text for notes if available.
+- In [Zoho CRM](https://help.zoho.com/portal/en/kb/crm/faqs/data-administration/export/articles/faqs-exporting-data-from-zoho-crm),
+  use **Setup → Data Administration → Export**. Export **Contacts** with record IDs, then
+  **Notes** with **Contacts** as the parent module. Keep the parent IDs. Compare totals with
+  Zoho in case the export only included some of your notes.
+- In [OnePageCRM](https://help.onepagecrm.com/article/753-export-contacts), use **Import and Export → Contacts Export to file**.
+  Choose the dataset including notes and calls, then CSV. Keep **Contact ID**.
+- In [Capsule CRM](https://capsulecrm.com/support/account-and-security/exporting-and-canceling-your-account/),
+  use **Account Settings → Export Data**. Select the ZIP you receive or the contacts file inside it.
+  Keep **Contact ID** and the history column. Check **View field mapping** before saving.
+- For Jobber, see [Clients and visits](#jobber-clients-and-visits) below.
 
 For your first file, keep the suggested address book **Main**. No account number is required.
 If you have several accounts, use **Name this address book** to tell them apart. For later files
@@ -28,13 +42,48 @@ list, even if both systems use the same record numbers.
 | Source | Example contacts file and headings | Optional history file and headings |
 | --- | --- | --- |
 | HubSpot | Contacts.csv · Record ID, First Name, Last Name, Email, Phone Number | Notes.csv · Record ID, Associated Contact IDs, Note Body, Activity date |
-| Salesforce | Contact.csv · Id, FirstName, LastName, Email, MobilePhone | Task.csv · Id, WhoId, Subject, Description, CreatedDate |
-| Pipedrive | People.csv · Person - ID, Person - Name, Person - Email - Work | Activities.csv · Activity - ID, Activity - Contact person ID, Activity - Subject, Activity - Add time |
+| Salesforce | Contact.csv · Id, FirstName, LastName, Email, MobilePhone | Task.csv · Id, WhoId, Subject, Description, CreatedDate. Note.csv · Id, ParentId, Title, Body, CreatedDate |
+| Pipedrive | People.csv · Person - ID, Person - Name, Person - Email - Work | Activities.csv · Activity - ID, Activity - Contact person ID, Activity - Subject, Activity - Add time. Notes.csv · Note - ID, Note - Person ID, Note - Content |
+| Zoho CRM | Contacts.csv · Record Id, First Name, Last Name, Account Name | Notes.csv · Record Id, Parent Id, Note Title, Note Content, Created Time |
+| OnePageCRM | onepagecrm_contacts.csv · Contact ID, First Name, Last Name, Organization | Same file · Notes, Call notes, Meeting notes |
+| Capsule CRM | Contacts.csv · Contact ID, First Name, Last Name, Organization | Same file · History |
+| Jobber | Clients.csv · J-ID, First Name, Last Name, Email, Main Phone, Property Street 1 | Visits.csv · Job #, Date, Visit title, Visit completed, Client email, Client phone, Time tracked |
+
+OnePageCRM and Capsule can put several events in one cell. Each recognized history column
+becomes one undated entry per contact. Line breaks are preserved. A later export with changed
+text will flag a difference and keep your previous entry. If several phone or email columns map
+to one field, check their order under **View field mapping**. The first filled value wins.
+
+For Salesforce and Pipedrive, notes can accompany tasks or activities or be the only history file.
+Customer Desk keeps each note's original ID and gives it a separate reference starting with
+`note:` to avoid mixing it up with a task or activity that has the same number.
 
 Use English headings, text IDs and UTF-8 CSV or TSV, the first sheet of an XLSX workbook, or a
-JSON array of flat records. Use the names above inside a ZIP or select the two files separately.
+JSON array of flat records. Select the lists separately or put a ZIP containing all lists in the
+first box. For separate ZIPs choose each in its own box. Inside ZIPs, use the filenames above.
+Numbered parts like `Contacts_001.csv` and `Contacts_002.csv` need consecutive numbers from 1
+and identical columns in the same order. Only combine files from the same account.
 Remove unrelated files from the ZIP first. Use explicit time offsets. Only select **Times without
 an offset are UTC** if the source saved those times in UTC. Check any dates flagged in the comparison.
+
+### Jobber clients and visits
+
+1. In [Jobber](https://help.getjobber.com/en/articles/export-client-information/), choose
+   **Clients → More Actions → Export Clients → CSV**. Keep [J-ID](https://help.getjobber.com/en/articles/quote-and-invoice-import-columns/).
+   A value like `101_301` means client 101 and property 301. Each property becomes a service
+   location on that client. Conflicting details for one client stop the comparison.
+2. For visit history, export all columns of the [visits report](https://help.getjobber.com/en/articles/visits-report/).
+   Choose both files in Customer Desk. Only completed visits become recorded history. Time tracked
+   becomes minutes. Scheduled hours and dates without a time stay in the notes. Customer Desk
+   leaves assignments, unfinished work, invoices and calendar appointments alone.
+3. If the visits file has **Jobber Client ID** and **Visit ID**, the first comparison uses those
+   IDs. Otherwise review the excluded rows. **Compare with additional matching** is optional.
+   A missing client ID needs an email and phone pair that identifies exactly one client in
+   the supplied list. A missing visit ID needs a unique job number and date pair. Include all
+   clients when checking for shared details. Customer names alone never create links.
+4. Check **Review matched IDs** and download the loss report for the full list. A changed date
+   or date format can create another entry for the same visit. Use **Compare with original IDs only**
+   if unsure. Neither comparison writes records. Choose **Approve import** only after checking.
 
 ### Review and finish
 
@@ -53,7 +102,8 @@ an offset are UTC** if the source saved those times in UTC. Check any dates flag
    After a pause or restart, sign in as the same manager, choose **Resume and compare** and review again.
 5. Choose **Save and close** when finished. You can start another import and keep the report.
 
-Each list can contain up to 50,000 rows and 500 columns. Uploads are limited to 20 MB combined,
+Each list can contain up to 50,000 rows and 500 columns across all parts. The combined history
+can contain up to 50,000 entries. Uploads are limited to 20 MB combined,
 with up to 250 entries per archive and 50 MB expanded. Connected reads stop at 50 MB or 2,000 pages.
 Workshop reads up to 1,000 records at a time from Recued. It holds the full register in memory on
 the Workshop computer. Ordinary office searches send one page to your phone. Tools such as
