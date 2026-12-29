@@ -453,12 +453,45 @@ review it directly. Undo does not recall anything already sent.
 
 ## Make it yours
 
-Use **Name, colour and logo** to change the top of every page. For a different workflow, open **Words, stages and lists**.
-Describe your changes, copy the instructions into an AI chat and paste its answer back. Workshop creates a private draft.
-Preview the screens with sample data before publishing. You can restore the previous version.
+Use **Name, colour and logo** to change the top of every page.
 
-[The layout guide](LAYOUT.md) explains how to make changes by hand. If the new layout needs more permissions,
-setup lists them for your approval.
+### Business settings
+
+After installation, open **Setup assistant → Business settings**. Choose just the changes you need.
+You can do this without an AI account or writing code.
+
+1. In **Names**, rename staff screens and choose the everyday words your app offers. Some words also appear on customer pages.
+2. In **Forms**, pick a staff form. Change a label or tick **Require this field** to ask for an extra detail.
+   Check the sample alongside the form.
+3. In **Workflow**, choose where staff start or ask them to confirm before submitting a form.
+   Staff still need access to that screen. Direct links and saved places take priority.
+   Renaming a stage keeps the same steps and actions.
+4. Choose **Review changes** to compare the old and new settings. Select **Save draft** to keep your work in Recued.
+   You can close setup now and return to **Business settings** later.
+5. To try the saved screens with sample data, select **Preview saved screens** in a browser paired with the staff app.
+   Choose **Publish changes** and confirm when you're ready. Connected screens update within a minute.
+
+| App | One change to try |
+| --- | --- |
+| Auto Repair | Ask for a phone number when receiving a car. |
+| Queue Desk | Rename “What they need” to “Reason for visit” and make it required. |
+| Event Photos | Ask staff for an email at check-in. Guest self-registration and consent checks stay the same. |
+| Customer Desk | Start the office on **Contacts** and field staff on **My jobs**. |
+
+Extra checks apply to new entries on those staff forms. Existing records, imports, permissions and automations stay the same.
+In Customer Desk, managers can also open **Business terms** and **Custom fields** in the paired staff app.
+Changes made there save separately.
+
+**Discard draft** leaves the published settings alone. **Use app defaults** resets the whole section you're editing.
+Review and publish that change like any other. To restore a previous published layout, open
+**Words, stages and lists** and choose **Bring back the one before** when available.
+
+### Advanced changes
+
+Use **Words, stages and lists** for a complete custom layout or a draft made outside Business settings.
+Finish or discard that draft before starting another. [The layout guide](LAYOUT.md) explains how to make changes by hand.
+You can also describe your changes, copy the instructions into an AI chat and paste its answer back.
+If the new layout needs more permissions, setup lists them for your approval.
 
 Optional features have their own settings. For email, choose a mailbox already set up in Recued.
 For invoices in QuickBooks or Xero, connect the relevant service in Recued first.

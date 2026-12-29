@@ -27,6 +27,11 @@ const kinds = { Contacts: 'contact', Activity: 'log', 'Follow-ups': 'reminder', 
 const formats = (tab) => tab === 'Calendar' ? ['Week', 'Day', 'Month'] :
   ['Sales', 'Jobs', 'My jobs'].includes(tab) ? ['List', 'Board', 'Table'] :
     ['Activity', 'Contacts', 'Follow-ups'].includes(tab) ? ['List', 'Table'] : [];
+const pageFor = (next, back = false) => {
+  const filters = ['Dispatch', 'Map', 'Follow-ups'].includes(next.tab) ? { state: 'active' } : { reverse: next.tab === 'Activity' };
+  const fmt = ['Sales', 'Jobs'].includes(next.tab) ? 'Board' : formats(next.tab)[0];
+  return { ...next, offset: back ? next.offset : undefined, format: formats(next.tab).includes(next.format) ? next.format : fmt, filters: { ...next.filters ?? filters } };
+};
 const menu = (d) => sheet('More', (close) => {
   const action = (title, run, options) => button(title, () => { close(); run(); }, options);
   return h('div', {}, h('div', { class: 'rg-grid' }, d.tabs.map((tab) => action(terms(d.db, tab), () => d.go({ tab }), { kind: tab === d.page.tab ? 'main' : 'plain' }))),
@@ -153,7 +158,10 @@ export function register(ctx) {
   d.import = entry => d.full(desk => importRows(desk, entry));
   if (!field && !ctx.preview && screen.settings && ctx.can(screen.settings) && app.me.layouts.some(l => l.id === ctx.layoutId && l.migrations))
     d.importFile = () => migrate(d);
+  const shortcut = app.at?.screen === screen.id && app.at.customize;
+  if (shortcut) delete app.at.customize;
   if (d.importFile && app.at?.screen === screen.id && app.at.query.get('bring') === '1') d.page.tab = 'Contacts';
+  else if (tabs.includes(screen.guidance?.tab)) d.page = pageFor({ tab: screen.guidance.tab });
   d.write = async (key, args, what) => {
     if (!ctx.can(screen[key])) { note('This action needs another staff role.', 'danger'); return false; }
     if (phone?.on && ['progress', 'notes'].includes(key)) return phone.save(key, args, d.db.who);
@@ -191,9 +199,7 @@ export function register(ctx) {
     phone?.remember(next.id);
     if (!back && next.id) previous.push(d.page);
     else if (!back) previous.length = 0;
-    const filters = ['Dispatch', 'Map', 'Follow-ups'].includes(next.tab) ? { state: 'active' } : { reverse: next.tab === 'Activity' };
-    const fmt = ['Sales', 'Jobs'].includes(next.tab) ? 'Board' : formats(next.tab)[0];
-    d.page = { ...next, offset: back ? next.offset : undefined, format: formats(next.tab).includes(next.format) ? next.format : fmt, filters: { ...next.filters ?? filters } };
+    d.page = pageFor(next, back);
     d.opened = null;
     if (d.db?.window) {
       version++;
@@ -334,6 +340,12 @@ export function register(ctx) {
     if (phone) window.addEventListener('online', visible);
     timer = setInterval(() => { if (!reading) visible(); }, 45_000);
     await load();
+    // These links are only shortcuts into the manager's existing tools.
+    // Pairing, live register access and the settings grant are still needed.
+    if (shortcut && !stopped && d.db && !d.stale && !field && screen.settings && ctx.can(screen.settings) && app.at?.screen === screen.id) {
+      if (shortcut === 'fields') settings(d);
+      if (shortcut === 'terms') vocabulary(d);
+    }
   };
   void start();
   return { el, refresh: d.refresh, leave: () => {

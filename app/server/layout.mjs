@@ -3,6 +3,7 @@
 import { lookProblems } from '../page/look.js';
 import { ofThing, stagesOf, staysWith } from '../page/screens.js';
 import { WORDS } from '../page/words.js';
+import { validGuidance } from './guidance.mjs';
 
 /** Each block: the recipes it cannot do without, the ones it can use, what else it has to say and what it may. */
 export const BLOCKS = {
@@ -29,7 +30,7 @@ const OF_CUSTOMERS = ['service', 'offer', 'book', 'signup', 'gallery'];
 /** What each part of a layout can say. Anything else is a slip, which a draft is told about. */
 const CAN_SAY = {
   layout: ['layout', 'name', 'words', 'look', 'fields', 'stages', 'pictures', 'screens', 'checklists'], look: ['accent', 'colors', 'corners', 'font', 'spacing', 'logo'], stage: ['id', 'name', 'after', 'hide', 'by_hand', 'tells'],
-  field: ['label', 'long', 'capitals', 'money', 'keyboard', 'help', 'options', 'choices', 'times', 'of', 'over'], pictures: ['runs', 'changes', 'papers', 'keep_video_days', 'keep_photo_days'], screen: ['id', 'name', 'block', 'on', 'hide', 'opens'],
+  field: ['label', 'long', 'capitals', 'money', 'keyboard', 'help', 'options', 'choices', 'times', 'of', 'over'], pictures: ['runs', 'changes', 'papers', 'keep_video_days', 'keep_photo_days'], screen: ['id', 'name', 'block', 'on', 'hide', 'opens', 'guidance'],
   card: ['title', 'lines', 'alert', 'due', 'since'], group: ['name', 'fields', 'needs_one'], button: ['name', 'opens', 'about', 'runs', 'stage', 'stages', 'until', 'once', 'closed', 'main', 'fields', 'confirm', 'quiet', 'sets'], then: ['name', 'runs', 'stage', 'stages'], answers: ['runs', 'sets', 'name', 'title'],
   mark: ['value', 'name', 'tone'], kind: ['value', 'name', 'fields'], step: ['do', 'name', 'states', 'kinds'], points: ['group', 'points', 'point'], changes: ['rename', 'hide', 'add'],
 };
@@ -197,8 +198,10 @@ export const layoutProblems = (raw, { pack = null, recipes = null, strict = fals
     else if (!ofThing(screen)) wrong.push(`${where} opens "${screen.name}", which does not show one thing. It has to be a page, a checklist, lines, a message, or a form that says what it reads the thing "from".`);
   };
   if (screenIds.size < layout.screens.length) wrong.push('Two screens have the same id, or one has none.');
+  if (layout.screens.filter(s => s.guidance?.first).length > 1) wrong.push('Choose just one starting screen.');
   for (const screen of layout.screens) {
     const where = `The screen "${screen.name ?? screen.id}"`, block = BLOCKS[screen.block];
+    if (!validGuidance(screen, layout)) wrong.push(`${where} has invalid staff form or workflow settings.`);
     if (typeof screen.name !== 'string' || screen.name.trim() === '') wrong.push(`The screen "${screen.id}" has no name.`);
     if (block === undefined) { wrong.push(`${where} uses the block "${screen.block}", which the app does not have. It has: ${Object.keys(BLOCKS).join(', ')}.`); continue; }
     for (const name of [...block.needs, ...block.says]) if (screen[name] === undefined) wrong.push(`${where} is a ${screen.block} and has to say "${name}".`);

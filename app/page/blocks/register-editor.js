@@ -32,6 +32,7 @@ export async function newRecord(d, person) {
 }
 export function edit(d, kind, { row, person = row?.person, from, draft, siteId, equipmentId } = {}) {
   const { db } = d, contact = kind === 'contact', old = draft?.value ?? row ?? {}, data = old.data ?? {};
+  const guidance = contact && d.ctx.screen.guidance;
   const title = row ? 'Edit ' + labels[kind].toLowerCase() : how(kind);
   const id = row?.id ?? draft?.id ?? newTap(), tap = draft?.tap ?? newTap();
   const revision = draft?.revision ?? row?._record.revision;
@@ -54,7 +55,12 @@ export function edit(d, kind, { row, person = row?.person, from, draft, siteId, 
       const control = type === 'long' ? h('textarea', { rows: 3, value, ...props }) :
         Array.isArray(type) ? choose(type, value, props) : text(value, type, props);
       (extra ? extras : controls)[k] = control;
-      return field(name, control);
+      const box = field(guidance?.labels?.[k] ?? name, control);
+      if (!row && guidance?.required?.includes(k)) {
+        control.required = true;
+        box.append(h('small', { class: 'help' }, 'Required'));
+      }
+      return box;
     };
     const dateTime = (key, label, fallback = '', required = false) => {
       controls[key] = text(local(old[key] ?? (row || draft ? '' : fallback)), 'datetime-local', { required });
@@ -197,6 +203,13 @@ export function edit(d, kind, { row, person = row?.person, from, draft, siteId, 
         if (!valid(Object.values({ ...controls, ...extras, ...values }))) return;
         const value = collectSafely(); if (!value) return;
         if (!(value.name || value.subject)) return note('Enter a name or summary.', 'danger');
+        if (!row && guidance) {
+          for (const key of guidance.required ?? []) {
+            const control = controls[key] ?? extras[key];
+            if (!control.value.trim()) { control.focus(); return note('Please fill in ' + control.getAttribute('aria-label') + '.', 'danger'); }
+          }
+          if (guidance.confirm && !confirm('Are the details correct? Save this new contact?')) return;
+        }
         if (value.state === 'Scheduled' && !value.when_at) return note('Choose a time for scheduled work.', 'danger');
         if (value.data.action && !value.bell) return note('Choose when to follow up on the next action.', 'danger');
         let series;

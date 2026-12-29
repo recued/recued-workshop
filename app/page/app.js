@@ -142,7 +142,10 @@ app.back = () => {
 const size = () => (app.me.as === 'wall' ? 'wall' : wide.matches ? 'desk' : 'phone');
 const layoutNow = () => app.me.layouts.find((one) => one.id === app.at.layout) ?? app.me.layouts[0];
 const onSize = (screen) => screen.on.includes(size());
-const tabs = (one) => (one?.layout.screens ?? []).filter((screen) => Object.hasOwn(BLOCKS, screen.block) && !ofThing(screen) && onSize(screen));
+// Prioritise only tabs already available to this role and device. An
+// explicit link or a saved place still opens exactly where it points.
+const tabs = (one) => (one?.layout.screens ?? []).filter((screen) => Object.hasOwn(BLOCKS, screen.block) && !ofThing(screen) && onSize(screen))
+  .sort((a, b) => Number(!!b.guidance?.first) - Number(!!a.guidance?.first));
 
 /** Where the person is, down to the point of a list. It lies beside what waits to be sent, because a browser that is closed from
  *  one moment to the next has written that down, and its quicker storage not yet. */
@@ -278,7 +281,14 @@ const route = () => {
   app.at = parse();
   if (app.at.layout === 'draft') { dress(); leaveAll([]); app.screens = []; void draft(app, root, app.at.screen, BLOCKS); return; }
   const known = app.me.layouts.some((one) => one.id === app.at.layout);
-  if (known) app.place(location.hash);
+  // A setup shortcut belongs to this visit alone. Keep the previous
+  // working location in other tabs, and don't reopen a sheet on reload.
+  if (known && app.at.query.has('customize')) {
+    const { layout, screen, id, query } = app.at;
+    app.at.customize = query.get('customize');
+    query.delete('customize');
+    history.replaceState(null, '', hashOf(layout, screen ?? '', id, query.size ? query : null));
+  } else if (known) app.place(location.hash);
   dress(); draw();
 };
 /** The phone's Back button, or a swipe, closes what lies on top, as people expect, and leaves them where they are. */

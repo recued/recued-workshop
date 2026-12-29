@@ -33,6 +33,7 @@ export const readKits = async (root = ROOT) => {
     const extras = (kit.extras ?? []).map((extra) => ({ ...extra, ...broughtBy(extra), recipes: [extra.recipe, ...(extra.with ?? [])] }));
     kits.push({
       id, pathWord: kit.pathWord ?? 'shop', name: kit.name, for: kit.for, publisher: pack.publisher, layout: own.id.slice(0, -'-layout'.length), nameOf,
+      variablesOf: recipe => pack.recipes.get(recipe)?.variables,
       ...(kit.intro ? { intro: kit.intro, staffTools: kit.staffTools, start: kit.start } : {}),
       ...(kit.training && { training: kit.training }),
       ...(kit.transfer && { transfer: kit.transfer }),

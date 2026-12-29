@@ -123,9 +123,15 @@ export const album = (ctx) => {
     return h('div', {}, field(words.title, title), primary('Start', () => title.reportValidity() && title.value.trim() && save(screen.creates, { title: title.value.trim() }, close, words.create), 'plus'));
   });
   const register = () => sheet('Add a person', (close) => {
-    const name = input({ required: true, maxlength: 100, autofocus: true }), email = input({ type: 'email', maxlength: 254 }), consent = input({ type: 'checkbox', required: true });
-    return h('div', {}, field('Name', name), field('Email (optional)', email), help(words.consent), check(consent, 'They agreed to this.'),
-      primary('Check in', () => [name, email, consent].every((f) => f.reportValidity()) && name.value.trim() && save(screen.registers, { name: name.value.trim(), email: email.value.trim(), consent: true }, close, 'Check in'), 'check'));
+    const { labels, required, confirm: review } = screen.guidance ?? {};
+    const name = input({ required: true, maxlength: 100, autofocus: true }), email = input({ type: 'email', maxlength: 254, required: required?.includes('email') });
+    const consent = input({ type: 'checkbox', required: true });
+    return h('div', {}, field(labels?.name ?? 'Name', name), field((labels?.email ?? 'Email') + (email.required ? ' (required)' : ' (optional)'), email),
+      help(words.consent), check(consent, 'They agreed to this.'), primary('Check in', () => {
+        if (![name, email, consent].every(f => f.reportValidity()) || !name.value.trim()) return;
+        if (review && !confirm('Are the details correct? Check this person in?')) return;
+        return save(screen.registers, { name: name.value.trim(), email: email.value.trim(), consent: true }, close, 'Check in');
+      }, 'check'));
   });
   const invite = async () => {
     const got = await request('invite'); if (!got) return;

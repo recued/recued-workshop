@@ -11,7 +11,13 @@ const label = (page, name) => page.getByLabel(name, { exact: true });
 
 it('an office call becomes an assigned job, with live notes, evidence and a handoff on a phone', { timeout: 200_000 }, async () => {
   const people = { Dana: kit.jobs[0].recipes, Alex: kit.jobs[2].recipes, Board: kit.keys.screens };
-  const shop = await startShop({ packs: ['shop-app', kit.pack.slug], people }, { industry: kit.id });
+  const changes = JSON.stringify({ screens: [
+    { id: 'office', guidance: { tab: 'Contacts', labels: { mobile: 'Callback number' }, required: ['mobile'] } },
+    { id: 'field', guidance: { tab: 'My jobs' } },
+  ] });
+  const runs = [['change-shop-layout', { layout: kit.layout, action: 'Save a draft', changes }],
+    ['change-shop-layout', { layout: kit.layout, action: 'Publish the draft' }]];
+  const shop = await startShop({ packs: ['shop-app', kit.pack.slug], people, runs }, { industry: kit.id });
   const desk = makeDevice({ size: 'desk' }), phone = makeDevice({ engine: 'webkit' });
   try {
     const { floor } = shop;
@@ -20,10 +26,21 @@ it('an office call becomes an assigned job, with live notes, evidence and a hand
     shop.config.startPlan = { preset: 'service' };
     const page = await signIn(desk, shop.staff, floor.people.Dana.key, { name: 'Dana' });
     const worker = await signIn(phone, shop.staff, floor.people.Alex.key, { name: 'Alex' });
-    await click(worker, 'My jobs');
+    await worker.getByRole('heading', { name: 'My jobs', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Contacts', exact: true }).waitFor();
+    for (const [key, title] of [['terms', 'Business terms'], ['fields', 'Custom fields']]) {
+      const tab = await desk.context.newPage();
+      try {
+        await tab.goto(shop.staff + '/#/' + kit.layout + '/office?customize=' + key);
+        await tab.getByRole('dialog', { name: title }).waitFor({ timeout: 10_000 });
+        assert.equal(tab.url().includes('customize='), false);
+      } finally { await tab.close(); }
+    }
     await click(page, 'Add contact');
     await label(page, 'Display name').fill('Robin Tang');
-    await label(page, 'Mobile').fill('555 0123');
+    await click(page, 'Save contact');
+    assert.equal(await label(page, 'Callback number').evaluate(el => el.validity.valueMissing), true);
+    await label(page, 'Callback number').fill('555 0123');
     await label(page, 'Address').fill('23 Hill Road');
     await page.getByText('Map coordinates', { exact: true }).click();
     await label(page, 'Latitude').fill('45.4');
@@ -131,6 +148,7 @@ it('an office call becomes an assigned job, with live notes, evidence and a hand
     await page.reload();
     await click(page, 'Resume draft');
     assert.equal(await label(page, 'Display name').inputValue(), 'Kim Jones');
+    await label(page, 'Callback number').fill('555 0183');
     await click(page, 'Save contact');
     await page.getByText('Kim Jones', { exact: true }).waitFor();
     await page.locator('button', { hasText: 'Resume draft' }).waitFor({ state: 'detached' });

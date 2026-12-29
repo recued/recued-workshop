@@ -719,6 +719,29 @@ input[type="color"] { width: 5rem; height: 2.75rem; padding: .2rem; border: 1px 
 .file-guide h3 { font-size: 1.12rem; }
 .file-guide strong { color: var(--accent-text); font-size: .89rem; }
 .file-guide .button { justify-self: start; white-space: normal; }
+.biz, .biz-stack, .biz-body, .biz-preview, .biz-sample, .biz-diff { display: grid; min-width: 0; gap: .85rem; overflow-wrap: anywhere; }
+.biz h3, .biz p { margin: 0; }
+.biz h3 { font-size: 1.08rem; }
+.biz-nav { justify-content: space-between; }
+.biz-count, .biz-sample small { color: var(--accent-text); font-size: .9rem; }
+.biz-columns { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr) minmax(13rem, 30%); align-items: start; }
+.biz-stack section + section { border-top: 1px solid var(--color-border-secondary); padding-top: .9rem; }
+.biz-fields { display: grid; gap: .8rem 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+.biz-preview { background: var(--color-background-secondary); border: 1px solid var(--color-border-secondary); border-radius: var(--border-radius-lg); padding: 1rem; align-content: start; }
+.biz-sample { background: var(--color-background-primary); padding: .6rem; gap: .2rem; border-radius: var(--border-radius-md); }
+.biz-check { display: flex; align-items: center; gap: .45rem; min-height: 2.7rem; cursor: pointer; }
+.biz-check input { width: 1.15rem; height: 1.15rem; flex: none; accent-color: var(--accent); }
+.biz-diff { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; border-top: 1px solid var(--color-border-secondary); padding-top: .6rem; }
+.biz-diff > strong { color: var(--accent-text); }
+.biz-actions { justify-content: end; border-top: 1px solid var(--color-border-secondary); padding-top: .8rem; }
+.biz-status:empty { display: none; }
+.biz-sr { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+@media (max-width: 42rem) {
+  .biz-columns { grid-template-columns: minmax(0, 1fr); }
+  .biz-diff { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: .5rem; }
+  .biz-diff > div { grid-column: 1 / -1; }
+  .biz-nav nav { display: grid; width: 100%; grid-template-columns: 1fr 1fr; }
+}
 .sheet-rows [hidden] { display: none; }
 .sheet-rows { max-height: 38vh; overflow-y: auto; }
 .sheet-rows .button { white-space: normal; text-align: start; justify-content: start; }

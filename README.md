@@ -54,6 +54,9 @@ Workshop sets up the screens and staff roles for you. Recued keeps the records a
 Need a break? Choose **Save and finish later**. [Resume setup](app/SETUP.md#resume-setup) on the same computer within 30 days.
 After installation, reopen Workshop anytime to [change your choices or check readiness](app/SETUP.md#setup-assistant).
 
+Want to use your team’s own words? Open **Setup assistant → [Business settings](app/SETUP.md#business-settings)**.
+Rename a screen, make a phone number required or choose where staff start. Review a draft before anyone sees the changes.
+
 Setting up another location? In **Setup assistant → Setup templates**, choose **Create from saved setup**.
 You can share preferences, colours and a short task list. Each location sets up its own staff access.
 

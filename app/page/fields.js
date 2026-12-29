@@ -40,7 +40,8 @@ export const makeFields = ({ say, fmt, layout, screen, tool, look, cards = false
   const readings = new Map(), lookAt = (recipe) => { if (!readings.has(recipe)) readings.set(recipe, look(recipe)); return readings.get(recipe); };
   const ownOf = (name) => (layout.fields?.[name] !== null && typeof layout.fields?.[name] === 'object' ? layout.fields[name] : {});
   const parts = names.filter((name) => canShow(tool.fields[name])).map((name) => {
-    const field = tool.fields[name], own = ownOf(name), label = labelOf(layout, name, field), id = `field-${name}`, first = values[name] ?? field.default ?? '';
+    const guidance = screen?.block === 'form' && screen.guidance;
+    const field = tool.fields[name], own = ownOf(name), label = guidance?.labels?.[name] ?? labelOf(layout, name, field), id = `field-${name}`, first = values[name] ?? field.default ?? '';
     const changed = () => { input.removeAttribute('aria-invalid'); follow(); onchange(name); }, full = fullAt(say, own.most), typing = (event) => { changed(); full(event); };
     const options = name === 'stage' ? stagesOf(layout, screen).filter((stage) => stage.by_hand !== false).map((stage) => [stage.id, stage.name]) : field.enum?.map((value) => [value, own.options?.[value] ?? String(value)]);
     let input, read, typed = () => input.value, set = (value) => { input.value = value; }, focus = () => input.focus(), show, group = false;
@@ -72,7 +73,9 @@ export const makeFields = ({ say, fmt, layout, screen, tool, look, cards = false
     }
     const help = helpOf(own, field), under = !group && own.help !== null && help && h('p', { class: 'help' }, help);
     const el = field.type === 'boolean' ? h('label', { class: 'field check', for: id }, input, h('span', {}, label)) : group ? h('div', { class: 'field', role: 'group', 'aria-label': label }, h('span', { class: 'label' }, label), input) : h('div', { class: 'field' }, h('label', { for: id }, label), input, under);
-    return { name, label, own, el, input, read, typed, set, show, focus, first, start: typed(), required: tool.required.includes(name) || own.times !== undefined };
+    const extra = guidance?.required?.includes(name);
+    if (extra) { input.setAttribute('aria-required', 'true'); el.append(h('small', { class: 'help' }, 'Required')); }
+    return { name, label, own, el, input, read, typed, set, show, focus, first, start: typed(), required: tool.required.includes(name) || own.times !== undefined || extra };
   });
   const partOf = (name) => parts.find((part) => part.name === name), recipeOf = (part) => part.own.times ?? part.own.choices;
   /** Free times go by what the time is for, and by whether a full one is meant. */

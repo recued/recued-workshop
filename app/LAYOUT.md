@@ -1,5 +1,8 @@
 # The layout
 
+For everyday changes, start with [Business settings](SETUP.md#business-settings) in the setup assistant.
+Use this guide to edit the layout by hand or supply a complete replacement.
+
 A layout tells the shop app what an industry looks like: its words, its colours, the stages work goes through, the screens, and
 the points of a checklist. It is one JSON object. It holds no code, and the app has no word of any industry in it.
 
@@ -51,6 +54,32 @@ Every part can be left out. The changes are one object and replace the earlier c
 - **`screens`**: by `id`. What you give replaces that part of the screen, so give a list as a whole.
 - **`pictures`**: `keep_video_days` (90 if not said) and `keep_photo_days` (0, which means for good). They count from the day
   the thing leaves the board. `papers` gives those of the pack another heading, by the names the pack has for them. They are kept for good.
+
+### Staff forms and starting screens
+
+Business settings saves extra choices in a screen’s `guidance` object. This Queue Desk example gives staff a clearer
+prompt and asks them to check their entry before issuing a ticket.
+
+```json
+{
+  "screens": [
+    {
+      "id": "give",
+      "guidance": {
+        "labels": { "need": "Reason for visit" },
+        "required": ["need"],
+        "confirm": true
+      }
+    }
+  ]
+}
+```
+
+Use only the fields offered for that form. Omit a choice to use the usual behaviour. Extra checks apply at staff
+entry time and leave the recipe, saved field names and original requirements intact. Keep labels within 60 characters
+and leave out braces. One eligible staff screen can have `"first": true`. In Customer Desk, use `"tab": "Contacts"`
+on the office screen or `"tab": "My jobs"` on the field screen to set different starting tabs.
+The app still checks the person's access and device.
 
 ## The parts
 

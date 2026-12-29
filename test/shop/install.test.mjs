@@ -264,8 +264,40 @@ it('another industry goes on the same Recued, with its first line and counter, a
     assert.ok(!checked.records.some((row) => row.name === 'Counter 3'));
     // A name in letters that an id cannot have.
     const lines = await fold('Add a line', on); await on.fill('#ask-0-name', '取件'); await on.fill('#ask-0-code', 'B'); await lines.locator('text=Save').click(); await says(on, 'Saved');
-    const give = await scan(hers, await codeNow(on)); await give.fill('#your-name', 'Cruz'); await give.click('text=Start'); await give.waitForSelector('.pane'); await give.locator('.tabs a', { hasText: 'Give a number' }).click(); await give.waitForFunction(() => document.querySelector('.form-pane #field-queue')?.options.length > 2);
-    assert.deepEqual((await give.locator('#field-queue option').allTextContents()).filter(Boolean).slice(-2).sort(), ['General', '取件']); await give.selectOption('#field-queue', { label: '取件' }); await give.click('.form-end button'); await give.locator('.thing-title', { hasText: 'B-1' }).waitFor(); assert.deepEqual(await floor.asks(), []);
+    // The owner sets up a guard on the actual form. Verify with a newly
+    // paired member and check the resulting number after cancelling once.
+    await on.getByRole('button', { name: 'Business settings', exact: true }).click();
+    const settings = on.getByRole('dialog', { name: 'Business settings' });
+    const press = name => settings.getByRole('button', { name, exact: true }).click();
+    await settings.getByLabel('Give a number', { exact: true }).fill('Check in');
+    await press('Forms');
+    await settings.getByLabel('What they need', { exact: true }).fill('Reason for visit');
+    await settings.getByRole('checkbox', { name: /Require What they need/ }).check();
+    await press('Workflow');
+    await settings.getByLabel('Start staff on').selectOption('line');
+    await settings.getByRole('checkbox', { name: 'Check in' }).check();
+    await press('Review changes');
+    await press('Save draft');
+    await settings.getByText(/Draft saved in Recued/).waitFor();
+    on.once('dialog', dialog => dialog.accept());
+    await press('Publish changes');
+    await settings.waitFor({ state: 'detached' });
+    const give = await scan(hers, await codeNow(on)); await give.fill('#your-name', 'Cruz'); await give.click('text=Start'); await give.waitForSelector('.pane');
+    await give.locator('.tabs a[aria-current]', { hasText: 'Who is in line' }).waitFor();
+    await give.locator('.tabs a', { hasText: 'Check in' }).click();
+    await give.waitForFunction(() => document.querySelector('.form-pane #field-queue')?.options.length > 2);
+    assert.deepEqual((await give.locator('#field-queue option').allTextContents()).filter(Boolean).slice(-2).sort(), ['General', '取件']);
+    await give.selectOption('#field-queue', { label: '取件' });
+    await give.click('.form-end button');
+    const reason = give.getByLabel('Reason for visit');
+    assert.equal(await reason.getAttribute('aria-invalid'), 'true');
+    await reason.fill('Collect a parcel');
+    give.once('dialog', dialog => dialog.dismiss());
+    await give.click('.form-end button');
+    assert.equal(await reason.inputValue(), 'Collect a parcel');
+    give.once('dialog', dialog => dialog.accept());
+    await give.click('.form-end button');
+    await give.locator('.thing-title', { hasText: 'B-1' }).waitFor(); assert.deepEqual(await floor.asks(), []);
     await give.locator('.tabs a', { hasText: 'Who is in line' }).click();
     await give.locator('.board-metrics button', { hasText: 'Longest wait' }).click();
     await give.locator('.card', { hasText: 'B-1' }).waitFor();

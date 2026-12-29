@@ -12,16 +12,36 @@ const button = (page, name) => page.getByRole('button', { name, exact: true });
 const picture = async (background) => ({ name: 'sample.jpg', mimeType: 'image/jpeg', buffer: await sharp({ create: { width: 740, height: 490, channels: 3, background } }).jpeg().toBuffer() });
 
 it('accepts an opt-in on a phone, reviews a shot and emails just its personal gallery', { timeout: 240_000 }, async () => {
-  const shop = await startShop({ packs: ['shop-app', 'event-photos'], people: staff, mailbox: 'local', runs: [['event-photo-mailbox', { mailbox: 'local' }]] });
+  const changes = JSON.stringify({ fields: { create: 'New session' }, screens: [
+    { id: 'people', guidance: { labels: { name: 'Participant' }, required: ['email'], confirm: true } },
+  ] });
+  const runs = [['event-photo-mailbox', { mailbox: 'local' }],
+    ['change-shop-layout', { layout: kit.layout, action: 'Save a draft', changes }],
+    ['change-shop-layout', { layout: kit.layout, action: 'Publish the draft' }]];
+  const shop = await startShop({ packs: ['shop-app', 'event-photos'], people: staff, mailbox: 'local', runs });
   const desk = makeDevice({ size: 'desk' }), phone = makeDevice({ engine: 'webkit' }), camera = makeDevice();
   try {
     const { floor } = shop;
     await floor.owner('contract.grant.write', { contract_id: floor.people.Lee.contract_id, entry_key: 'data.mail', granted: true });
     for (const who of Object.keys(staff)) await floor.allowAhead(who);
     const page = await signIn(desk, shop.staff, floor.people.Lee.key, { name: 'Lee' });
-    await button(page, 'New event').click();
+    await button(page, 'New session').click();
     await page.getByLabel('Event name').fill('Dinner by the lake');
     await button(page, 'Start').click();
+    await button(page, 'Add person').click();
+    await page.getByLabel('Participant').fill('Sam');
+    const email = page.getByLabel('Email (required)');
+    await button(page, 'Check in').click();
+    assert.equal(await email.evaluate(el => el.validity.valueMissing), true);
+    await email.fill('sam@example.org');
+    await button(page, 'Check in').click();
+    const consent = page.getByLabel('They agreed to this.');
+    assert.equal(await consent.evaluate(el => el.validity.valueMissing), true);
+    await consent.check();
+    page.once('dialog', d => d.dismiss());
+    await button(page, 'Check in').click();
+    assert.equal(await email.inputValue(), 'sam@example.org');
+    await page.keyboard.press('Escape');
     await button(page, 'Guest check-in').click();
     const invite = await page.locator('dialog a').getAttribute('href');
     await page.keyboard.press('Escape');

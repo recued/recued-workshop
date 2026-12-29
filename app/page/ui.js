@@ -70,12 +70,14 @@ export const note = (text, tone = 'plain') => {
 };
 
 /** A sheet over the page. `fill(close)` gives what is in it; the answer is what `close` was given, or nothing. */
-export const sheet = (title, fill, { wide = false } = {}) => new Promise((done) => {
+export const sheet = (title, fill, { wide = false, canDismiss = () => true } = {}) => new Promise((done) => {
   let answer;
   const close = (value) => { answer = value; el.close(); };
+  const dismiss = () => { if (canDismiss()) close(); };
   const el = h('dialog', { class: `sheet${wide ? ' wide' : ''}`, 'aria-label': title });
-  el.append(h('header', {}, h('h2', {}, title), h('button', { type: 'button', class: 'button icon-only', 'aria-label': document.body.dataset.close ?? 'Close', onclick: () => close() }, icon('close'))), h('div', { class: 'sheet-body' }, fill(close)));
-  el.addEventListener('click', (event) => { if (event.target === el) close(); });
+  el.append(h('header', {}, h('h2', {}, title), h('button', { type: 'button', class: 'button icon-only', 'aria-label': document.body.dataset.close ?? 'Close', onclick: dismiss }, icon('close'))), h('div', { class: 'sheet-body' }, fill(close)));
+  el.addEventListener('click', (event) => { if (event.target === el) dismiss(); });
+  el.addEventListener('cancel', (event) => { if (!canDismiss()) event.preventDefault(); });
   el.addEventListener('close', () => { el.remove(); done(answer); });
   document.body.append(el); el.showModal();
 });

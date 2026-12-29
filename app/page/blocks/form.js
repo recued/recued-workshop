@@ -52,6 +52,7 @@ const make = (ctx, thing = null, anew = undefined) => {
   const over = (id) => (screen.opens ? ctx.go(screen.opens, id) : app.back());
   const send = async (free) => {
     const { args, problem } = fields.read(screen.groups); if (problem) { note(problem, 'danger'); return; }
+    if (screen.guidance?.confirm && !confirm('Are the details correct? Continue with “' + (screen.button ?? screen.name) + '”?')) return;
     keep();
     const did = await ctx.tap({ recipe: screen.runs, args: { ...args, ...(thing ? { id: thing.id, seen: thing.revision } : {}), tap }, what: screen.name, form: { tap, key, typed: fields.changed() },
       // The owner may take hours, and there is nothing more to do here about this one.

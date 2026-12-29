@@ -10,6 +10,7 @@ import { OwnerError, whyOf } from './owner.mjs';
 import { appearanceOf } from './setup-progress.mjs';
 import { accentChoice } from '../page/look.js';
 import { makeSecrets } from './secrets.mjs';
+import { businessApi } from './business.mjs';
 
 const LOGOS = { 'image/svg+xml': 'svg', 'image/png': 'png', 'image/jpeg': 'jpg' };
 const NAMES = Object.values(LOGOS).map((type) => `logo.${type}`);
@@ -94,6 +95,7 @@ export const makeYours = ({ settings, kitNow, shop, format, folder, save, tailsc
   const addressOf = (typed, door) => { try { const { protocol, origin, pathname } = new URL(typed); return protocol === 'https:' ? origin + (door === 'customer' ? pathname.replace(/\/+$/, '') : '') : null; } catch { return null; } };
 
   const api = {
+    ...businessApi({ kitNow, rowOf, change, shop, problemsIn }),
     /** A form for one of the recipes the shop fills in: its fields as the recipe has them, with what is saved now. Where it is for several of a
      *  kind, first which there are, and then the form of one of them, or an empty one. */
     'GET /api/setup/ask': async ({ owner, url }) => {
