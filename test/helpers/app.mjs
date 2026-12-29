@@ -12,6 +12,7 @@ export const PACK = layoutOf('auto-repair');
 export const ANNA = 'key-of-anna-0123456789', BOARD = 'key-of-the-board-0123456789', PAGE = 'key-of-the-page-0123456789';
 const field = (type = 'string', more = {}) => ({ type, ...more });
 export const TOOLS = {
+  'save-check': { id: field(), check: field(), seen: field('number') },
   'set-up-shop-phone': { name: field() }, 'see-cars': {}, 'shop-layouts': {}, 'auto-repair-layout': {}, 'see-car': { id: field() }, 'save-line': { id: field(), what: field() }, 'move-car': { id: field(), stage: field(), seen: field('number') },
   'send-quotation': { id: field(), seen: field('number'), tap: field(), link: field(), pictures: field('array'), note: field() }, 'add-car-picture': { id: field(), picture: field(), file: field(), fingerprint: field(), kind: field(), of: field(), caption: field(), bytes: field('number'), seconds: field('number'), shown: field('boolean') },
   'see-my-visit': { link: field() }, 'answer-quotation': { link: field(), offer: field(), yes: field('boolean'), chosen: field('array'), total: field() }, 'ask-the-shop': { link: field(), question: field() },

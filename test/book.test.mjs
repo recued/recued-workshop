@@ -175,7 +175,13 @@ describe('what waits until the owner says yes', () => {
     recued.answers['book-online'] = async () => { await new Promise((done) => setTimeout(done, 60)); there = MINE; return { done: true }; }; there = undefined; const tap = 'another-tap-0123456789', booked = send(app, { tap }); await new Promise((done) => setTimeout(done, 20));
     assert.equal(there, undefined); const { body: { url } } = await app.ask(app.customer, '/book/sent', { method: 'POST', body: { tap } }); assert.ok(url); assert.equal(url, (await booked).body.url);
     // One that broke does not stand in the way of the next.
-    let times = 0; recued.answers['ask-the-shop'] = () => { times += 1; if (times === 1) throw new Error('broken'); return { done: true }; }; const ask = () => app.ask(app.customer, `${both[0].body.url}/ask`, { method: 'POST', body: { question: 'When?' } }); assert.deepEqual((await Promise.all([ask(), ask()])).map(({ status }) => status), [500, 200]);
+    let times = 0;
+    recued.answers['ask-the-shop'] = () => { times += 1; if (times === 1) throw new Error('broken'); return { done: true }; };
+    const ask = () => app.ask(app.customer, `${both[0].body.url}/ask`, { method: 'POST', body: { question: 'When?' } });
+    // Either simultaneous request can reach the server first.
+    const replies = await Promise.all([ask(), ask()]);
+    assert.equal(times, 2);
+    assert.deepEqual(replies.map(({ status }) => status).sort(), [200, 500]);
   });
   it('⛔ the owner says yes while a page is being read: it is booked then, and neither cancelled nor unknown', async () => {
     asks('book-online'); const { look } = await opened(); let other;

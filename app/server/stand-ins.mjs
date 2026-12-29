@@ -9,7 +9,8 @@ export const makeStandIns = ({ now = Date.now } = {}) => {
   const given = new Map();
   const live = (standIn) => { const one = given.get(standIn); if (one !== undefined && now() >= one.until) { given.delete(standIn); return undefined; } return one; };
   return {
-    give: (key) => { for (const standIn of given.keys()) live(standIn); const standIn = `${SIGN}${randomBytes(24).toString('base64url')}`; given.set(standIn, { key, until: now() + GOOD_FOR }); return standIn; },
+    give: (key, contract) => { for (const standIn of given.keys()) live(standIn); const standIn = `${SIGN}${randomBytes(24).toString('base64url')}`; given.set(standIn, { key, contract, until: now() + GOOD_FOR }); return standIn; },
+    contractOf: (standIn) => live(standIn)?.contract,
     isGood: (standIn) => live(standIn) !== undefined,
     end: (standIn) => { given.delete(standIn); },
     /** The key behind what a device shows. A key itself is one too; for a stand-in that is over there is none. */

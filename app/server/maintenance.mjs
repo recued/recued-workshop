@@ -184,10 +184,11 @@ export function maintenance(options) {
       const backups = await list();
       if (body.action === 'health') {
         const warnings = [];
+        const recentBackup = backups.length > 0 && at - Number(backups[0].slice(0, 13)) <= 7 * 86400000;
         if (config && kit) {
           const { status, automation } = connected();
           if (status !== 'ok') warnings.push('Check the Recued connection and app access.');
-          if (!backups.length || at - Number(backups[0].slice(0, 13)) > 7 * 86400000) warnings.push('Make a new Workshop backup. No recent copy was found here.');
+          if (!recentBackup) warnings.push('Make a new Workshop backup. No recent copy was found here.');
           if (config.pictures && !(await stat(config.pictures))?.isDirectory()) warnings.push('Check access to the pictures folder.');
           if (kit.operations?.camera && (attached || config.camera_folder) && !(await stat(attached || config.camera_folder))?.isDirectory())
             warnings.push('Reconnect the attached import folder.');
@@ -214,7 +215,7 @@ export function maintenance(options) {
             } catch { warnings.push('A local work file could not be read. Check storage before restarting.'); }
           }
         }
-        return { root, backups, warnings: [...new Set(warnings)] };
+        return { root, backups, recentBackup, warnings: [...new Set(warnings)] };
       }
       if (typeof body.password !== 'string' || body.password.length < 12 || body.password.length > 512)
         deny('Choose a passphrase of 12 to 512 characters.');

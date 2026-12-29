@@ -53,6 +53,10 @@ Workshop sets up the screens and staff roles for you. Recued keeps the records a
 Need a break? Choose **Save and finish later**. [Resume setup](app/SETUP.md#resume-setup) on the same computer within 30 days.
 After installation, reopen Workshop anytime to [change your choices or check readiness](app/SETUP.md#setup-assistant).
 
+**Before your first day**, choose **Start guided training** to try a sample task alone or with a teammate.
+Then open the [Opening checklist](app/SETUP.md#opening-checklist) to test your devices and links.
+If you get stuck, choose **Something isn’t working** and pick the problem you see.
+
 Open **[Shift desk](app/SETUP.md#hand-over-a-shift) → My work** to pick up a task or pass it to a teammate.
 **End of day** shows what needs attention tomorrow. Background checks are optional.
 

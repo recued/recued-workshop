@@ -427,6 +427,29 @@ input[type="color"] { width: 5rem; height: 2.75rem; padding: .2rem; border: 1px 
 .plan progress { width: 100%; height: .75rem; accent-color: var(--accent); }
 .plan .pair-code { font: 600 1.6rem ui-monospace, monospace; letter-spacing: .06em; user-select: all; }
 .setup-assistant { border-top: .25rem solid var(--accent); }
+.opening, .day-help, .diagnosis, .day-device, .exercise, .day-invite { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; overflow-wrap: anywhere; }
+.day-training, .day-fold { border-top: 1px solid var(--color-border-secondary); padding-top: .8rem; }
+.day-training, .exercise-turn { display: flex; align-items: center; gap: .45rem .7rem; flex-wrap: wrap; }
+.day-training { justify-content: space-between; }
+.day-training > div { flex: 1 1 12rem; }
+.opening > :empty, .exercise :empty:is(.exercise-hint, .exercise-history), .diagnosis:empty { display: none; }
+.day-fold > summary { cursor: pointer; font-weight: 600; line-height: 2.2; color: var(--accent-text); }
+.day-help { padding-top: .5rem; }
+.day-invite, .exercise, .day-device { padding: 1rem; border-radius: var(--border-radius-lg); background: var(--color-background-primary); border: 1px solid var(--color-border-secondary); }
+.day-invite, .exercise { border-color: var(--accent); }
+.opening-list .help { white-space: pre-line; }
+.exercise h3, .day-invite h3 { font-size: 1.05rem; }
+.exercise h3 + p { margin-top: -.4rem; }
+.exercise-hint { color: var(--color-text-warning); }
+.exercise-history { display: grid; gap: .45rem; }
+.exercise-history li { display: flex; gap: .4rem; align-items: baseline; font-size: .91rem; }
+.exercise-history .icon { color: var(--color-text-success); }
+.exercise-turn { padding: .65rem; border-radius: var(--border-radius-md); background: var(--accent-soft); color: var(--accent-text); }
+.sample-options, .sample-images { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: .6rem; }
+.sample-images img { width: 100%; height: 10rem; object-fit: contain; background: var(--color-background-secondary); border-radius: var(--border-radius-md); }
+.day-device { max-width: 35rem; margin: 5vh auto; width: calc(100% - 1.5rem); }
+.day-device h1 { font-size: 1.5rem; }
+.day-device progress { width: 100%; accent-color: var(--accent); }
 .setup-assistant .slot, .assistant-design { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; }
 .assistant-design { padding-bottom: 1rem; border-bottom: 1px solid var(--color-border-secondary); }
 .appearance-editor { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }

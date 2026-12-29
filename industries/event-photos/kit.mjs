@@ -1,3 +1,4 @@
+import { training } from './training.mjs';
 import { operations } from './operations.mjs';
 const common = ['set-up-shop-phone', 'list-photo-events', 'see-event-coverage', 'mark-photo-needed'];
 const camera = [...common, 'add-event-photo'];
@@ -15,6 +16,7 @@ const adapter = {
 };
 
 export default {
+  training,
   operations,
   pathWord: 'photos',
   name: 'Event Photos', pack: 'event-photos',

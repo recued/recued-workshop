@@ -1,0 +1,21 @@
+export const training = {
+  title: 'From a call to a finished visit',
+  advice: 'Open My work on the worker’s phone. Check the job’s assignee and date. A saved offline change has to sync before the office can see it.',
+  steps: [
+    { role: 'Office', jobs: ['manager', 'office'], screen: 'office', title: 'Log an incoming call',
+      detail: 'Sam Rivera called about a leaking tap. The visit needs an assignee and a due time. What should the call become?',
+      options: ['A contact note', 'A service job'], answer: 1, hint: 'A note preserves the conversation. A job can be assigned and completed.',
+      action: 'Log the call', result: 'Sam Rivera · Leaking tap · Job 104 created' },
+    { role: 'Office', jobs: ['manager', 'office'], screen: 'office', title: 'Assign the visit',
+      detail: 'Sam chose 10 am. Alex is the available service worker. Choose who should see the visit in My work.',
+      options: ['Alex · Service worker', 'Leave unassigned'], answer: 0, hint: 'Give the visit to Alex so it reaches the worker’s list.',
+      action: 'Assign visit', result: 'Job 104 · Alex · 10 am' },
+    { role: 'Service worker', jobs: ['field'], screen: 'field', title: 'Start work on arrival',
+      detail: 'You’re Alex. Open Sam’s 10 am visit. The office needs to know that work has begun.',
+      action: 'Start job', result: 'Job 104 · In progress' },
+    { role: 'Service worker', jobs: ['field'], screen: 'field', title: 'Finish the visit',
+      detail: 'The seal is replaced and the tap has been tested. Pick the note that tells the office the outcome.',
+      options: ['Replaced seal and checked for leaks', 'Waiting for parts'], answer: 0, hint: 'Use the outcome you observed on site.',
+      action: 'Complete job', result: 'Job 104 · Completed · Office updated' },
+  ],
+};

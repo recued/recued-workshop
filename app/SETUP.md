@@ -139,6 +139,41 @@ After installation, [reopen setup](#open-setup-again-start-or-stop) whenever you
 - Open **Your preferences** to change how you work or **Manage access** to review staff and devices.
   Check your [first task](#your-first-task) and try each device and connected service before opening for business.
 
+### Guided training
+
+In **Setup assistant**, choose **Start guided training**. Try the steps yourself, or choose **Hand off to staff**
+when someone else should take a turn. On a paired staff browser, open the test link and select **Confirm this device**.
+The person needs the right role and screen. You can choose **Take back step** to continue on your own.
+
+- **Auto Repair** brings in a car, records an inspection and lets you try both sides of a quote.
+- **Customer Desk** turns a call into a service visit and reports the result to the office.
+- **Event Photos** lets you choose which example photo a guest should see.
+- **Queue Desk** gives out a number, calls it to a counter and finishes service.
+
+Training uses samples. It creates no business records, sends no messages and gives no real approvals.
+Check any live services you depend on separately.
+
+### Opening checklist
+
+1. Select **Check readiness** and open **Opening checklist**. Review your settings and recent backup.
+2. Choose **Test staff device**. Open the link in a browser already paired under **People and screens**.
+   Give it a label such as “Front desk tablet” and confirm. Check the role and screens in setup.
+   Older pairings may confirm a role without identifying a named account.
+3. If you use remote access, choose **Test remote access**. Turn off Wi-Fi on a paired phone.
+   Open the link and tick the box if you're using mobile data.
+4. If you have a customer address, choose **Test customer link**. Open it on another device and confirm.
+   This checks the address with a blank test page that shows no customer records.
+
+The tester confirms mobile data or use of another device. Workshop cannot detect either automatically.
+Each test link works once for up to 15 minutes. It cannot sign anyone in. Device results last 15 minutes.
+The training and checks clear when the setup session ends.
+
+### Something isn’t working
+
+Choose the problem in **Setup assistant**. If a teammate cannot see their work, select their account.
+Choose **Find the problem** for a check and the next steps. You can also check a phone, a customer link,
+records that stopped updating, or a change of computer or Wi-Fi. Checks leave your settings and access unchanged.
+
 ### Your first task
 
 - **[Auto Repair](../industries/auto-repair/README.md)** starts with weekday booking times and five services.

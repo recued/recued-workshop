@@ -424,6 +424,18 @@ it('installs Customer Desk with private visit access only and opens the chosen s
     await page.click('text=Start');
     await page.getByRole('button', { name: 'Sales', exact: true }).click();
     await page.getByRole('button', { name: 'Add sale', exact: true }).waitFor();
+    await on.getByText('Opening checklist', { exact: true }).click();
+    await on.getByRole('button', { name: 'Test staff device' }).click();
+    const check = await page.context().newPage();
+    await check.goto(await on.getByRole('link', { name: 'Open test link' }).getAttribute('href'));
+    await check.getByRole('button', { name: 'Confirm this device' }).click();
+    await says(check, 'Device confirmed', 'h1', 10000);
+    await says(on, 'Owner · Manager', '.opening-list', 10000);
+    await check.close();
+    await on.getByText('Something isn’t working', { exact: true }).click();
+    await on.getByLabel('What is going wrong?').selectOption('access');
+    await on.getByRole('button', { name: 'Find the problem' }).click();
+    await says(on, 'active key and its standard permissions', '.diagnosis', 10000);
     const installed = office.kept();
     assert.ok(installed.page_key);
     assert.equal(installed.customer_url, '');

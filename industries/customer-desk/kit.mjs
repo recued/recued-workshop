@@ -1,3 +1,4 @@
+import { training } from './training.mjs';
 import { migrations } from './migration.mjs';
 import { operations } from './operations.mjs';
 import { readFileSync } from 'node:fs';
@@ -45,6 +46,7 @@ const practice = {
   ][i], explain: ['One contact can have several activities.', 'The owner decides who can work in the office and who can see assigned jobs.', 'Choose your starting view in setup.'] })),
 };
 export default {
+  training,
   operations,
   automations, migrations,
   extras: [{

@@ -11,7 +11,7 @@ import { chromium } from 'playwright-core';
 import { makeNamed } from '../../app/server/named.mjs';
 import { startApp } from '../../app/server/main.mjs';
 import { readConfig } from '../../app/server/config.mjs';
-import { ANNA, BOARD, makeRecued } from '../helpers/app.mjs';
+import { BOARD, makeRecued } from '../helpers/app.mjs';
 import { makeCertificate } from '../helpers/named.mjs';
 import { RECUED } from '../helpers/recued.mjs';
 import { KIT, endAll, keyOf, start } from '../helpers/setup.mjs';
@@ -66,7 +66,8 @@ it('pairs a named employee’s phones, uses the same staff app after restart and
     const local = createHash('sha256').update(spki).digest('base64');
     browser = await chromium.launch({ args: ['--ignore-certificate-errors-spki-list=' + local, '--no-proxy-server', '--host-resolver-rules=MAP ' + host + ' 127.0.0.1'] });
     const open = async (width) => {
-      const page = await browser.newPage({ ignoreHTTPSErrors: true, viewport: { width, height: 900 } });
+      const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width, height: 900 } });
+      const page = await context.newPage();
       page.on('pageerror', (error) => errors.push(error.message));
       page.setDefaultTimeout(12_000);
       return page;
@@ -93,7 +94,7 @@ it('pairs a named employee’s phones, uses the same staff app after restart and
     await press('Replace code');
     await owner.getByRole('button', { name: 'Make a remote code' }).waitFor();
     const staffKey = keyOf(at.owner.named('Anna'));
-    recued.keys.set(staffKey, recued.keys.get(ANNA));
+    recued.keys.set(staffKey, KIT.jobs.find((job) => job.id === 'mechanic').recipes);
     const issue = async (label) => {
       const reply = owner.waitForResponse((res) => res.url().endsWith('/api/setup/remote/code'));
       await press(label);
@@ -123,6 +124,18 @@ it('pairs a named employee’s phones, uses the same staff app after restart and
     assert.equal((await phone.evaluate(() => fetch('./setup-guide.js').then((r) => r.status))), 404);
     assert.equal((await phone.evaluate(() => fetch('./recued').then((r) => r.status))), 404);
     assert.equal(await phone.evaluate(() => document.cookie), '');
+    await owner.getByText('Opening checklist', { exact: true }).click();
+    await press('Test remote access');
+    const testLink = await owner.getByRole('link', { name: 'Open test link' }).getAttribute('href');
+    assert.ok(testLink.startsWith(base + 'training.html#'));
+    assert.equal((await second.goto(testLink)).status(), 404, 'a check does not pair a phone');
+    const check = await phone.context().newPage();
+    await check.goto(testLink);
+    await check.getByLabel(/using mobile data/).check();
+    await check.getByRole('button', { name: 'Confirm this device' }).click();
+    await check.getByText('Device confirmed').waitFor();
+    await owner.locator('.opening-list').getByText(/Anna · Mechanic .*mobile data confirmed by tester/).waitFor();
+    await check.close();
     const call = () => phone.evaluate(() => shopApp.post('/api/run', { layout: 'auto-repair', recipe: 'see-cars', reads: true }));
     assert.equal((await call()).ok, true);
     assert.ok(recued.calls.some((one) => one.recipe === 'see-cars' && one.key === staffKey));

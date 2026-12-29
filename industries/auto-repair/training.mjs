@@ -1,0 +1,20 @@
+export const training = {
+  title: 'From arrival to an approved repair',
+  advice: 'Check the person’s role and open Cars. The mechanic needs an active visit. Front desk staff handle driver contact and approval.',
+  steps: [
+    { role: 'Front desk', jobs: ['front-desk'], screen: 'receive', title: 'Receive a car',
+      detail: 'Sam brings in a blue hatchback, plate DEMO 42. The brakes squeal. Start a visit at the front desk.',
+      action: 'Receive the car', result: 'DEMO 42 · In the shop' },
+    { role: 'Mechanic', jobs: ['mechanic', 'front-desk'], screen: 'inspect', title: 'Record the inspection',
+      detail: 'The front brake pads are worn. Choose what the driver needs to know.',
+      options: ['No work needed', 'Replace front brake pads'], answer: 1, hint: 'Record the worn pads so they can be priced.',
+      action: 'Save inspection', result: 'DEMO 42 · Front brake pads needed' },
+    { role: 'Front desk', jobs: ['front-desk'], screen: 'quotation', title: 'Prepare the quote',
+      detail: 'Parts are $180 and labour is $100. Choose the total to show Sam before work starts.',
+      options: ['$180', '$280'], answer: 1, hint: 'Include both the parts and labour.',
+      action: 'Preview driver’s quote', result: 'DEMO 42 · $280 awaiting approval' },
+    { role: 'Driver', jobs: [], screen: 'offer', title: 'Approve the work as Sam',
+      detail: 'Review the scope and total. The driver agrees to the brake work. This example stays here.',
+      action: 'Approve $280', result: 'DEMO 42 · Approved · Ready for work' },
+  ],
+};

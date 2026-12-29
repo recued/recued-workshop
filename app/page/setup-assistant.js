@@ -2,6 +2,7 @@
  * setup and the kit's live checks. Completing a form never marks it ready. */
 import { button, h, note, working } from './ui.js';
 import { lookPreview } from './appearance.js';
+import { openingSetup } from './opening-setup.js';
 
 const help = (...text) => h('p', { class: 'help' }, text);
 const row = (...items) => h('div', { class: 'row' }, items);
@@ -15,7 +16,7 @@ const health = 'Business health and backups';
 export const setupAssistant = ({ state, ask, asked, reason, refuse, load, reveal, visit, inspect, onStatus }) => {
   const box = h('section', { class: 'plan setup-assistant', tabindex: '-1', 'aria-label': 'Setup assistant' });
   const results = h('div', { class: 'slot', 'aria-live': 'polite' });
-  let checks, healthNotes, problem, checking = false, goes = state.goes, latest = state;
+  let checks, healthNotes, recentBackup, problem, checking = false, goes = state.goes, latest = state;
   const pending = state.pendingLook;
   const change = async (path, body) => {
     const got = await asked(path, body);
@@ -29,7 +30,8 @@ export const setupAssistant = ({ state, ask, asked, reason, refuse, load, reveal
     row(action('Apply appearance', () => change('/look', { appearance: pending }), 'main'),
       button('Edit design', () => reveal(design)), action('Keep current design', () => change('/keep-look', {}), 'quiet')));
   const run = async () => {
-    checking = true; problem = null; healthNotes = undefined; draw();
+    if (checking) return;
+    checking = true; problem = null; healthNotes = undefined; recentBackup = undefined; draw();
     try {
       const status = await ask('');
       if (!box.isConnected) return;
@@ -41,11 +43,14 @@ export const setupAssistant = ({ state, ask, asked, reason, refuse, load, reveal
         if (!box.isConnected) return;
         if (local.why === 'closed') { refuse(local); return; }
         healthNotes = local.ok ? local.warnings : ['Could not check local storage and backups. Try again on this computer.'];
+        recentBackup = local.ok ? local.recentBackup : null;
       }
       if (goes === 'ok' && box.isConnected) await inspect();
     } finally { checking = false; draw(); }
   };
+  const opening = state.opening && openingSetup({ state, ask, asked, reason, refuse, reveal, visit, load, run });
   const draw = () => {
+    opening?.update({ checks, checking, problem, latest, health: recentBackup });
     const attention = [];
     const add = (name, detail, label, next) => attention.push({ name, detail, label, next });
     if (goes !== 'ok') {
@@ -89,8 +94,9 @@ export const setupAssistant = ({ state, ask, asked, reason, refuse, load, reveal
   box.append(results, row(button('Your preferences', () => visit('plan'), { kind: 'quiet' }),
     !pending && button('Customize appearance', () => reveal(design), { kind: 'quiet' }),
     button('Manage access', () => reveal('People and screens'), { kind: 'quiet' })));
+  if (opening) box.append(opening.box);
   draw();
   return { box, report: (result) => { checks = result; draw(); }, connection: (status) => {
-    if (status !== goes) { goes = status; checks = undefined; draw(); }
+    if (status !== goes) { goes = status; latest = { ...latest, goes }; checks = undefined; draw(); }
   } };
 };

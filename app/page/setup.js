@@ -659,7 +659,8 @@ const manage = () => {
     visit: (where) => {
       const target = { plan: guided?.plan || album?.section, status: title, left, moved }[where];
       if (target) {
-        if (where === 'plan') target.after(back);
+        if (where === 'moved' && target.tagName === 'DETAILS') target.open = true;
+        if (where === 'plan' || where === 'moved') target.after(back);
         target.tabIndex = -1; target.focus({ preventScroll: true }); target.scrollIntoView({ block: 'start' });
       }
     },

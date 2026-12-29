@@ -26,11 +26,16 @@ export const makeShop = ({ door, config, file, seconds = { board: 3, layouts: 30
   const is = (recued) => { if (state.recued === recued) return; state.recued = recued; state.since = now(); tell('state', status()); };
   const status = () => ({ recued: state.recued, since: state.since, now: now() });
 
-  const readLayouts = async () => {
+  const boardAccess = async () => {
     const mine = await door.tools(config.board_key, OWN);
-    if (!mine.ok) { if (mine.why !== 'busy') is(mine.why === 'out' ? 'board_key_off' : 'silent'); return; }
+    if (!mine.ok) return { ok: false, why: mine.why === 'out' ? 'board_key_off' : mine.why === 'busy' ? 'busy' : 'silent' };
     // While it is paused, Recued lists no recipes for any key. That is no reason to forget them, so ask it which it is.
-    if (mine.tools.size === 0) { is((await door.follow(config.board_key, 'none')).why === 'paused' ? 'paused' : 'refused'); return; }
+    if (mine.tools.size === 0) return { ok: false, why: (await door.follow(config.board_key, 'none')).why === 'paused' ? 'paused' : 'refused' };
+    return mine;
+  };
+  const readLayouts = async () => {
+    const mine = await boardAccess();
+    if (!mine.ok) { if (mine.why !== 'busy') is(mine.why); return; }
     boardTools = mine.tools;
     const next = new Map(), rows = mine.tools.has('shop-layouts') ? await door.run(config.board_key, mine.tools.get('shop-layouts'), {}, OWN) : { ok: true, answer: { layouts: [] } };
     if (!rows.ok) return;
@@ -137,6 +142,12 @@ export const makeShop = ({ door, config, file, seconds = { board: 3, layouts: 30
   };
   return {
     status,
+    // A fresh permissions check without reloading layouts or running board recipes.
+    checkAccess: async (layout) => {
+      const mine = await boardAccess();
+      if (!mine.ok) return mine.why;
+      return mine.tools.has(layout + '-layout') ? 'ok' : 'refused';
+    },
     layouts: () => layouts,
     /** The words and look of the first layout, or of the first one with a certain block: for a page that belongs to none. */
     plain: (block) => { const all = [...layouts.values()].map((one) => one.layout), { words, look } = all.find((one) => block === undefined || one.screens.some((screen) => screen.block === block)) ?? all[0] ?? {}; return { words, look }; },

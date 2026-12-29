@@ -1,9 +1,10 @@
 /** The setup page's side of the server. The page can do in Recued what its owner can, so it opens only for them: for whoever starts this
  *  program on this computer, who is handed a pass, or, once the app is installed, for someone with a pairing code from its Recued. Recued
  *  is asked for nothing until a button needs it, and is let go of as soon as the page is closed. No key of the owner's is ever written down. */
+import { makeFirstDay } from './first-day.mjs';
 import { makeRemote } from './remote.mjs';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import QRCode from 'qrcode';
@@ -163,9 +164,9 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
 
   /** The code a phone scans. A desk or a screen opens the same link on its own browser. */
   const hide = (one) => { if (one.device !== null) standIns.end(one.device.standIn); one.device = null; };
-  const codeFor = async (one, key, name, as) => {
+  const codeFor = async (one, key, name, as, contract) => {
     remote.cancel();
-    const standIn = standIns.give(key), link = `${settings.current.staff_url}/#in=${standIn}&as=${as}${name === 'Owner' ? '' : `&name=${encodeURIComponent(name)}`}`;
+    const standIn = standIns.give(key, contract), link = `${settings.current.staff_url}/#in=${standIn}&as=${as}${name === 'Owner' ? '' : `&name=${encodeURIComponent(name)}`}`;
     one.device = { standIn, name, as, link, svg: await QRCode.toString(link, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }) };
   };
   const shownNow = ({ device }) => { if (device === null || !standIns.isGood(device.standIn)) return null; const { standIn, ...shown } = device; return shown; };
@@ -207,7 +208,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
         } catch (error) { rmSync(file, { force: true }); throw error; }
         // It is installed now, whatever is left of an earlier try.
         forget();
-        await tidy(one).catch(() => undefined); await codeFor(one, you.key, 'Owner', 'phone');
+        await tidy(one).catch(() => undefined); await codeFor(one, you.key, 'Owner', 'phone', you.contract_id);
       });
       // The app runs. Whether it also starts by itself undoes nothing: the page says so when it does not.
       if (work.steps.includes('by_itself')) { work.at = 'by_itself'; await starter.on().catch((error) => log(`It could not be put on this computer’s list: ${error.message}`)); }
@@ -240,6 +241,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
   /** What the app gets from Recued now. It goes on trying by itself, and it can show something once it has the industry's layout. */
   const goes = () => { const now = shop(); if (now === null) return 'stopped'; const { recued } = now.status(); return recued === 'ok' && !now.layouts().has(kitNow().layout) ? 'no_layout' : recued; };
   const yours = makeYours({ settings, kitNow, shop, format, folder, get, save, tailscale });
+  const firstDay = makeFirstDay({ settings, now, kitNow, shop, remote, goes, current: () => { close(); return open; } });
   const onboarding = makeOnboarding({ kitNow, settings, shop, save, now, reaches: yours.reaches, goes });
   const guided = () => {
     const kit = installed();
@@ -277,6 +279,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     if (settings.current === null) { const network = await address(); return { ...always, kits: kits.map(planOf), pictures, network: network === null || network === '127.0.0.1' ? null : doorAt(network, ports.staff).staff_url }; }
     const { people = [], staff_url, customer_url, staff_listen, customer_listen } = settings.current;
     return { ...always, ...(named?.staffNames && { remote: remote.state() }), device: shownNow(one), installed: true, moved: await movedTo(), moving: one.moving, ...(kit ? { kit: planOf(kit), goes: goes() } : {}), staff_url, customer_url, named: await named?.now(), ports: { staff: staff_listen.port, customer: customer_listen.port },
+      ...(kit?.training && { opening: firstDay.view(one) }),
       ...(settings.current.pendingLook && { pendingLook: settings.current.pendingLook }),
       ...(kit?.intro && { startPlan: settings.current.startPlan, team: settings.current.team ?? [] }),
       ...(kit?.operations?.camera && { backgroundImport: { on: !!settings.current.import_key, recipes: importAccess(kit).map(kit.nameOf) } }),
@@ -297,6 +300,45 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     if (setup.start && !await canStart()) throw new OwnerError('said', 'Automatic startup is unavailable. Turn off “Start Workshop when I sign in” and try again.');
   };
   const api = {
+    'GET /api/setup/opening': (one) => ({ day: firstDay.view(one) }),
+    'POST /api/setup/opening': (one, body) => firstDay.owner(one, body),
+    // Only the stored destinations are tested. Never accept an address or
+    // request a fresh key as a way to diagnose an existing account.
+    'POST /api/setup/diagnose': async (one, { issue, contract }) => {
+      const kit = installed(), config = settings.current;
+      if (!['phone', 'access', 'customer', 'updates', 'computer'].includes(issue)) throw new OwnerError('other');
+      const result = { connection: goes() };
+      if (issue === 'updates') {
+        const access = await shop()?.checkAccess?.(kit.layout);
+        if (access && access !== 'ok') result.connection = access;
+      }
+      if (issue === 'phone' || issue === 'computer') {
+        result.local = isThisComputer(new URL(config.staff_url).hostname);
+        result.moved = !!await movedTo();
+        const access = remote.state();
+        if (access.url) result.remote = await remote.check();
+        if (access.cleanup) result.cleanup = true;
+      }
+      if (issue === 'customer') {
+        result.customer = config.customer_url ? await yours.reaches(config.customer_url.replace(/\/+$/, ''), 'customer') : 'missing';
+      }
+      if (issue === 'access' && contract) {
+        const person = personAt(contract), job = kit.jobs.find((j) => j.id === person.job);
+        if (!job) throw new OwnerError('job');
+        const owner = await ownerOf(one);
+        const { tokens } = await owner.call('chat.inbound_token.list');
+        result.role = job.name;
+        result.active = tokens.some((t) => t.contract_id === contract && t.revoked_at == null);
+        if (result.active) {
+          const { grants } = await owner.call('contract.grant.read', { contract_id: contract });
+          const allowed = new Set(grants.filter((g) => g.granted).map((g) => g.entry_key));
+          result.missing = job.recipes.filter((id) => !allowed.has('recipe.' + kit.publisher + '/' + id)).map(kit.nameOf);
+        }
+      }
+      if (issue === 'access' || issue === 'updates') result.advice = kit.training?.advice;
+      if (issue === 'computer') result.stored = [folder, config.pictures].every((path) => existsSync(path) && canStore(path));
+      return { result };
+    },
     'POST /api/setup/maintenance': async (one, body, _url, req) => {
       if (!atComputer(one, req)) throw new OwnerError('here');
       one.maintaining = true;
@@ -490,7 +532,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
         const made = await makeKey(await ownerOf(one), { name: called, ...mayOf(kit, job), publisher: kit.publisher }, making(one));
         save({ people: [...people, { name: called, job: job.id, contract_id: made.contract_id, ...link, ...(kit.guide?.directory && job === kit.jobs[0] && { directory: true }) }] }); return made;
       });
-      unfinished.drop([contract_id]); await codeFor(one, key, called, job.as); return {};
+      unfinished.drop([contract_id]); await codeFor(one, key, called, job.as, contract_id); return {};
     },
     'POST /api/setup/automation': async (one, { on, importing }) => {
       const kit = installed(), name = kit.name + (importing ? ' background imports' : ' automations');
@@ -530,14 +572,14 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       const kit = installed(), { name, job: id } = personAt(contract_id), owner = await ownerOf(one);
       try {
         const key = await newKey(owner, { contract_id, name });
-        remote.revoke(contract_id);
-        await codeFor(one, key, name, kit.jobs.find((job) => job.id === id)?.as ?? 'phone');
+        remote.revoke(contract_id); firstDay.forget(contract_id);
+        await codeFor(one, key, name, kit.jobs.find((job) => job.id === id)?.as ?? 'phone', contract_id);
       } finally { shop()?.recheck(); }
       return {};
     },
     'POST /api/setup/off': async (one, { contract_id }) => {
       const person = personAt(contract_id); await turnOff(await ownerOf(one), contract_id);
-      remote.revoke(contract_id);
+      remote.revoke(contract_id); firstDay.forget(contract_id);
       if (one.device?.name === person.name) hide(one);
       save({ people: settings.current.people.filter((each) => each !== person) }); shop()?.recheck(); return {};
     },
@@ -626,5 +668,5 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     await faces.stop();
     await Promise.race([last, new Promise((done) => { setTimeout(done, 5000).unref(); })]); await leave();
   };
-  return { route, stop, faces, remote, kits, toolsFor: toolsIn(kits) };
+  return { route, stop, faces, remote, firstDay, kits, toolsFor: toolsIn(kits) };
 };

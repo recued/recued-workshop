@@ -163,7 +163,7 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
       if (key === undefined || key.length < 16 || key.length > 400) return json(res, 200, { ok: false, why: 'key' });
       const read = await shop.who(key.trim(), { newest: true });
       if (!read.ok) return json(res, 200, { ok: false, why: read.why === 'out' ? 'key' : read.why });
-      json(res, 200, { ok: true }, { 'set-cookie': cookie(secrets.seal({ key: key.trim(), as: KINDS.includes(as) ? as : 'phone' }), YEAR) });
+      json(res, 200, { ok: true }, { 'set-cookie': cookie(secrets.seal({ key: key.trim(), contract_id: standIns.contractOf?.(shown), as: KINDS.includes(as) ? as : 'phone' }), YEAR) });
     },
     /** Draws the QR code a new phone scans, and says first whether the key works and what it opens. A key is typed only where nobody can read along. */
     'POST /api/qr': async (req, res) => {
@@ -221,6 +221,12 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
       res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store', 'content-disposition': 'attachment' });
       if (sheet === 'all') return pipeline(workbook(sheets), res);
       res.end(csv(sheets[sheet]));
+    },
+    'POST /api/training': async (req, res) => {
+      if (!setup?.firstDay) throw new Refused(404, { why: 'page' });
+      const body = await jsonOf(req, 2048);
+      const me = await whoIs(req, res, { newest: true, strict: true });
+      if (me) json(res, 200, setup.firstDay.staff(me, req.workshopStaff?.id, body, hashOf(cookieOf(req, 'shop') ?? '')));
     },
     'GET /api/me': async (req, res) => {
       const me = await whoIs(req, res); if (me === null) return;
