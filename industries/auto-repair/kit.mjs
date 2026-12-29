@@ -1,3 +1,4 @@
+import { templates } from './templates.mjs';
 import { training } from './training.mjs';
 import { operations } from './operations.mjs';
 /** What the setup page knows of this industry: who it is for, who works there and what each may do, and what the shop fills in once
@@ -17,7 +18,7 @@ const booksIn = ({ service, at, core, of }) => { const id = service.toLowerCase(
 const MECHANIC = ['set-up-shop-phone', 'see-cars', 'see-car', 'save-check', 'save-line', 'move-car', 'add-car-picture'];
 
 export default {
-  training,
+  training, templates,
   operations,
   pathWord: 'repair',
   intro, staffTools, start,

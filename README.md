@@ -39,6 +39,7 @@ Workshop sets up the screens and staff roles for you. Recued keeps the records a
 ## Use an app with your team
 
 1. [Open Workshop](app/SETUP.md#open-workshop-for-the-first-time), choose your app and select **Set up**.
+   For a head start, choose **[Setup templates](app/SETUP.md#setup-templates)** and preview one that fits your team.
 2. Select **Install and start Recued** if it’s offered, then **Check Recued**. Already have [Recued](https://recued.com)?
    Start it and go straight to **Check Recued**. For your first device, [pair in Recued](app/SETUP.md#pair-your-first-device)
    and save the 24 recovery words there. Return to Workshop and select **I’ve finished pairing**.
@@ -52,6 +53,9 @@ Workshop sets up the screens and staff roles for you. Recued keeps the records a
 
 Need a break? Choose **Save and finish later**. [Resume setup](app/SETUP.md#resume-setup) on the same computer within 30 days.
 After installation, reopen Workshop anytime to [change your choices or check readiness](app/SETUP.md#setup-assistant).
+
+Setting up another location? In **Setup assistant → Setup templates**, choose **Create from saved setup**.
+You can share preferences, colours and a short task list. Each location sets up its own staff access.
 
 **Before your first day**, choose **Start guided training** to try a sample task alone or with a teammate.
 Then open the [Opening checklist](app/SETUP.md#opening-checklist) to test your devices and links.

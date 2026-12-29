@@ -2,6 +2,7 @@
  *  program on this computer, who is handed a pass, or, once the app is installed, for someone with a pairing code from its Recued. Recued
  *  is asked for nothing until a button needs it, and is let go of as soon as the page is closed. No key of the owner's is ever written down. */
 import { makeFirstDay } from './first-day.mjs';
+import { makeTemplates } from './setup-templates.mjs';
 import { makeRemote } from './remote.mjs';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
@@ -241,6 +242,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
   /** What the app gets from Recued now. It goes on trying by itself, and it can show something once it has the industry's layout. */
   const goes = () => { const now = shop(); if (now === null) return 'stopped'; const { recued } = now.status(); return recued === 'ok' && !now.layouts().has(kitNow().layout) ? 'no_layout' : recued; };
   const yours = makeYours({ settings, kitNow, shop, format, folder, get, save, tailscale });
+  const templates = makeTemplates({ folder, kits, settings, save, now, shop });
   const firstDay = makeFirstDay({ settings, now, kitNow, shop, remote, goes, current: () => { close(); return open; } });
   const onboarding = makeOnboarding({ kitNow, settings, shop, save, now, reaches: yours.reaches, goes });
   const guided = () => {
@@ -280,6 +282,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     const { people = [], staff_url, customer_url, staff_listen, customer_listen } = settings.current;
     return { ...always, ...(named?.staffNames && { remote: remote.state() }), device: shownNow(one), installed: true, moved: await movedTo(), moving: one.moving, ...(kit ? { kit: planOf(kit), goes: goes() } : {}), staff_url, customer_url, named: await named?.now(), ports: { staff: staff_listen.port, customer: customer_listen.port },
       ...(kit?.training && { opening: firstDay.view(one) }),
+      ...(kit?.templates && one.here && { templates: templates.active(kit) }),
       ...(settings.current.pendingLook && { pendingLook: settings.current.pendingLook }),
       ...(kit?.intro && { startPlan: settings.current.startPlan, team: settings.current.team ?? [] }),
       ...(kit?.operations?.camera && { backgroundImport: { on: !!settings.current.import_key, recipes: importAccess(kit).map(kit.nameOf) } }),
@@ -300,6 +303,10 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     if (setup.start && !await canStart()) throw new OwnerError('said', 'Automatic startup is unavailable. Turn off “Start Workshop when I sign in” and try again.');
   };
   const api = {
+    'POST /api/setup/templates': (one, body, _url, req) => {
+      if (!atComputer(one, req)) throw new OwnerError('here');
+      return templates.run(one, body);
+    },
     'GET /api/setup/opening': (one) => ({ day: firstDay.view(one) }),
     'POST /api/setup/opening': (one, body) => firstDay.owner(one, body),
     // Only the stored destinations are tested. Never accept an address or
@@ -500,7 +507,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       if (kit === undefined) throw new OwnerError('industry');
       const plan = await installSettings(one, kit, setup);
       const seen = one.review;
-      if (review !== undefined || seen || plan.pendingLook) {
+      if (review !== undefined || seen || plan.pendingLook || plan.setupChecklist) {
         if (!setup || !seen || seen.review !== review || seen.owner !== one.owner || !one.owner?.open() ||
             seen.until < now() || seen.key !== signature(kit, setup, plan)) reconnect();
         checkStorage();
@@ -511,6 +518,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       if (setup?.start !== false && await canStart()) steps.push('by_itself');
       one.work = { running: true, kit: id, at: 'connect', steps,
         ...(setup && { setup: { plan: plan.startPlan ?? plan.photo_setup, network: setup.network, start: setup.start, recued: one.url,
+          ...(plan.setupChecklist && { checklist: plan.setupChecklist }),
           ...(plan.pendingLook && { appearance: plan.pendingLook }) } }) };
       one.running = run(one, kit, plan, seen?.packs); return {};
     },

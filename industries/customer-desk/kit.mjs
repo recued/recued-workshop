@@ -1,3 +1,4 @@
+import { templates } from './templates.mjs';
 import { training } from './training.mjs';
 import { migrations } from './migration.mjs';
 import { operations } from './operations.mjs';
@@ -46,7 +47,7 @@ const practice = {
   ][i], explain: ['One contact can have several activities.', 'The owner decides who can work in the office and who can see assigned jobs.', 'Choose your starting view in setup.'] })),
 };
 export default {
-  training,
+  training, templates,
   operations,
   automations, migrations,
   extras: [{

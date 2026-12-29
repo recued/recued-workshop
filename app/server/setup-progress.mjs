@@ -24,8 +24,22 @@ export const appearanceOf = (value) => {
   return { name: name.trim(), accent, font, corners, spacing };
 };
 
+const plain = (text, limit) => typeof text === 'string' && text.trim() && text.length <= limit &&
+  !/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(text);
+export const openingList = (kit, value) => {
+  const fail = () => { throw new OwnerError('said', 'Use a short template name and 1 to 10 tasks with roles from this app.'); };
+  if (!plain(value?.name, 60) || !Array.isArray(value.tasks) || !value.tasks.length || value.tasks.length > 10) fail();
+  const tasks = value.tasks.map((task) => {
+    if (!plain(task?.text, 160) || Object.keys(task).some((field) => !['role', 'text'].includes(field)) ||
+      !(task.role === 'owner' || kit.jobs.some((job) => job.as === 'phone' && job.id === task.role))) fail();
+    return { role: task.role, text: task.text.trim() };
+  });
+  return { name: value.name.trim(), tasks, done: [] };
+};
+
 export const preferences = (kit, setup) => ({
   ...(kit.guide ? { photo_setup: photoChoices(setup.plan) } : kit.intro ? { startPlan: choices(kit, setup.plan) } : {}),
+  ...(setup.checklist != null && { setupChecklist: openingList(kit, setup.checklist) }),
   ...(setup.appearance != null && { pendingLook: appearanceOf(setup.appearance) }),
 });
 
@@ -38,6 +52,7 @@ export const setupProgress = ({ folder, kits, now }) => {
     if (!kit || typeof input.start !== 'boolean') throw new OwnerError('other');
     const plan = preferences(kit, input);
     return { kit: kit.id, plan: plan.startPlan ?? plan.photo_setup ?? null, start: input.start,
+      ...(plan.setupChecklist && { checklist: plan.setupChecklist }),
       ...(plan.pendingLook && { appearance: plan.pendingLook }) };
   };
   const save = (input) => {

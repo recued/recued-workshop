@@ -1,3 +1,4 @@
+import { templates } from './templates.mjs';
 import { training } from './training.mjs';
 import { operations } from './operations.mjs';
 const common = ['set-up-shop-phone', 'list-photo-events', 'see-event-coverage', 'mark-photo-needed'];
@@ -16,7 +17,7 @@ const adapter = {
 };
 
 export default {
-  training,
+  training, templates,
   operations,
   pathWord: 'photos',
   name: 'Event Photos', pack: 'event-photos',

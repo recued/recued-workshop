@@ -10,6 +10,7 @@ import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import { DEFAULTS, writePrivately } from './config.mjs';
 import { workshop, makeUpdates } from './updates.mjs';
+import { openingList } from './setup-progress.mjs';
 import { OwnerError } from './owner.mjs';
 import { hashOf } from './secrets.mjs';
 
@@ -36,7 +37,7 @@ const permitted = (name, allowed) => allowed.includes(name) ||
   /^photo-matches\/(?:cleanup|[\w-]+\/[\w-]+\/[\w-]+)\.json$/.test(name);
 const names = (config, kit) => [...journals(config, kit), 'logo.svg', 'logo.jpg', 'logo.png', 'waiting.json', 'left.json', 'pictures.txt'];
 const pick = (config) => Object.fromEntries(['secret', 'industry', 'recued', 'board_key', 'page_key', 'contracts', 'people', 'team',
-  'startPlan', 'photo_setup', 'extras', 'halfway'].filter((key) => Object.hasOwn(config, key)).map((key) => [key, config[key]]));
+  'startPlan', 'photo_setup', 'setupChecklist', 'extras', 'halfway'].filter((key) => Object.hasOwn(config, key)).map((key) => [key, config[key]]));
 const cipher = (key, iv, name, tag) => {
   const stream = (tag ? createDecipheriv : createCipheriv)('aes-256-gcm', key, iv, { authTagLength: 16 });
   stream.setAAD(Buffer.from('workshop-1/' + name));
@@ -119,6 +120,8 @@ async function inspect(root, name, password, kits, target, expected) {
     const kit = kits.find((k) => k.id === config.industry);
     ensure(version === 1 && kit && at === Number(name.slice(0, 13)) && typeof config.secret === 'string' && config.secret.length >= 40 &&
       ['http:', 'https:'].includes(new URL(config.recued).protocol) && Array.isArray(files));
+    // A different computer needs its own opening checks.
+    if (config.setupChecklist) config.setupChecklist = openingList(kit, config.setupChecklist);
     const before = await stamp(dir, files.length);
     const allowed = names(config, kit), seen = new Set();
     let size = 0;

@@ -6,6 +6,7 @@ import { connectRecued } from './recued-setup.js';
 import { practice, rehearse } from './practice.js';
 import { businessFields } from './onboarding.js';
 import { photoFields, photoPlan, photoSummary } from './album-setup.js';
+import { chooseTemplate, templateSummary } from './templates-setup.js';
 
 const stages = ['App', 'Recued', 'Preferences', 'Install', 'Open'];
 export const setupSteps = (current) => h('ol', { class: 'setup-steps', 'aria-label': 'Workshop setup' },
@@ -40,6 +41,7 @@ export const installGuide = ({ state, show, fold, maintenance, ask, poll, codeFo
   const savedHere = resume?.kit === kit.id ? resume : undefined;
   let plan = planOf(kit, previous?.plan ?? draft.plan ?? savedHere?.plan);
   let appearance = previous?.appearance ?? savedHere?.appearance;
+  let checklist = previous?.checklist ?? savedHere?.checklist;
   let phones = previous ? !!previous.network : draft.phones === true;
   let start = previous?.start ?? draft.start ?? savedHere?.start ?? true;
   let stage = retry ? 1 : [1, 2, 3].includes(draft.stage) ? draft.stage : 0;
@@ -50,7 +52,7 @@ export const installGuide = ({ state, show, fold, maintenance, ask, poll, codeFo
   const checkpoint = () => {
     clearTimeout(timer);
     if (!state.maintenance || !stage || state.recued.installer?.running) return saving;
-    const draft = { kit: kit.id, plan: { ...plan }, appearance, start };
+    const draft = { kit: kit.id, plan: { ...plan }, appearance, checklist, start };
     savedNote.textContent = 'Saving your choices…';
     saving = saving.then(async () => {
       const got = await poll('/progress', { draft });
@@ -82,23 +84,36 @@ export const installGuide = ({ state, show, fold, maintenance, ask, poll, codeFo
     const actions = h('div', { class: 'part' });
     const draw = () => {
       const demo = kit.intro?.practice;
+      const browse = async () => {
+        const item = await chooseTemplate({ kit, plan, list: checklist, design: { ...kit.design, ...appearance },
+          ask: poll, reason, refuse });
+        if (!item) return;
+        if (resume && resume.kit !== kit.id && !confirm('Replace the saved setup choices for the other app with this template?')) return;
+        plan = planOf(kit, item.plan);
+        checklist = { name: item.name, tasks: item.tasks };
+        if (item.style) appearance = { name: appearance?.name ?? kit.design.name, ...item.style };
+        phones = false;
+        connect();
+        void checkpoint();
+      };
       const tryNow = async () => {
         const result = await (demo ? rehearse(demo, true) : practice(true));
         if (result?.preset) plan = planOf(kit, { ...plan, preset: result.preset });
         if (result === 'setup' || result?.preset) connect();
       };
       actions.replaceChildren(row(primary(`Set up ${kit.name}`, connect),
-        (demo || kit.practice) && button(demo?.label ?? 'Try a practice event', tryNow, { icon: demo ? 'play' : 'camera' })),
+        (demo || kit.practice) && button(demo?.label ?? 'Try a practice event', tryNow, { icon: demo ? 'play' : 'camera' }),
+        state.maintenance && (demo || kit.practice) && button('Setup templates', browse)),
       (demo || kit.practice) ? help('Practice uses sample data. You can try it without Recued, and nothing is saved or sent.') : '');
     };
     const cards = kits.map((item) => h('label', { class: 'pick-kit' },
       h('input', { type: 'radio', name: 'kit', value: item.id, checked: item.id === kit.id, onchange: () => {
-        kit = item; plan = planOf(kit); appearance = undefined; remember(); draw();
+        kit = item; plan = planOf(kit); appearance = undefined; checklist = undefined; remember(); draw();
       } }), h('span', {}, h('strong', {}, item.name), h('span', { class: 'help' }, item.for))));
     draw();
     const earlier = kits.find((k) => k.id === resume?.kit);
     const restore = () => {
-      kit = earlier; plan = planOf(kit, resume.plan); appearance = resume.appearance;
+      kit = earlier; plan = planOf(kit, resume.plan); appearance = resume.appearance; checklist = resume.checklist;
       start = resume.start; phones = false;
       connect();
     };
@@ -106,11 +121,12 @@ export const installGuide = ({ state, show, fold, maintenance, ask, poll, codeFo
       await saving;
       const got = await ask('/progress', { draft: null });
       if (!got.ok) { refuse(got); return; }
-      resume = undefined; appearance = undefined; phones = false; start = true; plan = planOf(kit); forgetGuide(); first();
+      resume = undefined; appearance = undefined; checklist = undefined; phones = false; start = true; plan = planOf(kit); forgetGuide(); first();
     };
     render(0, 'Choose your app', 'Try a practice session or set up your own business.',
       earlier && h('section', { class: 'plan' }, h('h2', {}, 'Continue setting up ' + earlier.name),
         h('p', {}, summary(earlier, planOf(earlier, resume.plan)).join(' · ')),
+        resume.checklist && help('Template · ', resume.checklist.name),
         help('Your choices are saved here. Reconnect to Recued and review access before installing.'),
         row(primary('Resume setup', restore), button('Forget saved choices', discard))),
       group('Available apps', h('div', { class: 'kits' }, cards)), actions, maintenance());
@@ -137,6 +153,7 @@ export const installGuide = ({ state, show, fold, maintenance, ask, poll, codeFo
       (kit.practice || kit.intro) && h('section', { class: 'plan' }, h('h2', {}, kit.practice ? 'How will you run the event?' : kit.name),
         kit.practice ? photoFields(plan, update) : businessFields(kit.intro, plan, update).fields,
         help('You’ll approve optional features and staff access separately.')),
+      templateSummary(kit, checklist, () => { checklist = undefined; preferences(); }),
       custom, h('section', { class: 'plan' }, h('h2', {}, 'Where will you use the app?'),
         state.network ? h('div', { class: 'plan-options' }, access('This computer only', false), access('Staff phones on this network', true)) :
           h('p', {}, 'Only this computer is available. You can connect phones later.'),
@@ -147,7 +164,7 @@ export const installGuide = ({ state, show, fold, maintenance, ask, poll, codeFo
       row(button('Back', () => { void checkpoint(); connect(); }), primary('Review installation', confirm), later()), savedNote);
   };
   const confirm = () => {
-    const setup = { recued: state.recued.url, plan, network: phones ? state.network : null, start: !!state.by_itself && start, appearance };
+    const setup = { recued: state.recued.url, plan, network: phones ? state.network : null, start: !!state.by_itself && start, appearance, checklist };
     const checks = h('section', { class: 'plan', 'aria-label': 'Installation checks', 'aria-live': 'polite' });
     const actions = h('div', { class: 'go row' });
     const run = async () => {
@@ -190,7 +207,7 @@ export const installGuide = ({ state, show, fold, maintenance, ask, poll, codeFo
         help('Connected to your Recued at ', setup.recued)),
       appearance && h('section', { class: 'plan' }, h('h2', {}, 'Appearance to review after installation'),
         lookPreview(kit.design, appearance), help('Your current design stays in place until you choose Apply appearance.')),
-      checks, review(kit, setup), actions, savedNote);
+      templateSummary(kit, checklist), checks, review(kit, setup), actions, savedNote);
     void run();
   };
   if (state.recued.installer?.running || (stage > 1 && !state.recued.checked)) stage = 1;

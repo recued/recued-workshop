@@ -57,7 +57,7 @@ without connecting to Recued. **Set up my own business** takes you to the connec
 
 ### Install an app
 
-1. **App** — Choose your app and select its **Set up** button. To restore a backup instead, use
+1. **App** — Choose your app and select **Set up** or try a [setup template](#setup-templates). To restore a backup instead, use
    [Move from another computer](#back-up-or-move-workshop).
 2. **Recued** — Select **Install and start Recued** for a new copy on this computer. Already use
    [Recued](https://recued.com) 26.12.26 or newer? Start it, or [connect to another computer](#recued-on-another-computer).
@@ -138,6 +138,32 @@ After installation, [reopen setup](#open-setup-again-start-or-stop) whenever you
   If the copy of Recued that Workshop installed has stopped, you can select **Start Recued**.
 - Open **Your preferences** to change how you work or **Manage access** to review staff and devices.
   Check your [first task](#your-first-task) and try each device and connected service before opening for business.
+
+### Setup templates
+
+On the computer running Workshop, choose your app and select **Setup templates**. After installation,
+the same button is in **Setup assistant**. There are 13 starting points across the four apps, including
+a field service team, a garage with several bays, a shared waiting line and an event using camera batches.
+
+1. Select a template to compare its choices with yours. To make your own, choose **Create from current choices**
+   or **Create from saved setup**. Give it a short name. You can edit the preferences, include a style and
+   write 1 to 10 opening tasks. The role beside a task suggests who could do it. It gives nobody access.
+2. Select **Preview template** after editing. **Save on this computer** keeps a copy for this app.
+   You can keep up to 30 copies per app. Editing a saved copy gives you a choice of replacing it or saving a new one.
+3. Choose **Use template** to continue with normal installation and permission checks. For an installed app,
+   **Apply template** replaces the saved preferences and task list, including its progress.
+   **Undo template** brings the previous choices back until you change them or mark a task.
+   An included style stays a suggestion until you choose **Apply appearance**.
+4. Tick the tasks in **Setup assistant** as your team finishes them. Use **Check readiness** and the
+   [Opening checklist](#opening-checklist) separately to test your setup.
+
+To share one, select **Download template**. On the other computer, choose the same app and select
+**Setup templates → Import template**. Open the `.workshop-template.json` file (up to 16 KB) and review it.
+Workshop leaves out the business display name, records, accounts, keys, connections and permissions.
+The file is readable text. Keep private details out of the template name and tasks.
+
+A Workshop backup carries the active list over with all tasks unchecked. Download other saved templates
+separately if you want to move them too.
 
 ### Updates and recovery
 

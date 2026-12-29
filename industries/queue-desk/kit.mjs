@@ -1,3 +1,4 @@
+import { templates } from './templates.mjs';
 import { training } from './training.mjs';
 import { operations } from './operations.mjs';
 /** What the setup page knows of this industry: who it is for, who works there and what each may do, what it needs on its first day,
@@ -16,7 +17,7 @@ const line = ({ name }) => ({ queue_id: idOf(name), pick_value: name, endpoint_r
 const counter = ({ name }) => ({ counter_id: idOf(name) });
 
 export default {
-  training,
+  training, templates,
   operations,
   pathWord: 'queue',
   intro, staffTools, start,

@@ -11,11 +11,12 @@ export const lookPreview = (base, choice, theme = 'light') => {
   return preview;
 };
 
-export const appearanceFields = (base, chosen, changed = () => {}) => {
+export const appearanceFields = (base, chosen, changed = () => {}, { styleOnly = false } = {}) => {
   const current = chosen ?? base;
-  const name = h('input', { id: 'look-name', type: 'text', maxlength: 60, autocomplete: 'off', value: current.name });
-  const accent = h('input', { id: 'look-accent', type: 'color', value: current.accent ?? ACCENT });
-  const select = (field, options) => h('select', { id: 'look-' + field }, Object.entries(options).map(([value, label]) =>
+  const prefix = styleOnly ? 'template-look-' : 'look-';
+  const name = h('input', { id: prefix + 'name', type: 'text', maxlength: 60, autocomplete: 'off', value: current.name ?? base.name });
+  const accent = h('input', { id: prefix + 'accent', type: 'color', value: current.accent ?? ACCENT });
+  const select = (field, options) => h('select', { id: prefix + field }, Object.entries(options).map(([value, label]) =>
     h('option', { value, selected: value === current[field] }, label)));
   const font = select('font', { system: 'Standard', rounded: 'Rounded', serif: 'Serif', mono: 'Monospace' });
   const spacing = select('spacing', { normal: 'Standard', tight: 'Compact', roomy: 'Roomy' });
@@ -31,7 +32,7 @@ export const appearanceFields = (base, chosen, changed = () => {}) => {
     draw();
   }, { kind: 'quiet' });
   const fields = h('div', { class: 'appearance-editor' },
-    field('The name at the top', name), field('The colour', accent),
+    !styleOnly && field('The name at the top', name), field('The colour', accent),
     field('Text style', font), field('Spacing', spacing), field('Corners', corners));
   fields.addEventListener('input', () => { draw(); changed(value()); });
   draw();
