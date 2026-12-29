@@ -1,7 +1,7 @@
 {
   "recipe_id": "edit-desk-contact",
   "chat_exposed": false,
-  "version": 4,
+  "version": 5,
   "ttl": 0,
   "metadata": {
     "name": "Edit a Customer Desk contact",
@@ -154,7 +154,7 @@
       "op": "recued-workshop.customer-desk.client.update",
       "args": {
         "id": "{{config.id}}",
-        "expected_version": 4,
+        "expected_version": 5,
         "expected_revision": "{{config.seen}}",
         "set": {
           "name": "{{config.name}}",

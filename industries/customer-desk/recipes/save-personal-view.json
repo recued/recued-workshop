@@ -1,7 +1,7 @@
 {
   "recipe_id": "save-personal-view",
   "chat_exposed": false,
-  "version": 4,
+  "version": 5,
   "ttl": 0,
   "metadata": {
     "name": "Save a personal view",

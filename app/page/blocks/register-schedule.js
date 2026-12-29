@@ -1,5 +1,5 @@
 import { day, local, move, showDate, zone } from './register-clock.js';
-import { finished, valuesOf } from './register-model.js';
+import { finished, prepare, valuesOf } from './register-model.js';
 import { newTap } from '../fields.js';
 import { button, group, h, note, sheet, working } from '../ui.js';
 
@@ -11,7 +11,7 @@ const main = { kind: 'main' };
 const active = (r) => r.kind === 'job' && !r.archived && !finished(r) && r.assignee && r.when_at;
 const finish = (r) => Date.parse(r.when_at) + (r.duration || 60) * 60000;
 
-export function scheduleIssues(db, jobs, editing) {
+export function scheduleIssues(db, jobs, editing, inZone) {
   const existing = db.items.filter((r) => active(r) && r.id !== editing), issues = new Set();
   for (const r of jobs.filter(active)) {
     const name = db.people.get(r.assignee) || 'Assigned worker';
@@ -24,10 +24,24 @@ export function scheduleIssues(db, jobs, editing) {
         issues.add(name + ' is unavailable at ' + start.replace('T', ' ') + ' ' + hours.zone);
     }
     for (const other of existing) if (r.assignee === other.assignee && Date.parse(r.when_at) < finish(other) && Date.parse(other.when_at) < finish(r))
-      issues.add(name + ' has an overlap with ' + other.subject + ' · ' + showDate(other.when_at));
+      issues.add(name + ' has an overlap with ' + other.subject + ' · ' + showDate(other.when_at, inZone));
     existing.push(r);
   }
   return [...issues];
+}
+
+// Overlaps can be outside the visible day, list or page. Only send the
+// scheduling fields of a proposed visit for the check.
+export async function checkSchedule(d, jobs, exclude = []) {
+  if (!d.db.window) {
+    const omit = new Set(exclude);
+    return scheduleIssues({ ...d.db, items: d.db.items.filter(r => !omit.has(r.id)) }, jobs);
+  }
+  const proposed = jobs.filter(active).map(({ kind, state, subject, assignee, when_at, duration }) =>
+    ({ kind, state, subject: subject.slice(0, 256), assignee, when_at, duration: duration || 0 }));
+  if (!proposed.length) return [];
+  const answer = await d.query({ action: 'schedule', jobs: proposed, exclude });
+  return answer?.issues;
 }
 
 // Follow the same record revision and scheduling checks as an office edit.
@@ -37,7 +51,8 @@ export function dispatcher(d) {
   return {
     people: [...d.db.people],
     async assign(row, assignee) {
-      const entry = d.db.entries.get(row.id);
+      const current = d.db.window && await d.query({ page: { tab: 'Jobs', id: row.id } });
+      const entry = d.db.window ? current && prepare(current).entries.get(row.id) : d.db.entries.get(row.id);
       if (!entry || entry.archived || finished(entry) || entry._record.revision !== row.revision ||
         (assignee && !d.db.people.has(assignee))) {
         await d.load();
@@ -45,7 +60,8 @@ export function dispatcher(d) {
         return false;
       }
       const next = { ...entry, assignee };
-      const issues = scheduleIssues(d.db, [next], entry.id);
+      const issues = await checkSchedule(d, [next], [entry.id]);
+      if (!issues) return false;
       if (issues.length && !confirm(issues.slice(0, 6).join('\n') + '\nAssign despite scheduling warnings?')) return false;
       const saved = await d.write('changes', { ...valuesOf(next), id: entry.id, seen: row.revision, tap: newTap() }, 'Assign work');
       await d.load();

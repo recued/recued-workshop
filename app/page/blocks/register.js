@@ -34,29 +34,46 @@ const menu = (d) => sheet('More', (close) => {
       action(join(v.data.name, v.audience === 'office' && 'Shared'), () => d.go(v.data.page)),
       action(d.pin === v.id ? 'Unpin' : 'Pin', () => d.pinView(v.id), { kind: 'quiet' })))),
     !d.field && line(shiftButton(d.ctx, 'office', '', (id) => d.open(id), close, dispatcher(d)), d.ctx.screen.settings && action('Custom fields', () => settings(d)),
-      !d.ctx.preview && d.ctx.app.me.layouts.some((l) => l.id === d.ctx.layoutId && l.automations) && action('Automations', () => automations(d)),
+      !d.ctx.preview && d.ctx.app.me.layouts.some((l) => l.id === d.ctx.layoutId && l.automations) && action('Automations', () => d.full(automations)),
       action('Import contacts', () => d.import(false)), action('Import activities', () => d.import(true))),
     !d.field && line(
       d.ctx.screen.settings && action('Migration assistant', () => migrate(d)),
       d.ctx.screen.settings && action('Worker availability', () => availability(d)),
-      action('Service contracts', () => contracts(d)),
+      action('Service contracts', () => d.full(contracts)),
       d.ctx.screen.settings && action('Import field settings', () => fieldImport(d)),
       d.ctx.screen.settings && action('Business terms', () => vocabulary(d)),
-      d.ctx.screen.merge && action('Possible duplicates', () => duplicates(d)),
-      action('Import history', () => importHistory(d)), action('Export', () => exportSheet(d))),
+      d.ctx.screen.merge && action('Possible duplicates', () => d.full(duplicates)),
+      action('Import history', () => d.full(importHistory)), action('Export', () => exportSheet(d))),
     line(d.phone && action('Offline work', d.phone.settings), action('Time zone', () => chooseZone(d)), action('Refresh', d.load)));
 });
+function pager(d) {
+  const info = d.db.window;
+  if (!info || info.total <= info.size || (d.page.tab === 'Reports' && !d.page.id)) return;
+  const { offset, size, total } = info;
+  const page = d.page;
+  const move = delta => { if (!d.searching && d.page === page) d.go({ ...page, offset: offset + delta }, true); };
+  return line(offset > 0 && button('Previous page', () => move(-size), { icon: 'back' }),
+    quiet(`${offset + 1}–${Math.min(total, offset + size)} of ${total}`),
+    offset + size < total && button('Next page', () => move(size), { icon: 'next' }));
+}
 function list(d) {
   const { page, db } = d, { tab, filters } = page;
   const body = h('div', { class: 'rg-stack' }), count = h('span', { class: 'help' });
-  const selected = () => selectRows(db, page).filter((r) => tab !== 'Needs attention' || attention(r).length);
+  const selected = () => db.window ? (tab === 'Contacts' ? [...db.clients.values()] : db.items) : selectRows(db, page).filter((r) => tab !== 'Needs attention' || attention(r).length);
   const draw = () => {
     const rows = selected();
-    count.textContent = rows.length === 1 ? '1 record' : rows.length + ' records';
+    const n = db.window?.total ?? rows.length;
+    count.textContent = n === 1 ? '1 record' : n + ' records';
     body.replaceChildren(results(d, rows));
   };
   const search = h('input', { type: 'search', placeholder: 'Search ' + tab.toLowerCase(), value: filters.q ?? '', 'aria-label': 'Search',
-    oninput: () => { filters.q = search.value; draw(); } });
+    maxlength: 512, oninput: () => {
+      filters.q = search.value;
+      if (!db.window) return draw();
+      body.replaceChildren(quiet('Searching…'));
+      count.textContent = '';
+      d.search(page);
+    } });
   draw();
   const fmt = formats(tab), active = Object.entries(filters).some(([key, value]) => key !== 'q' && value);
   const change = (e) => d.go({ ...page, format: e.target.value });
@@ -66,7 +83,8 @@ function list(d) {
     active && button('Reset', () => d.go({ ...page, filters: {} }), { kind: 'quiet' })),
     filters.archived && quiet('Showing archived records only.'),
     !d.field && !filters.archived && ['Contacts', 'Activity', 'Sales', 'Jobs', 'Dispatch', 'Follow-ups'].includes(tab) &&
-      line(button(tab === 'Contacts' ? 'Edit categories' : 'Bulk edit', () => bulk(d, selected()), { kind: 'quiet' })),
+      line(button((tab === 'Contacts' ? 'Edit categories' : 'Bulk edit') + (db.window?.total > db.window?.size ? ' on this page' : ''),
+        () => { if (!d.searching && d.page === page) bulk(d, selected()); }, { kind: 'quiet' })),
     body];
 }
 function team(d) {
@@ -109,7 +127,30 @@ export function register(ctx) {
     const next = id === d.pin ? null : id;
     if (await store('pin', next)) { d.pin = next; render(); }
   };
-  d.import = (entry) => importRows(d, entry);
+  const server = !field && !ctx.preview && Boolean(ctx.tool?.(screen.from)?.fields?.register_prefix);
+  d.query = async (request, round) => {
+    const params = { layout: ctx.layoutId, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...request };
+    while (!stopped) {
+      const result = await app.post('/api/register/search', params);
+      if (stopped || (round != null && round !== version)) return;
+      if (!result.ok) { note(result.say || 'Could not read the register. Refresh and try again.', 'danger'); return; }
+      if (!result.pending) return result.answer;
+      if (!d.db) el.replaceChildren(quiet('Preparing your register · ' + result.count.toLocaleString() + ' records read…'));
+      params.poll = true;
+    }
+  };
+  // These tools compare records across the entire register. Only load
+  // their complete input when the person explicitly opens the tool.
+  d.complete = async () => {
+    if (!d.db?.window) return d.db;
+    const all = await d.query({ action: 'all', fresh: true });
+    return all && prepare(all);
+  };
+  d.full = async fn => {
+    const db = await d.complete();
+    if (db) return fn(db === d.db ? d : { ...d, db });
+  };
+  d.import = entry => d.full(desk => importRows(desk, entry));
   if (!field && !ctx.preview && screen.settings && ctx.can(screen.settings) && app.me.layouts.some(l => l.id === ctx.layoutId && l.migrations))
     d.importFile = () => migrate(d);
   d.write = async (key, args, what) => {
@@ -121,7 +162,7 @@ export function register(ctx) {
   };
   d.change = async (row, patch) => {
     if (busy) return;
-    if (!row.kind && patch.archived && d.db.items.some((x) => x.client === row.id && !x.archived && !finished(x) && (x.kind !== 'log' || x.bell || x.data.awaiting))) {
+    if (!row.kind && patch.archived && (d.db.window?.openWork || d.db.items.some((x) => x.client === row.id && !x.archived && !finished(x) && (x.kind !== 'log' || x.bell || x.data.awaiting)))) {
       note('Finish or archive open work for this contact first.', 'danger'); return;
     }
     const args = { id: row.id, tap: newTap(), seen: row._record.revision };
@@ -134,7 +175,16 @@ export function register(ctx) {
       return ok;
     } finally { busy = false; }
   };
+  let typing;
+  d.search = page => {
+    clearTimeout(typing);
+    d.searching = true;
+    version++;
+    typing = setTimeout(() => d.go(page), 220);
+  };
   d.go = (next, back = false) => {
+    clearTimeout(typing);
+    d.searching = false;
     if (!d.tabs.includes(next.tab)) return;
     d.restore = null;
     phone?.remember(next.id);
@@ -142,10 +192,19 @@ export function register(ctx) {
     else if (!back) previous.length = 0;
     const filters = ['Dispatch', 'Map', 'Follow-ups'].includes(next.tab) ? { state: 'active' } : { reverse: next.tab === 'Activity' };
     const fmt = ['Sales', 'Jobs'].includes(next.tab) ? 'Board' : formats(next.tab)[0];
-    d.page = { ...next, format: formats(next.tab).includes(next.format) ? next.format : fmt, filters: { ...next.filters ?? filters } };
+    d.page = { ...next, offset: back ? next.offset : undefined, format: formats(next.tab).includes(next.format) ? next.format : fmt, filters: { ...next.filters ?? filters } };
     d.opened = null;
-    if (next.tab === 'Team history' || (next.id && field)) void d.load();
-    render(); el.closest('main')?.scrollTo(0, 0);
+    if (d.db?.window) {
+      version++;
+      pending = true;
+      const body = el.querySelector('.rg-content');
+      if (!el.querySelector('input[type=search]:focus')) body?.replaceChildren(quiet('Loading…'));
+      void load();
+    } else {
+      if (next.tab === 'Team history' || (next.id && field)) void d.load();
+      render();
+    }
+    el.closest('main')?.scrollTo(0, 0);
   };
   d.open = (id, contact = false) => {
     if (d.page.id !== id) d.go({ ...d.page, id, contact });
@@ -154,10 +213,17 @@ export function register(ctx) {
     d.go({ tab: 'My jobs', id });
     d.restore = { id, editor: kind };
   };
-  const resume = () => {
-    const draft = d.draft, row = (draft.kind === 'contact' ? d.db.clients : d.db.entries).get(draft.id);
+  const resume = async () => {
+    const draft = d.draft, contact = draft.kind === 'contact';
+    let db = d.db;
+    if (db.window) {
+      const found = await d.query({ page: { tab: 'Activity', id: draft.id, contact, client: draft.value.client } });
+      if (!found) return;
+      db = prepare(found);
+    }
+    const row = (contact ? db.clients : db.entries).get(draft.id);
     if (row && draft.revision == null) return note('Already saved. Check the record and discard this draft.', 'danger');
-    return edit(d, draft.kind, { draft, row, person: d.db.clients.get(draft.value.client) });
+    return edit({ ...d, db }, draft.kind, { draft, row, person: db.clients.get(draft.value.client) });
   };
   function render() {
     if (stopped || !d.db) return;
@@ -196,27 +262,31 @@ export function register(ctx) {
     el.replaceChildren(links, h('div', { class: 'rg-content' }, main, phone?.banner(), d.stale && quiet('Could not refresh. Check your connection, then refresh.'),
       d.hasMigration && line(quiet('An account migration is unfinished on this device.'), button('Review migration', () => migrate(d))),
       !field && d.draft && line(button('Resume draft', resume), button('Discard draft', () => { if (confirm('Discard this draft?')) void d.keep(null); }, { kind: 'quiet' })),
-      content));
+      pager(d), content));
     if (search) {
       const input = el.querySelector('input[type=search]');
       input?.focus({ preventScroll: true }); input?.setSelectionRange(...search);
     }
   }
+  let refreshSource = false;
   const readRegister = async () => {
+    if (d.searching) return;
+    const fresh = refreshSource;
+    refreshSource = false;
     const round = ++version;
     const { id, tab } = d.page;
-    const answer = phone ? await phone.load(id) : { data: await ctx.look(screen.from, {}) };
+    const history = tab === 'Team history' && !id && screen.history ? await ctx.look(screen.history, {}) : null;
+    const answer = phone ? await phone.load(id) : { data: server ?
+      await d.query({ page: d.page, since: d.since, fresh, things: history?.rows?.map(r => r.thing) }, round) : await ctx.look(screen.from, {}) };
     const { data } = answer;
     if (round !== version || stopped) return;
     if (!Array.isArray(data?.items)) {
       last = ''; d.stale = true;
-      if (!d.db || field) { d.db = null; el.replaceChildren(group('Could not open your work', button('Try again', load))); }
+      if (!d.db || field || d.db.window) { d.db = null; el.replaceChildren(group('Could not open your work', button('Try again', load))); }
       else render();
       return;
     }
     const opened = answer.opened;
-    const history = tab === 'Team history' && screen.history ? await ctx.look(screen.history, {}) : null;
-    if (round !== version || stopped) return;
     // Only redraw an unchanged register when the day rolls over or another callback becomes overdue.
     const now = Date.now();
     const snapshot = JSON.stringify([data, opened, history, phone?.on, phone?.cached, phone?.unfinished, phone?.drafts, phone?.tasks.map((t) => [t.args.tap, t.problem]), day(now), data.items.filter((row) => overdue(row, now)).length]);
@@ -224,9 +294,9 @@ export function register(ctx) {
     pending = false; last = snapshot; d.stale = false;
     d.db = prepare(data);
     useZone(d.db.zone);
-    const latest = [...d.db.clients.values(), ...d.db.items, ...d.db.notes, ...d.db.files].reduce((max, row) => Math.max(max, touch(row)), 0);
+    const latest = data.window?.latest ?? [...d.db.clients.values(), ...d.db.items, ...d.db.notes, ...d.db.files].reduce((max, row) => Math.max(max, touch(row)), 0);
     d.since ??= latest;
-    d.updates = changes(d.db, d.since);
+    d.updates = data.window ? data.window.recent ?? [] : changes(d.db, d.since);
     if (!ctx.preview && app.store.lasting && !document.hidden) void store('seen', latest || 1);
     d.opened = opened ?? false; d.history = history;
     render();
@@ -246,7 +316,7 @@ export function register(ctx) {
     })().finally(() => { reading = undefined; });
     return reading;
   }
-  d.load = () => { pending = true; return load(); };
+  d.load = () => { refreshSource = true; pending = true; return load(); };
   d.refresh = () => { clearTimeout(changed); changed = setTimeout(load, 180); };
   const visible = () => { if (!document.hidden) d.refresh(); };
   const start = async () => {
@@ -266,6 +336,6 @@ export function register(ctx) {
   };
   void start();
   return { el, refresh: d.refresh, leave: () => {
-    stopped = true; phone?.stop(); window.removeEventListener('online', visible); clearTimeout(changed); clearInterval(timer); document.removeEventListener('visibilitychange', visible);
+    stopped = true; clearTimeout(typing); phone?.stop(); window.removeEventListener('online', visible); clearTimeout(changed); clearInterval(timer); document.removeEventListener('visibilitychange', visible);
   } };
 }

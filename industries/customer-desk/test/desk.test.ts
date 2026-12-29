@@ -15,10 +15,10 @@ it('upgrades the original register and the team version without rewriting their 
     recipe, slug: recipe.recipe_id, version: recipe.version, publisher_id: manifest.publisher,
   })) });
   if (!target) throw new Error('Expected a Records pack');
-  for (const version of [1, 2, 3]) {
+  for (const version of [1, 2, 3, 4]) {
     const steps = selectRecordsMigrationRoute(target.migration_plans, version, manifest.version).flatMap((plan) => plan.steps);
     expect(steps.every((step) => step.op === 'core.records.verify-migration')).toBe(true);
-    expect(steps.map((step) => step.args.kind).sort()).toEqual(['attachment', 'bookmark', 'client', 'entry', 'options', ...version === 3 ? ['portal'] : [], 'remark']);
+    expect(steps.map((step) => step.args.kind).sort()).toEqual(['attachment', 'bookmark', 'client', 'entry', 'options', ...version >= 3 ? ['portal'] : [], 'remark']);
   }
 });
 it('links history by reference, checks assignment on each request and refuses a stale office edit', async () => {
@@ -145,9 +145,17 @@ it('continues a large register through the staff contract and keeps field work s
   for (let i = 1; i <= 1001; i++) await store.execute({ ...seed, args: { id: 'job-' + i, values: { ...args.values, assignee: '' } } });
   const read = 'read-customer-desk';
   expect((await office.tap(read)).ok).toBe(false);
+  const directory = await office.tap(read, { register_part: 'directory', register_order: '-_record.updated_at' });
+  expect(directory.answer.clients[0].id).toBe('client1');
+  expect(directory.answer.items?.length ?? 0).toBe(0);
+  const outside = await office.tap(read, { register_part: 'items', register_prefix: '0' });
+  expect(outside.answer.items).toEqual([]);
   const first = await office.tap(read, { register_part: 'first' });
   expect(first.ok, first.raw.slice(-400)).toBe(true);
   expect(first.answer.items.length).toBe(1000);
+  const inside = await office.tap(read, { register_part: 'items', register_prefix: 'cli' });
+  expect(inside.answer.items.length).toBe(1000);
+  expect(inside.answer.items[0]._record.updated_at).toBeGreaterThan(0);
   const next = await office.tap(read, { register_part: 'items', register_cursor: first.answer.continuation.items });
   expect(next.ok, next.raw.slice(-400)).toBe(true);
   expect(new Set([...first.answer.items, ...next.answer.items].map(r => r.id)).size).toBe(1002);

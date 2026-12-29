@@ -1,7 +1,7 @@
 {
   "recipe_id": "customer-desk-layout",
   "chat_exposed": false,
-  "version": 4,
+  "version": 5,
   "ttl": 0,
   "metadata": {
     "name": "Customer Desk layout",

@@ -19,6 +19,18 @@ the main tabs. Your contacts and history stay together. Open **More** to find th
 Already have customers? Select [**Import from a file**](#move-from-another-crm) on the first screen.
 You can leave the optional connections switched off.
 
+## Find someone in a large list
+
+Open **Contacts** and type part of a name, phone number or email address. Choose **Filters** to
+narrow the list by category or a custom field. **Activity** also searches the customer’s details.
+Dates follow your own time zone, which you can change under **More → Time zone**.
+
+With Customer Desk v2.4 and pack version 5, the Workshop computer prepares the register when you
+first open it. A large list can take several minutes. You can return on the same staff code to
+check progress. Your phone shows 60 results at a time. Use **Next page** for more, or **Back** to
+return to the same search after opening a customer. Bulk changes apply to the records you select
+on that page. Reports count every match across all pages.
+
 ## Hand over office work
 
 Open **More → Shift desk** for notes, recent changes and activity reports across the office.

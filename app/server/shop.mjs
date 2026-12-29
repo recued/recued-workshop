@@ -15,6 +15,7 @@ export const makeShop = ({ door, config, file, seconds = { board: 3, layouts: 30
   const boards = new Map();
   const state = { recued: 'starting', since: now() };
   const screens = new Set();
+  let changes = 0;
   const people = new Map();
   let boardTools = new Map();
 
@@ -151,7 +152,8 @@ export const makeShop = ({ door, config, file, seconds = { board: 3, layouts: 30
     recheck: () => { for (const person of new Set([...screens].map((screen) => screen.person))) void check(person); },
     /** One thing was changed. Whoever has it open reads it again, except the screen that changed it and has the answer already. */
     shift: (data, allowed) => tell('shift', data, (screen) => screen.as !== 'wall' && allowed(screen.person)),
-    touched: (layout, id, by) => tell('thing', { layout, id }, (screen) => screen.id !== by && screen.person.tools !== null),
+    changes: () => changes,
+    touched: (layout, id, by) => { changes++; tell('thing', { layout, id }, (screen) => screen.id !== by && screen.person.tools !== null); },
     start: async () => {
       await readLayouts().catch((error) => log(String(error?.stack ?? error)));
       // One that is due before the next round is read in this one. While people ask a lot it is left for a later round: in line behind them

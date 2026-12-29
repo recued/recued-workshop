@@ -31,7 +31,9 @@ function coverage({ tables, ignored, simplified, unavailable }) {
 // no account details. Never guess which account a second export belongs to.
 function addressBook(db, option) {
   const books = new Map();
-  for (const row of db.clients.values()) {
+  if (db.window) {
+    for (const [source, id, count] of db.window.books) if (source === option.id) books.set(id, count);
+  } else for (const row of db.clients.values()) {
     const id = row.external_account_id;
     if (row.external_source === option.id && id) books.set(id, (books.get(id) || 0) + 1);
   }

@@ -1,4 +1,4 @@
-import { registerPages } from './register-pages.js';
+import { officePages, registerPages } from './register-pages.js';
 /** The shell: signs a device in, keeps it up to date, and shows the screens its layout and its key allow. What is on them is
  *  in `blocks/`; which there are, and every word of the industry, comes from the layout. */
 import { album } from './blocks/album.js';
@@ -196,9 +196,9 @@ const contextOf = (layoutId, layout, screen, id, query) => {
     look: async (recipe, args = id ? { id } : {}) => {
       const fields = app.me?.tools[recipe]?.fields;
       const read = (values) => post('/api/run', { layout: layoutId, recipe, args: values, reads: true });
-      const reply = screen.block === 'register' && fields?.register_part && fields.register_cursor
-        ? await registerPages((register_part, register_cursor) => read({ ...args, register_part, register_cursor }))
-        : await read(args);
+      const pages = screen.block === 'register' && fields?.register_part && fields.register_cursor;
+      const reply = !pages ? await read(args) : fields.register_prefix ? await officePages(read) :
+        await registerPages((register_part, register_cursor) => read({ ...args, register_part, register_cursor }));
       return reply.ok ? reply.answer : null;
     },
   };

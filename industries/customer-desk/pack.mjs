@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { ANSWER, BY, PUBLISHER, SHOP, canary, either, entity, fresh, guard, logged, notGone, object, operation, pack, pageOnly, person, recipe, refuse, staffOnly, sure } from '../../shared/parts.mjs';
 
-const SLUG = 'customer-desk', HOME = `${PUBLISHER}.${SLUG}`, VERSION = 4;
+const SLUG = 'customer-desk', HOME = `${PUBLISHER}.${SLUG}`, VERSION = 5;
 const layout = JSON.parse(readFileSync(new URL('./layout.json', import.meta.url), 'utf8'));
 const pk = ['id', 'pk', 'pii:external_id'];
 const by = [['changed_by', 's8', 'pii:name'], ['changed_by_id', 's9', 'pii:external_id'], ['last_tap', 's10', 'pii:external_id']];
@@ -30,7 +30,7 @@ const operations = Object.keys(entities).flatMap((kind) => [
   operation(SLUG, kind + '.create', 'Store a new ' + kind + ' record with the staff member who added it.'),
   ...(['entry', 'client', 'options', 'portal'].includes(kind) ? [operation(SLUG, kind + '.update', 'Change a ' + kind + ' record if its revision still matches.')] : []),
   ...(fields[kind] ? [operation(SLUG, kind + '.search', 'Read a page of ' + kind + ' records for the staff app.',
-    { filter_fields: fields[kind], sort_fields: ['_record.created_at'] })] : []),
+    { filter_fields: fields[kind], sort_fields: ['_record.created_at', '_record.updated_at'] })] : []),
 ]);
 operations.push(operation(SLUG, 'entry.batch', 'Move linked work between contacts or log progress and the visit together in one transaction.',
   { allow: [{ entity: 'entry', action: 'update' }, { entity: 'client', action: 'update' }, { entity: 'remark', action: 'create' }, { entity: 'attachment', action: 'create' }] }));
@@ -84,11 +84,17 @@ const assigned = (step = 'before') => [
 const show = define('customer-desk-layout', 'Customer Desk layout', 'Read the screens and appearance of the contact log, sales office and service business on this computer.', {}, [answer(layout)], { depends_on: [HOME] });
 // The same contract and filters apply on every continuation. Older readers
 // still fail closed if they have no way to follow a cursor.
-const paged = (lists, extra) => ({
-  variables: { register_part: str('List to continue', 'whole'), register_cursor: str('Next page', '') },
-  steps: [...Object.entries(lists).flatMap(([name, [entity, filters = {}]]) => [
-    { id: 'read_' + name, transform: 'any', conditions: ['{{config.register_part}} equal whole', '{{config.register_part}} equal first', '{{config.register_part}} equal ' + name] },
-    fresh(name, HOME + '.' + entity + '.search', { filters, sort: '-_record.created_at', limit: 200, cursor: '{{config.register_cursor}}' },
+const paged = (lists, extra, office = false) => ({
+  variables: { register_part: str('List to continue', 'whole'), register_cursor: str('Next page', ''),
+    ...office && { register_order: str('Record order', '-_record.created_at'), register_prefix: str('Start of customer reference', '') } },
+  steps: [...office ? [
+    { id: 'narrow', transform: 'any', conditions: ['{{config.register_prefix}} is_not_empty'] },
+    either('item_filter', '{{step.narrow}}', { client: { op: 'prefix', value: '{{config.register_prefix}}' } }, lists.items[1]),
+  ] : [], ...Object.entries(lists).flatMap(([name, [entity, filters = {}]]) => [
+    { id: 'read_' + name, transform: 'any', conditions: ['{{config.register_part}} equal whole', '{{config.register_part}} equal first',
+      ...office && name !== 'items' ? ['{{config.register_part}} equal directory'] : [], '{{config.register_part}} equal ' + name] },
+    fresh(name, HOME + '.' + entity + '.search', { filters: office && name === 'items' ? '{{step.item_filter}}' : filters,
+      sort: office ? '{{config.register_order}}' : '-_record.created_at', limit: 200, cursor: '{{config.register_cursor}}' },
       { pages: 'all', skip_when: '{{step.read_' + name + '}} equal false' }),
     refuse('complete_' + name, 'Update Workshop to read all pages of this register.', '{{config.register_part}} equal whole', '{{step.' + name + '.next_cursor}} is_not_empty'),
   ]), answer({ ...extra, who: me,
@@ -96,10 +102,18 @@ const paged = (lists, extra) => ({
     continuation: Object.fromEntries(Object.keys(lists).map((name) => [name, '{{step.' + name + '.next_cursor}}'])),
   })],
 });
+// archived is required. Keep the more selective assignment or type
+// predicate as the index used for staff jobs and counts.
+const live = { op: 'ne', value: true };
 const read = (field) => {
+  // Recued needs an indexed predicate for every read above 100,000 rows in
+  // the pack. These fields are required, including on archived records.
+  const present = { op: 'is_null', value: false };
   const pages = paged({ mine: ['bookmark', { audience: me }],
-    ...field ? {} : { shared: ['bookmark', { audience: 'office' }], clients: ['client'], links: ['portal'], files: ['attachment'], notes: ['remark'] },
-    items: ['entry', field ? { assignee: me, kind: 'job', archived: false } : {}] }, { preferences: '{{step.options.record}}' });
+    ...field ? {} : { shared: ['bookmark', { audience: 'office' }], clients: ['client', { archived: present }],
+      links: ['portal', { share: present }], files: ['attachment', { entry: present }], notes: ['remark', { entry: present }] },
+    items: ['entry', field ? { assignee: me, kind: 'job', archived: live } : { archived: present }] },
+  { preferences: '{{step.options.record}}' }, !field);
   return define(field ? 'read-assigned-jobs' : 'read-customer-desk', field ? 'My assigned jobs' : 'Open Customer Desk',
     field ? 'Read only jobs currently assigned to this person and their personal saved views.' : 'Read the customer list, activity, sales and service records for the office with the available saved views.',
     pages.variables, [...reads, get('options', 'options', 'settings'), ...pages.steps]);
@@ -260,7 +274,7 @@ const open = (field) => define(field ? 'open-job-file' : 'open-desk-file', field
     sure(get('work', 'entry', '{{step.before.record.entry}}'), '{{step.work.record}} is_null', 'This record is no longer available.'),
     ...field ? assigned('work') : [], answer({ id: '{{step.before.record.id}}' })]);
 const openJobs = { op: 'in', value: stepsFor.job.filter((v) => !['Completed', 'Cancelled'].includes(v)) };
-const tally = (id, filters) => fresh(id, HOME + '.entry.tally', { filters: { archived: false, ...filters } });
+const tally = (id, filters) => fresh(id, HOME + '.entry.tally', { filters: { archived: live, ...filters } });
 const wall = define('count-open-desk-jobs', 'Count open jobs', 'Read a count of unfinished service work for a display without publishing any personal information.',
   {}, [staff[0], tally('jobs', { kind: 'job', state: openJobs }), answer({ number: '{{step.jobs.aggregate.total}}' })]);
 // Scheduled only when the owner turns this on in setup. No customer data leaves the desk.
@@ -336,13 +350,13 @@ const publicReply = define('reply-to-service-visit', 'Reply about my visit',
     { id: 'commit', op: HOME + '.entry.batch', args: { ops: '{{step.ops}}' } }, answer({ done: true })], modified);
 
 // The installer checks existing rows before promoting them. New visit history fields are optional.
-const upgrades = [1, 2, 3].map((from_v) => {
+const upgrades = [1, 2, 3, 4].map((from_v) => {
   const versions = { from_v, new_v: VERSION };
   const name = 'Update Customer Desk from version ' + from_v;
   return {
-    recipe_id: 'customer-desk-upgrade-from-' + from_v, version: from_v === 3 ? 1 : 2, chat_exposed: false, ttl: 0,
+    recipe_id: 'customer-desk-upgrade-from-' + from_v, version: from_v === 4 ? 1 : from_v === 3 ? 2 : 3, chat_exposed: false, ttl: 0,
     metadata: { name, author: PUBLISHER, supported_platforms: [], recipe_bundle: PUBLISHER + '/' + SLUG,
-      description: 'Use “' + name + '” in Recued. Check existing records before enabling private service pages and signed visit reports.' },
+      description: 'Use “' + name + '” in Recued. Check existing records before enabling paged searches for large customer lists.' },
     variables: {}, prefetch_steps: [], output: { render: [] },
     steps: [...Object.keys(entities).filter((kind) => from_v >= 3 || kind !== 'portal').map((kind) =>
       ({ id: 'verify_' + kind, op: 'core.records.verify-migration', args: { kind, ...versions } })),

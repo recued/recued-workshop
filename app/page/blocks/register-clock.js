@@ -22,9 +22,9 @@ export function local(value = new Date(), inZone = zone()) {
   const parts = Object.fromEntries(clock(inZone).formatToParts(d).map((x) => [x.type, x.value]));
   return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
 }
-export const day = (value) => local(value).slice(0, 10);
-export const showDate = (value) => value && local(value) ? new Date(value).toLocaleString(undefined,
-  { timeZone: zone(), dateStyle: 'medium', timeStyle: 'short' }) : '';
+export const day = (value, inZone) => local(value, inZone).slice(0, 10);
+export const showDate = (value, inZone = zone()) => value && local(value, inZone) ? new Date(value).toLocaleString(undefined,
+  { timeZone: inZone, dateStyle: 'medium', timeStyle: 'short' }) : '';
 export const sqlUTC = (v) => /^\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(?:\.\d+)?$/.test(v) ? v.replace(' ', 'T') + 'Z' : v;
 export function sourceDate(value) {
   if (!value || /^\d{4}-\d\d-\d\d$/.test(value)) return value;

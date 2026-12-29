@@ -1,7 +1,7 @@
 {
   "recipe_id": "share-desk-job",
   "chat_exposed": false,
-  "version": 4,
+  "version": 5,
   "ttl": 0,
   "metadata": {
     "name": "Manage a private service link",
@@ -189,7 +189,7 @@
       "args": {
         "id": "{{config.id}}",
         "set": "{{step.data}}",
-        "expected_version": 4,
+        "expected_version": 5,
         "expected_revision": "{{config.seen}}"
       },
       "skip_when": "{{step.prior.record}} is_null"

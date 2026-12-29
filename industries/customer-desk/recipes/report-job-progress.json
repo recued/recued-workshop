@@ -1,7 +1,7 @@
 {
   "recipe_id": "report-job-progress",
   "chat_exposed": false,
-  "version": 4,
+  "version": 5,
   "ttl": 0,
   "metadata": {
     "name": "Update my job",
@@ -211,7 +211,7 @@
             "action": "update",
             "args": {
               "id": "{{config.id}}",
-              "expected_version": 4,
+              "expected_version": 5,
               "expected_revision": "{{config.seen}}",
               "set": {
                 "state": "{{config.state}}",

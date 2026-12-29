@@ -4,8 +4,9 @@
 
 Back up both systems. Open **Contacts → Import from a file** with a manager code. The same
 assistant is available under **More → Migration assistant**. File imports work with the optional
-connections switched off. Existing installations need Customer Desk pack version 4 for background
-imports. Pause rules that include imported records and ask colleagues to wait before editing the same records.
+connections switched off. Existing installations need Customer Desk pack version 4 or newer for
+background imports and version 5 for large office searches. Pause rules that include imported records
+and ask colleagues to wait before editing the same records.
 
 ### Vendor files
 
@@ -55,9 +56,12 @@ an offset are UTC** if the source saved those times in UTC. Check any dates flag
 
 Each list can contain up to 50,000 rows and 500 columns. Uploads are limited to 20 MB combined,
 with up to 250 entries per archive and 50 MB expanded. Connected reads stop at 50 MB or 2,000 pages.
-The register is read in pages of up to 1,000 rows. Comparison and display still use the complete
-register in memory. For larger accounts, split files into smaller groups with each contact and its
-history together. Choose the same address book for every group.
+Workshop reads up to 1,000 records at a time from Recued. It holds the full register in memory on
+the Workshop computer. Ordinary office searches send one page to your phone. Tools such as
+**Possible duplicates**, **Import history** and the older contact log comparison can still read
+the complete register on your device. Use a computer for those tools on a large account.
+Split large files into smaller groups with each contact and its history together. Choose the same
+address book for every group.
 
 ### Other spreadsheet
 

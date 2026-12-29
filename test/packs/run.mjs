@@ -45,7 +45,8 @@ if (ours.length === 0) throw new Error(`No test here is called ${only.join(' or 
 const tree = realpathSync(mkdtempSync(join(tmpdir(), 'shop-packs-')));
 /** Runs Recued's test runner in the copy. What it says is shown as it comes, or all of it at the end. */
 const run = (names, later) => new Promise((done) => {
-  const child = spawn(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', ...names], { cwd: tree, stdio: ['ignore', later ? 'pipe' : 'inherit', later ? 'pipe' : 'inherit'], env: { ...process.env, VITE_CONFIG_NATIVE_IGNORE_WARNING: 'true' } }); let said = '';
+  const timing = process.env.WORKSHOP_SCALE === '1' && !later ? ['--reporter=verbose', '--silent=false'] : [];
+  const child = spawn(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', ...timing, ...names], { cwd: tree, stdio: ['ignore', later ? 'pipe' : 'inherit', later ? 'pipe' : 'inherit'], env: { ...process.env, WORKSHOP_ROOT: ROOT, VITE_CONFIG_NATIVE_IGNORE_WARNING: 'true' } }); let said = '';
   if (later) for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', (text) => { said += text; });
   child.once('close', (code) => done({ ok: code === 0, said }));
 });

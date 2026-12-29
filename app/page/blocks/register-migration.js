@@ -132,7 +132,7 @@ export async function migrate(d) {
   const active = () => !stopped && page.closest('dialog')?.open && app.me?.id === actor;
   const progress = (text) => { status.textContent = text; };
   const read = async (data) => {
-    const live = await d.ctx.look(screen.from, {});
+    const live = d.db?.window ? await d.query({ action: 'all', fresh: true }) : await d.ctx.look(screen.from, {});
     if (!live?.items || !live?.clients || !active()) fail('Reopen the assistant with a connection to verify this account.');
     const db = prepare(live);
     if (data && data.who !== db.who) fail('Reopen the assistant with the same staff account.');

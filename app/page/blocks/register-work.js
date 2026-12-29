@@ -2,7 +2,7 @@ import { finished, due, day, move, overdue, valuesOf } from './register-model.js
 import { repeatAt, zone } from './register-clock.js';
 
 export const waiting = ['Waiting for parts', 'Waiting for customer', 'Waiting for approval', 'Return visit'];
-export function attention(row, now = Date.now()) {
+export function attention(row, now = Date.now(), inZone) {
   if (row.archived) return [];
   const why = row.requests?.length ? ['Customer reply'] : [];
   if (finished(row)) return why;
@@ -11,7 +11,7 @@ export function attention(row, now = Date.now()) {
     if (!row.assignee) why.push('Unassigned');
     if (waiting.includes(row.state)) why.push(row.state);
     else if (!row.when_at) why.push('Unscheduled');
-    else if (row.state !== 'Working' && day(row.when_at) < day(now)) why.push('Missed visit');
+    else if (row.state !== 'Working' && day(row.when_at, inZone) < day(now, inZone)) why.push('Missed visit');
   }
   if (row.kind === 'sale' && !row.bell) why.push('Needs a next action');
   if (row.data?.awaiting) why.push('Awaiting reply');

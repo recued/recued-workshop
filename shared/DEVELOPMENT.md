@@ -37,6 +37,21 @@ a full Recued development checkout with its marketplace packs, tests and depende
 Set `RECUED_SOURCE` to that folder. The [public Recued repository](https://github.com/recued/recued)
 contains only part of that source. The suites use temporary copies and leave the installed Recued alone.
 
+### Customer Desk scale checks
+
+Set `WORKSHOP_SCALE=1` for either command below. In PowerShell use
+`$env:WORKSHOP_SCALE = '1'` and run `npm.cmd` for the npm command.
+
+- `node --test test/register-search.test.mjs` measures Workshop queries and response sizes using
+  an in-memory fixture. These timings exclude network and Recued reads.
+- `npm run test:packs -- customer-desk/scale` seeds a disposable Recued store with 50,000
+  contacts and 100,000 activities. It reads through an office contract, checks every ID, tests
+  totals and search, then saves another activity and refreshes. Allow several minutes.
+
+The test measures reads on that distribution. File import limits still apply. Recued limits
+each indexed scan to 100,000 candidates. Very uneven activity histories under a single contact
+ID prefix or more than 100,000 contacts can still exceed that limit.
+
 ## Build a desktop ZIP
 
 On macOS or Linux, choose a **new** destination for each build. For example, build a Windows x64 folder with

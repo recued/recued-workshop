@@ -1,6 +1,6 @@
 {
   "recipe_id": "customer-desk-upgrade-from-1",
-  "version": 2,
+  "version": 3,
   "chat_exposed": false,
   "ttl": 0,
   "metadata": {
@@ -8,7 +8,7 @@
     "author": "recued-workshop",
     "supported_platforms": [],
     "recipe_bundle": "recued-workshop/customer-desk",
-    "description": "Use “Update Customer Desk from version 1” in Recued. Check existing records before enabling private service pages and signed visit reports."
+    "description": "Use “Update Customer Desk from version 1” in Recued. Check existing records before enabling paged searches for large customer lists."
   },
   "variables": {},
   "prefetch_steps": [],
@@ -22,7 +22,7 @@
       "args": {
         "kind": "client",
         "from_v": 1,
-        "new_v": 4
+        "new_v": 5
       }
     },
     {
@@ -31,7 +31,7 @@
       "args": {
         "kind": "entry",
         "from_v": 1,
-        "new_v": 4
+        "new_v": 5
       }
     },
     {
@@ -40,7 +40,7 @@
       "args": {
         "kind": "options",
         "from_v": 1,
-        "new_v": 4
+        "new_v": 5
       }
     },
     {
@@ -49,7 +49,7 @@
       "args": {
         "kind": "bookmark",
         "from_v": 1,
-        "new_v": 4
+        "new_v": 5
       }
     },
     {
@@ -58,7 +58,7 @@
       "args": {
         "kind": "remark",
         "from_v": 1,
-        "new_v": 4
+        "new_v": 5
       }
     },
     {
@@ -67,7 +67,7 @@
       "args": {
         "kind": "attachment",
         "from_v": 1,
-        "new_v": 4
+        "new_v": 5
       }
     },
     {
@@ -75,7 +75,7 @@
       "op": "core.records.finalize-migration",
       "args": {
         "from_v": 1,
-        "new_v": 4
+        "new_v": 5
       }
     }
   ]

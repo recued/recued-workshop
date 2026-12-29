@@ -1,7 +1,7 @@
 {
   "recipe_id": "daily-desk-briefing",
   "chat_exposed": false,
-  "version": 4,
+  "version": 5,
   "ttl": 0,
   "metadata": {
     "name": "Customer Desk morning briefing",
@@ -46,7 +46,10 @@
       "op": "recued-workshop.customer-desk.entry.tally",
       "args": {
         "filters": {
-          "archived": false,
+          "archived": {
+            "op": "ne",
+            "value": true
+          },
           "kind": "job",
           "state": {
             "op": "in",
@@ -70,7 +73,10 @@
       "op": "recued-workshop.customer-desk.entry.tally",
       "args": {
         "filters": {
-          "archived": false,
+          "archived": {
+            "op": "ne",
+            "value": true
+          },
           "state": {
             "op": "in",
             "value": [
@@ -89,7 +95,10 @@
       "op": "recued-workshop.customer-desk.entry.tally",
       "args": {
         "filters": {
-          "archived": false,
+          "archived": {
+            "op": "ne",
+            "value": true
+          },
           "state": {
             "op": "in",
             "value": [

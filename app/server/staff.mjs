@@ -1,6 +1,7 @@
 /** What a phone, a desk or a wall screen can ask of this app. Every tap runs with the key of the person who made it. */
 import { pipeline } from 'node:stream/promises';
 import { officeLinks, shareArgs } from './service.mjs';
+import { makeRegisterSearch } from './register-search.mjs';
 import { csv, tables, workbook } from './register-export.mjs';
 import QRCode from 'qrcode';
 import { albumArgs, removeReference, staffAlbum } from './albums.mjs';
@@ -99,6 +100,24 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
   const customers = () => config.customer_url.replace(/\/+$/, ''), linkOf = (layout, thing) => `${customers()}/q/${secrets.linkFor(layout, thing)}`;
 
   const albums = staffAlbum({ backgroundImport, config, pictures, scans, matches, secrets, layoutOf, run, reply, after });
+  const search = makeRegisterSearch({ changes: shop.changes });
+  const directory = () => (config.people ?? []).filter(p => p.job !== 'wall').map(({ contract_id, name, job }) => ({ id: contract_id, name, job }));
+  const officeAnswer = (layout, answer, screen) => {
+    officeLinks(config, secrets, layout, answer, screen.shareJob);
+    answer.preset = config.startPlan?.preset ?? 'personal';
+    answer.people = directory();
+  };
+  const lookup = (person, layout, recipe, body) => search(JSON.stringify([person.id, layout, recipe]),
+    body, args => run(person, recipe, args, OPENED), directory());
+  // Server tools also need a complete input. Recheck changes under the same
+  // staff contract without starting a separate cold read for each tool.
+  const complete = async (person, layout, recipe) => {
+    if (!person.tools.get(recipe)?.fields.register_prefix) return run(person, recipe, {}, OPENED);
+    const request = { action: 'all', fresh: true };
+    let result = await lookup(person, layout, recipe, request);
+    while (result.pending) result = await lookup(person, layout, recipe, { ...request, poll: true });
+    return result;
+  };
   const migration = async (req, res, url) => {
     const me = await whoIs(req, res, { newest: true, strict: true });
     if (!me) return;
@@ -122,6 +141,17 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
   };
   const api = {
     'POST /api/register/migration': migration,
+    'POST /api/register/search': async (req, res) => {
+      const me = await whoIs(req, res, { newest: true, strict: true });
+      if (!me) return;
+      const body = await jsonOf(req, 96_000);
+      const screen = layoutOf(me.person, body.layout).screens.find(s => s.block === 'register' && s.view === 'office');
+      if (me.as === 'wall' || !screen || !me.person.tools.get(screen.from)?.fields.register_prefix)
+        throw new Refused(403, { ok: false, why: 'off' });
+      const result = await lookup(me.person, body.layout, screen.from, body);
+      if (result.ok && result.answer && body.action !== 'schedule') officeAnswer(body.layout, result.answer, screen);
+      reply(res, result);
+    },
     'GET /api/register/migration': migration,
     /** Swaps the stand-in from the QR code, or a key itself, for a cookie no script can read. */
     'POST /api/in': async (req, res) => {
@@ -152,12 +182,13 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
       const body = await jsonOf(req, 32000);
       if (!operations || me.as === 'wall' || operations.layout !== body.layout || !operations.accessible(me.person, body.source))
         throw new Refused(403, { ok: false, why: 'off' });
-      layoutOf(me.person, body.layout);
+      const office = layoutOf(me.person, body.layout).screens.find(s => s.block === 'register' && s.view === 'office');
       if (!me.person.staff) {
         const identity = await run(me.person, SET_UP, {}, OPENED);
         if (!identity.ok || !me.person.staff) throw new Refused(403, { ok: false, why: 'off' });
       }
-      return json(res, 200, await operations.handle(me.person, body, (recipe, args) => run(me.person, recipe, args, OPENED)));
+      return json(res, 200, await operations.handle(me.person, body, (recipe, args) =>
+        recipe === office?.from ? complete(me.person, body.layout, recipe) : run(me.person, recipe, args, OPENED)));
     },
     'POST /api/register/automations': async (req, res) => {
       const me = await whoIs(req, res, { newest: true, strict: true });
@@ -166,7 +197,7 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
       const screen = layoutOf(me.person, body.layout).screens.find((s) => s.block === 'register' && s.view === 'office');
       if (!screen || body.layout !== automations?.layout || !automations?.can(me.person)) throw new Refused(403, { ok: false, why: 'off' });
       const office = async () => {
-        const read = await run(me.person, screen.from, {}, OPENED);
+        const read = await complete(me.person, body.layout, screen.from);
         if (!read.ok || !Array.isArray(read.answer?.clients)) throw new Refused(409, { why: 'busy' });
         return prepare(read.answer);
       };
@@ -174,11 +205,11 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
       return json(res, 200, await automations.handle(body, me.person.id.slice(0, 16), office));
     },
     'POST /api/register/export': async (req, res) => {
-      const me = await whoIs(req, res); if (!me) return;
+      const me = await whoIs(req, res, { newest: true, strict: true }); if (!me) return;
       const { layout, sheet } = await jsonOf(req);
       const screen = layoutOf(me.person, layout).screens.find((s) => s.block === 'register' && s.view === 'office');
       if (!screen) throw new Refused(403, { why: 'off' });
-      const read = await run(me.person, screen.from, {}, OPENED);
+      const read = await complete(me.person, layout, screen.from);
       if (!read.ok || !Array.isArray(read.answer?.clients)) throw new Refused(409, { why: 'busy' });
       const sheets = tables({ ...read.answer, people: (config.people ?? []).map((p) => ({ id: p.contract_id, name: p.name })) });
       if (sheet !== 'all' && !Object.hasOwn(sheets, sheet)) throw new Refused(400, { why: 'page' });
@@ -233,9 +264,7 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
       }
       const register = own?.screens.find((s) => s.block === 'register' && s.from === recipe);
       if (register && outcome.ok && outcome.answer && register.view === 'office') {
-        officeLinks(config, secrets, layout, outcome.answer, register.shareJob);
-        outcome.answer.preset = config.startPlan?.preset ?? 'personal';
-        outcome.answer.people = (config.people ?? []).filter((p) => p.job !== 'wall').map(({ contract_id, name, job }) => ({ id: contract_id, name, job }));
+        officeAnswer(layout, outcome.answer, register);
       }
       if (reads !== true) {
         const changed = own?.screens.some((s) => s.block === 'register' && s.saves === recipe) ? args.tap : args.id;

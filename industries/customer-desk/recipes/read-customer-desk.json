@@ -1,7 +1,7 @@
 {
   "recipe_id": "read-customer-desk",
   "chat_exposed": false,
-  "version": 4,
+  "version": 5,
   "ttl": 0,
   "metadata": {
     "name": "Open Customer Desk",
@@ -30,6 +30,16 @@
     "register_cursor": {
       "type": "string",
       "label": "Next page",
+      "default": ""
+    },
+    "register_order": {
+      "type": "string",
+      "label": "Record order",
+      "default": "-_record.created_at"
+    },
+    "register_prefix": {
+      "type": "string",
+      "label": "Start of customer reference",
       "default": ""
     }
   },
@@ -65,11 +75,36 @@
       "cache": "fresh"
     },
     {
+      "id": "narrow",
+      "transform": "any",
+      "conditions": [
+        "{{config.register_prefix}} is_not_empty"
+      ]
+    },
+    {
+      "id": "item_filter",
+      "transform": "ternary",
+      "if": "{{step.narrow}}",
+      "then": {
+        "client": {
+          "op": "prefix",
+          "value": "{{config.register_prefix}}"
+        }
+      },
+      "else": {
+        "archived": {
+          "op": "is_null",
+          "value": false
+        }
+      }
+    },
+    {
       "id": "read_mine",
       "transform": "any",
       "conditions": [
         "{{config.register_part}} equal whole",
         "{{config.register_part}} equal first",
+        "{{config.register_part}} equal directory",
         "{{config.register_part}} equal mine"
       ]
     },
@@ -80,7 +115,7 @@
         "filters": {
           "audience": "{{context.caller.contract_id}}"
         },
-        "sort": "-_record.created_at",
+        "sort": "{{config.register_order}}",
         "limit": 200,
         "cursor": "{{config.register_cursor}}"
       },
@@ -104,6 +139,7 @@
       "conditions": [
         "{{config.register_part}} equal whole",
         "{{config.register_part}} equal first",
+        "{{config.register_part}} equal directory",
         "{{config.register_part}} equal shared"
       ]
     },
@@ -114,7 +150,7 @@
         "filters": {
           "audience": "office"
         },
-        "sort": "-_record.created_at",
+        "sort": "{{config.register_order}}",
         "limit": 200,
         "cursor": "{{config.register_cursor}}"
       },
@@ -138,6 +174,7 @@
       "conditions": [
         "{{config.register_part}} equal whole",
         "{{config.register_part}} equal first",
+        "{{config.register_part}} equal directory",
         "{{config.register_part}} equal clients"
       ]
     },
@@ -145,8 +182,13 @@
       "id": "clients",
       "op": "recued-workshop.customer-desk.client.search",
       "args": {
-        "filters": {},
-        "sort": "-_record.created_at",
+        "filters": {
+          "archived": {
+            "op": "is_null",
+            "value": false
+          }
+        },
+        "sort": "{{config.register_order}}",
         "limit": 200,
         "cursor": "{{config.register_cursor}}"
       },
@@ -170,6 +212,7 @@
       "conditions": [
         "{{config.register_part}} equal whole",
         "{{config.register_part}} equal first",
+        "{{config.register_part}} equal directory",
         "{{config.register_part}} equal links"
       ]
     },
@@ -177,8 +220,13 @@
       "id": "links",
       "op": "recued-workshop.customer-desk.portal.search",
       "args": {
-        "filters": {},
-        "sort": "-_record.created_at",
+        "filters": {
+          "share": {
+            "op": "is_null",
+            "value": false
+          }
+        },
+        "sort": "{{config.register_order}}",
         "limit": 200,
         "cursor": "{{config.register_cursor}}"
       },
@@ -202,6 +250,7 @@
       "conditions": [
         "{{config.register_part}} equal whole",
         "{{config.register_part}} equal first",
+        "{{config.register_part}} equal directory",
         "{{config.register_part}} equal files"
       ]
     },
@@ -209,8 +258,13 @@
       "id": "files",
       "op": "recued-workshop.customer-desk.attachment.search",
       "args": {
-        "filters": {},
-        "sort": "-_record.created_at",
+        "filters": {
+          "entry": {
+            "op": "is_null",
+            "value": false
+          }
+        },
+        "sort": "{{config.register_order}}",
         "limit": 200,
         "cursor": "{{config.register_cursor}}"
       },
@@ -234,6 +288,7 @@
       "conditions": [
         "{{config.register_part}} equal whole",
         "{{config.register_part}} equal first",
+        "{{config.register_part}} equal directory",
         "{{config.register_part}} equal notes"
       ]
     },
@@ -241,8 +296,13 @@
       "id": "notes",
       "op": "recued-workshop.customer-desk.remark.search",
       "args": {
-        "filters": {},
-        "sort": "-_record.created_at",
+        "filters": {
+          "entry": {
+            "op": "is_null",
+            "value": false
+          }
+        },
+        "sort": "{{config.register_order}}",
         "limit": 200,
         "cursor": "{{config.register_cursor}}"
       },
@@ -273,8 +333,8 @@
       "id": "items",
       "op": "recued-workshop.customer-desk.entry.search",
       "args": {
-        "filters": {},
-        "sort": "-_record.created_at",
+        "filters": "{{step.item_filter}}",
+        "sort": "{{config.register_order}}",
         "limit": 200,
         "cursor": "{{config.register_cursor}}"
       },

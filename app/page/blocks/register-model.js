@@ -48,7 +48,7 @@ export function prepare(answer) {
   if (!people.has(answer.who)) people.set(answer.who, 'Me');
   const zone = (answer.mine ?? []).map(record).find((v) => typeof v.data.zone === 'string')?.data.zone ?? '';
   const views = [...(answer.mine ?? []), ...(answer.shared ?? [])].map(record).filter((v) => v.data.name && v.data.page);
-  return { ...answer, views, zone, people, clients, entries, items, settings, fields, categories, files: answer.files ?? [], notes: answer.notes ?? [] };
+  return { ...answer, views, zone, people, clients, entries, items, settings, fields: answer.window?.fields ?? fields, categories, files: answer.files ?? [], notes: answer.notes ?? [] };
 }
 export const custom = (db, type, includeHidden = false) => db.fields.filter((x) =>
   (includeHidden || x.enabled !== false) && (x.for === 'contact' ? type === 'contact' : type !== 'contact' && (!x.for || x.for === 'entry' || x.for === type)));
@@ -81,11 +81,22 @@ export const activity = (row) => row.data.channel || labels[row.kind];
 export const dateOf = (row, tab) => tab === 'Follow-ups' ? due(row) : dated(row);
 const contains = (str, search) => String(str ?? '').toLowerCase().includes(search.toLowerCase());
 
+// Inclusive civil dates can contain 23 or 25 hours. Fall back to comparing
+// local dates if a transition removed midnight itself.
+export function dateRange(from, to, inZone) {
+  try {
+    return { start: from ? Date.parse(iso(from + 'T00:00', inZone)) : -Infinity,
+      end: to ? Date.parse(iso(move(to, 1) + 'T00:00', inZone)) : Infinity };
+  } catch { return { civil: true }; }
+}
+
 /** Views hold a query, never a snapshot of records or permission to see them. */
-export function selectRows(db, page) {
+export function selectRows(db, page, { inZone, now = Date.now(), ordered = true } = {}) {
   const { tab, filters: f = {} } = page;
   const contacts = tab === 'Contacts';
   const rows = contacts ? [...db.clients.values()] : db.items;
+  const { start, end, civil } = dateRange(f.from, f.to, inZone);
+  const query = f.q?.toLowerCase();
   const found = rows.filter((row) => {
     if (Boolean(row.archived) !== Boolean(f.archived)) return false;
     if (['Jobs', 'My jobs', 'Dispatch'].includes(tab) && row.kind !== 'job') return false;
@@ -95,20 +106,30 @@ export function selectRows(db, page) {
     if (tab === 'Map' && row.kind !== 'job') return false;
     const person = contacts ? row : row.person;
     if (f.category && person?.category !== f.category) return false;
-    if (f.overdue && !overdue(row)) return false;
+    if (f.overdue && !overdue(row, now)) return false;
     if (f.series && row.data.series?.id !== f.series) return false;
     if (f.step && (row.data.step !== f.step || db.settings.jobSteps?.find((s) => s.id === f.step)?.state !== row.state)) return false;
     if (f.kind && f.kind !== row.kind) return false;
     if (f.state === 'active' ? finished(row) : f.state && row.state !== f.state) return false;
     if (f.assignee && (row.assignee || '-') !== (f.assignee === 'me' ? db.who : f.assignee)) return false;
-    const date = f.from || f.to ? day(dateOf(row, tab)) : null;
-    if ((f.from && date < f.from) || (f.to && (!date || date > f.to))) return false;
+    if (f.from || f.to) {
+      const time = dateOf(row, tab);
+      if (!time) return false;
+      if (civil) {
+        const date = day(time, inZone);
+        if ((f.from && date < f.from) || (f.to && date > f.to)) return false;
+      } else {
+        const at = Date.parse(time);
+        if (!Number.isFinite(at) || at < start || at >= end) return false;
+      }
+    }
     if (f.field && !contains(row.data.values?.[f.field], f.value ?? '')) return false;
-    if (!f.q) return true;
+    if (!query) return true;
     return [person?.name, person?.category, person?.email, person?.mobile, person?.data.company, person?.data.work, person?.data.home,
       person?.data.fax, person?.data.notes, row.external_id, row.subject, row.state, row.data.notes, row.data.action, row.data.equipmentName, row.data.siteName, address(row), activity(row),
-      ...Object.values(row.data.values ?? {})].some((v) => contains(v, f.q));
+      ...Object.values(row.data.values ?? {})].some((v) => v != null && String(v).toLowerCase().includes(query));
   });
+  if (!ordered) return found;
   const value = (row) => {
     if (f.sort === 'name' || (contacts && !f.sort)) return personName(row);
     if (f.sort === 'amount') return row.amount ?? 0;
@@ -118,9 +139,10 @@ export function selectRows(db, page) {
   };
   const numeric = db.fields.some((x) => x.type === 'number' && 'field-' + x.id === f.sort);
   const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+  const keys = new Map(found.map(r => [r, value(r)]));
   return found.sort((a, b) => {
-    const x = value(a), y = value(b);
-    const order = numeric && x !== '' && y !== '' ? Number(x) - Number(y) : collator.compare(x, y);
+    const x = keys.get(a), y = keys.get(b);
+    const order = (typeof x === 'number' && typeof y === 'number') || (numeric && x !== '' && y !== '') ? Number(x) - Number(y) : collator.compare(x, y);
     return order * (f.reverse ? -1 : 1);
   });
 }

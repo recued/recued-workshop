@@ -1,3 +1,4 @@
+import { overview, report } from './register-summary.js';
 import { acceptance } from './register-schedule.js';
 import { finish, manageLink, replyInfo, visitHistory } from './register-visit.js';
 import { when } from './visit.js';
@@ -6,7 +7,7 @@ import { locationEditor } from './register-tools.js';
 import { iso, sourceDate } from './register-clock.js';
 import { button, group, h, icon, sheet } from '../ui.js';
 import { activity, address, calendarRange, custom, dated, dateOf, day, due, events, finished, join, labels, local,
-  move, overdue, personName, position, price, showDate, stages, who } from './register-model.js';
+  move, overdue, personName, position, price, record, showDate, stages, who } from './register-model.js';
 import { addNote, attachment, edit, line } from './register-editor.js';
 
 const stack = (...children) => h('div', { class: 'rg-stack' }, children);
@@ -104,13 +105,15 @@ function locations(d, row, rows) {
 export function profile(d, row) {
   const data = row.data, rows = d.db.items.filter((r) => !r.archived && r.client === row.id);
   rows.sort((a, b) => new Date(dated(b) || b._record.created_at) - new Date(dated(a) || a._record.created_at));
-  const action = suggestedNext(d.db, row);
+  const next = d.db.window?.nextAction;
+  const action = next ? { ...record(next), person: row } : suggestedNext(d.db, row);
   const active = rows.filter((r) => !finished(r) && (r.kind !== 'log' || r.bell || r.data.awaiting));
   return h('div', { class: 'rg-columns' },
     stack(group(row.name, line(row.category && stage(d, row), data.company), reach(row, row),
       facts([['Email', row.email], ['Address', data.address], ['Birthday', data.birthday], ['Gender', data.gender], ['Fax', data.fax],
         ['First name', data.firstName], ['Last name', data.lastName]]), details(d, row), line(options(d, row))),
       action && group('Next action', card(d, action, due(action))),
+      d.db.window?.total > d.db.window?.size && quiet('Open work and visits below are from this page of the timeline.'),
       (d.db.preset === 'service' || data.sites?.length) ? locations(d, row, rows) :
         !row.archived && line(small('Add location', () => locationEditor(d, row))),
       active.length > 0 && group('Open work', cards(d, active))),
@@ -162,37 +165,37 @@ export function work(d, row, source) {
 }
 
 export function today(d) {
-  const { db } = d, now = day();
-  const rows = db.items.filter((x) => !x.archived && !finished(x));
-  const late = rows.filter((x) => overdue(x)).sort((a, b) => new Date(due(a)) - new Date(due(b)));
-  const pending = rows.filter((x) => x.kind === 'job' && (!x.when_at || !x.assignee || x.state === 'Pending'));
-  const planned = events(rows).filter((x) => day(x.at) === now);
-  const birthdays = [...db.clients.values()].filter((c) => !c.archived && c.data.birthday?.slice(5) === now.slice(5));
-  const needs = db.items.filter((r) => attention(r).length);
+  const { db } = d;
+  const info = db.window?.today ?? overview(db), { counts } = info;
+  const planned = info.planned.map(event => ({ ...event, row: db.entries.get(event.id) }));
+  const birthdays = info.birthdays.map(id => db.clients.get(id));
+  const entries = name => info[name].map(id => db.entries.get(id));
+  const late = entries('late'), pending = entries('pending'), sales = entries('sales');
   const labor = db.preset === 'service' || d.field;
-  const sales = rows.filter((r) => r.kind === 'sale');
+  const updates = db.window?.updates ?? d.updates.length;
+  const title = (label, key) => counts[key] > info[key].length ? label + ' · First ' + info[key].length + ' of ' + counts[key] : label;
   const tile = (label, n, tab, filters = {}) => h('button', { class: 'rg-stat', onclick: () => d.go({ tab, filters }) },
     h('strong', {}, n), label, icon('next'));
-  return stack(!d.field && !db.clients.size && group('Start with a customer',
+  return stack(!d.field && !(db.window?.clients ?? db.clients.size) && group('Start with a customer',
     h('p', {}, d.importFile ? 'Add one person or bring in a list from your old app. You can check the file before saving.' :
       'Save a name and a way to reach them. Then record a call or schedule your next step.'),
     line(button('Add contact', () => edit(d, 'contact'), { kind: 'main', icon: 'plus' }),
       d.importFile ? button('Import from a file', d.importFile) : button('Import contacts', () => d.import(false)))),
-  (needs.length > 0 || d.updates.length > 0) && line(
-    needs.length > 0 && button('Needs attention · ' + needs.length, () => d.go({ tab: 'Needs attention' }), { icon: 'waiting' }),
-    d.updates.length > 0 && button('What changed · ' + d.updates.length, () => d.go({ tab: 'What changed' }), { icon: 'write' })),
-  h('div', { class: 'rg-stats' }, tile('On calendar', planned.length, 'Calendar'),
-    labor ? tile('Open jobs', rows.filter((r) => r.kind === 'job').length, d.field ? 'My jobs' : 'Jobs', { state: 'active' }) :
-      tile('Contacts', [...db.clients.values()].filter((c) => !c.archived).length, 'Contacts'),
-    db.preset === 'sales' ? tile('Open sales', sales.length, 'Sales', { state: 'active' }) :
-      tile('Overdue', late.length, 'Follow-ups', { state: 'active', overdue: true })),
+  (counts.needs > 0 || updates > 0) && line(
+    counts.needs > 0 && button('Needs attention · ' + counts.needs, () => d.go({ tab: 'Needs attention' }), { icon: 'waiting' }),
+    updates > 0 && button('What changed · ' + updates, () => d.go({ tab: 'What changed' }), { icon: 'write' })),
+  h('div', { class: 'rg-stats' }, tile('On calendar', counts.planned, 'Calendar'),
+    labor ? tile('Open jobs', counts.jobs, d.field ? 'My jobs' : 'Jobs', { state: 'active' }) :
+      tile('Contacts', db.window?.active ?? [...db.clients.values()].filter((c) => !c.archived).length, 'Contacts'),
+    db.preset === 'sales' ? tile('Open sales', counts.sales, 'Sales', { state: 'active' }) :
+      tile('Overdue', counts.late, 'Follow-ups', { state: 'active', overdue: true })),
   h('div', { class: 'rg-columns' },
-    stack(group('On the schedule', planned.length ? planned.map((x) => card(d, x.row, x.at, x.alarm)) : quiet('Nothing scheduled today.')),
-      birthdays.length > 0 && group('Birthdays', cards(d, birthdays))),
-    stack(late.length > 0 && group('Overdue follow-ups', cards(d, late)),
-      (labor || pending.length > 0) && group(d.field ? 'Pending work' : 'Needs scheduling or assignment', cards(d, pending, 'All caught up.')),
-      db.preset === 'sales' && group('Open sales', cards(d, sales)),
-      group('Coming up', cards(d, [...new Set(events(rows).filter((s) => day(s.at) > now).map((s) => s.row))].slice(0, 5), 'No upcoming work.')))));
+    stack(group(title('On the schedule', 'planned'), planned.length ? planned.map((x) => card(d, x.row, x.at, x.alarm)) : quiet('Nothing scheduled today.')),
+      birthdays.length > 0 && group(title('Birthdays', 'birthdays'), cards(d, birthdays))),
+    stack(late.length > 0 && group(title('Overdue follow-ups', 'late'), cards(d, late)),
+      (labor || pending.length > 0) && group(title(d.field ? 'Pending work' : 'Needs scheduling or assignment', 'pending'), cards(d, pending, 'All caught up.')),
+      db.preset === 'sales' && group(title('Open sales', 'sales'), cards(d, sales)),
+      group('Coming up', cards(d, entries('upcoming'), 'No upcoming work.')))));
 }
 
 function calendar(d, rows) {
@@ -215,7 +218,7 @@ function calendar(d, rows) {
         h('button', { class: 'rg-day', onclick: () => jump(key, 'Day') }, title),
         mode === 'Day' ? items.map((x) => card(d, x.row, x.at, x.alarm)) : items.map(({ row, at, alarm }) =>
           h('button', { class: 'rg-event', onclick: () => d.open(row.id) }, local(at).slice(-5), ' ', alarm && 'Follow up · ', row.subject)),
-        !items.length && quiet('Free'));
+        !items.length && quiet(d.db.window?.total > d.db.window?.size ? 'None on this page' : 'Free'));
     })));
 }
 function lanes(d, rows) {
@@ -267,18 +270,16 @@ function mapOfJobs(d, rows) {
     rows.map((r, i) => group(join(String(i + 1), address(r) || 'No address'), card(d, r), directions(r))));
 }
 function reports(d, rows) {
-  const sales = rows.filter((r) => r.kind === 'sale'), jobs = rows.filter((r) => r.kind === 'job');
+  const info = d.db.window?.report ?? report(rows, d.db.people);
   return h('div', { class: 'rg-columns' },
-    group('Work summary', facts([['Activities', rows.length], ['Minutes logged', rows.reduce((n, r) => n + (r.duration || 0), 0)],
-      ['Minutes on site', jobs.reduce((n, r) => n + (r.onSite || 0), 0)],
-      ['Overdue', rows.filter((r) => overdue(r)).length], ['Jobs', jobs.length],
-      ['Completed', jobs.filter((r) => r.state === 'Completed').length], ['Unassigned jobs', jobs.filter((r) => !r.assignee && !finished(r)).length]])),
-    group('Sales by stage', stages.sale.map((state) => {
-      const matches = sales.filter((r) => r.state === state);
-      return small(join(state, String(matches.length), total(matches)), () => d.go({ tab: 'Sales', filters: { ...d.page.filters, state } }));
-    }), quiet('Amounts include only priced work.')),
-    group('Jobs by person', [['', 'Unassigned'], ...d.db.people].map(([id, label]) =>
-      small(join(label, String(jobs.filter((r) => (r.assignee || '') === id).length)), () => d.go({ tab: 'Jobs', filters: { ...d.page.filters, assignee: id || '-' } })))));
+    group('Work summary', facts([['Activities', info.activities], ['Minutes logged', info.minutes],
+      ['Minutes on site', info.onSite], ['Overdue', info.overdue], ['Jobs', info.jobs],
+      ['Completed', info.completed], ['Unassigned jobs', info.unassigned]])),
+    group('Sales by stage', info.sales.map(([state, n, amount]) =>
+      small(join(state, String(n), amount), () => d.go({ tab: 'Sales', filters: { ...d.page.filters, state } }))),
+    quiet('Amounts include only priced work.')),
+    group('Jobs by person', info.staff.map(([id, n]) =>
+      small(join(d.db.people.get(id) ?? 'Unassigned', String(n)), () => d.go({ tab: 'Jobs', filters: { ...d.page.filters, assignee: id || '-' } })))));
 }
 export function results(d, rows) {
   const { page, db } = d;

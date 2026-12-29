@@ -221,6 +221,12 @@ as the reference layout. The register uses its own data contract and expects the
   the selected setup preset and staff names and IDs. `creates` and `edits` write contacts. `adds` and `changes`
   write linked work. A manager uses `settings` for shared choices, `merge` to combine a reviewed pair of contacts
   and `history` for the team log. The export route reads the office screen again with the caller’s key.
+- An office recipe with `register_part`, `register_cursor`, `register_order` and `register_prefix`
+  supports server-side search. Its `directory` read must include all contacts, even archived ones.
+  Each activity must reference a stored contact. An `items` read accepts the start of a contact ID
+  and returns a continuation for the same filter. Records are archived in place. Workshop reads
+  newest edits first and reuses older rows only after passing all edits at the last known timestamp
+  and matching an unchanged ID and revision. The staff key and layout scope each in-memory copy.
 - Field reads return only the caller's jobs, their saved views, the shared field settings and their ID.
   `opensJob` checks assignment before returning the contact details for a job.
   An opted-in phone keeps draft notes and reports by layout, staff key, job and customer.

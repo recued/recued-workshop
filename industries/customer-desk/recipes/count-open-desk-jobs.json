@@ -1,7 +1,7 @@
 {
   "recipe_id": "count-open-desk-jobs",
   "chat_exposed": false,
-  "version": 4,
+  "version": 5,
   "ttl": 0,
   "metadata": {
     "name": "Count open jobs",
@@ -37,7 +37,10 @@
       "op": "recued-workshop.customer-desk.entry.tally",
       "args": {
         "filters": {
-          "archived": false,
+          "archived": {
+            "op": "ne",
+            "value": true
+          },
           "kind": "job",
           "state": {
             "op": "in",

@@ -1,6 +1,6 @@
 /** Recued's door, the one AI apps use: `tools/list` and `tools/call` over HTTP with a key. What a key may do is decided behind that
  *  door; nothing here can add to it. */
-import { registerPages } from '../page/register-pages.js';
+import { officePages, registerPages } from '../page/register-pages.js';
 import { fetch } from 'undici';
 import { Withheld, exactly, makeWay } from './listener.mjs';
 
@@ -181,6 +181,7 @@ export const makeDoor = ({ url, line = makeLine(), patience = 4, log = () => {},
       const known = Object.fromEntries(Object.entries(args).filter(([name, value]) => Object.hasOwn(tool.fields, name) && value !== undefined && value !== null));
       const call = async (values) => outcomeOf(await ask(key, 'tools/call', { name: tool.name, arguments: values }, rank, seconds));
       if (tool.fields.register_part && tool.fields.register_cursor && !known.register_part) {
+        if (tool.fields.register_prefix) return officePages(call);
         return registerPages((register_part, register_cursor) => call({ ...known, register_part, register_cursor }));
       }
       return call(known);

@@ -1,10 +1,10 @@
-import { scheduleIssues } from './register-schedule.js';
+import { checkSchedule } from './register-schedule.js';
 import { zone } from './register-clock.js';
 import { fieldDraft } from './field-draft.js';
 import { nextDay, occurrences } from './register-work.js';
 import { newTap } from '../fields.js';
 import { button, group, h, note, sheet, working } from '../ui.js';
-import { custom, iso, labels, local, price, stages, valuesOf } from './register-model.js';
+import { custom, iso, labels, local, prepare, price, stages, valuesOf } from './register-model.js';
 
 export const line = (...children) => h('div', { class: 'row' }, children);
 export const field = (label, input) => {
@@ -37,7 +37,7 @@ export function edit(d, kind, { row, person = row?.person, from, draft, siteId, 
   const revision = draft?.revision ?? row?._record.revision;
   if (revision !== undefined && revision !== row?._record.revision) return note('This draft is out of date. Check the latest version before editing.', 'danger');
   const customers = [...db.clients.values()].filter((c) => !c.archived || c.id === row?.client).sort((a, b) => a.name.localeCompare(b.name));
-  if (!contact && !customers.length) { note('Add a contact first, then choose an activity on their page.'); return edit(d, 'contact'); }
+  if (!contact && !customers.length && !db.window?.active) { note('Add a contact first, then choose an activity on their page.'); return edit(d, 'contact'); }
   return boxes(title, (close) => {
     const repeats = !row && ['job', 'reminder'].includes(kind);
     const frequency = choose([['', 'Once'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['yearly', 'Yearly']], draft?.frequency);
@@ -66,7 +66,7 @@ export function edit(d, kind, { row, person = row?.person, from, draft, siteId, 
         input('.' + k, i ? 'Longitude' : 'Latitude', 'number', { step: 'any', min: i ? -180 : -90, max: i ? 180 : 90 }, person?.data[k] ?? '')))),
     ];
     const categoryId = 'categories-' + tap;
-    const list = [...new Set([...db.categories.map((c) => c.name), ...customers.map((c) => c.category)].filter(Boolean))];
+    const list = [...new Set([...db.categories.map((c) => c.name), ...(db.window?.categories ?? customers.map((c) => c.category))].filter(Boolean))];
     const contactFields = () => [
       grid(input('name', 'Display name', 'text', { required: true }), input('.company', 'Company'),
         input('mobile', 'Mobile', 'tel'), input('email', 'Email', 'email'),
@@ -81,15 +81,17 @@ export function edit(d, kind, { row, person = row?.person, from, draft, siteId, 
       const job = kind === 'job', reminder = kind === 'reminder', log = kind === 'log';
       const people = new Map(db.people);
       if (old.assignee && !people.has(old.assignee)) people.set(old.assignee, 'Former staff');
-      const client = input('client', 'Contact', [['', 'Select a contact'], ...customers.map((c) => [c.id, [c.name, c.data.company, c.mobile].filter(Boolean).join(' · ')])],
-        { required: true, disabled: Boolean(row || from || draft?.value.data.from) }, person?.id);
-      const locations = () => db.clients.get(controls.client.value)?.data.sites ?? [];
+      let contacts = db.clients;
+      const choices = matches => [['', 'Select a contact'], ...matches.map(c =>
+        [c.id, [c.name, c.data.company, c.mobile, c.email].filter(Boolean).join(' · ')])];
+      const client = input('client', 'Contact', choices(customers), { required: true, disabled: Boolean(row || from || draft?.value.data.from) }, person?.id);
+      const locations = () => contacts.get(controls.client.value)?.data.sites ?? [];
       const chosen = () => locations().find((s) => s.id === site.value);
       const fillSite = (pick, initial) => {
         const place = chosen();
         equipment.replaceChildren(...choose([['', 'No equipment'], ...(place?.equipment ?? []).map((x) => [x.id, x.name])], pick).children);
         if (!initial) {
-          const source = place ?? db.clients.get(controls.client.value)?.data;
+          const source = place ?? contacts.get(controls.client.value)?.data;
           for (const key of ['address', 'lat', 'lon']) extras[key].value = source?.[key] ?? '';
         }
       };
@@ -112,7 +114,32 @@ export function edit(d, kind, { row, person = row?.person, from, draft, siteId, 
         input('state', 'Stage', [...stages[kind], ...job ? (db.settings.jobSteps ?? []).map((s) => [s.id, s.label + ' · ' + s.state]) : []]);
       if (job && special) controls.state.value = special.id;
       const staff = input('assignee', log ? 'Follow-up owner' : 'Assigned to', [['', 'Unassigned'], ...people], {}, reminder ? db.who : '');
-      const fields = [client, input('subject', 'Summary', 'long', { rows: 2, required: true }, from?.subject),
+      const find = text('', 'search', { placeholder: 'Name, phone or email', maxlength: 512 });
+      const count = h('span', { class: 'help', role: 'status' });
+      let timer, request = 0;
+      const lookup = () => {
+        const current = ++request;
+        clearTimeout(timer);
+        controls.client.replaceChildren(...choose(choices([])).children);
+        if (job) fillLocations(false);
+        count.textContent = 'Searching…';
+        timer = setTimeout(async () => {
+          const answer = await d.query({ page: { tab: 'Contacts', filters: { q: find.value } } });
+          if (current !== request || !find.isConnected) return;
+          if (!answer) { count.textContent = 'Search again to choose a contact.'; return; }
+          contacts = prepare(answer).clients;
+          const matches = [...contacts.values()].filter(c => !c.archived);
+          controls.client.replaceChildren(...choose(choices(matches)).children);
+          count.textContent = answer.window?.total > matches.length ? 'First ' + matches.length + ' matches. Type more to narrow the list.' :
+            matches.length ? '' : 'No matching contacts.';
+        }, 220);
+      };
+      const searchable = db.window && !controls.client.disabled;
+      if (searchable) {
+        find.oninput = lookup;
+        if (!controls.client.value) lookup();
+      }
+      const fields = [searchable && field('Find a contact', find), searchable && count, client, input('subject', 'Summary', 'long', { rows: 2, required: true }, from?.subject),
         grid(stage, time, staff, controls.duration && field('Duration in minutes', controls.duration),
           money && field('Amount', controls.amount), !reminder && dateTime('bell', 'Follow up at')),
         h('p', { class: 'help' }, 'Times in ' + zone()),
@@ -177,7 +204,8 @@ export function edit(d, kind, { row, person = row?.person, from, draft, siteId, 
         catch (error) { return note(error.message, 'danger'); }
         if (!row && kind === 'job' && value.data.contract && !frequency.value) return note('Choose a repeat interval for the service contract.', 'danger');
         if (kind === 'job') {
-          const issues = scheduleIssues(d.db, series, row?.id);
+          const issues = await checkSchedule(d, series, row ? [row.id] : []);
+          if (!issues) return;
           if (issues.length && !confirm(issues.slice(0, 6).join('\n') + '\nSave despite ' + issues.length + ' scheduling warning(s)?')) return;
         }
         if (series.length > 1 && !confirm(`Schedule ${series.length} occurrences through ${local(series.at(-1).when_at || series.at(-1).bell).slice(0, 10)}?`)) return;
@@ -281,7 +309,7 @@ export function filter(d) {
     const controls = {};
     const select = (key, name, choices) => field(name, controls[key] = choose(choices, f[key]));
     const fields = db.fields.filter((x) => x.enabled !== false && (x.for === 'contact') === contacts);
-    const categories = [...new Set([...db.clients.values()].map((x) => x.category).filter(Boolean))].sort();
+    const categories = db.window?.categories ?? [...new Set([...db.clients.values()].map((x) => x.category).filter(Boolean))].sort();
     const late = h('input', { type: 'checkbox', checked: f.overdue });
     const series = h('input', { type: 'checkbox', checked: Boolean(f.series) });
     const reverse = h('input', { type: 'checkbox', checked: f.reverse }), archived = h('input', { type: 'checkbox', checked: f.archived });

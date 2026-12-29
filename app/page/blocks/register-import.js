@@ -237,8 +237,9 @@ export function importHistory(d) {
       const undo = button('Undo import', (e) => working(e.currentTarget, async () => {
         if (!confirm(`Archive ${batch.safe.length} untouched records from this import? Changes to other records stay in place.`)) return;
         await d.load();
-        if (d.stale || !d.db) return note('Refresh the register before undoing an import.', 'danger');
-        const latest = importBatches(d.db).find((b) => b.id === batch.id);
+        const live = await d.complete();
+        if (d.stale || !live) return note('Refresh the register before undoing an import.', 'danger');
+        const latest = importBatches(live).find((b) => b.id === batch.id);
         const checked = new Set(batch.safe.map((r) => r.id));
         const safe = (latest?.safe ?? []).filter((row) => checked.has(row.id));
         let n = 0;
