@@ -15,6 +15,32 @@ const issue = {
   test: 'The scanner could not run on this computer. You can still choose names by hand.',
 };
 
+const photoQuestions = [
+  ['capture', 'How will you take photos?', [['camera', 'Professional camera'], ['phone', 'Staff phones'], ['both', 'Both']]],
+  ['signup', 'How will you identify guests?', [['library', 'Use existing profile photos'], ['group', 'Name faces in photos'], ['selfie', 'Guests with a QR code and selfie'], ['staff', 'Staff by name']]],
+  ['delivery', 'How will guests get their photos?', [['zip', 'ZIP per guest'], ['link', 'Private link'], ['email', 'Email a private link'], ['later', 'Decide later']]],
+];
+const presets = [
+  ['Photographer', { capture: 'camera', signup: 'group', delivery: 'zip' }],
+  ['Live event', { capture: 'both', signup: 'selfie', delivery: 'link' }],
+  ['In-house', { capture: 'phone', signup: 'staff', delivery: 'later' }],
+];
+export const photoPlan = (saved) => Object.fromEntries(photoQuestions.map(([name, , options]) =>
+  [name, options.some(([value]) => value === saved?.[name]) ? saved[name] : presets[0][1][name]]));
+export const photoSummary = (plan) => photoQuestions.map(([name, , options]) => options.find(([value]) => value === plan[name])[1]);
+export const photoFields = (values, changed = () => {}) => {
+  const buttons = presets.map(([title, plan]) => button(title, () => { Object.assign(values, plan); refresh(); changed(values); }));
+  const fields = photoQuestions.map(([name, title, options]) => h('fieldset', { class: 'plan-field' }, h('legend', {}, title),
+    h('div', { class: 'plan-options' }, options.map(([value, text]) => h('label', {},
+      h('input', { type: 'radio', name, value, onchange: () => { values[name] = value; refresh(); changed(values); } }), text)))));
+  const refresh = () => {
+    buttons.forEach((el, i) => el.setAttribute('aria-pressed', String(Object.entries(presets[i][1]).every(([k, v]) => values[k] === v))));
+    for (const field of fields) for (const input of field.elements) input.checked = input.value === values[input.name];
+  };
+  refresh();
+  return [h('div', { class: 'row plans' }, buttons), ...fields];
+};
+
 export const albumSetup = ({ state, ask, asked, refuse, load, address, people, phone, mailbox, permission }) => {
   const { guide, extras } = state, { choices, here } = guide;
   const scan = extras.find((one) => one.recipe === guide.scan), mail = extras.find((one) => one.recipe === guide.mail);
@@ -25,24 +51,11 @@ export const albumSetup = ({ state, ask, asked, refuse, load, address, people, p
     return got;
   };
   const change = async (path, data) => { if (await call(path, data)) await load(); };
-  const choose = (defaults) => {
-    const values = { capture: 'camera', signup: 'selfie', delivery: mail.on ? 'email' : 'link', ...choices, ...(defaults?.capture ? defaults : {}) };
-    const presets = [];
-    const preset = (title, capture, signup, delivery) => {
-      const control = button(title, () => choose({ capture, signup, delivery }));
-      const update = () => control.setAttribute('aria-pressed', String(capture === values.capture && signup === values.signup && delivery === values.delivery));
-      presets.push(update); update();
-      return control;
-    };
-    const field = (name, title, options) => h('fieldset', { class: 'plan-field' }, h('legend', {}, title),
-      h('div', { class: 'plan-options' }, options.map(([value, text]) => h('label', {},
-        h('input', { type: 'radio', name, value, checked: values[name] === value, onchange: () => { values[name] = value; presets.forEach((update) => update()); } }), text))));
+  const choose = () => {
+    const values = { capture: 'camera', signup: 'selfie', delivery: mail.on ? 'email' : 'link', ...choices };
     const next = action('Check my setup', () => change('/guide', values), 'main');
     section.replaceChildren(h('h2', {}, 'How will you run the event?'), help('Choose a starting point, then adjust any answer.'),
-      h('div', { class: 'row plans' }, preset('Photographer', 'camera', 'group', 'zip'), preset('Live event', 'both', 'selfie', 'link'), preset('In-house', 'phone', 'staff', 'later')),
-      field('capture', 'How will you take photos?', [['camera', 'Professional camera'], ['phone', 'Staff phones'], ['both', 'Both']]),
-      field('signup', 'How will you identify guests?', [['library', 'Use existing profile photos'], ['group', 'Name faces in photos'], ['selfie', 'Guests with a QR code and selfie'], ['staff', 'Staff by name']]),
-      field('delivery', 'How will guests get their photos?', [['zip', 'ZIP per guest'], ['link', 'Private link'], ['email', 'Email a private link'], ['later', 'Decide later']]),
+      ...photoFields(values),
       help('You’ll approve downloads, guest access and email separately. Your existing settings stay in place.'),
       h('div', { class: 'row' }, next, button('Try a practice event', practice), choices && button('Cancel', () => void load(), { kind: 'quiet' })));
   };

@@ -14,8 +14,9 @@ Pick any of these three short examples. Practice uses made-up records and saves 
 | Sales Office | Record an offer for Hazel and see how a decision changes the sales totals. |
 | Home Services | Give Alex a job and watch the office see it start and finish. |
 
-After installation, select the starting view and press **Check my setup**. Changing this choice changes
-the main tabs. Your contacts and history stay together. Open **More** to find the other views.
+Select **Set up my own business** after practice to start with that view. You can change it under
+**Preferences** before installing, or choose another view and press **Check my setup** afterwards.
+Changing the view changes the main tabs. Your contacts and history stay together. Open **More** to find the other views.
 Already have customers? Select [**Import from a file**](#move-from-another-crm) on the first screen.
 You can leave the optional connections switched off.
 

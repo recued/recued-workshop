@@ -23,6 +23,14 @@ const employeeRow = (kit, settings) => ([code, name, role]) => {
     employee: { code: old?.code ?? code, name, job: job.id } };
 };
 
+/** Only the choices the kit actually offers, both at install and when revisiting setup. */
+export const choices = (kit, plan) => {
+  const { preset, options } = plan ?? {};
+  if (!kit.intro?.presets.some((p) => p.id === preset) || !Array.isArray(options) ||
+      options.some((id) => !kit.intro.options.some((o) => o.id === id))) throw new OwnerError('other');
+  return { preset, options: [...new Set(options)] };
+};
+
 export const makeOnboarding = ({ kitNow, settings, shop, save, now, reaches, goes }) => {
   const kitOf = () => {
     const kit = kitNow();
@@ -37,11 +45,6 @@ export const makeOnboarding = ({ kitNow, settings, shop, save, now, reaches, goe
       return result.records;
     },
   });
-  const choices = (kit, { preset, options }) => {
-    if (!kit.intro.presets.some((p) => p.id === preset) || !Array.isArray(options) ||
-        options.some((id) => !kit.intro.options.some((o) => o.id === id))) throw new OwnerError('other');
-    return { preset, options: [...new Set(options)] };
-  };
   const check = async ({ owner }) => {
     const kit = kitOf(), line = await owner(), config = settings.current;
     const plan = choices(kit, config.startPlan ?? { preset: kit.intro.presets[0].id, options: [] });

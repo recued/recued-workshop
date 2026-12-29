@@ -45,8 +45,8 @@ import { logoIn } from './yours.mjs';
 const PAGE = resolve(dirname(fileURLToPath(import.meta.url)), '../page');
 const SHARED = ['shell.css', 'ui.js', 'steady.js', 'words.js', 'look.js', 'format.js', 'fields.js', 'times.js', 'screens.js', 'blocks/offer.js', 'blocks/book.js', 'blocks/signup.js', 'blocks/visit.js', 'blocks/visit-report.js'];
 const GUIDES = ['blocks/roster.js', 'read-excel-file.min.js', 'spreadsheet.js', 'onboarding.js', 'practice.js', 'practice-portrait.jpg', 'practice-wide.jpg'];
-const SETUP = [...GUIDES, 'shell.css', 'ui.js', 'words.js', 'look.js', 'format.js', 'setup.html', 'setup.js', 'maintenance-setup.js', 'album-setup.js', 'icon.svg'];
-const STAFF = [...SHARED, 'operations-model.js', 'blocks/operations.js', 'blocks/shift-work.js', 'automation.js', 'blocks/automations.js', 'index.html', 'app.js', 'store.js', 'things.js', 'send.js', 'camera.js', 'pictures.js', 'share.js', 'fill.js', 'setup.html', 'setup.js', 'maintenance-setup.js', 'album-setup.js', 'sw.js', 'icon.svg', 'app.webmanifest',
+const SETUP = [...GUIDES, 'shell.css', 'ui.js', 'words.js', 'look.js', 'format.js', 'setup.html', 'setup.js', 'setup-guide.js', 'maintenance-setup.js', 'album-setup.js', 'icon.svg'];
+const STAFF = [...SHARED, 'operations-model.js', 'blocks/operations.js', 'blocks/shift-work.js', 'automation.js', 'blocks/automations.js', 'index.html', 'app.js', 'store.js', 'things.js', 'send.js', 'camera.js', 'pictures.js', 'share.js', 'fill.js', 'setup.html', 'setup.js', 'setup-guide.js', 'maintenance-setup.js', 'album-setup.js', 'sw.js', 'icon.svg', 'app.webmanifest',
   'background.js', 'staff-request.js', 'blocks/field-sync.js', 'blocks/field-draft.js',
   'register.css', 'register-pages.js', 'blocks/register-clock.js', 'blocks/register-visit.js', 'blocks/register-offline.js', 'blocks/register-work.js', 'blocks/register-tools.js', 'blocks/register.js', 'blocks/register-model.js', 'blocks/register-summary.js', 'blocks/register-editor.js', 'blocks/register-schedule.js', 'blocks/register-views.js', 'blocks/register-import.js', 'blocks/register-migration.js', 'blocks/register-sources.js',
   'blocks/library.js', 'blocks/library-ui.js', 'blocks/directory.js',
@@ -234,7 +234,7 @@ export const run = async (args = process.argv.slice(2), given = {}) => {
   void named.start(); where(config); const state = app.shop.status().recued;
   if (state !== 'ok') console.log(state === 'board_key_off' ? `The key of the screens was revoked in Recued. “${commands.setup}” makes a new one.` : `Recued does not answer at ${config.recued} yet. The app keeps trying.`);
   const here = await address(), at = new URL(config.staff_url);
-  if (at.protocol === 'http:' && here !== null && here !== at.hostname) console.log(`This computer is now at ${here}, and the phones still look for it at ${at.hostname}. Run “${commands.setup}”.`);
+  if (at.protocol === 'http:' && at.hostname !== '127.0.0.1' && here !== null && here !== at.hostname) console.log(`This computer is now at ${here}, and the phones still look for it at ${at.hostname}. Run “${commands.setup}”.`);
   if (by_itself) return;
   if (setsUp) show(leavePass(folder, app.ports.staff)); else console.log(`To add people or change something: ${commands.setup}`);
 };

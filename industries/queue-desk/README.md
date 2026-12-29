@@ -16,8 +16,8 @@ the [setup page](../../app/SETUP.md#open-setup-again-start-or-stop).
 Choose **Queue Desk → Try a practice queue** before installing. Give out A-1 and A-2, call A-1, see
 the wall screen and decide what to do if the visitor hasn’t arrived.
 
-After installation, choose **Single counter**, **Multiple counters** or **Multiple services**.
-Select the wall screen option if you use one, then **Check my setup**. Follow the missing steps.
+In **Preferences**, choose **Single counter**, **Multiple counters** or **Multiple services**.
+Select the wall screen option if you use one. After installation, select **Check my setup** and follow the remaining steps.
 You can [import staff or link existing codes](../../app/SETUP.md#staff-in-auto-repair-customer-desk-and-queue-desk).
 
 - **Import service lines** takes a **Name** and an unused **Code** such as Collections and B.

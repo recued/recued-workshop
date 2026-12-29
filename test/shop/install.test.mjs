@@ -12,7 +12,7 @@ import { commands } from '../../app/server/config.mjs';
 import { readKits } from '../../app/server/kits.mjs';
 import { hands } from '../../industries/auto-repair/test/hands.mjs';
 import { QUICKBOOKS, connectionTo } from '../../industries/auto-repair/test/made-up-books.ts';
-import { codeOn, fits as fitsIn, makeDevice, makeNetwork, says, untilTrue } from '../helpers/browser.mjs';
+import { codeOn, fits as fitsIn, makeDevice, makeNetwork, reviewInstall, says, untilTrue } from '../helpers/browser.mjs';
 import { reception } from '../helpers/reception.mjs';
 import { startFloor } from '../helpers/shop.mjs';
 import { isClosed } from '../helpers/strangers.mjs';
@@ -73,13 +73,13 @@ const fits = (what, on = page) => fitsIn(on, what);
 it('⛔ a Recued that nobody has opened yet is told what to do first, and nothing is left there', async () => {
   await page.waitForSelector('.kits'); await fits('the choice'); assert.deepEqual(await page.locator('.pick-kit strong').allTextContents(), ['Auto Repair', 'Customer Desk', 'Event Photos', 'Queue Desk']);
   assert.deepEqual(await page.evaluate(() => [location.origin, location.hash, document.cookie]), [shop.base, '', ''], 'the pass has left the address, and there is no cookie');
-  await page.click('.go .button'); await says(page, 'keep the 24 words', '.banner'); await fits('what is wrong'); assert.ok(!existsSync(shop.file), 'no settings'); await page.click('text=Go back');
+  await page.click('text=Set up Auto Repair'); await page.click('text=Check Recued'); await says(page, 'keep the 24 words', '.banner'); await fits('what is wrong'); assert.ok(!existsSync(shop.file), 'no settings'); await page.getByRole('button', { name: 'Back', exact: true }).click();
   // Its owner does that now. Before, nobody could have looked.
   await floor.open(); contractsBefore = (await contracts()).map((one) => one.contract_id); assert.deepEqual(await setups(), []); assert.deepEqual((await contracts()).filter((one) => /Auto Repair|^Owner$/.test(one.display_name)), []);
 });
 
 it('⛔ one press installs it, with keys that can run what the page said and nothing else', async () => {
-  await page.click('.go .button'); await says(page, 'Auto Repair is ready', 'h1', 90_000); await fits('the page right after'); const kept = shop.kept(), kit = REPAIR(kits);
+  await reviewInstall(page); await page.click('.go .main'); await says(page, 'Auto Repair is ready', 'h1', 90_000); await fits('the page right after'); const kept = shop.kept(), kit = REPAIR(kits);
   assert.deepEqual((await contracts()).filter((one) => !contractsBefore.includes(one.contract_id)).map((one) => one.display_name).sort(), ['Auto Repair: customers’ page', 'Auto Repair: screens', 'Owner']);
   for (const [contract_id, recipes] of [[kept.contracts.screens, kit.keys.screens], [kept.contracts.customers, kit.keys.customers], [kept.people[0].contract_id, kit.jobs[0].recipes]]) {
     const { grants } = await floor.owner('contract.grant.read', { contract_id }); assert.deepEqual(grants.filter((one) => one.granted).map((one) => one.entry_key).sort(), recipes.map((id) => `recipe.recued-workshop/${id}`).sort());
@@ -223,11 +223,11 @@ it('⛔ cut off from Recued right after a key was made there, it says that somet
   /** What a browser sends over its line is covered with four bytes that go along with it. The name of a call is in the first thing sent of it. */
   const calls = (name) => (bytes) => { for (let at = 0; at + 8 < bytes.length; at += 1) { if (bytes[at] !== 0x81) continue; const size = bytes[at + 1] & 0x7f, from = at + 2 + (size === 126 ? 2 : size === 127 ? 8 : 0), mask = bytes.subarray(from, from + 4); if (Buffer.from(bytes.subarray(from + 4).map((byte, i) => byte ^ mask[i % 4])).toString('latin1').includes(`"${name}"`)) return true; } return false; };
   try {
-    const program = far.start(), on = await one.open(await program.link()); await on.locator('.fold', { hasText: 'on another computer' }).locator('summary').click(); await on.fill('#recued-url', line.url); await on.fill('#recued-code', code()); await on.click('text="Connect"'); await says(on, 'Connected to your Recued', '.go');
-    line.cutAfter(calls('chat.inbound_token.issue')); await on.click('.go .button'); await says(on, 'Recued did not answer', '.banner', 60_000); await says(on, 'Something was left on in Recued', 'h2'); await fits('what was left on', on); assert.equal(await on.locator('text=Nothing is half done').count(), 0);
+    const program = far.start(), on = await one.open(await program.link()); await on.click('text=Set up Auto Repair'); await on.locator('.fold', { hasText: 'on another computer' }).locator('summary').click(); await on.fill('#recued-url', line.url); await on.fill('#recued-code', code()); await on.click('text="Connect"'); await reviewInstall(on, { connected: true }); await says(on, 'Connected to your Recued', '.plan');
+    line.cutAfter(calls('chat.inbound_token.issue')); await on.click('.go .main'); await says(on, 'Recued did not answer', '.banner', 60_000); await says(on, 'Something was left on in Recued', 'h2'); await fits('what was left on', on); assert.equal(await on.locator('text=Nothing is half done').count(), 0);
     assert.deepEqual(await named(), ['Auto Repair: screens']); const stray = (await contracts()).find((each) => !before.has(each.contract_id)); const { tokens } = await floor.owner('chat.inbound_token.list'); assert.equal(tokens.filter((each) => each.revoked_at === null && each.contract_id === stray.contract_id).length, 1, 'with a key nobody was told of'); assert.ok(!existsSync(far.file));
     // This computer has a Recued of its own as well. It is not the one that was typed, so it is not asked.
-    line.back(); await on.click('text=Go back'); await on.click('.go .button'); await says(on, 'This needs a pairing code', '.banner'); await fits('the question for a code', on); await on.fill('#recued-url', line.url); await on.fill('#recued-code', code()); await on.click('text=Connect and go on'); await says(on, 'Auto Repair is ready', 'h1', 90_000);
+    line.back(); await on.click('text=Go back'); await says(on, 'Reconnect to your Recued', 'h2'); await fits('the question for a code', on); await on.fill('#recued-url', line.url); await on.fill('#recued-code', code()); await on.click('text="Connect"'); await reviewInstall(on, { connected: true }); await on.click('.go .main'); await says(on, 'Auto Repair is ready', 'h1', 90_000);
     assert.deepEqual(await named(), ['Auto Repair: customers’ page', 'Auto Repair: screens', 'Owner']); assert.equal(await on.locator('text=Something was left on').count(), 0); assert.equal(far.kept().recued, line.url);
     // Closed while nothing reaches Recued, it stays on the owner's list, and says so. The next line takes it off.
     const [was, ...more] = await setups(); assert.deepEqual(more, []); line.cut(); await on.locator('button', { hasText: 'Close the setup' }).click(); await says(on, 'did not confirm', '.banner', 60_000); assert.deepEqual((await setups()).map((each) => each.instance_id), [was.instance_id]);
@@ -239,8 +239,8 @@ it('⛔ cut off from Recued right after a key was made there, it says that somet
 it('another industry goes on the same Recued, with its first line and counter, and takes nothing from this one', async () => {
   const office = await makeComputer(folder, 'office', floor.bin), two = makeDevice({ size: 'desk' }), hers = makeDevice();
   try {
-    const at = office.start(), on = await two.open(await at.link()); await on.click('.pick-kit >> text=Queue Desk'); assert.match(await on.textContent('.does'), /3 packs[\s\S]*Queue Desk · /); await on.click('.go .button'); await says(on, 'Queue Desk is ready', 'h1', 90_000);
-    await on.getByLabel('Multiple counters', { exact: true }).check();
+    const at = office.start(), on = await two.open(await at.link()); await on.click('.pick-kit >> text=Queue Desk'); await reviewInstall(on, { preset: 'Multiple counters' }); assert.match(await on.textContent('.does'), /3 packs[\s\S]*Queue Desk · /); await on.click('.go .main'); await says(on, 'Queue Desk is ready', 'h1', 90_000);
+    assert.ok(await on.getByLabel('Multiple counters', { exact: true }).isChecked());
     await on.getByRole('button', { name: 'Check my setup' }).click();
     await says(on, '2 of 4 settings ready', '#business-setup', 10_000);
     await importOne(on, 'Import counters', 'Name\nCounter 2');
@@ -279,13 +279,12 @@ it('installs Event Photos and can turn on the optional scan reader without givin
     await tryIt('Preview selection');
     await on.getByText(/1 approved · 1 held/).waitFor();
     await tryIt('Finish practice');
-    await on.click('.go .button');
+    await reviewInstall(on);
+    await on.click('.go .main');
     await says(on, 'Set up Event Photos', 'h1', 90_000);
     const guide = on.getByRole('region', { name: 'Photo setup' });
     const press = (name) => guide.getByRole('button', { name, exact: true }).click();
-    await press('Photographer');
     await fits('Photo setup', on);
-    await press('Check my setup');
     await guide.getByText('Guest ZIPs', { exact: true }).waitFor();
     assert.deepEqual(booth.kept().photo_setup, { capture: 'camera', signup: 'group', delivery: 'zip' });
     await press('Change answers');
@@ -393,9 +392,10 @@ it('installs Customer Desk with private visit access only and opens the chosen s
   try {
     const at = office.start(), on = await device.open(await at.link());
     await on.click('.pick-kit >> text=Customer Desk');
-    await on.click('.go .button');
+    await reviewInstall(on, { preset: 'Sales Office' });
+    await on.click('.go .main');
     await says(on, 'Customer Desk is ready', 'h1', 90_000);
-    await on.getByLabel('Sales Office', { exact: true }).check();
+    assert.ok(await on.getByLabel('Sales Office', { exact: true }).isChecked());
     await on.getByRole('button', { name: 'Check my setup' }).click();
     await says(on, '1 of 1 settings ready', '#business-setup', 10_000);
     const page = await scan(owner, await codeNow(on));

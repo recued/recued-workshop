@@ -22,6 +22,46 @@ import { isClosed } from './helpers/strangers.mjs';
 
 afterEach(endAll);
 
+it('releases the temporary owner device immediately when Recued lacks the required setup capability', async () => {
+  const at = await start({ owner: makeOwner({ old: true }) }), page = await at.open();
+  assert.equal((await page.ask('/check-recued', {})).why, 'old');
+  assert.equal((await page.ask('')).recued.connected, false);
+  assert.deepEqual(at.owner.devices(), []);
+  assert.deepEqual(at.begun, []);
+});
+
+it('rejects a different app’s answers, Recued or staff address before installing any pack or issuing keys', async () => {
+  const at = await start(), page = await at.open();
+  const checked = await page.ask('/check-recued', {});
+  assert.equal(checked.recued.checked, true);
+  const count = at.owner.calls.length;
+  const setup = { recued: HERE, start: false, network: checked.network, plan: { preset: 'small', options: ['mail'] } };
+  const submit = (patch) => page.ask('/install', { ...NEW, setup: { ...setup, ...patch } });
+  for (const patch of [{ plan: { preset: 'service', options: [] } }, { plan: { preset: 'small', options: ['wall'] } },
+    { recued: THERE }, { start: 'false' }, { network: 'http://example.org' }]) assert.equal((await submit(patch)).ok, false);
+  assert.equal((await page.ask('/install', { kit: 'event-photos', setup })).ok, false);
+  at.address = async () => '192.168.1.6';
+  assert.match((await submit({})).say, /network changed/);
+  assert.equal(at.owner.calls.length, count);
+  assert.equal(at.settings.current, null);
+  assert.equal((await page.ask('')).work, null);
+});
+
+it('a network change during installation undoes the new keys and never starts a listener on the other network', async () => {
+  const at = await start(), page = await at.open();
+  const { recued, network } = await page.ask('/check-recued', {});
+  let looked = false;
+  at.address = async () => { if (looked) return '192.168.1.7'; looked = true; return '192.168.1.5'; };
+  const setup = { recued: recued.url, network, start: false, plan: { preset: 'small', options: [] } };
+  assert.equal((await page.ask('/install', { ...NEW, setup })).ok, true);
+  const { work } = await at.done(page);
+  assert.match(work.failed.say, /network changed/);
+  assert.equal(work.at, 'app');
+  assert.deepEqual(at.names(), []);
+  assert.deepEqual(at.begun, []);
+  assert.equal(readConfig(at.file), null);
+});
+
 describe('who the page opens for', () => {
   const BEN = { industry: 'auto-repair', people: [{ name: 'Ben', job: 'mechanic', contract_id: 'c1' }] };
   it('⛔ whoever has not shown that they are the owner learns nothing and can do nothing', async () => {

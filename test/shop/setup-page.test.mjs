@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { after, afterEach, it } from 'node:test';
 import { commands } from '../../app/server/config.mjs';
 import { OwnerError } from '../../app/server/owner.mjs';
-import { codeOn, fits, makeDevice, says as saysSoon } from '../helpers/browser.mjs';
+import { codeOn, fits, makeDevice, reviewInstall, says as saysSoon } from '../helpers/browser.mjs';
 import { NAME, PRO, US, makeNames } from '../helpers/named.mjs';
 import { makeOwner } from '../helpers/owner.mjs';
 import { FORMS, HERE, KIT, MARKET, THERE, endAll, makeComputer, standInOf, start, startWithName } from '../helpers/setup.mjs';
@@ -20,10 +20,48 @@ afterEach(async () => { await desk.page?.context().setOffline(false); await endA
 /** An app that runs, as far as the setup sees it. */
 const running = (recued = 'ok') => ({ status: () => ({ recued }), layouts: () => new Map([[KIT.layout, { layout: KIT.pack.layout }]]), recipesKnown: () => new Set(), recheck: () => undefined, refresh: () => undefined, readLayouts: async () => undefined });
 const opened = async (more = {}) => { const at = await start({ shop: () => running(), ...more }); return { at, page: await desk.open(at.link()) }; };
-const installed = async (more) => { const got = await opened(more); await got.page.click('.go .button'); await got.page.locator('.code').waitFor(); return got; };
+const installed = async (more) => { const got = await opened(more); await reviewInstall(got.page); await got.page.click('.go .main'); await got.page.locator('.code').waitFor(); return got; };
 const press = (page, name, where = 'main') => page.locator(`${where} button`, { hasText: name }).first().click();
 const fold = async (page, title) => { await page.locator('.fold', { hasText: title }).first().locator('summary').click(); };
 const none = async (page, text) => assert.equal(await page.locator(`text=${text}`).count(), 0, `it says “${text}”`);
+
+it('finds Recued after a manual install, resumes at review and keeps the chosen access and startup settings', async () => {
+  let available = false;
+  const computer = makeComputer();
+  const { at, page } = await opened({ local: () => available ? '/new/recued' : null, more: { starter: computer.starter } });
+  const select = (name) => page.getByLabel(name, { exact: true });
+  await press(page, 'Set up Auto Repair');
+  assert.equal(await page.getByRole('link', { name: 'recued.com' }).getAttribute('href'), 'https://recued.com');
+  await press(page, 'Check again'); await says(page, 'could not find Recued', '.banner');
+  assert.equal(at.asked, 0);
+  available = true;
+  await press(page, 'Check again');
+  await select('Full-service workshop').check();
+  await select('Send quotations by email').check();
+  await select('Start Workshop when I sign in').uncheck();
+  assert.ok(await select('This computer only').isChecked());
+  await press(page, 'Review installation'); await page.reload();
+  await says(page, 'Full-service workshop · Send quotations by email', '.plan');
+  await press(page, 'Back');
+  assert.ok(await select('Full-service workshop').isChecked());
+  assert.ok(await select('Send quotations by email').isChecked());
+  assert.equal(await select('Start Workshop when I sign in').isChecked(), false);
+  await press(page, 'Review installation');
+  await none(page, 'Opens the app to phones');
+  await none(page, 'Starts the app whenever');
+  assert.equal(at.asked, 1);
+  assert.equal(at.settings.current, null);
+  assert.deepEqual(at.names(), []);
+  await press(page, 'Install Auto Repair');
+  await says(page, 'Auto Repair is ready', 'h1');
+  assert.equal(at.begun.length, 1);
+  assert.deepEqual(at.settings.current.startPlan, { preset: 'full', options: ['mail'] });
+  assert.equal(at.settings.current.staff_listen.host, '127.0.0.1');
+  assert.equal(computer.tried, 0);
+  await page.getByRole('link', { name: 'Open it on this computer' }).waitFor();
+  assert.equal(await page.locator('.code .qr').count(), 0);
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('workshop.install')), null);
+});
 
 it('⛔ “Done” hides a code at once, and says that it may still work until the app has ended it', async () => {
   const { at, page } = await installed(), standIn = standInOf({ link: await codeOn(page) }), card = page.locator('.code'); await card.locator('.qr').waitFor(); await page.context().setOffline(true); await press(page, 'Done', '.code'); await says(page, 'the code may still work', '.code .banner');
@@ -52,29 +90,37 @@ it('⛔ what is on in another Recued, and what a damaged list no longer says, st
 });
 it('⛔ a door that cannot open at the new address leaves all as it was, and says which port is taken', async () => {
   let taken = false; const { at, page } = await installed({ address: async () => null, begin: async ({ staff_listen: { host } }) => { if (taken === 'both' || (taken && host === '0.0.0.0')) throw Object.assign(new Error('taken'), { code: 'EADDRINUSE' }); } }); taken = true; at.address = async () => '192.168.1.5'; await page.reload();
-  await says(page, 'on a network now', 'h2'); await none(page, 'look for it at'); await press(page, 'Let phones in'); await says(page, 'has port 8790', '.banner'); await says(page, 'All is as it was.', '.banner'); await none(page, 'Now make everyone a new code'); await fits(page, 'a port that is taken'); taken = 'both'; await press(page, 'Let phones in'); await says(page, 'It could not go back to how it was either', '.banner'); await none(page, 'All is as it was'); taken = false; await press(page, 'Let phones in'); await says(page, 'Now make everyone a new code'); await none(page, 'on a network now');
+  await fold(page, 'Connect staff phones'); await says(page, 'Let phones use this network', 'h2'); await none(page, 'look for it at'); await press(page, 'Let phones in'); await says(page, 'has port 8790', '.banner'); await says(page, 'All is as it was.', '.banner'); await none(page, 'Now make everyone a new code'); await fits(page, 'a port that is taken'); taken = 'both'; await press(page, 'Let phones in'); await says(page, 'It could not go back to how it was either', '.banner'); await none(page, 'All is as it was'); taken = false; await press(page, 'Let phones in'); await says(page, 'Now make everyone a new code'); await none(page, 'Let phones use this network');
   // The next time the phones know an address, and it is not this one.
   at.address = async () => '192.168.1.6'; await page.reload(); await says(page, 'look for it at 192.168.1.5, and it is at 192.168.1.6', '.device'); await press(page, 'Use the new address'); await says(page, 'Now make everyone a new code'); await none(page, 'another address now');
 });
 it('after a failed try, a Recued on another computer can be connected anew, and the button to install is there again', async () => {
-  const { at, page } = await opened({ local: null }), connect = async () => { await page.fill('#recued-url', '192.168.1.9:7717'); await page.fill('#recued-code', 'GOOD'); await press(page, 'Connect'); await says(page, 'Connected to your Recued', '.go'); }; await connect(); at.owner.failOn(1, { gone: true }); await page.click('.go .button');
-  await says(page, 'It is not installed yet', 'h1'); at.owner.back(); await press(page, 'Go back'); await connect(); await none(page, 'It is not installed yet'); await page.click('.go .button'); await says(page, 'Auto Repair is ready', 'h1');
+  const { at, page } = await opened({ local: null });
+  const connect = async () => {
+    await page.fill('#recued-url', '192.168.1.9:7717'); await page.fill('#recued-code', 'GOOD');
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
+    await reviewInstall(page, { connected: true }); await says(page, 'Connected to your Recued', '.plan');
+  };
+  await press(page, 'Set up Auto Repair'); await fold(page, 'Recued runs on another computer');
+  await connect(); at.owner.failOn(1, { gone: true }); await page.click('.go .main');
+  await says(page, 'It is not installed yet', 'h1'); at.owner.back(); await press(page, 'Go back'); await connect();
+  await none(page, 'It is not installed yet'); await page.click('.go .main'); await says(page, 'Auto Repair is ready', 'h1');
 });
 it('⛔ a first day that was half filled in is not called nothing', async () => {
-  const { at, page } = await opened(); at.owner.onRun = (recipe) => (recipe === 'add-service-counter' ? { success: false, errors: [{ message: 'No counter today.' }] } : undefined); await page.click('.pick-kit >> text=Queue Desk'); await page.click('.go .button');
+  const { at, page } = await opened(); at.owner.onRun = (recipe) => (recipe === 'add-service-counter' ? { success: false, errors: [{ message: 'No counter today.' }] } : undefined); await page.click('.pick-kit >> text=Queue Desk'); await reviewInstall(page); await page.click('.go .main');
   await says(page, 'No counter today.', '.banner'); await says(page, 'anything it had filled in for the first day', '.help'); await says(page, 'are turned off again', '.help'); await none(page, 'Nothing is half done'); assert.deepEqual(at.names(), []);
 });
 it('⛔ with a damaged list it does not say that all it had made is off again', async () => {
-  const { at, page } = await opened(); writeFileSync(join(at.folder, 'unfinished.json'), '[{"recued":'); at.owner.onRun = () => ({ success: false, errors: [{ message: 'No counter today.' }] }); await page.click('.pick-kit >> text=Queue Desk'); await page.click('.go .button');
+  const { at, page } = await opened(); writeFileSync(join(at.folder, 'unfinished.json'), '[{"recued":'); at.owner.onRun = () => ({ success: false, errors: [{ message: 'No counter today.' }] }); await page.click('.pick-kit >> text=Queue Desk'); await reviewInstall(page); await page.click('.go .main');
   await says(page, 'No counter today.', '.banner'); await says(page, 'lost track', '.device'); await none(page, 'are turned off again'); await fits(page, 'a failed try with a damaged list');
 });
 it('⛔ starting by itself is listed before the press, and what did not work when it was tried is open afterwards, and says so', async () => {
-  const computer = makeComputer({ comes: false, asks: ['background', 'folder', 'network'] }), { at, page } = await opened({ more: { starter: computer.starter, by_itself: true, said: '/there/app.log' } }), own = page.locator('.fold', { hasText: 'Starts by itself' }); await says(page, 'Starts the app whenever you sign in to this computer.', '.does'); await says(page, 'Allow that, or move that folder', '.does'); await fits(page, 'before the press');
-  await page.click('.go .button'); await page.locator('.code').waitFor(); assert.equal(await own.getAttribute('open'), ''); await says(page, 'It did not start when this was tried', '.fold summary'); await says(page, 'Login Items & Extensions', '.fold .banner'); await none(page, 'You can close the window'); await fits(page, 'it did not start');
+  const computer = makeComputer({ comes: false, asks: ['background', 'folder', 'network'] }), { at, page } = await opened({ more: { starter: computer.starter, by_itself: true, said: '/there/app.log' } }), own = page.locator('.fold', { hasText: 'Starts by itself' }); await reviewInstall(page); await says(page, 'Starts the app whenever you sign in to this computer.', '.does'); await says(page, 'Allow that, or move that folder', '.does'); await fits(page, 'before the press');
+  await page.click('.go .main'); await page.locator('.code').waitFor(); assert.equal(await own.getAttribute('open'), ''); await says(page, 'It did not start when this was tried', '.fold summary'); await says(page, 'Login Items & Extensions', '.fold .banner'); await none(page, 'You can close the window'); await fits(page, 'it did not start');
   computer.comes = true; await press(page, 'Try again', '.fold'); await says(page, 'Turned on'); await says(page, 'On: whenever you sign in to this computer', '.fold summary'); assert.equal(await own.getAttribute('open'), ''); await says(page, 'What it has to say is in /there/app.log.', '.fold'); await fits(page, 'it starts by itself');
   await press(page, 'Turn it off', '.fold'); await says(page, 'Turned off'); await says(page, `The app still runs, until “${commands.stop}”`, '.fold'); computer.refuses = 'Unit is masked.'; await press(page, 'Turn it on', '.fold'); await says(page, 'This computer did not let the app do that. It says: Unit is masked.'); assert.equal(computer.on, false);
   // One that works needs no word more than that.
-  const good = makeComputer(), other = await start({ shop: () => running(), more: { starter: good.starter } }); await page.goto(other.link()); await page.click('.go .button'); await page.locator('.code').waitFor(); await says(page, 'You can close the window you started it in.', '.help'); assert.equal(await own.getAttribute('open'), null); assert.ok(at.logged.length >= 0);
+  const good = makeComputer(), other = await start({ shop: () => running(), more: { starter: good.starter } }); await page.goto(other.link()); await reviewInstall(page); await page.click('.go .main'); await page.locator('.code').waitFor(); await says(page, 'You can close the window you started it in.', '.help'); assert.equal(await own.getAttribute('open'), null); assert.ok(at.logged.length >= 0);
 });
 it('⛔ an address for customers: the page goes the way with whoever has no name of their own, and says what is on only when it is', async (t) => {
   if (process.platform === 'win32') { t.skip('its stand-in is a script'); return; }
@@ -91,7 +137,7 @@ it('⛔ closed, it says that it is off the owner’s devices only when Recued co
   await page.goto(at.link()); await page.locator('.fold').first().waitFor(); await press(page, 'Close the setup'); await says(page, 'did not confirm', '.banner'); await page.goto(at.link()); await fold(page, 'People and screens'); await page.fill('#person-name', 'Ben'); await press(page, 'Make their code'); await says(page, 'Ben’s phone', 'h2'); await press(page, 'Close the setup'); await says(page, 'no longer among the devices', '.lead'); assert.deepEqual(at.owner.devices(), []);
 });
 /** The page of an installed app, with the way “With a name” open. `way` is that part of it. */
-const naming = async (given) => { const at = await startWithName({ shop: () => running(), ...given }), page = await desk.open(at.link()); await page.click('.go .button'); await page.locator('.code').waitFor(); await fold(page, 'A page for your customers'); const way = page.locator('.fold .fold', { hasText: 'With a name' }); await way.locator('summary').click(); await way.locator('input').waitFor(); return { at, its: at.its, page, way }; };
+const naming = async (given) => { const at = await startWithName({ shop: () => running(), ...given }), page = await desk.open(at.link()); await reviewInstall(page); await page.click('.go .main'); await page.locator('.code').waitFor(); await fold(page, 'A page for your customers'); const way = page.locator('.fold .fold', { hasText: 'With a name' }); await way.locator('summary').click(); await way.locator('input').waitFor(); return { at, its: at.its, page, way }; };
 const WAY = '.fold .fold:has-text("With a name")', SHEET = 'dialog.sheet', STAFF = 'A safe address for the shop’s phones';
 it('⛔ a name of the shop’s own: all that the press does is read before it, how far it is meanwhile, and what is to be done by hand where the router does nothing', async () => {
   const { at, its, page, way } = await naming({ around: { more: { system: 'darwin' } } }), look = async (name = NAME) => { await page.fill('#customers-name', name); await press(page, 'See what it takes', WAY); }; await fits(page, 'the way with a name'); await look('shop'); await says(page, 'This is not a name that customers can open.'); its.names = []; its.router.gone = true; await look();

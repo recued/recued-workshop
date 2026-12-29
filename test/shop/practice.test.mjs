@@ -22,7 +22,8 @@ it('rehearses all four businesses before setup without calling Recued or submitt
     await dialog.getByText('How Recued makes this work').waitFor();
     await fits(page, 'end of practice', 'dialog *');
     await click('Set up my own business');
-    await page.locator('.does:focus').waitFor();
+    await page.locator('h1:focus', { hasText: 'Connect to Recued' }).waitFor();
+    await click('Back');
   };
   await tryIt('Auto Repair', ['Try a practice repair', 'Receive the car', 'Record worn brakes', 'Share $280 quotation', 'Switch to driver’s view', 'Approve $280']);
   await finish('$280 agreed');
@@ -40,6 +41,30 @@ it('rehearses all four businesses before setup without calling Recued or submitt
   await page.getByLabel('Approve portrait').check(); await click('Preview selection');
   await finish('1 approved · 1 held');
   assert.deepEqual(calls, []); assert.equal(at.asked, 0); assert.equal(at.settings.current, null);
+  assert.deepEqual(device.problems, []);
+});
+
+it('carries only the chosen practice preset into setup and releases the remote owner when leaving before install', async (t) => {
+  const at = await start({ local: null }), device = makeDevice({ engine: 'webkit' });
+  t.after(async () => { await device.end(); await at.end(); });
+  const page = await device.open(at.link());
+  const click = (name) => page.getByRole('button', { name, exact: true }).click();
+  await page.locator('.pick-kit', { hasText: 'Customer Desk' }).click();
+  for (const label of ['Try a practice business', 'Home Services', 'Assign to Alex', 'Start job', 'Keep working', 'Set up my own business']) await click(label);
+  await page.locator('summary', { hasText: 'Recued runs on another computer' }).click();
+  await page.fill('#recued-url', '192.168.1.9:7717'); await page.fill('#recued-code', 'one-use-secret');
+  await click('Connect');
+  await page.locator('.plan-options').first().waitFor();
+  assert.ok(await page.getByLabel('Home Services').isChecked());
+  await click('Review installation');
+  await fits(page, 'review before remote installation');
+  assert.doesNotMatch(await page.evaluate(() => JSON.stringify([sessionStorage, localStorage])), /one-use-secret|192\.168\.1\.9|Alex/);
+  assert.equal(at.owner.lines(), 1);
+  await click('Close the setup');
+  await page.getByRole('heading', { name: 'The setup is closed' }).waitFor();
+  assert.equal(at.owner.lines(), 0);
+  assert.deepEqual(at.owner.devices(), []);
+  assert.equal(at.settings.current, null);
   assert.deepEqual(device.problems, []);
 });
 

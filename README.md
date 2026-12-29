@@ -21,7 +21,7 @@ Workshop sets up the screens and staff roles for you. Recued keeps the records a
    [Windows](app/SETUP.md#windows) or [Mac and Linux](app/SETUP.md#mac-and-linux) instructions.
 2. Choose an app in your browser and select its **Try a practice…** button.
 3. Follow the example. Approve a $280 repair as the driver, assign Alex a visit, pick Sam’s photos, or call A-1 to Counter 1 and watch the wall screen.
-4. Select **Try again** to explore another outcome or **Set up my own business** to review the installation. You decide when to install.
+4. Select **Try again** to explore another outcome or **Set up my own business** to continue with the guide.
 
 <details>
 <summary>See the app choices and sample screens</summary>
@@ -38,13 +38,14 @@ Workshop sets up the screens and staff roles for you. Recued keeps the records a
 
 ## Use an app with your team
 
-1. Open [Recued](https://recued.com) **26.12.26 or newer** and finish its first-time setup.
-   Leave it running on a computer that can stay on while your team works.
-2. [Open Workshop](app/SETUP.md#open-workshop-for-the-first-time) and choose your app. Review who can do what,
-   then select the install button, such as **Install Queue Desk**. Workshop gets what it needs from Recued’s
-   marketplace and sets up access for you.
-3. Choose how you work and select **Check my setup**. Select **Open it on this computer**, or scan your QR code on a phone connected to the same
-   [private staff network](app/SETUP.md#who-can-reach-it). Give each teammate their own code under **People and screens**.
+1. [Open Workshop](app/SETUP.md#open-workshop-for-the-first-time), choose your app and select **Set up**.
+2. Select **Check Recued**. If you need [Recued](https://recued.com) **26.12.26 or newer**, install it separately,
+   finish its first setup and select **Check again** in Workshop. Leave Recued running while your team works.
+3. Choose how you work. Start on **This computer only** or allow phones on a
+   [private staff network](app/SETUP.md#who-can-reach-it).
+4. Select **Review installation**, check the permissions and select **Install** for your app.
+5. Follow your checklist. Select **Open it on this computer** or scan your personal QR code if you enabled phones.
+   Give each teammate their own code under **People and screens**.
 
 Open **[Shift desk](app/SETUP.md#hand-over-a-shift) → My work** to pick up a task or pass it to a teammate.
 **End of day** shows what needs attention tomorrow. Background checks are optional.

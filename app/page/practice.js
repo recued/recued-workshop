@@ -12,7 +12,8 @@ export const rehearse = async ({ title, steps, outcomes, explain, sessions }, se
   if (sessions) {
     const chosen = await sheet(title, (close) => h('div', { class: 'form' },
       sessions.map((session) => button(session.title, () => close(session)))));
-    return chosen && rehearse(chosen, setup);
+    const result = chosen && await rehearse(chosen, setup);
+    return result === 'setup' && chosen.preset ? { preset: chosen.preset } : result;
   }
   return sheet(title, (close) => {
     const body = h('div', { class: 'practice-body' });

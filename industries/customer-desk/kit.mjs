@@ -19,7 +19,7 @@ const presets = [
 ];
 const practice = {
   label: 'Try a practice business', title: 'Choose a practice business',
-  sessions: presets.map((p, i) => ({ title: p.name, ...[
+  sessions: presets.map((p, i) => ({ title: p.name, preset: p.id, ...[
     {
       steps: [
         ['Contacts', 'A call from Robin', 'Robin needs the new opening hours. Record the call so you remember what you agreed.', ['Robin Lee', 'Call · 5 min'], 'Log the call'],

@@ -53,20 +53,31 @@ If the page doesn’t open, use the link in the window that started Workshop. It
 for ten minutes. Keep it private. If it expires, [open setup again](#open-setup-again-start-or-stop).
 
 **Just looking around?** Choose any app and [try its practice session](../README.md#try-any-app-before-setup)
-without connecting to Recued. Select **Set up my own business** when you want to review the installation.
+without connecting to Recued. **Set up my own business** takes you to the connection step. Practice records stay out of your business.
 
-**Ready to install an app?** Start [Recued](https://recued.com) 26.12.26 or newer, complete its first-time setup
-and leave it running. If it runs elsewhere, [connect to that computer](#recued-on-another-computer).
+### Install an app
 
-1. Choose the app and read **What the press does**. The page lists the permissions for you, the screens
-   and any customer pages. Each listed action can run without asking you again.
-2. Select the install button for the app you chose, such as **Install Queue Desk**. Workshop gets the required
-   packs from [Recued’s marketplace](https://recued.com/publishers/recued-workshop). The matching versions
-   must be available there. If setup asks you to update an existing pack, update it in Recued and retry.
-3. Workshop prepares the starting settings and access codes. Where available, it makes the staff app
-   reachable on your network and starts it when you sign in. Use a [private staff network](#who-can-reach-it).
-4. Select **Open it on this computer** or scan your code with your phone’s camera. Keep your code to yourself.
-   Use [People and screens](#people-and-screens) to give other people access.
+1. **App** — Choose your app and select its **Set up** button. To restore a backup instead, use
+   [Move from another computer](#back-up-or-move-workshop).
+2. **Recued** — Start [Recued](https://recued.com) 26.12.26 or newer and select **Check Recued**.
+   If Workshop cannot find it, install Recued separately, complete its first setup and select **Check again**
+   in the same tab. Keep the 24 recovery words safe. Workshop never needs them.
+   You can also [connect to another computer](#recued-on-another-computer).
+   This step gives Workshop temporary owner access to check Recued.
+3. **Preferences** — Pick a starting point for your business. Leave **This computer only** selected or enable
+   **Staff phones on this network** on a [private staff network](#who-can-reach-it).
+   Where supported, you can also choose whether Workshop starts when you sign in.
+4. **Install** — Select **Review installation**. Expand **View allowed actions** for each key to see what it
+   can do without asking you again. Go **Back** to change a choice. When ready, select the install button,
+   such as **Install Queue Desk**. Workshop gets the matching packs from
+   [Recued’s marketplace](https://recued.com/publishers/recued-workshop), prepares your app and shows its progress.
+   If a pack needs updating, update it in Recued and retry.
+5. **Open** — Follow the [checklist for your app](#your-first-task). Select **Open it on this computer**
+   or scan your personal QR code if you enabled phones. Select **Done** to end the link. Give others their
+   own codes under [People and screens](#people-and-screens).
+
+Refreshing the tab keeps your choices while setup is open. Select **Close the setup** to end the temporary
+owner connection. If setup expires, [open it again](#open-setup-again-start-or-stop).
 
 If setup stops halfway, follow the message and try again. Workshop turns off the keys it just made, as soon
 as Recued answers. Setup lists any that are still active. Installed packs and starting settings stay in place.
@@ -89,7 +100,7 @@ as Recued answers. Setup lists any that are still active. Installed packs and st
   Give someone a number and call it. You can [add more lines and counters](../industries/queue-desk/README.md#open-your-desk) later.
 - **[Event Photos](../industries/event-photos/README.md)** offers **Photographer** for camera imports and guest ZIPs,
   **Live event** for selfie check-in, and **In-house** for staff phones. Choose a starting point, adjust the answers
-  and select **Check my setup**. Follow the [event checklist](../industries/event-photos/README.md#event-checklist).
+  and follow the [event checklist](../industries/event-photos/README.md#event-checklist).
   Already have headshots? Choose **Use existing profile photos**. Review the
   [People Library](../industries/event-photos/README.md#use-existing-headshots) and check in only people who agreed
   to this event. You can prepare the [Staff Directory](../industries/event-photos/README.md#staff-directory)
@@ -247,7 +258,7 @@ The switch shows whether the last attempt worked. Keep the computer on while peo
 
 ## Recued on another computer
 
-Open **Recued runs on another computer**. Run `recued pair` on that computer, then enter the address
+At the Recued step, open **Recued runs on another computer**. Run `recued pair` on that computer, then enter the address
 and pairing code in Workshop. Use the HTTPS address. With plain HTTP, people on the network between
 the computers could read the traffic, including access keys.
 
@@ -265,8 +276,11 @@ setup picks the next available pair. Use the actual numbers shown in setup in th
 
 | Pages | Default port | Who can reach the pages at first |
 | --- | --- | --- |
-| Staff | 8790 | The local network or a private network such as Tailscale. Keep this address private. |
+| Staff | 8790 | Only the Workshop computer unless you enable staff phones on the network. |
 | Customers | 8791 | Only the Workshop computer, until you set up a public customer address. |
+
+To connect phones later, put the computer on the private staff network, reopen setup and choose
+**Connect staff phones → Let phones in**. Make a new code for each person under **People and screens**.
 
 **Use a trusted staff network.** The initial staff address uses HTTP. Anyone on that network could
 read traffic or act as a staff member. Keep customers on separate Wi-Fi and

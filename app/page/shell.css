@@ -375,21 +375,37 @@ label.offer-line { cursor: pointer; }
 /* ── The setup page ── */
 .setup { grid-area: panes; overflow: auto; display: grid; grid-template-columns: minmax(0, 44rem); justify-content: center; align-content: start; gap: calc(var(--gap) * 1.5); padding: calc(var(--gap) * 2) var(--gap) calc(var(--gap) * 5); }
 .setup > h1 { font-size: 1.7rem; }
+.setup > h1[tabindex="-1"]:focus { outline: none; }
+.setup-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.setup-steps li { position: relative; display: grid; justify-items: center; gap: .35rem; font-size: .85rem; font-weight: 500; color: var(--color-text-secondary); }
+.setup-steps li:not(:last-child)::after { content: ""; position: absolute; top: 1rem; left: calc(50% + 1.3rem); width: calc(100% - 2.6rem); height: 2px; background: var(--color-border-primary); }
+.setup-steps li.done::after { background: var(--accent); }
+.setup-steps li span { display: grid; place-items: center; border-radius: 50%; width: 2rem; height: 2rem; border: 1px solid var(--color-border-primary); font-weight: 600; }
+.setup-steps .done span { color: var(--accent-text); background: var(--accent-soft); border-color: transparent; }
+.setup-steps .icon { width: 1.1rem; height: 1.1rem; }
+.setup-steps [aria-current] { font-weight: 700; color: var(--accent-text); }
+.setup-steps [aria-current] span { background: var(--accent); border-color: var(--accent); color: var(--accent-on); }
+.setup-steps ~ .plan { overflow-wrap: anywhere; }
+@media (max-width: 30rem) {
+  .setup-steps { grid-template-columns: 1fr 1.2fr 1.7fr 1.1fr 1fr; }
+  .setup-steps li { font-size: .72rem; }
+  .setup-steps li:not(:last-child)::after { display: none; }
+}
 .setup > h1 + .lead { margin-top: calc(var(--gap) * -1); }
 .setup .form { max-width: none; }
 .part { display: grid; gap: .8rem; }
 .part > h2 { font-size: 1.15rem; }
 .device { padding: var(--gap); border: 1px solid var(--accent); border-radius: var(--border-radius-md); background: var(--color-background-primary); }
 .kits { display: grid; gap: .6rem; }
+@media (min-width: 40rem) { .kits { grid-template-columns: 1fr 1fr; } }
 .pick-kit { display: flex; align-items: flex-start; gap: .8rem; padding: .8rem var(--gap); border: 1px solid var(--color-border-primary); border-radius: var(--border-radius-md); background: var(--color-background-primary); cursor: pointer; }
 .pick-kit:has(:checked) { border-color: var(--accent); background: var(--accent-soft); }
 .pick-kit > span, .fold summary > span, .people li > span { display: grid; gap: .1rem; min-width: 0; }
 .pick-kit input { flex: none; width: 1.2rem; height: 1.2rem; margin: .15rem 0 0; accent-color: var(--accent); }
 .does { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; overflow-wrap: anywhere; padding-left: 1.4rem; list-style: decimal; }
 .does .help { display: block; }
-.does a { color: var(--accent-text); }
-/* The press stays in view, however long the list of what it does is. */
-.go { position: sticky; bottom: calc(var(--gap) * -5); z-index: 1; display: grid; justify-items: start; gap: .5rem; padding: 1rem 0; background: linear-gradient(transparent, var(--color-background-secondary) 1rem); }
+.does summary { color: var(--accent-text); cursor: pointer; font-size: .95rem; padding-block: .35rem; }
+.go { padding-block: .5rem; }
 .steps { display: grid; gap: .7rem; }
 .steps li { display: flex; align-items: center; gap: .6rem; color: var(--color-text-secondary); }
 .steps .now { color: inherit; font-weight: 600; }

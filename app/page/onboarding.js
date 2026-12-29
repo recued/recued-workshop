@@ -10,6 +10,23 @@ const field = (name, input) => h('label', { class: 'field' }, h('span', {}, name
 const confirmAction = (title, text, action) => sheet(title, (close) => h('div', { class: 'form' }, h('p', {}, text),
   row(button('Cancel', () => close(false)), button(action, () => close(true), { kind: 'main' }))));
 
+export const businessFields = (intro, plan, changed) => {
+  const description = help('');
+  const presets = intro.presets.map(({ id, name, help: text }) => {
+    const checked = (plan?.preset ?? intro.presets[0].id) === id;
+    if (checked) description.textContent = text;
+    return h('label', {}, h('input', { type: 'radio', name: 'business-plan', value: id, checked,
+      onchange: () => { description.textContent = text; changed(values()); } }), name);
+  });
+  const options = intro.options.map(({ name, id }) => {
+    const input = h('input', { type: 'checkbox', checked: plan?.options.includes(id), onchange: () => changed(values()) });
+    return { id, input, label: h('label', { class: 'field check' }, input, h('span', {}, name)) };
+  });
+  const group = h('div', { class: 'plan-options', role: 'group', 'aria-label': 'Business type' }, presets);
+  const values = () => ({ preset: group.querySelector(':checked').value, options: options.filter((o) => o.input.checked).map((o) => o.id) });
+  return { fields: [group, description, ...options.map((o) => o.label)], values };
+};
+
 export const onboarding = ({ state, asked, reason, refuse, does, reveal, reload }) => {
   const { kit, team, people } = state, { intro } = kit;
   const roles = kit.jobs.filter((job) => job.as === 'phone');
@@ -17,23 +34,14 @@ export const onboarding = ({ state, asked, reason, refuse, does, reveal, reload 
   const staffSheet = { id: 'team', name: 'Staff', columns: ['Employee number', 'Name', 'Role'],
     aliases: [['employee id', 'staff id', 'id'], ['full name'], ['job']], example: ['001', 'Sam Rivera', roles[1].name],
     help: `Roles — ${roles.map((j) => j.name).join(' or ')}. Use text for employee numbers. Missing staff stay on the list. Nobody gets access from this file.` };
-  const preset = h('div', { class: 'plan-options' }), description = help(''), checklist = h('div', { class: 'slot', 'aria-live': 'polite' });
-  let choice = state.startPlan?.preset ?? intro.presets[0].id;
-  const showPreset = (one) => {
-    choice = one.id; description.textContent = one.help; checklist.replaceChildren();
-  };
-  for (const one of intro.presets) {
-    const chosen = choice === one.id;
-    if (chosen) showPreset(one);
-    preset.append(h('label', {}, h('input', { type: 'radio', name: 'business-plan', checked: chosen, onchange: () => showPreset(one) }), one.name));
-  }
-  const options = intro.options.map(({ name, id }) => {
-    const input = h('input', { type: 'checkbox', checked: state.startPlan?.options.includes(id), onchange: () => checklist.replaceChildren() });
-    return { id, input, label: h('label', { class: 'field check' }, input, h('span', {}, name)) };
-  });
+  const checklist = h('div', { class: 'slot', 'aria-live': 'polite' });
+  const { fields, values } = businessFields(intro, state.startPlan, () => checklist.replaceChildren());
   const check = button('Check my setup', () => working(check, async () => {
-    const plan = { preset: choice, options: options.filter((o) => o.input.checked).map((o) => o.id) };
-    const same = () => plan.preset === choice && options.every((o) => o.input.checked === plan.options.includes(o.id));
+    const plan = values();
+    const same = () => {
+      const current = values();
+      return current.preset === plan.preset && current.options.length === plan.options.length && current.options.every((id) => plan.options.includes(id));
+    };
     checklist.replaceChildren(help('Checking your settings…'));
     const saved = await asked('/start-plan', plan);
     const result = saved.ok ? await asked('/start-check', {}) : saved;
@@ -127,7 +135,7 @@ export const onboarding = ({ state, asked, reason, refuse, does, reveal, reload 
 
   const plan = h('section', { class: 'plan', id: 'business-setup' }, h('h2', {}, `Set up ${kit.name}`),
     help('Choose how you work. Checking remembers your choices without changing access or turning anything on.'),
-    preset, description, options.map((o) => o.label),
+    fields,
     row(check, button(intro.practice.label, () => rehearse(intro.practice))), checklist,
     h('div', {}, h('strong', {}, 'Already have a spreadsheet?'), intro.reference && help(intro.reference)),
     row([...intro.sheets, staffSheet].map((spec) => button(`Import ${spec.name.toLowerCase()}`, () => spreadsheet(spec))),

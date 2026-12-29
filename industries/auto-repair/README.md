@@ -7,8 +7,8 @@ For an independent garage that repairs its customers' cars, with some people at 
 In Workshop, choose **Auto Repair → Try a practice repair**. Receive Sam’s car, record worn brakes,
 share a $280 quotation and answer it from the driver’s view. Try the other answer to see how the board changes.
 
-After installation, enter your rates. Choose **Small garage** for the front desk, **Full-service workshop**
-for mechanics and a wall screen, or **Online bookings** for the driver’s page. Select **Check my setup**.
+In **Preferences**, choose **Small garage** for the front desk, **Full-service workshop**
+for mechanics and a wall screen, or **Online bookings** for the driver’s page. After installation, enter your rates and select **Check my setup**.
 It remembers your choices. Only you can grant access or turn on email. Use **Staff** to
 [manage employees](../../app/SETUP.md#staff-in-auto-repair-customer-desk-and-queue-desk).
 

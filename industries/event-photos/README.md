@@ -176,9 +176,9 @@ awaiting review. Staff with delivery access can check gallery status or confirm 
 covered guest. A shared link alone does not confirm delivery. Review and release pictures from the
 normal event screens.
 
-Open Workshop on the event computer. Install **Event Photos**, choose how you take pictures, who checks in
-guests and how you will share photos. Press **Check my setup**. The answers tailor the list. They never enable
-access or change existing permissions. **Change answers** and **All settings** remain available.
+Open Workshop on the event computer. Select **Set up Event Photos**. Under **Preferences**, choose how
+you take pictures, identify guests and share photos. After installation, follow the checklist. To revise it,
+select **Change answers**, then **Check my setup**. These answers never grant access or enable downloads.
 
 - For camera photos, use **Import folder** at the event. With selfie matching, you can also use **Choose folder** to attach an export folder now.
 - For staff phones, try a personal code on the venue’s private HTTPS network or

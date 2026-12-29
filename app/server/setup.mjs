@@ -11,10 +11,10 @@ import { maintenance } from './maintenance.mjs';
 import { DEFAULTS, configFile, saver, writeConfig } from './config.mjs';
 import { Refused, askedHere, isPrivate, isThisComputer, json, jsonOf, makeLimit } from './http.mjs';
 import { checkCameraFolder, pickCameraFolder } from './camera-folder.mjs';
-import { makeOnboarding } from './onboarding.mjs';
+import { choices, makeOnboarding } from './onboarding.mjs';
 import { toolsIn } from './kits.mjs';
 import { makeFaceRuntime } from './face-runtime.mjs';
-import { install, letOut, letRun, makeKey, newKey, prepare, savedNow, stopRun, turnOff, unlessEnded } from './install.mjs';
+import { install, letOut, letRun, makeKey, newEnough, newKey, prepare, savedNow, stopRun, turnOff, unlessEnded } from './install.mjs';
 import { addressHere } from './network.mjs';
 import { exactly } from './listener.mjs';
 import { OwnerError, pairOwner, whyOf } from './owner.mjs';
@@ -35,7 +35,7 @@ const originOf = (typed) => { try { const { protocol, origin } = new URL(exactly
  *  that runs, and `end` ends this program. `starter` puts it on the computer's list of what it starts, `by_itself` says that it was started by
  *  that, and `said` is the file it then writes to. `named` gives the customers' page a name on the internet. */
 export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = () => null, format = '', ports = { staff: 8790, customer: 8791 }, pictures = join(homedir(), 'Shop pictures'),
-  local = findRecued(), askCode = codeFrom, pair = pairOwner, address = addressHere, get = fetch, now = Date.now, standIns = makeStandIns({ now }), log = () => {}, starter = null, tailscale = null, save = saver(settings, file), named = null, by_itself = false, said = null, end = () => {},
+  local = findRecued, askCode = codeFrom, pair = pairOwner, address = addressHere, get = fetch, now = Date.now, standIns = makeStandIns({ now }), log = () => {}, starter = null, tailscale = null, save = saver(settings, file), named = null, by_itself = false, said = null, end = () => {},
   faces = makeFaceRuntime({ folder: dirname(file) }), pickFolder = pickCameraFolder, attached = process.env.WORKSHOP_CAMERA_FOLDER }) => {
   const remote = makeRemote({ settings, save, named, standIns, now, log, trusts: named?.trusts });
   const folder = dirname(file), unfinished = makeUnfinished(join(folder, 'unfinished.json'));
@@ -103,16 +103,20 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
   /** Gives the page its line to Recued. If the page was closed meanwhile nobody is there to use it, so it is let go. */
   const attach = async (one, { url, owner }) => {
     if (open !== one) { await letGo({ url, owner }); throw new OwnerError('closed'); }
-    const was = { url: one.url, owner: one.owner }; Object.assign(one, { url, owner }); await letGo(was); await catchUp(one); return owner;
+    const was = { url: one.url, owner: one.owner }; Object.assign(one, { url, owner, checked: false }); await letGo(was); await catchUp(one); return owner;
   };
+  // The owner may have installed Recued since opening the guide.
+  const command = () => typeof local === 'function' ? local() : local;
   /** Recued as its owner. On this computer its own command gives the code; from another one, somebody has to type it. */
-  const ownerOf = async (one) => {
+  const ownerOf = async (one, missing = 'code') => {
     if (one.owner?.open()) return one.owner;
     const wanted = settings.current?.recued ?? one.url;
     // The app, or this page, works with a Recued at another address. The one here is not even asked then: Recued keeps one code at a time, so
     // a new one could end the code that the owner has in hand.
-    if (local === null || (wanted !== null && !wanted.startsWith('http://127.0.0.1:'))) throw new OwnerError('code');
-    const { code, url } = await askCode(local); if (wanted !== null && originOf(wanted) !== originOf(url)) throw new OwnerError('code');
+    if (wanted !== null && !wanted.startsWith('http://127.0.0.1:')) throw new OwnerError('code');
+    const path = command();
+    if (path === null) throw new OwnerError(missing);
+    const { code, url } = await askCode(path); if (wanted !== null && originOf(wanted) !== originOf(url)) throw new OwnerError('code');
     return attach(one, await lineTo(url, code));
   };
   const typedCode = async (from, code, address) => {
@@ -152,18 +156,42 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
   };
   const shownNow = ({ device }) => { if (device === null || !standIns.isGood(device.standIn)) return null; const { standIn, ...shown } = device; return shown; };
 
+  const photoChoices = (plan) => {
+    const { capture, signup, delivery } = plan ?? {};
+    if (!['camera', 'phone', 'both'].includes(capture) || !['selfie', 'staff', 'group', 'library'].includes(signup) ||
+        !['link', 'email', 'later', 'zip'].includes(delivery)) throw new OwnerError('other');
+    return { capture, signup, delivery };
+  };
+  // An older setup page sends just the kit. The wizard pins the Recued and network
+  // the owner reviewed. Never open a listener just because Wi-Fi came back.
+  const reviewedNetwork = async (setup) => {
+    if (setup?.network === null) return null;
+    const network = await address();
+    if (setup && (!network || network === '127.0.0.1' || doorAt(network, ports.staff).staff_url !== setup.network)) {
+      throw new OwnerError('said', 'The network changed. Go back and check Recued again, then review phone access.');
+    }
+    return network;
+  };
+  const installSettings = async (one, kit, setup) => {
+    if (setup === undefined) return {};
+    if (!one.url || setup?.recued !== one.url || typeof setup.start !== 'boolean') throw new OwnerError('said', 'Check your Recued again before installing.');
+    const plan = kit.guide ? { photo_setup: photoChoices(setup.plan) } : kit.intro ? { startPlan: choices(kit, setup.plan) } : {};
+    await reviewedNetwork(setup);
+    return plan;
+  };
+
   /** All of the install. The settings are written once everything is made, and if the app cannot start with them, all of it is undone. */
-  const run = async (one, kit) => {
+  const run = async (one, kit, plan) => {
     const { work } = one, step = (id) => { if (work.stop) throw new OwnerError('stopped'); work.at = id; };
     try {
       await orNothing(one, async () => {
         step('connect'); const { screens, customers, you } = await install(await ownerOf(one), kit, step, making(one));
         step('app');
-        const network = await address();
+        const network = await reviewedNetwork(work.setup);
         mkdirSync(pictures, { recursive: true, mode: 0o700 });
         try {
           await begin(writeConfig({
-            ...DEFAULTS, recued: one.url, industry: kit.id, board_key: screens.key, page_key: customers?.key ?? '',
+            ...DEFAULTS, ...plan, recued: one.url, industry: kit.id, board_key: screens.key, page_key: customers?.key ?? '',
             contracts: { screens: screens.contract_id, ...(customers ? { customers: customers.contract_id } : {}) },
             people: [{ name: 'Owner', job: kit.jobs[0].id, contract_id: you.contract_id, ...(kit.guide?.directory && { directory: true }) }],
             pictures, ...doorAt(network, ports.staff), customer_url: '', customer_listen: { host: '127.0.0.1', port: ports.customer },
@@ -227,8 +255,10 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
   /** Whether it starts by itself, whether that worked when it was tried, and what the computer may ask about it. */
   const startNow = async () => (await canStart() ? { by_itself: { on: starter.isOn(), came: starter.has(), asks: starter.asks(settings.current?.recued, named?.asksRouter()) } } : {});
   const stateOf = async (one) => {
-    const kit = kitNow(), { work } = one, always = { maintenance: !!one.here, recued: { here: local !== null, connected: one.owner?.open() === true, url: one.url }, work, said, ...await startNow(), ...leftNow(one) };
-    if (settings.current === null) { const network = await address(); return { ...always, kits: kits.map(planOf), pictures, network: network === null ? null : `http://${network}:${ports.staff}` }; }
+    const kit = kitNow(), { work } = one, connected = one.owner?.open() === true;
+    const recued = { here: command() !== null, connected, url: one.url, ...(one.checked && connected && { checked: true }) };
+    const always = { maintenance: !!one.here, recued, work, said, ...await startNow(), ...leftNow(one) };
+    if (settings.current === null) { const network = await address(); return { ...always, kits: kits.map(planOf), pictures, network: network === null || network === '127.0.0.1' ? null : doorAt(network, ports.staff).staff_url }; }
     const { people = [], staff_url, customer_url, staff_listen, customer_listen } = settings.current;
     return { ...always, ...(named?.staffNames && { remote: remote.state() }), device: shownNow(one), installed: true, moved: await movedTo(), moving: one.moving, ...(kit ? { kit: planOf(kit), goes: goes() } : {}), staff_url, customer_url, named: await named?.now(), ports: { staff: staff_listen.port, customer: customer_listen.port },
       ...(kit?.intro && { startPlan: settings.current.startPlan, team: settings.current.team ?? [] }),
@@ -295,11 +325,9 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
     },
     // Preferences shape the checklist only. The owner still sees and agrees to each
     // permission, address and download separately, through the existing setup session.
-    'POST /api/setup/guide': async (_one, { capture, signup, delivery }) => {
+    'POST /api/setup/guide': async (_one, plan) => {
       guided();
-      if (!['camera', 'phone', 'both'].includes(capture) || !['selfie', 'staff', 'group', 'library'].includes(signup) ||
-          !['link', 'email', 'later', 'zip'].includes(delivery)) throw new OwnerError('other');
-      save({ photo_setup: { capture, signup, delivery } });
+      save({ photo_setup: photoChoices(plan) });
       return {};
     },
     'POST /api/setup/camera': async (one, { action }) => {
@@ -335,12 +363,32 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, shop = (
     },
     /** From another computer's Recued: where it is, and a code from it. An install that failed before is over with that. */
     'POST /api/setup/recued': async (one, { code, url }) => { await attach(one, await typedCode('page', code, String(url ?? '').trim() || (one.url ?? DEFAULTS.recued))); if (one.work?.failed) one.work = null; return {}; },
-    'POST /api/setup/install': async (one, { kit: id }) => {
+    // Only a deliberate press may request an owner code. Looking for the local
+    // command, including after a manual install, never pairs a practice session.
+    'POST /api/setup/check-recued': async (one, { code, url }) => {
+      if (settings.current !== null) throw new OwnerError('already');
+      const owner = code === undefined ? await ownerOf(one, 'missing')
+        : await attach(one, await typedCode('page', code, String(url ?? '').trim() || DEFAULTS.recued));
+      one.checked = false;
+      try { await newEnough(owner); } catch (error) {
+        one.owner = null;
+        await letGo({ url: one.url, owner });
+        throw error;
+      }
+      one.checked = true;
+      one.work = null;
+      return stateOf(one);
+    },
+    'POST /api/setup/install': async (one, { kit: id, setup }) => {
       const kit = kits.find((each) => each.id === id);
       if (settings.current !== null) throw new OwnerError('already');
       if (kit === undefined) throw new OwnerError('industry');
-      one.work = { running: true, kit: id, at: 'connect', steps: ['connect', 'recued', 'packs', 'screens', ...(kit.keys.customers.length > 0 ? ['customers'] : []), 'you', ...(kit.first.length > 0 ? ['first'] : []), 'app', ...(await canStart() ? ['by_itself'] : [])] };
-      one.running = run(one, kit); return {};
+      const plan = await installSettings(one, kit, setup);
+      const steps = ['connect', 'recued', 'packs', 'screens', ...(kit.keys.customers.length > 0 ? ['customers'] : []), 'you', ...(kit.first.length > 0 ? ['first'] : []), 'app'];
+      if (setup?.start !== false && await canStart()) steps.push('by_itself');
+      one.work = { running: true, kit: id, at: 'connect', steps,
+        ...(setup && { setup: { plan: plan.startPlan ?? plan.photo_setup, network: setup.network, start: setup.start, recued: one.url } }) };
+      one.running = run(one, kit, plan); return {};
     },
     /** Turns off what something that stopped halfway left on. A line to Recued does that by itself, as soon as there is one. */
     'POST /api/setup/tidy': async (one) => { const before = one.off; await ownerOf(one); const failed = await tidy(one); if (failed !== undefined) throw failed; return { off: one.off - before, ...leftNow(one) }; },

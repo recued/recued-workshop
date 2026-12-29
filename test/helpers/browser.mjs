@@ -117,3 +117,18 @@ export const signIn = async (device, base, key, { as = device.size, name } = {})
   if (await page.locator('#your-name').count() > 0) { await page.fill('#your-name', name); await page.click('text=Start'); await page.waitForSelector('.pane'); }
   return page;
 };
+
+/** Follow the same first run as an owner. Shops with phones must explicitly
+ *  choose their trusted network before the review. */
+export const reviewInstall = async (page, { connected = false, preset, phones = true } = {}) => {
+  if (!connected) {
+    await page.getByRole('button', { name: /^Set up / }).click();
+    await page.getByRole('button', { name: 'Check Recued', exact: true }).click();
+  }
+  await page.getByRole('heading', { name: 'Choose how you work' }).waitFor();
+  if (preset) await page.getByLabel(preset, { exact: true }).check();
+  const staff = page.getByLabel('Staff phones on this network');
+  if (phones && await staff.count()) await staff.check();
+  await page.getByRole('button', { name: 'Review installation' }).click();
+  await page.locator('.go .main').waitFor();
+};
