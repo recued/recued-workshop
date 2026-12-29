@@ -120,6 +120,7 @@ it('pairs a named employee’s phones, uses the same staff app after restart and
     assert.equal(await phone.evaluate(async (url) => (await fetch(url)).status, link.split('#')[0]), 404);
     assert.equal((await second.goto(link)).status(), 404, 'one phone only');
     assert.equal((await phone.evaluate(() => fetch('./api/setup').then((r) => r.status))), 404);
+    assert.equal((await phone.evaluate(() => fetch('./setup-guide.js').then((r) => r.status))), 404);
     assert.equal((await phone.evaluate(() => fetch('./recued').then((r) => r.status))), 404);
     assert.equal(await phone.evaluate(() => document.cookie), '');
     const call = () => phone.evaluate(() => shopApp.post('/api/run', { layout: 'auto-repair', recipe: 'see-cars', reads: true }));
@@ -132,7 +133,8 @@ it('pairs a named employee’s phones, uses the same staff app after restart and
     app = await launch();
     await phone.reload();
     await phone.waitForFunction(() => globalThis.shopApp?.me?.layouts?.length > 0);
-    assert.equal((await call()).ok, true);
+    const afterRestart = await call();
+    assert.equal(afterRestart.ok, true, afterRestart.why);
     pause = true;
     assert.equal((await second.goto(base)).status(), 404);
     pause = false;

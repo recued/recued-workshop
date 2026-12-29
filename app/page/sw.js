@@ -12,7 +12,17 @@ const index = base + 'index.html';
 
 self.addEventListener('install', (event) => event.waitUntil((async () => {
   const cache = await caches.open(name);
-  await cache.addAll([...files].map((path) => new Request(path, { cache: 'reload' })));
+  const requests = [...files].map((path) => new Request(path, { cache: 'reload' }));
+  if (remote) {
+    // Phones on one Wi-Fi share Reception's request budget. Loading the page
+    // and immediately fetching the whole app again can crowd out live work.
+    // Pace only the background copy. Activate only after every batch succeeds.
+    const batch = 8;
+    for (let i = 0; i < requests.length; i += batch) {
+      if (i) await new Promise((resume) => setTimeout(resume, 200));
+      await cache.addAll(requests.slice(i, i + batch));
+    }
+  } else await cache.addAll(requests);
   await self.skipWaiting();
 })()));
 self.addEventListener('activate', (event) => event.waitUntil((async () => {
