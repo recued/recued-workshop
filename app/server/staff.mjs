@@ -1,7 +1,7 @@
 /** What a phone, a desk or a wall screen can ask of this app. Every tap runs with the key of the person who made it. */
 import { pipeline } from 'node:stream/promises';
 import { officeLinks, shareArgs } from './service.mjs';
-import { customerDirectory } from './customers.mjs';
+import { customerDirectory, linkedWork } from './customers.mjs';
 import { makeRegisterSearch } from './register-search.mjs';
 import { csv, tables, workbook } from './register-export.mjs';
 import QRCode from 'qrcode';
@@ -147,15 +147,17 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
     if (body.layout !== migrations.layout) denied();
     return json(res, 200, migrations.handle(me.person, body));
   };
-  const customersFor = customerDirectory({ kit: setup?.kits?.find(k => k.id === config.industry), config, run });
+  const access = { kit: setup?.kits?.find(k => k.id === config.industry), config, run };
+  const customersFor = customerDirectory(access), workFor = linkedWork(access);
   const api = {
     'POST /api/customers': async (req, res) => {
       const me = await whoIs(req, res, { newest: true, strict: true });
       if (!me) return;
       const body = await jsonOf(req, 16_384);
-      if (!customersFor || !shop.layoutsFor(me.person).some(one => one.id === customersFor.layout))
+      const reader = body?.action === 'work' ? workFor : customersFor;
+      if (!reader || !shop.layoutsFor(me.person).some(one => one.id === reader.layout))
         throw new Refused(403, { ok: false, why: 'off' });
-      const result = await customersFor.handle(me, body);
+      const result = await reader.handle(me, body);
       if (result.ok && body.action === 'link') shop.touched(body.layout, body.id, req.headers['x-screen']);
       reply(res, result);
     },
@@ -255,6 +257,10 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
         if (me.as !== 'wall' && migrations?.layout === one.id && migrations.can(me.person, one.layout)) extra.migrations = true;
         if (me.as !== 'wall' && operations?.layout === one.id && operations.list(me.person).length) extra.shifts = operations.list(me.person);
         if (customersFor?.layout === one.id && customersFor.can(me)) extra.customers = customersFor.screens;
+        if (workFor?.layout === one.id) {
+          const sources = workFor.sources(me);
+          if (sources.length) extra.linkedWork = sources;
+        }
         if (!hints) return { ...one, ...extra };
         const { summary, reference } = hints;
         return { ...one, ...extra, summary, ...(reference?.runs.some((name) => me.person.tools.has(name)) && { reference }) };
@@ -281,7 +287,7 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
       const me = await whoIs(req, res); if (me === null) return;
       const { layout, recipe, args = {}, reads = false } = await jsonOf(req, 1_000_000);
       const layouts = shop.layoutsFor(me.person);
-      if (customersFor?.owns(recipe)) throw new Refused(403, { ok: false, why: 'off' });
+      if (customersFor?.owns(recipe) || workFor?.owns(recipe)) throw new Refused(403, { ok: false, why: 'off' });
       // An attachment can only be registered by the file handler after it checks the upload.
       if (recipe && layouts.some((one) => one.layout.screens.some((s) => s.block === 'register' && s.attach === recipe))) throw new Refused(403, { ok: false, why: 'off' });
       // Library writes require the checked file and the server-derived guest id.

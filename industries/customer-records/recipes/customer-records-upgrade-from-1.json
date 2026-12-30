@@ -1,0 +1,37 @@
+{
+  "recipe_id": "customer-records-upgrade-from-1",
+  "version": 1,
+  "chat_exposed": false,
+  "ttl": 0,
+  "metadata": {
+    "name": "Update Customer Records from version 1",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/customer-records",
+    "description": "Use “Update Customer Records from version 1” in Recued. Verify existing customer links before showing linked work on a contact."
+  },
+  "variables": {},
+  "prefetch_steps": [],
+  "output": {
+    "render": []
+  },
+  "steps": [
+    {
+      "id": "verify_links",
+      "op": "core.records.verify-migration",
+      "args": {
+        "kind": "association",
+        "from_v": 1,
+        "new_v": 2
+      }
+    },
+    {
+      "id": "finish",
+      "op": "core.records.finalize-migration",
+      "args": {
+        "from_v": 1,
+        "new_v": 2
+      }
+    }
+  ]
+}

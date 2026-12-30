@@ -28,9 +28,11 @@ export const readKits = async (root = ROOT) => {
     const addons = [...addonsIn(home), ...common], nameOf = (recipe) => [pack, shared, ...addons].map(({ recipes }) => recipes.get(recipe)).find(Boolean)?.metadata.name ?? recipe;
     const itself = { slug: pack.slug, name: pack.name, publisher: pack.publisher, version: pack.version, needs: pack.requires };
     /** What turning an extra on installs: its add-on, and of what that one needs only what is not there yet. Those stay as the owner has them. */
-    const broughtBy = ({ pack: slug, brings = {} }) => {
+    const broughtBy = ({ pack: slug, brings = {}, upgradeFrom }) => {
       const addon = addons.find((one) => one.slug === slug); if (addon === undefined) return {};
-      return { packs: { pack: { slug, name: addon.name, publisher: addon.publisher, version: addon.version, needs: addon.requires, ours: true }, brings: addon.dependencies.map((one) => (one.slug === pack.slug ? itself : { slug: one.slug, oldest: one.min_version, needs: [], ...brings[one.slug] })) } };
+      const target = { slug, name: addon.name, publisher: addon.publisher, version: addon.version, needs: addon.requires, ours: true };
+      if (upgradeFrom) target.upgradeFrom = upgradeFrom;
+      return { packs: { pack: target, brings: addon.dependencies.map((one) => (one.slug === pack.slug ? itself : { slug: one.slug, oldest: one.min_version, needs: [], ...brings[one.slug] })) } };
     };
     const extras = (kit.extras ?? []).map((extra) => ({ ...extra, ...broughtBy(extra), recipes: [extra.recipe, ...(extra.with ?? [])] }));
     kits.push({

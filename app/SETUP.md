@@ -420,6 +420,38 @@ directory access for this app. Details already saved on a form or record stay th
 If a save reports that the link was unconfirmed, reopen **Shared customer** and check the
 link before retrying. Avoid creating the customer or booking again.
 
+## Linked work
+
+Want a manager to check on a visit while a customer is on the phone? Choose which apps
+can show a summary on the contact in Customer Desk. Each choice starts off.
+
+1. In the app where the work happens, use [Shared customers](#shared-customers) to link
+   the customer. Existing links work too. A matching name alone never creates a link.
+2. Open **Customer Desk** in Workshop setup. Under **Make it yours** or **All settings**,
+   open **Linked work from Auto Repair**, **Linked work from Queue Desk** or
+   **Linked work from Event Photos**. Review the details and select **Turn it on**.
+3. As a **Manager**, open **Contacts**, choose the person and look for **Linked work**.
+   Reopen the staff app if needed. Each app lists the most recently linked items first.
+   Use **Refresh linked work** to check the latest status. **Show more** and
+   **Continue checking** look for older links.
+
+| App | What a manager sees |
+| --- | --- |
+| Auto Repair | Vehicle description, booking time or visit date, and current stage. A booking becomes one visit on arrival. |
+| Queue Desk | The original number, when it was taken and its current status. |
+| Event Photos | Event name, check-in time and whether check-in is open. Guests who withdraw disappear on refresh. |
+
+Managers need a connection to read these summaries. Visit and check-in times use the
+time zone selected in Customer Desk. A booking keeps the date and time agreed with the shop.
+Private notes, phone numbers from the original forms, pictures and delivery links stay out
+of the summaries. Make changes in the original app with the appropriate staff access.
+
+**Stop sharing.** In Customer Desk, choose **Turn it off** for that source to withdraw
+summary access for all managers. **Shared customers** in the other app controls its own
+directory access separately. Neither switch deletes a link. Use **Unlink** on the original
+record to remove one connection. After merging contacts, review the old links and choose
+the retained contact in the original app.
+
 ## People and screens
 
 Open setup and find **People and screens** under **Make it yours** or **All settings**.

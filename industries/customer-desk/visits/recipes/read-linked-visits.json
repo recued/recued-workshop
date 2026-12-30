@@ -1,0 +1,433 @@
+{
+  "recipe_id": "read-linked-visits",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Linked work from Auto Repair",
+    "description": "Use “Linked work from Auto Repair” in Recued. For managers, read the vehicle description, booking date and time, visit date and stage linked to one active contact. Contact details and private notes stay out of the result.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/customer-desk-visits",
+    "tags": [
+      "pack:customer-desk-visits",
+      "contacts",
+      "shop",
+      "staff"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.shop-app",
+    "recued-workshop.customer-desk",
+    "recued-workshop.customer-records",
+    "recued-workshop.auto-repair"
+  ],
+  "variables": {
+    "customer": {
+      "type": "string",
+      "label": "Customer reference"
+    },
+    "cursor": {
+      "type": "string",
+      "label": "Next page",
+      "default": ""
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Open the contact as a manager."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "required",
+      "guard": "{{config.customer}} is_empty",
+      "fail_reason": "Choose a contact."
+    },
+    {
+      "id": "contact",
+      "op": "recued-workshop.customer-desk.client.get",
+      "args": {
+        "id": "{{config.customer}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "known",
+      "guard": "{{step.contact.record}} is_null",
+      "fail_reason": "Choose a current contact."
+    },
+    {
+      "id": "active",
+      "guard": "{{step.contact.record.archived}} not_equal false",
+      "fail_reason": "Choose an active contact."
+    },
+    {
+      "id": "retained",
+      "guard": "{{step.contact.record.merged_into}} is_not_empty",
+      "fail_reason": "Open the retained contact."
+    },
+    {
+      "id": "links",
+      "op": "recued-workshop.customer-records.association.search",
+      "args": {
+        "filters": {
+          "customer": "{{step.contact.record.id}}"
+        },
+        "limit": 5,
+        "sort": "-_record.updated_at",
+        "cursor": "{{config.cursor}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "own0",
+      "transform": "starts_with",
+      "input": "{{step.links.records.0.id}}",
+      "prefix": "visit-",
+      "skip_when": "{{step.links.records.0.id}} is_empty"
+    },
+    {
+      "id": "key0",
+      "transform": "replace",
+      "input": "{{step.links.records.0.id}}",
+      "pattern": "visit-",
+      "replacement": "",
+      "skip_when": "{{step.own0}} not_equal true"
+    },
+    {
+      "id": "item0",
+      "op": "recued-workshop.auto-repair.visit.get",
+      "args": {
+        "id": "{{step.key0}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.key0}} is_empty"
+    },
+    {
+      "id": "booking0",
+      "op": "recued-workshop.auto-repair.booking.get",
+      "args": {
+        "id": "{{step.key0}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.key0}} is_empty"
+    },
+    {
+      "id": "date0",
+      "transform": "coalesce",
+      "values": [
+        "{{step.item0.record._record.created_at}}",
+        "{{step.booking0.record._record.created_at}}"
+      ]
+    },
+    {
+      "id": "card0",
+      "transform": "merge",
+      "sources": [
+        {
+          "at": "{{step.date0}}",
+          "vehicle": "{{step.item0.record.car}}",
+          "stage": "{{step.item0.record.stage}}",
+          "cancelled": "{{step.item0.record.cancelled}}",
+          "closed": "{{step.item0.record.archived}}",
+          "booked": "{{step.booking0.record.car}}",
+          "state": "{{step.booking0.record.state}}",
+          "day": "{{step.booking0.record.day}}",
+          "time": "{{step.booking0.record.time}}"
+        }
+      ],
+      "skip_when": "{{step.date0}} is_empty"
+    },
+    {
+      "id": "own1",
+      "transform": "starts_with",
+      "input": "{{step.links.records.1.id}}",
+      "prefix": "visit-",
+      "skip_when": "{{step.links.records.1.id}} is_empty"
+    },
+    {
+      "id": "key1",
+      "transform": "replace",
+      "input": "{{step.links.records.1.id}}",
+      "pattern": "visit-",
+      "replacement": "",
+      "skip_when": "{{step.own1}} not_equal true"
+    },
+    {
+      "id": "item1",
+      "op": "recued-workshop.auto-repair.visit.get",
+      "args": {
+        "id": "{{step.key1}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.key1}} is_empty"
+    },
+    {
+      "id": "booking1",
+      "op": "recued-workshop.auto-repair.booking.get",
+      "args": {
+        "id": "{{step.key1}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.key1}} is_empty"
+    },
+    {
+      "id": "date1",
+      "transform": "coalesce",
+      "values": [
+        "{{step.item1.record._record.created_at}}",
+        "{{step.booking1.record._record.created_at}}"
+      ]
+    },
+    {
+      "id": "card1",
+      "transform": "merge",
+      "sources": [
+        {
+          "at": "{{step.date1}}",
+          "vehicle": "{{step.item1.record.car}}",
+          "stage": "{{step.item1.record.stage}}",
+          "cancelled": "{{step.item1.record.cancelled}}",
+          "closed": "{{step.item1.record.archived}}",
+          "booked": "{{step.booking1.record.car}}",
+          "state": "{{step.booking1.record.state}}",
+          "day": "{{step.booking1.record.day}}",
+          "time": "{{step.booking1.record.time}}"
+        }
+      ],
+      "skip_when": "{{step.date1}} is_empty"
+    },
+    {
+      "id": "own2",
+      "transform": "starts_with",
+      "input": "{{step.links.records.2.id}}",
+      "prefix": "visit-",
+      "skip_when": "{{step.links.records.2.id}} is_empty"
+    },
+    {
+      "id": "key2",
+      "transform": "replace",
+      "input": "{{step.links.records.2.id}}",
+      "pattern": "visit-",
+      "replacement": "",
+      "skip_when": "{{step.own2}} not_equal true"
+    },
+    {
+      "id": "item2",
+      "op": "recued-workshop.auto-repair.visit.get",
+      "args": {
+        "id": "{{step.key2}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.key2}} is_empty"
+    },
+    {
+      "id": "booking2",
+      "op": "recued-workshop.auto-repair.booking.get",
+      "args": {
+        "id": "{{step.key2}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.key2}} is_empty"
+    },
+    {
+      "id": "date2",
+      "transform": "coalesce",
+      "values": [
+        "{{step.item2.record._record.created_at}}",
+        "{{step.booking2.record._record.created_at}}"
+      ]
+    },
+    {
+      "id": "card2",
+      "transform": "merge",
+      "sources": [
+        {
+          "at": "{{step.date2}}",
+          "vehicle": "{{step.item2.record.car}}",
+          "stage": "{{step.item2.record.stage}}",
+          "cancelled": "{{step.item2.record.cancelled}}",
+          "closed": "{{step.item2.record.archived}}",
+          "booked": "{{step.booking2.record.car}}",
+          "state": "{{step.booking2.record.state}}",
+          "day": "{{step.booking2.record.day}}",
+          "time": "{{step.booking2.record.time}}"
+        }
+      ],
+      "skip_when": "{{step.date2}} is_empty"
+    },
+    {
+      "id": "own3",
+      "transform": "starts_with",
+      "input": "{{step.links.records.3.id}}",
+      "prefix": "visit-",
+      "skip_when": "{{step.links.records.3.id}} is_empty"
+    },
+    {
+      "id": "key3",
+      "transform": "replace",
+      "input": "{{step.links.records.3.id}}",
+      "pattern": "visit-",
+      "replacement": "",
+      "skip_when": "{{step.own3}} not_equal true"
+    },
+    {
+      "id": "item3",
+      "op": "recued-workshop.auto-repair.visit.get",
+      "args": {
+        "id": "{{step.key3}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.key3}} is_empty"
+    },
+    {
+      "id": "booking3",
+      "op": "recued-workshop.auto-repair.booking.get",
+      "args": {
+        "id": "{{step.key3}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.key3}} is_empty"
+    },
+    {
+      "id": "date3",
+      "transform": "coalesce",
+      "values": [
+        "{{step.item3.record._record.created_at}}",
+        "{{step.booking3.record._record.created_at}}"
+      ]
+    },
+    {
+      "id": "card3",
+      "transform": "merge",
+      "sources": [
+        {
+          "at": "{{step.date3}}",
+          "vehicle": "{{step.item3.record.car}}",
+          "stage": "{{step.item3.record.stage}}",
+          "cancelled": "{{step.item3.record.cancelled}}",
+          "closed": "{{step.item3.record.archived}}",
+          "booked": "{{step.booking3.record.car}}",
+          "state": "{{step.booking3.record.state}}",
+          "day": "{{step.booking3.record.day}}",
+          "time": "{{step.booking3.record.time}}"
+        }
+      ],
+      "skip_when": "{{step.date3}} is_empty"
+    },
+    {
+      "id": "own4",
+      "transform": "starts_with",
+      "input": "{{step.links.records.4.id}}",
+      "prefix": "visit-",
+      "skip_when": "{{step.links.records.4.id}} is_empty"
+    },
+    {
+      "id": "key4",
+      "transform": "replace",
+      "input": "{{step.links.records.4.id}}",
+      "pattern": "visit-",
+      "replacement": "",
+      "skip_when": "{{step.own4}} not_equal true"
+    },
+    {
+      "id": "item4",
+      "op": "recued-workshop.auto-repair.visit.get",
+      "args": {
+        "id": "{{step.key4}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.key4}} is_empty"
+    },
+    {
+      "id": "booking4",
+      "op": "recued-workshop.auto-repair.booking.get",
+      "args": {
+        "id": "{{step.key4}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.key4}} is_empty"
+    },
+    {
+      "id": "date4",
+      "transform": "coalesce",
+      "values": [
+        "{{step.item4.record._record.created_at}}",
+        "{{step.booking4.record._record.created_at}}"
+      ]
+    },
+    {
+      "id": "card4",
+      "transform": "merge",
+      "sources": [
+        {
+          "at": "{{step.date4}}",
+          "vehicle": "{{step.item4.record.car}}",
+          "stage": "{{step.item4.record.stage}}",
+          "cancelled": "{{step.item4.record.cancelled}}",
+          "closed": "{{step.item4.record.archived}}",
+          "booked": "{{step.booking4.record.car}}",
+          "state": "{{step.booking4.record.state}}",
+          "day": "{{step.booking4.record.day}}",
+          "time": "{{step.booking4.record.time}}"
+        }
+      ],
+      "skip_when": "{{step.date4}} is_empty"
+    },
+    {
+      "id": "shown",
+      "transform": "filter",
+      "array": [
+        "{{step.card0}}",
+        "{{step.card1}}",
+        "{{step.card2}}",
+        "{{step.card3}}",
+        "{{step.card4}}"
+      ],
+      "field": "at",
+      "operator": "is_not_empty"
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "items": "{{step.shown}}",
+          "cursor": "{{step.links.next_cursor}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

@@ -61,7 +61,8 @@ Each app has its own staff sign-ins, links and backup. One launcher starts and s
 
 **Already know this customer?** Turn on [Shared customers](app/SETUP.md#shared-customers) in the apps
 that need it. The front desk can find the same customer when booking a visit or giving out a number.
-Private contact notes stay in Customer Desk.
+Private contact notes stay in Customer Desk. You can also let managers see
+[linked work](app/SETUP.md#linked-work) on the contact, one app at a time.
 
 **What needs attention today?** On the setup computer, open **Setup assistant → [Owner dashboard](app/SETUP.md#owner-dashboard)**.
 Compare staff activity with yesterday, check open handovers and jump to the work that needs a follow-up.

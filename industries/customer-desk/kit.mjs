@@ -4,6 +4,7 @@ import { migrations } from './migration.mjs';
 import { operations } from './operations.mjs';
 import { readFileSync } from 'node:fs';
 import { automations } from './automations.mjs';
+import { linkedWork } from './work.mjs';
 
 const layout = JSON.parse(readFileSync(new URL('./layout.json', import.meta.url), 'utf8'));
 const grants = ({ id, name, block, view, ...calls }) => Object.values(calls);
@@ -61,7 +62,7 @@ export default {
     pack: 'customer-desk-hubspot',
     connection: { pack: 'customer-desk-hubspot', name: 'Customer Desk for HubSpot', slot: 'hubspot', service: 'HubSpot' },
     needs: 'File imports are already included. Only turn this on to read active contacts and notes directly from a HubSpot account connected in Recued. Managers review the import first. Nothing is written to HubSpot.',
-  }],
+  }, ...linkedWork],
   name: 'Customer Desk', pack: 'customer-desk', pathWord: 'customers',
   for: 'A personal contact log, a sales office or a team that schedules and completes jobs at customer sites.',
   asks: [{ recipe: 'daily-desk-briefing', daily: '07:00', why: 'Receive a morning count of overdue follow-ups, waiting visits and unassigned jobs without customer names.' }],

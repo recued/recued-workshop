@@ -54,7 +54,17 @@ export const resolvePacks = async (owner, { pack, brings }) => {
   // The app and our packs belong together: a recipe that is newer than the app may ask for what the app does not send.
   const newer = ({ version }, found) => { if (version !== undefined && found.version > version) refused('app_older'); };
   const older = ({ version, oldest = version }, found) => found.version < oldest;
-  for (const one of all) { const found = there.get(one.slug); if (found !== undefined) { byWhom(one, found); newer(one, found); if (older(one, found)) refused('pack_older', one.name); } }
+  for (const one of all) {
+    const found = there.get(one.slug);
+    if (!found) {
+      if (one.missing) refused('said', one.missing);
+      continue;
+    }
+    byWhom(one, found); newer(one, found);
+    // Only a declared upgrade of our own pack may replace an older install.
+    // The available manifest still has to be the version this app expects.
+    if (older(one, found) && !(one.ours && one.upgradeFrom === found.version)) refused('pack_older', one.name);
+  }
   const seen = [];
   for (const one of all.filter(({ slug, ours }) => ours || !there.has(slug))) {
     const { manifest, manifest_review_hash, failure } = await owner.call('packs.resolveBySlug', { slug: one.slug }, 2 * MINUTES);

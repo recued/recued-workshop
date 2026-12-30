@@ -1,0 +1,51 @@
+{
+  "manifest_version": 2,
+  "min_recued_version": "26.12.26",
+  "slug": "customer-desk-guests",
+  "publisher": "recued-workshop",
+  "name": "Customer Desk for Event Photos",
+  "description": "Use Customer Desk for Event Photos in Recued to see summaries of linked work on a contact. Managers can check the current status without changing the source record.",
+  "version": 1,
+  "recipes": [],
+  "requires": [
+    "install_bulk_pack"
+  ],
+  "tags": [
+    "pack:customer-desk-guests",
+    "contacts",
+    "shop",
+    "workflow"
+  ],
+  "pack_kind": "app_pack",
+  "service_kind": "workflow",
+  "dependencies": [
+    {
+      "type": "pack",
+      "slug": "shop-app",
+      "min_version": 1
+    },
+    {
+      "type": "pack",
+      "slug": "customer-desk",
+      "min_version": 5
+    },
+    {
+      "type": "pack",
+      "slug": "customer-records",
+      "min_version": 2
+    },
+    {
+      "type": "pack",
+      "slug": "event-photos",
+      "min_version": 2
+    }
+  ],
+  "contents": [
+    {
+      "type": "recipe",
+      "slug": "read-linked-guests",
+      "version": 1,
+      "visible": true
+    }
+  ]
+}

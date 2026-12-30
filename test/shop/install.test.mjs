@@ -614,3 +614,45 @@ it('links an existing visit to a previously saved office contact only after owne
   await turn(false);
   assert.equal((await current()).why, 'off');
 });
+
+it('lets the manager see a previously linked visit only while the owner shares it in Customer Desk', async () => {
+  const manage = name => page.getByRole('button', { name, exact: true }).click();
+  await manage('Workshop apps');
+  await manage('Add Customer Desk');
+  await page.getByRole('heading', { name: 'Add Customer Desk' }).waitFor();
+  await reviewInstall(page, { phones: false });
+  await page.click('.go .main');
+  await says(page, 'Customer Desk is ready', 'h1', 90_000);
+  const manager = await anna.page.context().newPage();
+  await manager.goto(await codeNow());
+  await manager.fill('#your-name', 'Manager');
+  await manager.click('text=Start');
+  const open = async () => {
+    await manager.getByRole('button', { name: 'Contacts', exact: true }).click();
+    await manager.getByRole('button', { name: /Private customer name/ }).click();
+    await manager.getByRole('button', { name: 'Log activity' }).waitFor();
+  };
+  const enable = async on => {
+    const group = await fold('Linked work from Auto Repair');
+    await group.getByRole('button', { name: on ? 'Turn it on' : 'Turn it off', exact: true }).click();
+    await says(page, on ? 'Turned on' : 'Turned off', '.note', 90_000);
+  };
+  const panel = manager.getByRole('group', { name: 'Linked work', exact: true });
+  await open();
+  assert.equal(await panel.count(), 0);
+  await enable(true);
+  await manager.reload();
+  await open();
+  await panel.getByText('Seat Ibiza', { exact: true }).waitFor();
+  assert.doesNotMatch(await panel.innerText(), /Lola Ruiz|1234 ONE|Squeals|Event Photos|Queue Desk/);
+  await fitsIn(manager, 'linked visit on a phone', '.rg-linked *');
+  const id = await manager.evaluate(() => shopApp.at.layout);
+  const read = source => manager.evaluate(([layout, source]) => shopApp.post('/api/customers',
+    { layout, source, action: 'work', id: 'unknown' }), [id, source]);
+  assert.equal((await read('guest')).why, 'off');
+  assert.equal((await manager.evaluate(layout => shopApp.post('/api/run',
+    { layout, recipe: 'read-linked-visits', args: { customer: 'unknown' } }), id)).why, 'off');
+  await enable(false);
+  assert.equal((await read('visit')).why, 'off');
+  await manager.close();
+});

@@ -78,3 +78,30 @@ export function customerDirectory({ kit, config, run }) {
   };
   return { can, handle, layout: kit.layout, screens: access.customers, owns: recipe => access.recipes.includes(recipe) };
 }
+
+/** A separate owner choice and staff contract grant per source. The
+ * requesting phone supplies a contact, never the id of a source record. */
+export function linkedWork({ kit, config, run }) {
+  const choices = kit?.extras?.filter(extra => extra.work);
+  if (!choices?.length) return null;
+  const allowed = (me, extra) => me.as !== 'wall' && config.extras?.includes(extra.recipe) &&
+    !config.halfway?.includes(extra.recipe) && [extra.recipe, ...extra.work.requires].every(recipe => me.person.tools.has(recipe));
+  const sources = me => choices.filter(extra => allowed(me, extra)).map(({ work: { kind, app } }) => ({ kind, app }));
+  const handle = async (me, body) => {
+    const extra = choices.find(one => one.work.kind === body?.source);
+    const permit = () => {
+      if (!extra || body.layout !== kit.layout || !allowed(me, extra)) throw new Refused(403, { ok: false, why: 'off' });
+    };
+    permit();
+    const { id, cursor = '' } = body;
+    check(key(id) && text(cursor, 8192));
+    const result = await run(me.person, extra.recipe, { customer: id, cursor });
+    permit();
+    if (!result.ok) return { ok: false, why: result.why, asked: !!result.asked };
+    const { items, cursor: next } = result.answer ?? {};
+    if (!Array.isArray(items) || items.length > 5 || items.some(row => !row?.at || !Number.isFinite(new Date(row.at).getTime())) ||
+      (next != null && (!text(next, 8192) || (next && next === cursor)))) return { ok: false, why: 'page' };
+    return { ok: true, items: items.map(extra.work.describe), cursor: next || '' };
+  };
+  return { layout: kit.layout, sources, handle, owns: recipe => choices.some(extra => extra.recipe === recipe) };
+}

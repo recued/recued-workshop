@@ -120,3 +120,8 @@ to the directory containing the unmodified Node.js archives. The optional photo 
   link recipes for each new consumer, grant them through that kit's role-specific extra and
   project only the required contact fields in Recued. Keep source documents independent.
   A new shared pack belongs under `industries/` so the release tool picks up its manifest and recipes.
+- Customer Records v2 keeps the v1 link keys. Its upgrade verifies the existing associations.
+  Each linked work reader under `industries/customer-desk/` depends on a single source pack.
+  Check the contact, filter the link prefix and limit fields in the recipe before returning results.
+  A page with a cursor can contain no visible results. Only a page without a cursor ends the list.
+  A source's directory grant and the manager's summary grant can be withdrawn separately.

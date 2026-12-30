@@ -5,7 +5,7 @@
   "publisher": "recued-workshop",
   "name": "Customer Records",
   "description": "Use Customer Records in Recued to find a customer across Workshop apps. Keep contact details in Customer Desk and link individual items without changing old records.",
-  "version": 1,
+  "version": 2,
   "recipes": [],
   "requires": [
     "install_bulk_pack"
@@ -108,6 +108,42 @@
             }
           },
           {
+            "op": "association.search",
+            "ingredient": "customer-records-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read a page of the links for one customer, most recently linked first.",
+            "args": [
+              {
+                "key": "filters",
+                "type": "object"
+              },
+              {
+                "key": "sort",
+                "type": "string"
+              },
+              {
+                "key": "cursor",
+                "type": "string"
+              },
+              {
+                "key": "limit",
+                "type": "number"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "search",
+              "entity": "association",
+              "filter_fields": [
+                "customer"
+              ],
+              "sort_fields": [
+                "_record.updated_at"
+              ]
+            }
+          },
+          {
             "op": "association.create",
             "ingredient": "customer-records-records",
             "risk": "write",
@@ -198,7 +234,7 @@
     {
       "type": "recipe",
       "slug": "link-customer-visit",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
@@ -210,7 +246,7 @@
     {
       "type": "recipe",
       "slug": "link-customer-number",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
@@ -222,8 +258,14 @@
     {
       "type": "recipe",
       "slug": "link-customer-guest",
-      "version": 1,
+      "version": 2,
       "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "customer-records-upgrade-from-1",
+      "version": 1,
+      "visible": false
     }
   ]
 }

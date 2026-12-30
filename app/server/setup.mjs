@@ -236,7 +236,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     ...(Object.values(kit.operations?.sources || {}).some((s) => s.tools?.waiting) && { waiting: true }), jobs: kit.jobs.map(({ id, name, says, as, recipes }) => ({ id, name, says, as, recipes: recipes.map(kit.nameOf) })) });
   /** What turning an extra on puts there, where it is not there yet. The industry's own pack is, since the install. `mails`: packs that could send email and are not
    *  there for that. */
-  const putBy = (kit, { packs }) => { if (packs === undefined) return {}; const brings = packs.brings.filter(({ slug }) => slug !== kit.pack.slug); return { packs: [packs.pack, ...brings].flatMap(({ name, along = [] }) => [name, ...along]), mails: brings.filter(({ needs }) => needs.includes('mail_send')).map(({ name }) => name) }; };
+  const putBy = (kit, { packs }) => { if (packs === undefined) return {}; const brings = packs.brings.filter(({ slug, missing, ours }) => slug !== kit.pack.slug && (!missing || ours)); return { packs: [packs.pack, ...brings].flatMap(({ name, along = [] }) => [name, ...along]), mails: brings.filter(({ needs }) => needs.includes('mail_send')).map(({ name }) => name) }; };
   const personAt = (contract_id) => { const one = settings.current?.people?.find((person) => person.contract_id === contract_id); if (one === undefined) throw new OwnerError('person'); return one; };
   const extrasOn = () => settings.current.extras ?? [], halfway = () => settings.current.halfway ?? [];
   /** What a job may do now: its own recipes, and what the owner turned on for it since. */

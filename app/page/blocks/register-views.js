@@ -1,4 +1,5 @@
 import { overview, report } from './register-summary.js';
+import { linkedWork } from './register-links.js';
 import { acceptance } from './register-schedule.js';
 import { finish, manageLink, replyInfo, visitHistory } from './register-visit.js';
 import { when } from './visit.js';
@@ -113,6 +114,7 @@ export function profile(d, row) {
       facts([['Email', row.email], ['Address', data.address], ['Birthday', data.birthday], ['Gender', data.gender], ['Fax', data.fax],
         ['First name', data.firstName], ['Last name', data.lastName]]), details(d, row), line(options(d, row))),
       action && group('Next action', card(d, action, due(action))),
+      linkedWork(d, row),
       d.db.window?.total > d.db.window?.size && quiet('Open work and visits below are from this page of the timeline.'),
       (d.db.preset === 'service' || data.sites?.length) ? locations(d, row, rows) :
         !row.archived && line(small('Add location', () => locationEditor(d, row))),

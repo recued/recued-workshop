@@ -38,6 +38,9 @@
 .rg-facts:empty, .rg-files:empty { display: none; }
 .rg-facts dt { color: var(--color-text-secondary); font-size: .82rem; }
 .rg-files img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--border-radius-sm); margin-bottom: .4rem; }
+.rg-linked section { overflow-wrap: anywhere; min-width: 0; }
+.rg-linked h4 { margin: .35rem 0; font-size: 1rem; }
+.rg-linked .chip { max-width: 100%; white-space: normal; }
 .rg-history { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; justify-content: space-between; padding: .65rem 0; border-top: 1px solid var(--color-border-secondary); }
 .rg-board { display: flex; align-items: start; gap: .85rem; overflow-x: auto; padding-bottom: .75rem; scroll-snap-type: x proximity; }
 .rg-board > .group { flex: 1 0 min(18rem, 90%); scroll-snap-align: start; }

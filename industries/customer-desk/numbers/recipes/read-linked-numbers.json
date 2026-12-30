@@ -1,0 +1,403 @@
+{
+  "recipe_id": "read-linked-numbers",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Linked work from Queue Desk",
+    "description": "Use “Linked work from Queue Desk” in Recued. For managers, read the queue number, time and status linked to one active contact. Contact details and private notes stay out of the result.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/customer-desk-numbers",
+    "tags": [
+      "pack:customer-desk-numbers",
+      "contacts",
+      "shop",
+      "staff"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.shop-app",
+    "recued-workshop.customer-desk",
+    "recued-workshop.customer-records",
+    "recued-core.queue-desk"
+  ],
+  "variables": {
+    "customer": {
+      "type": "string",
+      "label": "Customer reference"
+    },
+    "cursor": {
+      "type": "string",
+      "label": "Next page",
+      "default": ""
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Open the contact as a manager."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "required",
+      "guard": "{{config.customer}} is_empty",
+      "fail_reason": "Choose a contact."
+    },
+    {
+      "id": "contact",
+      "op": "recued-workshop.customer-desk.client.get",
+      "args": {
+        "id": "{{config.customer}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "known",
+      "guard": "{{step.contact.record}} is_null",
+      "fail_reason": "Choose a current contact."
+    },
+    {
+      "id": "active",
+      "guard": "{{step.contact.record.archived}} not_equal false",
+      "fail_reason": "Choose an active contact."
+    },
+    {
+      "id": "retained",
+      "guard": "{{step.contact.record.merged_into}} is_not_empty",
+      "fail_reason": "Open the retained contact."
+    },
+    {
+      "id": "links",
+      "op": "recued-workshop.customer-records.association.search",
+      "args": {
+        "filters": {
+          "customer": "{{step.contact.record.id}}"
+        },
+        "limit": 5,
+        "sort": "-_record.updated_at",
+        "cursor": "{{config.cursor}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "own0",
+      "transform": "starts_with",
+      "input": "{{step.links.records.0.id}}",
+      "prefix": "number-",
+      "skip_when": "{{step.links.records.0.id}} is_empty"
+    },
+    {
+      "id": "key0",
+      "transform": "replace",
+      "input": "{{step.links.records.0.id}}",
+      "pattern": "number-",
+      "replacement": "",
+      "skip_when": "{{step.own0}} not_equal true"
+    },
+    {
+      "id": "item0",
+      "op": "recued-core.queue-desk.ticket.get",
+      "args": {
+        "id": "{{step.key0}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.key0}} is_empty"
+    },
+    {
+      "id": "place0",
+      "op": "recued-core.queue-desk.ticket.count",
+      "args": {
+        "filters": {
+          "queue_ref": "{{step.item0.record.queue_ref}}",
+          "session_key": "{{step.item0.record.session_key}}",
+          "taken_at": {
+            "op": "lte",
+            "value": "{{step.item0.record.taken_at}}"
+          }
+        }
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.item0.record.id}} is_empty"
+    },
+    {
+      "id": "card0",
+      "transform": "merge",
+      "sources": [
+        {
+          "at": "{{step.item0.record.taken_at}}",
+          "code": "{{step.item0.record.code}}",
+          "place": "{{step.place0.count}}",
+          "state": "{{step.item0.record.status}}"
+        }
+      ],
+      "skip_when": "{{step.item0.record.id}} is_empty"
+    },
+    {
+      "id": "own1",
+      "transform": "starts_with",
+      "input": "{{step.links.records.1.id}}",
+      "prefix": "number-",
+      "skip_when": "{{step.links.records.1.id}} is_empty"
+    },
+    {
+      "id": "key1",
+      "transform": "replace",
+      "input": "{{step.links.records.1.id}}",
+      "pattern": "number-",
+      "replacement": "",
+      "skip_when": "{{step.own1}} not_equal true"
+    },
+    {
+      "id": "item1",
+      "op": "recued-core.queue-desk.ticket.get",
+      "args": {
+        "id": "{{step.key1}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.key1}} is_empty"
+    },
+    {
+      "id": "place1",
+      "op": "recued-core.queue-desk.ticket.count",
+      "args": {
+        "filters": {
+          "queue_ref": "{{step.item1.record.queue_ref}}",
+          "session_key": "{{step.item1.record.session_key}}",
+          "taken_at": {
+            "op": "lte",
+            "value": "{{step.item1.record.taken_at}}"
+          }
+        }
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.item1.record.id}} is_empty"
+    },
+    {
+      "id": "card1",
+      "transform": "merge",
+      "sources": [
+        {
+          "at": "{{step.item1.record.taken_at}}",
+          "code": "{{step.item1.record.code}}",
+          "place": "{{step.place1.count}}",
+          "state": "{{step.item1.record.status}}"
+        }
+      ],
+      "skip_when": "{{step.item1.record.id}} is_empty"
+    },
+    {
+      "id": "own2",
+      "transform": "starts_with",
+      "input": "{{step.links.records.2.id}}",
+      "prefix": "number-",
+      "skip_when": "{{step.links.records.2.id}} is_empty"
+    },
+    {
+      "id": "key2",
+      "transform": "replace",
+      "input": "{{step.links.records.2.id}}",
+      "pattern": "number-",
+      "replacement": "",
+      "skip_when": "{{step.own2}} not_equal true"
+    },
+    {
+      "id": "item2",
+      "op": "recued-core.queue-desk.ticket.get",
+      "args": {
+        "id": "{{step.key2}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.key2}} is_empty"
+    },
+    {
+      "id": "place2",
+      "op": "recued-core.queue-desk.ticket.count",
+      "args": {
+        "filters": {
+          "queue_ref": "{{step.item2.record.queue_ref}}",
+          "session_key": "{{step.item2.record.session_key}}",
+          "taken_at": {
+            "op": "lte",
+            "value": "{{step.item2.record.taken_at}}"
+          }
+        }
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.item2.record.id}} is_empty"
+    },
+    {
+      "id": "card2",
+      "transform": "merge",
+      "sources": [
+        {
+          "at": "{{step.item2.record.taken_at}}",
+          "code": "{{step.item2.record.code}}",
+          "place": "{{step.place2.count}}",
+          "state": "{{step.item2.record.status}}"
+        }
+      ],
+      "skip_when": "{{step.item2.record.id}} is_empty"
+    },
+    {
+      "id": "own3",
+      "transform": "starts_with",
+      "input": "{{step.links.records.3.id}}",
+      "prefix": "number-",
+      "skip_when": "{{step.links.records.3.id}} is_empty"
+    },
+    {
+      "id": "key3",
+      "transform": "replace",
+      "input": "{{step.links.records.3.id}}",
+      "pattern": "number-",
+      "replacement": "",
+      "skip_when": "{{step.own3}} not_equal true"
+    },
+    {
+      "id": "item3",
+      "op": "recued-core.queue-desk.ticket.get",
+      "args": {
+        "id": "{{step.key3}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.key3}} is_empty"
+    },
+    {
+      "id": "place3",
+      "op": "recued-core.queue-desk.ticket.count",
+      "args": {
+        "filters": {
+          "queue_ref": "{{step.item3.record.queue_ref}}",
+          "session_key": "{{step.item3.record.session_key}}",
+          "taken_at": {
+            "op": "lte",
+            "value": "{{step.item3.record.taken_at}}"
+          }
+        }
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.item3.record.id}} is_empty"
+    },
+    {
+      "id": "card3",
+      "transform": "merge",
+      "sources": [
+        {
+          "at": "{{step.item3.record.taken_at}}",
+          "code": "{{step.item3.record.code}}",
+          "place": "{{step.place3.count}}",
+          "state": "{{step.item3.record.status}}"
+        }
+      ],
+      "skip_when": "{{step.item3.record.id}} is_empty"
+    },
+    {
+      "id": "own4",
+      "transform": "starts_with",
+      "input": "{{step.links.records.4.id}}",
+      "prefix": "number-",
+      "skip_when": "{{step.links.records.4.id}} is_empty"
+    },
+    {
+      "id": "key4",
+      "transform": "replace",
+      "input": "{{step.links.records.4.id}}",
+      "pattern": "number-",
+      "replacement": "",
+      "skip_when": "{{step.own4}} not_equal true"
+    },
+    {
+      "id": "item4",
+      "op": "recued-core.queue-desk.ticket.get",
+      "args": {
+        "id": "{{step.key4}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.key4}} is_empty"
+    },
+    {
+      "id": "place4",
+      "op": "recued-core.queue-desk.ticket.count",
+      "args": {
+        "filters": {
+          "queue_ref": "{{step.item4.record.queue_ref}}",
+          "session_key": "{{step.item4.record.session_key}}",
+          "taken_at": {
+            "op": "lte",
+            "value": "{{step.item4.record.taken_at}}"
+          }
+        }
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.item4.record.id}} is_empty"
+    },
+    {
+      "id": "card4",
+      "transform": "merge",
+      "sources": [
+        {
+          "at": "{{step.item4.record.taken_at}}",
+          "code": "{{step.item4.record.code}}",
+          "place": "{{step.place4.count}}",
+          "state": "{{step.item4.record.status}}"
+        }
+      ],
+      "skip_when": "{{step.item4.record.id}} is_empty"
+    },
+    {
+      "id": "shown",
+      "transform": "filter",
+      "array": [
+        "{{step.card0}}",
+        "{{step.card1}}",
+        "{{step.card2}}",
+        "{{step.card3}}",
+        "{{step.card4}}"
+      ],
+      "field": "at",
+      "operator": "is_not_empty"
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "items": "{{step.shown}}",
+          "cursor": "{{step.links.next_cursor}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

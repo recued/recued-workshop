@@ -1,0 +1,363 @@
+{
+  "recipe_id": "read-linked-guests",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Linked work from Event Photos",
+    "description": "Use “Linked work from Event Photos” in Recued. For managers, read the event name, check-in time and whether check-in is open linked to one active contact. Contact details and private notes stay out of the result.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/customer-desk-guests",
+    "tags": [
+      "pack:customer-desk-guests",
+      "contacts",
+      "shop",
+      "staff"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.shop-app",
+    "recued-workshop.customer-desk",
+    "recued-workshop.customer-records",
+    "recued-workshop.event-photos"
+  ],
+  "variables": {
+    "customer": {
+      "type": "string",
+      "label": "Customer reference"
+    },
+    "cursor": {
+      "type": "string",
+      "label": "Next page",
+      "default": ""
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Open the contact as a manager."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "required",
+      "guard": "{{config.customer}} is_empty",
+      "fail_reason": "Choose a contact."
+    },
+    {
+      "id": "contact",
+      "op": "recued-workshop.customer-desk.client.get",
+      "args": {
+        "id": "{{config.customer}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "known",
+      "guard": "{{step.contact.record}} is_null",
+      "fail_reason": "Choose a current contact."
+    },
+    {
+      "id": "active",
+      "guard": "{{step.contact.record.archived}} not_equal false",
+      "fail_reason": "Choose an active contact."
+    },
+    {
+      "id": "retained",
+      "guard": "{{step.contact.record.merged_into}} is_not_empty",
+      "fail_reason": "Open the retained contact."
+    },
+    {
+      "id": "links",
+      "op": "recued-workshop.customer-records.association.search",
+      "args": {
+        "filters": {
+          "customer": "{{step.contact.record.id}}"
+        },
+        "limit": 5,
+        "sort": "-_record.updated_at",
+        "cursor": "{{config.cursor}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "own0",
+      "transform": "starts_with",
+      "input": "{{step.links.records.0.id}}",
+      "prefix": "guest-",
+      "skip_when": "{{step.links.records.0.id}} is_empty"
+    },
+    {
+      "id": "key0",
+      "transform": "replace",
+      "input": "{{step.links.records.0.id}}",
+      "pattern": "guest-",
+      "replacement": "",
+      "skip_when": "{{step.own0}} not_equal true"
+    },
+    {
+      "id": "item0",
+      "op": "recued-workshop.event-photos.attendee.get",
+      "args": {
+        "id": "{{step.key0}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.key0}} is_empty"
+    },
+    {
+      "id": "event0",
+      "op": "recued-workshop.event-photos.occasion.get",
+      "args": {
+        "id": "{{step.item0.record.album}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.item0.record.active}} not_equal true"
+    },
+    {
+      "id": "card0",
+      "transform": "merge",
+      "sources": [
+        {
+          "at": "{{step.item0.record.consented}}",
+          "title": "{{step.event0.record.title}}",
+          "open": "{{step.event0.record.open}}"
+        }
+      ],
+      "skip_when": "{{step.event0.record.id}} is_empty"
+    },
+    {
+      "id": "own1",
+      "transform": "starts_with",
+      "input": "{{step.links.records.1.id}}",
+      "prefix": "guest-",
+      "skip_when": "{{step.links.records.1.id}} is_empty"
+    },
+    {
+      "id": "key1",
+      "transform": "replace",
+      "input": "{{step.links.records.1.id}}",
+      "pattern": "guest-",
+      "replacement": "",
+      "skip_when": "{{step.own1}} not_equal true"
+    },
+    {
+      "id": "item1",
+      "op": "recued-workshop.event-photos.attendee.get",
+      "args": {
+        "id": "{{step.key1}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.key1}} is_empty"
+    },
+    {
+      "id": "event1",
+      "op": "recued-workshop.event-photos.occasion.get",
+      "args": {
+        "id": "{{step.item1.record.album}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.item1.record.active}} not_equal true"
+    },
+    {
+      "id": "card1",
+      "transform": "merge",
+      "sources": [
+        {
+          "at": "{{step.item1.record.consented}}",
+          "title": "{{step.event1.record.title}}",
+          "open": "{{step.event1.record.open}}"
+        }
+      ],
+      "skip_when": "{{step.event1.record.id}} is_empty"
+    },
+    {
+      "id": "own2",
+      "transform": "starts_with",
+      "input": "{{step.links.records.2.id}}",
+      "prefix": "guest-",
+      "skip_when": "{{step.links.records.2.id}} is_empty"
+    },
+    {
+      "id": "key2",
+      "transform": "replace",
+      "input": "{{step.links.records.2.id}}",
+      "pattern": "guest-",
+      "replacement": "",
+      "skip_when": "{{step.own2}} not_equal true"
+    },
+    {
+      "id": "item2",
+      "op": "recued-workshop.event-photos.attendee.get",
+      "args": {
+        "id": "{{step.key2}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.key2}} is_empty"
+    },
+    {
+      "id": "event2",
+      "op": "recued-workshop.event-photos.occasion.get",
+      "args": {
+        "id": "{{step.item2.record.album}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.item2.record.active}} not_equal true"
+    },
+    {
+      "id": "card2",
+      "transform": "merge",
+      "sources": [
+        {
+          "at": "{{step.item2.record.consented}}",
+          "title": "{{step.event2.record.title}}",
+          "open": "{{step.event2.record.open}}"
+        }
+      ],
+      "skip_when": "{{step.event2.record.id}} is_empty"
+    },
+    {
+      "id": "own3",
+      "transform": "starts_with",
+      "input": "{{step.links.records.3.id}}",
+      "prefix": "guest-",
+      "skip_when": "{{step.links.records.3.id}} is_empty"
+    },
+    {
+      "id": "key3",
+      "transform": "replace",
+      "input": "{{step.links.records.3.id}}",
+      "pattern": "guest-",
+      "replacement": "",
+      "skip_when": "{{step.own3}} not_equal true"
+    },
+    {
+      "id": "item3",
+      "op": "recued-workshop.event-photos.attendee.get",
+      "args": {
+        "id": "{{step.key3}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.key3}} is_empty"
+    },
+    {
+      "id": "event3",
+      "op": "recued-workshop.event-photos.occasion.get",
+      "args": {
+        "id": "{{step.item3.record.album}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.item3.record.active}} not_equal true"
+    },
+    {
+      "id": "card3",
+      "transform": "merge",
+      "sources": [
+        {
+          "at": "{{step.item3.record.consented}}",
+          "title": "{{step.event3.record.title}}",
+          "open": "{{step.event3.record.open}}"
+        }
+      ],
+      "skip_when": "{{step.event3.record.id}} is_empty"
+    },
+    {
+      "id": "own4",
+      "transform": "starts_with",
+      "input": "{{step.links.records.4.id}}",
+      "prefix": "guest-",
+      "skip_when": "{{step.links.records.4.id}} is_empty"
+    },
+    {
+      "id": "key4",
+      "transform": "replace",
+      "input": "{{step.links.records.4.id}}",
+      "pattern": "guest-",
+      "replacement": "",
+      "skip_when": "{{step.own4}} not_equal true"
+    },
+    {
+      "id": "item4",
+      "op": "recued-workshop.event-photos.attendee.get",
+      "args": {
+        "id": "{{step.key4}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.key4}} is_empty"
+    },
+    {
+      "id": "event4",
+      "op": "recued-workshop.event-photos.occasion.get",
+      "args": {
+        "id": "{{step.item4.record.album}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.item4.record.active}} not_equal true"
+    },
+    {
+      "id": "card4",
+      "transform": "merge",
+      "sources": [
+        {
+          "at": "{{step.item4.record.consented}}",
+          "title": "{{step.event4.record.title}}",
+          "open": "{{step.event4.record.open}}"
+        }
+      ],
+      "skip_when": "{{step.event4.record.id}} is_empty"
+    },
+    {
+      "id": "shown",
+      "transform": "filter",
+      "array": [
+        "{{step.card0}}",
+        "{{step.card1}}",
+        "{{step.card2}}",
+        "{{step.card3}}",
+        "{{step.card4}}"
+      ],
+      "field": "at",
+      "operator": "is_not_empty"
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "items": "{{step.shown}}",
+          "cursor": "{{step.links.next_cursor}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}
