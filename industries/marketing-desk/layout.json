@@ -1,0 +1,16 @@
+{
+  "layout": 1,
+  "name": "Marketing Desk",
+  "fields": {},
+  "look": { "accent": "#126359", "font": "rounded", "spacing": "roomy", "corners": "round" },
+  "screens": [
+    {
+      "id": "morning",
+      "name": "Morning review",
+      "block": "shortlist",
+      "member": "set-up-shop-phone",
+      "connection": "Ask the owner to open Marketing Desk access in Recued and share a daily review with your named staff contract. Check the recipe and operation grants.",
+      "requirement": "Use Recued with Marketing & Audience Growth v5. If the feature is missing, try sample questions in Workshop setup."
+    }
+  ]
+}

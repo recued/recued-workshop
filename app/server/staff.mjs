@@ -1,6 +1,7 @@
 /** What a phone, a desk or a wall screen can ask of this app. Every tap runs with the key of the person who made it. */
 import { pipeline } from 'node:stream/promises';
 import { officeLinks, shareArgs } from './service.mjs';
+import { makeShortlist } from './shortlist.mjs';
 import { customerDirectory, linkedWork } from './customers.mjs';
 import { makeRegisterSearch } from './register-search.mjs';
 import { csv, tables, workbook } from './register-export.mjs';
@@ -36,6 +37,9 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
   const asked = new Map();
   /** Which thing a call that waits for the owner is about, so the others hear of it once it is done. */
   const held = new Map();
+  const review = makeShortlist(door);
+  const reviewTools = new Set(setup?.kits?.flatMap(k => k.shortlist ?
+    [k.shortlist.read, k.shortlist.decide].map(name => name.split('/')[1]) : []));
   const after = (req, outcome, layout, id, ran, picture, finish) => {
     if (outcome.asked && typeof id === 'string') { if (held.size > 500) held.delete(held.keys().next().value); held.set(outcome.ref, { ...held.get(outcome.ref), layout, id, ran, picture, finish }); }
     if (!outcome.ok) return;
@@ -239,6 +243,16 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
       if (sheet === 'all') return pipeline(workbook(sheets), res);
       res.end(csv(sheets[sheet]));
     },
+    'POST /api/shortlist': async (req, res) => {
+      const body = await jsonOf(req, 4096);
+      const me = await whoIs(req, res, { newest: true, strict: true });
+      if (!me) return;
+      const kit = setup?.kits?.find(k => k.id === config.industry);
+      const remote = req.workshopStaff?.id;
+      const who = kit?.shortlist && setup.teamTraining.eligible(me, remote) && setup.firstDay.identify(me, remote);
+      if (!who?.member || !who.screens.some(s => s.block === 'shortlist')) throw new Refused(403, { why: 'role' });
+      reply(res, await review(kit, who.job, me.person, body));
+    },
     'POST /api/documents': async (req, res) => {
       const body = await jsonOf(req, 550000);
       const me = await whoIs(req, res, { newest: true, strict: true });
@@ -318,7 +332,7 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
       const me = await whoIs(req, res); if (me === null) return;
       const { layout, recipe, args = {}, reads = false } = await jsonOf(req, 1_000_000);
       const layouts = shop.layoutsFor(me.person);
-      if (customersFor?.owns(recipe) || workFor?.owns(recipe)) throw new Refused(403, { ok: false, why: 'off' });
+      if (reviewTools.has(recipe) || customersFor?.owns(recipe) || workFor?.owns(recipe)) throw new Refused(403, { ok: false, why: 'off' });
       // An attachment can only be registered by the file handler after it checks the upload.
       if (recipe && layouts.some((one) => one.layout.screens.some((s) => s.block === 'register' && s.attach === recipe))) throw new Refused(403, { ok: false, why: 'off' });
       // Library writes require the checked file and the server-derived guest id.

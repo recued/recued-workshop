@@ -5,6 +5,8 @@ import { APP, OF_ONE_KEY, ofService } from './door.mjs';
 import { OwnerError } from './owner.mjs';
 
 const MINUTES = 60;
+// The owner selects these contract names in another pack's sharing screen.
+export const contractName = (kit, name) => kit.shortlist ? kit.name + ' · ' + name : name;
 const refused = (why, say, pack) => { throw new OwnerError(why, say, pack); };
 
 /** Recued learned to take "Always" ahead of the first run after 26.12.14. An older one does not know the call at all. */
@@ -21,7 +23,7 @@ export const letRun = async (owner, contract_id, { recipes, also = [], publisher
 };
 /** Takes it back. */
 export const stopRun = async (owner, contract_id, { recipes, also = [], publisher }) => { for (const entry_key of [...recipes.map((id) => `recipe.${publisher}/${id}`), ...also]) await owner.call('contract.grant.write', { contract_id, entry_key, granted: null }); };
-/** A contract with these recipes and nothing else, and its one key. `also`: a switch one of them needs, such as the owner's mail. `made` is told
+/** A contract with these recipes and nothing else, and its one key. `also`: additional grants, with normal approvals. `made` is told
  *  of the contract the moment it is there. Whoever asks for one turns it off again when something goes wrong after that. */
 export const makeKey = async (owner, { name, recipes, also, publisher }, made) => {
   const { contract_id } = await owner.call('collection.contract.mintContract', { display_name: name, scope: {}, key_authority: 'contract' }); await made(contract_id, name);
@@ -134,7 +136,9 @@ export const install = async (owner, kit, step, made, reviewed) => {
   step('packs'); await putPacks(owner, kit, reviewed);
   step('screens'); keys.screens = await key(`${kit.name}: screens`, kit.keys.screens);
   if (kit.keys.customers.length > 0) { step('customers'); keys.customers = await key(`${kit.name}: customers’ page`, kit.keys.customers); }
-  step('you'); keys.you = await key('Owner', kit.jobs[0].recipes);
+  step('you');
+  const { recipes, also } = kit.jobs[0];
+  keys.you = await makeKey(owner, { name: contractName(kit, 'Owner'), recipes, also, publisher: kit.publisher }, made);
   for (const { recipe, saved, values } of kit.first) { step('first'); if (await savedNow(owner, kit, saved) === null) await runAsOwner(owner, kit, recipe, values); }
   return keys;
 };

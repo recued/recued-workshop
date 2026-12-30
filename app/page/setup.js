@@ -213,9 +213,11 @@ const review = (kit, setup) => {
     item(`Puts ${kit.packs.length === 1 ? 'a pack' : `${kit.packs.length} packs`} on your Recued.`, h('span', { class: 'help' }, `${kit.packs.join(' · ')}. They may read, add and change their own records, which stay in your Recued. They delete nothing. ${kit.mails.map((name) => `“${name}” can also send email, once you have chosen a mailbox for it. `).join('')}${kit.notifies.map((name) => `“${name}” can also send you notifications in Recued. `).join('')}AI in your Recued can use these packs. You can turn that off under Contracts in Recued.`)),
     item('Gives screens their own key.', names(kit.screens)),
     kit.customers.length > 0 ? item('Gives customer pages their own key.', names(kit.customers)) : '',
-    item(`Makes a key for you, for the job “${first.name}”.`, names(first.recipes)),
+    item(`Makes a key for you, for the job “${first.name}”.`, names([...first.recipes, ...(first.grants ?? [])])),
+    kit.sharing ? item(first.says, h('span', { class: 'help' }, 'Workshop approves its own screens and sign-in in advance. Campaign access starts off.')) :
     item('Approves these actions in advance.', h('span', { class: 'help' }, 'Each key can run its listed actions without asking you. You can revoke this permission in Recued at any time.')),
     setup.network ? item('Opens the app to phones on this network.', h('span', { class: 'help' }, `Phones will use ${setup.network}. This address uses unencrypted HTTP. Anyone on the network could read the traffic or act as a staff member. Keep customers on separate Wi-Fi. If your computer asks, allow Node.js on your private network only. Windows may ask for administrator approval.`)) : item('Starts the app on this computer.', h('span', { class: 'help' }, 'Staff phones cannot connect yet. You can allow them later in setup.')),
+    kit.sharing ? item('Share a campaign when you’re ready.', h('span', { class: 'help' }, kit.sharing)) :
     kit.starts ? item('Prepares the first day.', h('span', { class: 'help' }, kit.starts)) : '',
     setup.start ? item('Starts the app whenever you sign in to this computer.', h('span', { class: 'help' }, ['It then needs no window. You can turn that off later.', ...state.by_itself.asks.map((one) => ASKS[one])].join(' '))) : '',
     item('Keeps photos and videos on this computer.', h('span', { class: 'help' }, `In ${state.pictures}. Recued’s backup does not have them, so put this folder in yours.`))));
@@ -385,6 +387,7 @@ const people = () => {
   };
   return [
     state.guide?.directory && staffAccess(turnOff),
+    state.kit.sharing && h('p', { class: 'help' }, state.kit.sharing),
     h('ul', { class: 'people' }, state.people.map((person) => {
       const again = button('New code', async () => {
         if (!await reviewChange({ state, ask, person, replace: true })) return;
@@ -397,7 +400,9 @@ const people = () => {
           await does(enable, '/staff-permission', { contract_id: person.contract_id, confirmed: true }, () => load());
         }
       });
-      return h('li', {}, h('span', {}, h('strong', {}, person.name), h('span', { class: 'help' }, jobOf(person.job))), h('div', { class: 'row' }, state.guide?.directory && person.job === state.kit.jobs[0].id && !person.directory && enable, again, turnOff(person)));
+      return h('li', {}, h('span', {}, h('strong', {}, person.name), h('span', { class: 'help' }, jobOf(person.job)),
+        state.kit.sharing && h('span', { class: 'help' }, 'Recued contract · ', h('code', {}, person.contract_id))),
+      h('div', { class: 'row' }, state.guide?.directory && person.job === state.kit.jobs[0].id && !person.directory && enable, again, turnOff(person)));
     })),
     group('Add someone', field('person-name', 'Their name, or the screen’s', name), h('div', { class: 'kits' }, jobs.map((one) => one.el)), h('div', { class: 'row' }, add)),
     h('p', { class: 'help' }, 'Never let two people share a code: it is what says who did something. For anything finer, open their contract in Recued and turn single recipes on or off.'),

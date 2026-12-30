@@ -1,6 +1,7 @@
 /** A self-contained rehearsal before or after installation. Images ship with the
  *  app. No staff, recipe, upload, scanner, mail or guest endpoints are involved. */
 import { button, h, sheet } from './ui.js';
+import { practiceReview } from './blocks/shortlist.js';
 
 const wrapUp = (explain, start, close, setup) => [
   h('h3', {}, 'How Recued makes this work'), h('ul', { class: 'practice-notes' }, explain.map((text) => h('li', {}, text))),
@@ -8,7 +9,8 @@ const wrapUp = (explain, start, close, setup) => [
     button('Try again', start), button('Finish practice', () => close(), { kind: 'quiet' })),
 ];
 
-export const rehearse = async ({ title, steps, outcomes, explain, sessions }, setup = false) => {
+export const rehearse = async ({ title, steps, outcomes, explain, sessions, shortlist }, setup = false) => {
+  if (shortlist) return practiceReview(title, shortlist, setup);
   if (sessions) {
     const chosen = await sheet(title, (close) => h('div', { class: 'form' },
       sessions.map((session) => button(session.title, () => close(session)))));

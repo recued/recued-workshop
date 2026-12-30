@@ -85,7 +85,7 @@ const scan = async (device, link) => { const on = await device.open(link); await
 const fits = (what, on = page) => fitsIn(on, what);
 
 it('⛔ a Recued that nobody has opened yet is told what to do first, and nothing is left there', async () => {
-  await page.waitForSelector('.kits'); await fits('the choice'); assert.deepEqual(await page.locator('.pick-kit strong').allTextContents(), ['Auto Repair', 'Customer Desk', 'Event Photos', 'Queue Desk']);
+  await page.waitForSelector('.kits'); await fits('the choice'); assert.deepEqual(await page.locator('.pick-kit strong').allTextContents(), kits.map(kit => kit.name));
   assert.deepEqual(await page.evaluate(() => [location.origin, location.hash, document.cookie]), [shop.base, '', ''], 'the pass has left the address, and there is no cookie');
   await page.click('text=Set up Auto Repair'); await page.click('text=Check Recued'); await says(page, 'Keep the 24 words', '.plan'); await fits('the first pairing code'); assert.ok(!existsSync(shop.file), 'no settings');
   const code = await page.textContent('.pair-code');

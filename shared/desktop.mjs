@@ -106,6 +106,8 @@ await writeFile(join(folder, 'Start here.txt'), [
   '   Back up business records separately in Recued. Enter your recovery words only in Recued.',
   '   Double-click Open Workshop again for Workshop Manager or to finish setup.', '',
   'Auto Repair and Queue Desk can import spreadsheets. Open Staff to review access.',
+  'In Marketing Desk, choose Try a morning review to practise offline.',
+  'For live reviews, install Marketing & Audience Growth v5 in Recued and share a campaign with your named staff account.',
   'For Event Photos, answer the three questions.',
   'Install local matching before the event to use headshots, selfies or face groups.',
   'For employees, open People and choose Staff Directory. You can do this before the first event.',

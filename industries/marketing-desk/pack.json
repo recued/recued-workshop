@@ -1,0 +1,42 @@
+{
+  "manifest_version": 2,
+  "min_recued_version": "26.12.26",
+  "slug": "marketing-desk",
+  "publisher": "recued-workshop",
+  "name": "Marketing Desk",
+  "description": "Use Marketing Desk in Recued Workshop to compare related public questions from a shared campaign. Choose a lead to keep the group or pass on a single find. Marketing & Audience Growth keeps the campaign and all decisions in Recued.",
+  "version": 1,
+  "recipes": [],
+  "requires": [
+    "install_bulk_pack"
+  ],
+  "tags": [
+    "pack:marketing-desk",
+    "shop",
+    "marketing",
+    "staff",
+    "workflow"
+  ],
+  "pack_kind": "app_pack",
+  "service_kind": "workflow",
+  "dependencies": [
+    {
+      "type": "pack",
+      "slug": "marketing-audience-growth",
+      "min_version": 5
+    },
+    {
+      "type": "pack",
+      "slug": "shop-app",
+      "min_version": 1
+    }
+  ],
+  "contents": [
+    {
+      "type": "recipe",
+      "slug": "marketing-desk-layout",
+      "version": 1,
+      "visible": false
+    }
+  ]
+}

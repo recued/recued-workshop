@@ -2,7 +2,7 @@
 
 Choose a ready-made app and try [Recued](https://recued.com) with a task you already know.
 Workshop sets up the screens and staff roles for you. Recued keeps the records and shows who did what.
-You can run all four apps together from one Workshop installation.
+You can run several apps together from one Workshop installation.
 
 - **[Auto Repair](industries/auto-repair/README.md)** comes with weekday booking hours and five services.
   Book a car in and send the driver a quote for approval.
@@ -10,24 +10,26 @@ You can run all four apps together from one Workshop installation.
   Turn a call into a job and follow it from the office to the worker’s phone.
 - **[Event Photos](industries/event-photos/README.md)** helps you match photos to guests and approve each private gallery.
   Start with two sample photos.
+- **[Marketing Desk](industries/marketing-desk/README.md)** lets a team compare public questions from a shared campaign.
+  Try the sample review now. Live use needs Marketing & Audience Growth v5, which Recued 26.12.28 lacks.
 - **[Queue Desk](industries/queue-desk/README.md)** starts with one queue and one counter.
   Give someone a number in **General** and call them to **Counter 1**.
 
 ## Try any app before setup
 
-**You can try all four without installing Recued.** Workshop uses examples. Nothing you do in practice is saved or sent.
+**You can try every app without installing Recued.** Workshop uses examples. Nothing you do in practice is saved or sent.
 
 1. [Download Workshop for Windows or Mac](https://github.com/recued/recued-workshop/releases/latest).
    Extract the entire ZIP and double-click **Open Workshop**. If you have the source files, follow the
    [Windows](app/SETUP.md#windows) or [Mac and Linux](app/SETUP.md#mac-and-linux) instructions.
-2. Choose an app in your browser and select its **Try a practice…** button.
-3. Follow the example. Approve a $280 repair as the driver, assign Alex a visit, pick Sam’s photos, or call A-1 to Counter 1 and watch the wall screen.
+2. Choose an app in your browser and select its practice button. In Marketing Desk choose **Try a morning review**.
+3. Follow the example. Approve a $280 repair as the driver, assign Alex a visit, pick Sam’s photos, compare two night shift questions, or call A-1 to Counter 1 and watch the wall screen.
 4. Select **Try again** to explore another outcome or **Set up my own business** to continue with the guide.
 
 <details>
 <summary>See the app choices and sample screens</summary>
 
-![The four apps in Workshop with Customer Desk selected](app/guide/choose-app.png)
+![Workshop with Customer Desk selected](app/guide/choose-app.png)
 
 ![Sam can approve or decline a sample brake repair](app/guide/approve-repair.png)
 

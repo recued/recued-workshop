@@ -1,0 +1,64 @@
+{
+  "recipe_id": "marketing-desk-layout",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Marketing Desk layout",
+    "description": "Use “Marketing Desk layout” in Recued. Give Workshop the morning review screen for shared campaigns. The layout contains no campaign data or keys.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/marketing-desk",
+    "tags": [
+      "pack:marketing-desk",
+      "shop",
+      "layout",
+      "marketing"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-core.marketing-audience-growth",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {},
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "layout": 1,
+          "name": "Marketing Desk",
+          "fields": {},
+          "look": {
+            "accent": "#126359",
+            "font": "rounded",
+            "spacing": "roomy",
+            "corners": "round"
+          },
+          "screens": [
+            {
+              "id": "morning",
+              "name": "Morning review",
+              "block": "shortlist",
+              "member": "set-up-shop-phone",
+              "connection": "Ask the owner to open Marketing Desk access in Recued and share a daily review with your named staff contract. Check the recipe and operation grants.",
+              "requirement": "Use Recued with Marketing & Audience Growth v5. If the feature is missing, try sample questions in Workshop setup."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

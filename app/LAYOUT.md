@@ -131,11 +131,16 @@ reads, `runs` the one it writes with. Name a recipe by its id, without its publi
 | `book` | The page where anybody books a time | `from`, `runs`, `groups` | `fields` |
 | `album` | People, picture review or personal delivery | `lists`, `from`, `view` | `creates`, `registers`, `changes`, `records`, `closes`, `reviews`, `dismisses`, `suggests`, `scans`, `savesScan`, `contacts`, `publishes`, `emails`, `library`, `profile`, `addsProfile`, `replacesProfile`, `retiresProfile`, `enrols`, `roster`, `directory`, `addsStaff`, `editsStaff`, `leavesStaff`, `returnsStaff`, `staffEvents` |
 | `register` | Customer and work records for the office or a field worker | `from`, `view` | [Office and field actions](#customer-and-work-registers) |
+| `shortlist` | Shared public questions for a named staff member | `member` | `connection`, `requirement` |
 | `service` | A private visit page with customer replies | `from`, `runs` | |
 | `signup` | An opt-in form behind a shared link | `from`, `runs` | |
 | `gallery` | Approved pictures behind a personal link | `from` | |
 | `number` | One big number for a wall | `from` | |
 
+- **`shortlist`** uses the staff sign-in recipe in `member` to determine screen visibility.
+  Only a kit with a review contract can request data. `connection` and `requirement` are plain setup hints.
+  The layout cannot specify a campaign, a key, a URL to fetch or a decision. Previews stay offline.
+  See [Marketing Desk](../industries/marketing-desk/README.md).
 - **`opens`**: the `id` of a `page`, `checklist`, `lines` or `message` screen, or of a `form` with `from`. On a board it is what a card opens. On a form it is what is
   opened once it is saved, on the thing whose `id` the recipe answered with; without it, the person sees only the recipe's `say`
   for a moment and stays on the form. Those show one thing, so they get no tab of their own.

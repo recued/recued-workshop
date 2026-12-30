@@ -4,7 +4,7 @@ import { leavePass } from '../../app/server/pass.mjs';
 import { start } from '../helpers/setup.mjs';
 import { fits, makeDevice } from '../helpers/browser.mjs';
 
-it('rehearses all four businesses before setup without calling Recued or submitting any data', async (t) => {
+it('rehearses the service, contact, event and queue examples before setup without calling Recued or submitting any data', async (t) => {
   const at = await start({ local: null, address: async () => null }), device = makeDevice();
   t.after(async () => { await device.end(); await at.end(); });
   const page = await device.open(leavePass(at.folder, at.port).link);

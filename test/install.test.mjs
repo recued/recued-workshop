@@ -1,7 +1,7 @@
 /** What one press puts in Recued: the packs, and a contract and a key for each screen and person with exactly what the page said. */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { install, letRun, makeKey, newKey, turnOff } from '../app/server/install.mjs';
+import { contractName, install, letRun, makeKey, newKey, turnOff } from '../app/server/install.mjs';
 import { readKits } from '../app/server/kits.mjs';
 import { recipesOf } from '../app/server/layout.mjs';
 import { makeOwner } from './helpers/owner.mjs';
@@ -10,10 +10,13 @@ const kits = await readKits(), REPAIR = kits.find((kit) => kit.id === 'auto-repa
 const marketOf = (kit) => ({ ...Object.fromEntries(kit.brings.map(({ slug, version = 5, publisher }) => [slug, { version, publisher }])), [kit.pack.slug]: { version: kit.pack.version, publisher: kit.publisher, brings: kit.brings.map(({ slug }) => slug) } });
 /** `told`: the contracts it was told of, in the order they were made. */
 const run = async (kit, owner, told = []) => { const steps = []; return { keys: await install(owner, kit, (step) => steps.push(step), (id) => told.push(id)), steps, told }; };
-const mayOf = (kit, one) => [...one.may].map((entry) => { assert.ok(entry.startsWith(`recipe.${kit.publisher}/`), entry); return entry.split('/')[1]; }).sort();
+const ready = (kit) => Object.fromEntries(kit.brings.filter(p => p.missing).map(p =>
+  [p.slug, { version: p.oldest, publisher: p.publisher, access: 'read' }]));
+const marketOwner = (kit) => makeOwner({ market: marketOf(kit), packs: ready(kit) });
+const grants = (kit, ids, also = []) => new Set([...ids.map(id => 'recipe.' + kit.publisher + '/' + id), ...also]);
 
 describe('what an industry says about itself', () => {
-  it('there is more than one to choose from', () => { assert.deepEqual(kits.map((kit) => kit.id), ['auto-repair', 'customer-desk', 'event-photos', 'queue-desk']); });
+  it('there is more than one to choose from', () => { assert.deepEqual(kits.map((kit) => kit.id), ['auto-repair', 'customer-desk', 'event-photos', 'marketing-desk', 'queue-desk']); });
   for (const kit of kits) {
     it(`${kit.name}: every recipe it names has a name of its own, so the page can say what a key may do`, () => {
       for (const id of [...kit.keys.screens, ...kit.keys.customers, ...kit.jobs.flatMap((job) => job.recipes)]) assert.notEqual(kit.nameOf(id), id, id);
@@ -26,7 +29,8 @@ describe('what an industry says about itself', () => {
       for (const job of others.filter((one) => one.as !== 'wall')) assert.deepEqual(job.recipes.filter((id) => !first.recipes.includes(id)), [], job.name);
     });
     it(`${kit.name}: a wall screen can do no more than the key that reads the boards`, () => {
-      const walls = kit.jobs.filter((job) => job.as === 'wall'); assert.ok(walls.length > 0);
+      const walls = kit.jobs.filter((job) => job.as === 'wall');
+      if (kit.shortlist) assert.deepEqual(walls, []); else assert.ok(walls.length > 0);
       for (const wall of walls) assert.deepEqual(wall.recipes.filter((id) => !kit.keys.screens.includes(id)), []);
     });
     it(`${kit.name}: whoever has a phone can say who they are, and no key may change a layout or the rates`, () => {
@@ -37,29 +41,47 @@ describe('what an industry says about itself', () => {
 
 const refusal = async (kit, owner, told) => run(kit, owner, told).then(() => assert.fail('it went through'), (error) => error);
 describe('the install', () => {
-  for (const kit of kits) it(`${kit.name}: each key may run what the page listed and nothing else, and none of it waits for the owner`, async () => {
-    const owner = makeOwner({ market: marketOf(kit) }), { keys, steps, told } = await run(kit, owner);
+  for (const kit of kits) it(`${kit.name}: each key gets exactly the listed grants and only Workshop recipes receive advance approval`, async () => {
+    const owner = marketOwner(kit), { keys, steps, told } = await run(kit, owner);
     assert.deepEqual([...new Set(steps)], ['recued', 'packs', 'screens', ...(kit.keys.customers.length > 0 ? ['customers'] : []), 'you', ...(kit.first.length > 0 ? ['first'] : [])]);
-    const [screens, customers] = [owner.named(`${kit.name}: screens`), owner.named(`${kit.name}: customers’ page`)], you = owner.named('Owner');
-    assert.deepEqual(mayOf(kit, screens), [...kit.keys.screens].sort()); assert.deepEqual(mayOf(kit, you), [...kit.jobs[0].recipes].sort());
-    if (kit.keys.customers.length > 0) assert.deepEqual(mayOf(kit, customers), [...kit.keys.customers].sort()); else assert.equal(customers, undefined);
+    const [screens, customers] = [owner.named(`${kit.name}: screens`), owner.named(`${kit.name}: customers’ page`)], you = owner.named(contractName(kit, 'Owner'));
+    assert.deepEqual(screens.may, grants(kit, kit.keys.screens));
+    assert.deepEqual(you.may, grants(kit, kit.jobs[0].recipes, kit.jobs[0].also));
+    if (kit.keys.customers.length > 0) assert.deepEqual(customers.may, grants(kit, kit.keys.customers)); else assert.equal(customers, undefined);
     assert.deepEqual(owner.alive().map((one) => one.contract_id), told); assert.deepEqual(Object.values(keys).map((one) => one.contract_id), told);
-    for (const one of owner.alive()) { assert.deepEqual((await owner.call('collection.contract.approvalsAhead', { contract_id: one.contract_id })).recipes, [], one.name); assert.equal(one.keys.size, 1); }
+    for (const one of owner.alive()) {
+      const { recipes } = await owner.call('collection.contract.approvalsAhead', { contract_id: one.contract_id });
+      const expected = one === you ? (kit.jobs[0].also ?? []).map(k => k.split('/').at(-1)) : [];
+      assert.deepEqual(recipes.map(r => r.recipe_id), expected, one.name);
+      assert.equal(one.keys.size, 1);
+    }
     assert.equal([...you.keys.values()][0], keys.you.key);
+  });
+  it('does not install or replace the owner’s campaign pack when v5 is missing or too old', async () => {
+    const kit = kits.find(k => k.id === 'marketing-desk');
+    const slug = 'marketing-audience-growth';
+    for (const version of [0, 4]) {
+      const packs = version ? { [slug]: { version, publisher: 'recued-core', access: 'read' } } : {};
+      const owner = makeOwner({ market: marketOf(kit), packs: structuredClone(packs) });
+      const error = await refusal(kit, owner);
+      assert.equal(error.why, version ? 'pack_older' : 'said');
+      if (!version) assert.match(error.message, /Marketing & Audience Growth v5/);
+      assert.deepEqual([owner.packs, owner.contracts.size], [packs, 0]);
+    }
   });
   it('makes no key before what it is for is in place', async () => {
     const owner = makeOwner({ market: marketOf(REPAIR) }); await run(REPAIR, owner);
     const order = owner.calls.map(([method]) => method), first = order.indexOf('collection.contract.mintContract'), key = order.indexOf('chat.inbound_token.issue');
     assert.ok(order.indexOf('packs.installBySlug') < first); assert.ok(order.slice(first, key).includes('collection.contract.allowAhead')); assert.ok(!order.slice(key + 1, order.indexOf('collection.contract.mintContract', key)).some((method) => method.startsWith('contract.grant')));
   });
-  for (const kit of kits) it(`⛔ ${kit.name}: every pack may add and change records, the ones that come along too, and none may delete any`, async () => {
-    const owner = makeOwner({ market: marketOf(kit) }); await run(kit, owner); assert.ok(kit.brings.length > 0);
-    assert.deepEqual(owner.packs, Object.fromEntries([...kit.brings, kit.pack].map(({ slug, publisher }) => [slug, { version: owner.packs[slug].version, publisher, access: 'write' }])));
+  for (const kit of kits) it(`⛔ ${kit.name}: gives new packs write access, preserves required existing packs and never grants deletion`, async () => {
+    const owner = marketOwner(kit); await run(kit, owner); assert.ok(kit.brings.length > 0);
+    assert.deepEqual(owner.packs, Object.fromEntries([...kit.brings, kit.pack].map(({ slug, publisher }) => [slug, { version: owner.packs[slug].version, publisher, access: ready(kit)[slug] ? 'read' : 'write' }])));
   });
   for (const kit of kits) it(`⛔ ${kit.name}: a pack by somebody else that has the name of one it needs is neither installed nor used, and then nothing is`, async () => {
-    for (const { slug, name } of [...kit.brings, kit.pack]) {
-      const theirs = { ...marketOf(kit)[slug], publisher: 'somebody-else' }, sold = makeOwner({ market: { ...marketOf(kit), [slug]: theirs } }), there = makeOwner({ market: marketOf(kit), packs: { [slug]: { ...theirs, access: 'write' } } });
-      for (const owner of [sold, there]) { const before = structuredClone(owner.packs), error = await refusal(kit, owner); assert.deepEqual([error.why, error.message], ['other_pack', name]); assert.deepEqual([owner.packs, owner.contracts.size], [before, 0], slug); }
+    for (const { slug, name, missing } of [...kit.brings, kit.pack]) {
+      const theirs = { ...marketOf(kit)[slug], publisher: 'somebody-else' }, sold = makeOwner({ market: { ...marketOf(kit), [slug]: theirs }, packs: ready(kit) }), there = makeOwner({ market: marketOf(kit), packs: { ...ready(kit), [slug]: { ...theirs, access: 'write' } } });
+      for (const owner of missing ? [there] : [sold, there]) { const before = structuredClone(owner.packs), error = await refusal(kit, owner); assert.deepEqual([error.why, error.message], ['other_pack', name]); assert.deepEqual([owner.packs, owner.contracts.size], [before, 0], slug); }
     }
   });
   it('⛔ installs exactly the pack it looked at, and none that was changed in between', async () => {

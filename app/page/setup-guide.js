@@ -101,7 +101,7 @@ export const installGuide = ({ state, apps, show, fold, maintenance, ask, poll, 
         if (result?.preset) plan = planOf(kit, { ...plan, preset: result.preset });
         if (result === 'setup' || result?.preset) connect();
       };
-      actions.replaceChildren(row(primary(`Set up ${kit.name}`, connect),
+      actions.replaceChildren(kit.intro?.requirement ? help(kit.intro.requirement) : '', row(primary(`Set up ${kit.name}`, connect),
         (demo || kit.practice) && button(demo?.label ?? 'Try a practice event', tryNow, { icon: demo ? 'play' : 'camera' }),
         state.maintenance && (demo || kit.practice) && button('Setup templates', browse)),
       (demo || kit.practice) ? help('Practice uses sample data. You can try it without Recued, and nothing is saved or sent.') : '');

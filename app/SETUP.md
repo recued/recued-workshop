@@ -1,6 +1,6 @@
 # Workshop setup and troubleshooting
 
-[Back to the four apps](../README.md) · [Start or stop](#open-setup-again-start-or-stop) · [Staff access](#people-and-screens) · [Remote staff](#remote-staff-access) · [Customer links](#an-address-for-your-customers) · [Backups](#pictures)
+[Back to the apps](../README.md) · [Start or stop](#open-setup-again-start-or-stop) · [Staff access](#people-and-screens) · [Remote staff](#remote-staff-access) · [Customer links](#an-address-for-your-customers) · [Backups](#pictures)
 
 ## Open Workshop for the first time
 
@@ -57,6 +57,11 @@ without connecting to Recued. **Set up my own business** takes you to the connec
 
 ### Install an app
 
+**Using Marketing Desk?** Start with [Try a morning review](../industries/marketing-desk/README.md#try-a-morning-review).
+Live access requires a Recued build with Marketing & Audience Growth v5. Recued 26.12.28 lacks it.
+Install v5 in Recued first. [Share a campaign](../industries/marketing-desk/README.md#connect-a-real-campaign)
+with a named account after setup.
+
 1. **App** — Choose your app and select **Set up** or try a [setup template](#setup-templates). To restore a backup instead, use
    [Move from another computer](#back-up-or-move-workshop).
 2. **Recued** — Select **Install and start Recued** for a new copy on this computer. Already use
@@ -72,7 +77,7 @@ without connecting to Recued. **Set up my own business** takes you to the connec
    staff address and required packs before creating any keys. Follow the suggested fix if a check fails.
    For example, if your network changed, you can choose **Use this computer only**.
    Expand **View allowed actions** for each key to see what it
-   can do without asking you again. Go **Back** to change a choice. When ready, select the install button,
+   can do. Marketing Desk keeps Recued’s usual approvals for campaign access. Go **Back** to change a choice. When ready, select the install button,
    such as **Install Queue Desk**. Workshop gets the matching packs from
    [Recued’s marketplace](https://recued.com/publishers/recued-workshop), prepares your app and shows its progress.
    If a pack needs updating, update it in Recued and retry.
@@ -168,7 +173,7 @@ event. A **+** marks a minimum where older actions may have dropped out.
 ### Setup templates
 
 On the computer running Workshop, choose your app and select **Setup templates**. After installation,
-the same button is in **Setup assistant**. There are 13 starting points across the four apps, including
+the same button is in **Setup assistant**. Starting points include
 a field service team, a garage with several bays, a shared waiting line and an event using camera batches.
 
 1. Select a template to compare its choices with yours. To make your own, choose **Create from current choices**
@@ -272,6 +277,7 @@ The person needs the right role and screen. You can choose **Take back step** to
 - **Auto Repair** brings in a car, records an inspection and lets you try both sides of a quote.
 - **Customer Desk** turns a call into a service visit and reports the result to the office.
 - **Event Photos** lets you choose which example photo a guest should see.
+- **Marketing Desk** compares two public questions and lets a reviewer choose a lead.
 - **Queue Desk** gives out a number, calls it to a counter and finishes service.
 
 Training uses samples. It creates no business records, sends no messages and gives no real approvals.
@@ -312,6 +318,9 @@ records that stopped updating, or a change of computer or Wi-Fi. Checks leave yo
   Turning off access pauses all rules and revokes that key. If Recued is down, Workshop stops checks locally
   and keeps the revocation on the cleanup list until it can reach Recued again.
   Turn on **Customer Desk morning briefing** in setup if you want Recued to send daily counts of outstanding work.
+- **[Marketing Desk](../industries/marketing-desk/README.md)** starts with a morning review.
+  Give each person a Reader or Reviewer account. In Recued, share a daily review with that account.
+  Check the source and date on each question before keeping a group or passing on one find.
 - **[Queue Desk](../industries/queue-desk/README.md)** starts with **General** and **Counter 1**.
   Choose **Single counter**, **Multiple counters** or **Multiple services** and select **Check my setup**.
   Give someone a number and call it. You can [add more lines and counters](../industries/queue-desk/README.md#open-your-desk) later.
@@ -713,7 +722,7 @@ scheduled backup status. Enter recovery words only in Recued.
 
 ## Run several apps together
 
-One Workshop installation can run Auto Repair, Customer Desk, Event Photos and Queue Desk
+One Workshop installation can run Auto Repair, Customer Desk, Event Photos, Marketing Desk and Queue Desk
 at the same time. You can add each app once. They use the same Recued server. Adding an app
 doesn't copy your contacts or give your staff access to another app.
 

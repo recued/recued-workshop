@@ -39,6 +39,20 @@ a full Recued development checkout with its marketplace packs, tests and depende
 Set `RECUED_SOURCE` to that folder. The [public Recued repository](https://github.com/recued/recued)
 contains only part of that source. The suites use temporary copies and leave the installed Recued alone.
 
+### Marketing Desk checks
+
+The Workshop screen pack uses the common layout version floor and requires
+`recued-core/marketing-audience-growth` version 5 separately. Wait for v5 on a compatible
+Recued release after 26.12.28 before publishing the companion. For an upgrade, remind owners
+to review and save Setup, restart desired schedules and share each campaign again.
+
+Use a Recued development checkout with Marketing & Audience Growth v5. Run
+`npm run test:packs -- marketing-desk` to install the packs, grant named contracts and
+exercise both recipes through MCP with a fictional campaign. The test withdraws sharing
+during approval, then verifies a fresh decision against the owner’s campaign.
+`node --test test/shortlist.test.mjs industries/marketing-desk/test/morning.test.mjs`
+covers the Workshop boundary, offline practice and the paired staff screen in local browsers.
+
 ### Customer Desk scale checks
 
 Set `WORKSHOP_SCALE=1` for either command below. In PowerShell use
@@ -88,6 +102,11 @@ to the directory containing the unmodified Node.js archives. The optional photo 
   The kit declares the required packs and connections. When the owner turns an add-on on, Workshop sets them up.
   For add-ons such as [email](../industries/auto-repair/email), `fetches` names the recipe that checks
   whether Recued can fetch files from Workshop.
+- For [Marketing Desk](../industries/marketing-desk/kit.mjs) the dependency’s `missing`
+  message requires an existing owner-managed pack. A job’s `also` entries grant exact
+  external recipes and operations without advance approval. The staff route checks the
+  named member, job and published tool name. Recued checks campaign sharing and the opaque
+  revision. Keep campaign results out of boards, offline queues, backups and owner dashboards.
 - For register migrations, follow [Customer Desk](../industries/customer-desk/migration.mjs).
   Keep source headings, record links, stable IDs and loss reasons in the kit. Use `profiles`
   and `convert` to describe each source. For [vendor exports](../industries/customer-desk/vendor-profiles.mjs),

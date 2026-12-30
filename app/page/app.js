@@ -14,6 +14,7 @@ import { message } from './blocks/message.js';
 import { number } from './blocks/number.js';
 import { page } from './blocks/page.js';
 import { register } from './blocks/register.js';
+import { shortlist } from './blocks/shortlist.js';
 import { newTap } from './fields.js';
 import { makeFormat } from './format.js';
 import { makeSender } from './send.js';
@@ -26,7 +27,7 @@ import { makeThings, nameOf } from './things.js';
 import { button, h, icon, logo, note, sheet, tick, timeOf, wear, working } from './ui.js';
 import { makeSay } from './words.js';
 
-const BLOCKS = { register, album, board, checklist, form, lines, message, number, page };
+const BLOCKS = { shortlist, register, album, board, checklist, form, lines, message, number, page };
 const root = document.querySelector('#app'), wide = matchMedia('(min-width: 1000px)');
 const remote = location.pathname.startsWith('/staff/');
 const store = await openStore();
@@ -311,8 +312,9 @@ const connect = () => {
   live?.close(); live = new EventSource(`./api/live?screen=${here}`);
   const on = (name, task) => live.addEventListener(name, (event) => task(JSON.parse(event.data)));
   live.onopen = () => { clearTimeout(lost); lost = 0; const was = app.online; app.online = true; banner(); app.sender.kick(); if (!was) void loadMe().then((ok) => { if (ok) { steady(redraw); training.greet(); } }); for (const one of app.screens) if (!was) { if (one.ctx.reads) void one.ctx.reload(); one.shown.refresh?.(); } };
+  const accessChanged = () => { for (const { shown } of app.screens) shown.accessChanged?.(); };
   live.onerror = () => {
-    lost ||= setTimeout(() => { app.online = false; banner(); }, 4000);
+    lost ||= setTimeout(() => { app.online = false; banner(); accessChanged(); }, 4000);
     // The browser tries again by itself, except after an answer that was no open line: then ask why, and start over.
     if (live.readyState === EventSource.CLOSED) setTimeout(() => void loadMe().then(() => { if (app.me && live.readyState === EventSource.CLOSED) connect(); }), 3000);
   };
@@ -323,7 +325,9 @@ const connect = () => {
       if (el.dataset.shift === scope) el.textContent = count ? ' · ' + count : '';
     }
   });
-  on('state', (state) => { const before = app.state?.recued; app.state = state; banner(); if (state.recued === 'ok' && before && before !== 'ok') { training.greet(); app.sender.kick(); for (const one of app.screens) if (one.ctx.reads) void one.ctx.reload(); } });
+  on('state', (state) => { const before = app.state?.recued; app.state = state; banner();
+    if (before !== state.recued && state.recued !== 'ok') accessChanged();
+    if (state.recued === 'ok' && before && before !== 'ok') { training.greet(); app.sender.kick(); for (const one of app.screens) if (one.ctx.reads) void one.ctx.reload(); } });
   on('board', ({ recipe, data, at }) => {
     const before = app.boards.get(recipe)?.data?.rows; app.boards.set(recipe, { data, at }); banner(); count();
     for (const one of app.screens) {
@@ -340,7 +344,7 @@ const connect = () => {
     for (const one of app.screens) if (one.ctx.layoutId === layout) one.shown.refresh?.();
   });
   on('fresh', ({ recipe, at }) => { const one = app.boards.get(recipe); if (one) one.at = at; });
-  on('changed', () => void loadMe().then((ok) => ok && steady(redraw)));
+  on('changed', () => { accessChanged(); void loadMe().then((ok) => ok && steady(redraw)); });
   on('out', () => void signOut());
 };
 // Without a line nothing goes out: until the page knows whose device this is, what waits on it may be someone else's.

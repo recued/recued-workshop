@@ -81,7 +81,9 @@ export const makeOnboarding = ({ kitNow, settings, shop, save, now, reaches, goe
           });
           access.set(contract_id, new Set(grants.filter((g) => g.granted).map((g) => g.entry_key)));
         }
-        if (access.get(contract_id).has(`recipe.${kit.publisher}/${recipe}`) && ++count >= required) return true;
+        const grants = access.get(contract_id);
+        const extra = kit.jobs.find(j => j.id === person.job)?.also ?? [];
+        if (grants.has(`recipe.${kit.publisher}/${recipe}`) && extra.every(key => grants.has(key)) && ++count >= required) return true;
       }
       return false;
     };

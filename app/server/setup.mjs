@@ -20,7 +20,7 @@ import { makeOnboarding } from './onboarding.mjs';
 import { canStore, photoChoices, preferences, setupProgress } from './setup-progress.mjs';
 import { extraPacks, toolsIn } from './kits.mjs';
 import { makeFaceRuntime } from './face-runtime.mjs';
-import { install, letOut, letRun, makeKey, newEnough, newKey, prepare, resolvePacks, savedNow, stopRun, turnOff, unlessEnded } from './install.mjs';
+import { contractName, install, letOut, letRun, makeKey, newEnough, newKey, prepare, resolvePacks, savedNow, stopRun, turnOff, unlessEnded } from './install.mjs';
 import { addressHere } from './network.mjs';
 import { exactly } from './listener.mjs';
 import { OwnerError, pairOwner, whyOf } from './owner.mjs';
@@ -239,15 +239,17 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
 
   /** What the page lists before anyone agrees: every pack, every key, and every recipe each key may run. */
   const mayDo = ({ pack, brings }, what) => [pack, ...brings].filter(({ needs }) => needs.includes(what)).map(({ name }) => name);
-  const planOf = (kit) => ({ id: kit.id, name: kit.name, for: kit.for, packs: [kit.pack, ...kit.brings].map(({ name }) => name), mails: mayDo(kit, 'mail_send'), notifies: mayDo(kit, 'notification_send'),
+  const planOf = (kit) => ({ id: kit.id, name: kit.name, for: kit.for, packs: [kit.pack, ...kit.brings].filter(p => !p.missing).map(({ name }) => name), mails: mayDo(kit, 'mail_send'), notifies: mayDo(kit, 'notification_send'),
     design: { ...kit.pack.layout.look, name: kit.pack.layout.name, screens: kit.pack.layout.screens.slice(0, 3).map((screen) => screen.name) },
+    ...(kit.shortlist && { sharing: kit.shortlist.setup }),
     ...(kit.transfer && { transfer: { ...kit.transfer, layout: kit.layout } }),
     ...(kit.intro && { intro: kit.intro }), ...(kit.guide && { practice: true }), screens: kit.keys.screens.map(kit.nameOf), starts: kit.starts, customers: kit.keys.customers.map(kit.nameOf),
-    ...(Object.values(kit.operations?.sources || {}).some((s) => s.tools?.waiting) && { waiting: true }), jobs: kit.jobs.map(({ id, name, says, as, recipes }) => ({ id, name, says, as, recipes: recipes.map(kit.nameOf) })) });
+    ...(Object.values(kit.operations?.sources || {}).some((s) => s.tools?.waiting) && { waiting: true }), jobs: kit.jobs.map(({ id, name, says, as, recipes, also = [] }) =>
+      ({ id, name, says, as, recipes: recipes.map(kit.nameOf), ...(also.length && { grants: also }) })) });
   const personAt = (contract_id) => { const one = settings.current?.people?.find((person) => person.contract_id === contract_id); if (one === undefined) throw new OwnerError('person'); return one; };
   const extrasOn = () => settings.current.extras ?? [], halfway = () => settings.current.halfway ?? [];
   /** What a job may do now: its own recipes, and what the owner turned on for it since. */
-  const mayOf = (kit, job) => { const on = kit.extras.filter(({ recipe, jobs }) => extrasOn().includes(recipe) && jobs.includes(job.id)); return { recipes: [...job.recipes, ...on.flatMap(({ recipes }) => recipes)], also: on.flatMap(({ also = [] }) => also) }; };
+  const mayOf = (kit, job) => { const on = kit.extras.filter(({ recipe, jobs }) => extrasOn().includes(recipe) && jobs.includes(job.id)); return { recipes: [...job.recipes, ...on.flatMap(({ recipes }) => recipes)], also: [...(job.also ?? []), ...on.flatMap(({ also = [] }) => also)] }; };
   const installed = () => { if (settings.current === null || kitNow() === undefined) throw new OwnerError('not_yet'); return kitNow(); };
   /** Where Recued finds this app: on this computer by its own address, and otherwise, or where Recued runs in a container, by the one the phones have. */
   const hereNow = () => {
@@ -279,7 +281,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
   };
   const makeAccount = async (one, kit, job, called, link) => {
     const { people } = settings.current;
-    const made = await makeKey(one.owner, { name: called, ...mayOf(kit, job), publisher: kit.publisher }, making(one));
+    const made = await makeKey(one.owner, { name: contractName(kit, called), ...mayOf(kit, job), publisher: kit.publisher }, making(one));
     save({ people: [...people, { name: called, job: job.id, contract_id: made.contract_id, ...link,
       ...(kit.guide?.directory && job === kit.jobs[0] && { directory: true }) }] });
     unfinished.drop([made.contract_id]);
@@ -589,6 +591,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
           const { grants } = await owner.call('contract.grant.read', { contract_id: contract });
           const allowed = new Set(grants.filter((g) => g.granted).map((g) => g.entry_key));
           result.missing = job.recipes.filter((id) => !allowed.has('recipe.' + kit.publisher + '/' + id)).map(kit.nameOf);
+          result.missing.push(...(job.also ?? []).filter(key => !allowed.has(key)));
         }
       }
       if (issue === 'access' || issue === 'updates') result.advice = kit.training?.advice;
