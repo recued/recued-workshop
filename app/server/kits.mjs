@@ -34,7 +34,7 @@ export const readKits = async (root = ROOT) => {
       if (upgradeFrom) target.upgradeFrom = upgradeFrom;
       return { packs: { pack: target, brings: addon.dependencies.map((one) => (one.slug === pack.slug ? itself : { slug: one.slug, oldest: one.min_version, needs: [], ...brings[one.slug] })) } };
     };
-    const extras = (kit.extras ?? []).map((extra) => ({ ...extra, ...broughtBy(extra), recipes: [extra.recipe, ...(extra.with ?? [])] }));
+    const extras = (kit.extras ?? []).map((extra) => ({ ...extra, ...broughtBy(extra), recipes: extra.requiresPack ? [] : [extra.recipe, ...(extra.with ?? [])] }));
     kits.push({
       id, pathWord: kit.pathWord ?? 'shop', name: kit.name, for: kit.for, publisher: pack.publisher, layout: own.id.slice(0, -'-layout'.length), nameOf,
       variablesOf: recipe => pack.recipes.get(recipe)?.variables,

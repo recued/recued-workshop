@@ -11,7 +11,8 @@ You can run several apps together from one Workshop installation.
 - **[Event Photos](industries/event-photos/README.md)** helps you match photos to guests and approve each private gallery.
   Start with two sample photos.
 - **[Marketing Desk](industries/marketing-desk/README.md)** lets a team compare public questions from a shared campaign.
-  Try the sample review now. Live use needs Marketing & Audience Growth v5, which Recued 26.12.28 lacks.
+  [Compare companies](industries/marketing-desk/README.md#compare-companies) and review a selection together.
+  Try both in practice. Live public questions need Marketing & Audience Growth v5 and company samples need v6. Recued 26.12.28 lacks both.
 - **[Queue Desk](industries/queue-desk/README.md)** starts with one queue and one counter.
   Give someone a number in **General** and call them to **Counter 1**.
 

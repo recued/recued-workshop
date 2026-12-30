@@ -100,7 +100,12 @@ export const letOut = (owner) => owner.call('collection.connection.delete', { ki
 /** What an extra needs in Recued before anybody may use it: its packs, and the connection it works through. Which one that is, the owner says there. Only when
  *  they have exactly one, and never said that this pack may use it, is it put on the pack's list here: they have just asked for that. `here`: where Recued finds
  *  this app, and what it shows there. */
-export const prepare = async (owner, kit, { packs, connection, ask, fetches }, here) => {
+export const prepare = async (owner, kit, { packs, connection, ask, fetches, requiresPack }, here) => {
+  if (requiresPack) {
+    const { slug, publisher, oldest, message } = requiresPack;
+    const { installed_versions = [] } = await owner.call('packs.list');
+    if (!installed_versions.some(p => p.slug === slug && p.publisher === publisher && p.version >= oldest)) refused('said', message);
+  }
   if (packs !== undefined) await putPacks(owner, packs);
   if (fetches !== undefined) await letIn(owner, here, fetches);
   if (connection === undefined) return;

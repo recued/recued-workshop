@@ -9,8 +9,8 @@ const wrapUp = (explain, start, close, setup) => [
     button('Try again', start), button('Finish practice', () => close(), { kind: 'quiet' })),
 ];
 
-export const rehearse = async ({ title, steps, outcomes, explain, sessions, shortlist }, setup = false) => {
-  if (shortlist) return practiceReview(title, shortlist, setup);
+export const rehearse = async ({ title, steps, outcomes, explain, sessions, shortlist, companies }, setup = false) => {
+  if (shortlist) return practiceReview(title, shortlist, setup, companies);
   if (sessions) {
     const chosen = await sheet(title, (close) => h('div', { class: 'form' },
       sessions.map((session) => button(session.title, () => close(session)))));

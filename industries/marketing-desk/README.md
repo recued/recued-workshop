@@ -68,9 +68,39 @@ turn it off in Workshop under **People and screens**.
   campaign is shared with you. **You’re caught up** means the selected campaign has no eligible
   groups to review.
 
+## Compare companies
+
+Choose **Audience explorer** in practice to try this with six fictional agencies. In **Group by**,
+choose **Team size** and select **10–50**. Three agencies appear. Two match and one has a
+name and website conflict. Choose **Show all** to compare them with Studio Hill, whose team
+size is unknown. No searches or account connections are needed for practice.
+
+**Live company samples require Marketing & Audience Growth v6.** Public questions still work
+with v5. To add company access, open Workshop setup. Enable **Company samples for Readers**
+or **Company decisions for Reviewers** for the roles you want. This adds the corresponding
+company recipes to those roles, including later accounts. It leaves operation permissions
+and approval choices alone. In Recued, open **Companies**, save a sample, and share that
+sample separately with each named contract. A new sample, removal or saving campaign Setup
+ends the previous share. Recheck schedules after upgrading.
+
+| Access | Additional recipe permission | Required operation |
+| --- | --- | --- |
+| Both roles when enabled | `recipe.recued-core/read-audience-companies` | `core.work-entity.campaign.review` |
+| Reviewer decisions | `recipe.recued-core/decide-audience-company` | `core.work-entity.campaign.decide` |
+
+- Choose a shared sample. Group by industry, location, team size, technology, fit or decision.
+  Each bar counts the current search results in the sample. It cannot tell you total market size.
+- **Compare** up to three companies. Check source dates and reasons. A missing or disputed detail
+  stays unknown. A public signal such as a hiring announcement says nothing certain about buying plans.
+- Reviewers with decision access can select undecided rows. Choose **Review keep** or **Review dismiss**.
+  Read the full list, including any selections outside your filter. Confirm once.
+- Each decision is checked separately. A changed sample, an approval request or an uncertain result
+  stops the batch. Check the result, refresh and select any remaining rows again. Only the owner can
+  undo a decision in Recued. Keeping a company creates no customer and sends nothing.
+
 ## What stays in Recued
 
-Only complete groups of eligible public finds appear here. Private links, campaign instructions,
+Public review shows complete groups of eligible finds. Company review shows separately shared facts and evidence. Private links, campaign instructions,
 contact details, notes, drafts, conversation history, previously processed finds and owner reports
 stay in Recued. Leave discovery, schedules and campaign settings there too. Reading a group
 makes no new search or AI call. Marketing Desk has no customer page or wall screen.

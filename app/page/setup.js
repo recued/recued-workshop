@@ -451,12 +451,12 @@ const listOf = async (i) => {
 /** What needs something else first, such as an AI or a mailbox. It is turned on for everyone with the job at once. What it has to be told is asked here as soon as
  *  it is on. `stays`: the one whose place is open when the page is drawn again, because it asks something now, or was not turned on and says what to do first. */
 let stays = null;
-const extraForm = async ({ recipe, name, needs, packs = [], mails = [], jobs, on, half }) => {
+const extraForm = async ({ recipe, name, needs, packs = [], mails = [], jobs, grants, on, half }) => {
   const i = state.asks.findIndex((one) => one.extra === recipe), form = on && !half && i >= 0 ? await formOf(i, () => {}) : null;
   const turn = (to) => { const press = button(to ? 'Turn it on' : 'Turn it off', async () => { const got = await does(press, '/extra', { recipe, on: to }, () => note(to ? 'Turned on' : 'Turned off', 'success')); if (got === undefined || got.why === 'closed') return; stays = !got.ok || (to && i >= 0) ? recipe : null; await load(); }, { kind: to ? 'main' : 'plain' }); return press; };
   const press = half ? [turn(true), turn(false)] : turn(!on);
   return h('div', { class: 'form' }, half && h('p', { class: 'banner warning' }, icon('warn'), h('span', {}, 'This stopped halfway, so some may have it and some not. Press one of the two again.')), form, h('p', {}, needs),
-    (half || !on) && packs.length > 0 && h('p', { class: 'help' }, `Turning it on puts ${packs.map((one) => `“${one}”`).join(', ')} on your Recued, ${packs.length === 1 ? 'if it is' : 'where they are'} not there yet.${mails.map((one) => ` “${one}” can also send email, once you have chosen a mailbox for it. This app does not use that.`).join('')}`), h('p', { class: 'help' }, `For everyone with the job ${jobs.map((id) => `“${jobOf(id)}”`).join(' or ')}, now and later. “${name}” then runs without asking you each time.`), h('div', { class: 'row' }, press));
+    (half || !on) && packs.length > 0 && h('p', { class: 'help' }, `Turning it on puts ${packs.map((one) => `“${one}”`).join(', ')} on your Recued, ${packs.length === 1 ? 'if it is' : 'where they are'} not there yet.${mails.map((one) => ` “${one}” can also send email, once you have chosen a mailbox for it. This app does not use that.`).join('')}`), h('p', { class: 'help' }, `For everyone with the job ${jobs.map((id) => `“${jobOf(id)}”`).join(' or ')}, now and later. `, grants ? ['Normal approvals apply. ', grants.join(' · ')] : `“${name}” then runs without asking you each time.`), h('div', { class: 'row' }, press));
 };
 
 const lookForm = () => {

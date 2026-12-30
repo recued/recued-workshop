@@ -46,11 +46,11 @@ The Workshop screen pack uses the common layout version floor and requires
 Recued release after 26.12.28 before publishing the companion. For an upgrade, remind owners
 to review and save Setup, restart desired schedules and share each campaign again.
 
-Use a Recued development checkout with Marketing & Audience Growth v5. Run
+Use a Recued development checkout with Marketing & Audience Growth v6 for these combined tests. Run
 `npm run test:packs -- marketing-desk` to install the packs, grant named contracts and
-exercise both recipes through MCP with a fictional campaign. The test withdraws sharing
+exercise the public review and the v6 company recipes through MCP with a fictional campaign. The test withdraws sharing
 during approval, then verifies a fresh decision against the owner’s campaign.
-`node --test test/shortlist.test.mjs industries/marketing-desk/test/morning.test.mjs`
+`node --test test/shortlist.test.mjs "industries/marketing-desk/test/*.test.mjs"`
 covers the Workshop boundary, offline practice and the paired staff screen in local browsers.
 
 ### Customer Desk scale checks

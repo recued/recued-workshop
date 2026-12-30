@@ -390,7 +390,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       people: people.map(({ name, job, contract_id, employee, directory, member }) => ({ name, job, contract_id, ...(member && { member }),
         ...(kit?.guide?.directory && { linked: !!employee, directory: !!directory }) })),
       ...(kit?.guide ? { guide: guideOf(one, kit) } : {}),
-      ...(kit ? { ...await yours.about(), extras: kit.extras.map((extra) => ({ recipe: extra.recipe, name: extra.name, needs: extra.needs, jobs: extra.jobs, ...extraPacks(kit, extra), on: extrasOn().includes(extra.recipe), half: halfway().includes(extra.recipe) })) } : {}) };
+      ...(kit ? { ...await yours.about(), extras: kit.extras.map((extra) => ({ recipe: extra.recipe, name: extra.name, needs: extra.needs, jobs: extra.jobs, ...(extra.requiresPack && { grants: extra.also }), ...extraPacks(kit, extra), on: extrasOn().includes(extra.recipe), half: halfway().includes(extra.recipe) })) } : {}) };
   };
   const maintain = maintenance({ settings, file, kits, now, ports, begin, attached, ownerOf, installer, get, apps,
     connected: () => ({ status: goes(), automation: shop()?.automationHealth?.() }) });
@@ -884,6 +884,8 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     await faces.stop();
     await Promise.race([last, new Promise((done) => { setTimeout(done, 5000).unref(); })]); await leave();
   };
-  return { route, stop, faces, remote, firstDay, teamTraining, employees, hold, changeExtra, care, documentFor: apps?.documentFor, documentReview: apps?.documentReview, price: apps?.price, card: apps?.card, kits, toolsFor: toolsIn(kits),
+  const extraFor = job => kitNow()?.extras.find(extra => extra.requiresPack && extra.jobs.includes(job) &&
+    extrasOn().includes(extra.recipe) && !halfway().includes(extra.recipe));
+  return { route, stop, faces, remote, extraFor, firstDay, teamTraining, employees, hold, changeExtra, care, documentFor: apps?.documentFor, documentReview: apps?.documentReview, price: apps?.price, card: apps?.card, kits, toolsFor: toolsIn(kits),
     appId: apps?.id, busy: () => !!(busy() || open?.maintaining), currentCopy: maintain.currentCopy, report: readDashboard };
 };

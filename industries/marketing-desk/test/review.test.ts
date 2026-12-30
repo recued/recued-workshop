@@ -22,9 +22,10 @@ function pack(slug: string) {
   return { manifest, recipes: refs.map(r => file('recipes/' + r.slug)) };
 }
 
-it('uses the real v5 recipes and checks access again between contract and operation approvals', async () => {
+it('keeps public and company grants separate through MCP and rechecks sharing between approvals', async () => {
   const { makeDoor } = await import(root + '/app/server/door.mjs');
   const { makeShortlist } = await import(root + '/app/server/shortlist.mjs');
+  const { companyScope } = await import(root + '/app/server/companies.mjs');
   const { default: kit } = await import(root + '/industries/marketing-desk/kit.mjs');
   const { app, storage, execution, ingress, install, asks, answer } =
     await composedServer([GROWTH_PACK, 'shop-app', 'marketing-desk'].map(pack));
@@ -34,6 +35,11 @@ it('uses the real v5 recipes and checks access again between contract and operat
   const growth = createGrowth({ ...common, ...growthPack(app.contractStoreRef!, storage.recipeStore),
     deskContracts: () => deskContracts(defs, Date.now()), available: () => true, activate: () => true,
     reads: () => true, ai: () => false, generate: async () => { throw Error('Unexpected model call'); },
+    companySearch: { execute: async () => ({ recipe_id: 'find-audience-companies', recipe_hash: 'fixture',
+      success: true, steps: [], errors: [], duration_ms: 1, output: { render: [{ type: 'json', data: { result: { organizations: [
+        { name: 'Birch Lane', website_url: 'https://birchlane.example', estimated_num_employees: 22, country: 'United States', notes: 'private account' },
+        { name: 'Studio Hill', website_url: 'https://studiohill.example' },
+      ] } } }], sidebar: [] } }) },
     fetch: async () => ({ hits: ['Who covers late shifts?', 'What about weekends?', 'Can two people swap shifts?']
       .map((story_text, i) => ({ objectID: String(310 + i), title: 'Ask HN: How do you handle rostering?',
         story_text, created_at: new Date().toISOString() })) }),
@@ -62,7 +68,7 @@ it('uses the real v5 recipes and checks access again between contract and operat
     const address = server.address();
     if (!address || typeof address === 'string') throw Error('Missing temporary port');
     const door = makeDoor({ url: 'http://127.0.0.1:' + address.port });
-    const review = makeShortlist(door);
+    const review = makeShortlist(door), companies = makeShortlist(door, companyScope);
     const account = async (job: typeof kit.jobs[number]) => {
       const { contract_id } = defs.mint({ minted_by: 'owner', display_name: job.name, scope: {}, key_authority: 'contract' });
       for (const entry of job.also) execution.grantEntryStore!.set(contract_id, entry, true, Date.now());
@@ -76,7 +82,16 @@ it('uses the real v5 recipes and checks access again between contract and operat
         action: 'share', contract_id, access, revision: (await growth.command({ action: 'get' })).revision,
       });
       const call = (body: object) => review(kit, job, { key, id: contract_id, tools: listing.tools }, body);
-      return { share, call };
+      const grant = async () => {
+        const extra = kit.extras.find((e: { jobs: string[] }) => e.jobs.includes(job.id));
+        for (const id of extra.also) execution.grantEntryStore!.set(contract_id, id, true, Date.now());
+        const { tools } = await door.tools(key);
+        const consent = async (access: 'read' | 'decide' | 'remove') => growth.command({
+          action: 'share', scope: 'companies', access, contract_id, revision: (await growth.command({ action: 'get' })).revision,
+        });
+        return { consent, run: (body: object) => companies(kit, extra, { key, id: contract_id, tools }, body) };
+      };
+      return { share, call, grant };
     };
     const reviewer = await account(kit.jobs[0]), reader = await account(kit.jobs[1]);
     const campaign = 'default', read = { action: 'review', campaign }, list = { action: 'list' }, status = { action: 'status' };
@@ -115,6 +130,47 @@ it('uses the real v5 recipes and checks access again between contract and operat
     expect(kept).toMatchObject({ ok: true, accepted: true });
     expect((await reviewer.call(read)).groups).toEqual([]);
     expect((await growth.command({ action: 'get' })).daily!.work.map(w => w.cases)).toEqual([[id, other]]);
+    const saveSample = async () => {
+      const revision = (await growth.command({ action: 'get' })).revision;
+      const preview = await growth.command({ action: 'company', revision, change: { kind: 'preview',
+        filters: { minEmployees: 10, maxEmployees: 50, industry: 'private segment', location: 'US' } } });
+      const search = await growth.command({ action: 'company', revision,
+        change: { kind: 'search', token: preview.companies!.token! } });
+      await growth.command({ action: 'company', revision, change: { kind: 'save', token: search.companies!.token! } });
+    };
+    await saveSample();
+    const author = await reviewer.grant(), viewer = await reader.grant();
+    expect((await author.run(list)).campaigns).toEqual([]);
+    await viewer.consent('read');
+    await author.consent('decide');
+    const sample = await author.run(read);
+    expect(sample.companies).toHaveLength(2);
+    expect(sample.companies[0].employees).toBe(22);
+    expect(sample.companies[1].employees).toBeUndefined();
+    expect(JSON.stringify(sample)).not.toMatch(/private segment|private account|Private rota/);
+    expect((await viewer.run(read)).access).toBe('read');
+    const company = { ...choose, revision: sample.revision, id: sample.companies[0].id };
+    expect((await viewer.run(company)).ok).toBe(false);
+    expect((await author.run(company)).asked).toBe(true);
+    await answer(asks()[0]!, 'run_each_step');
+    await author.consent('remove');
+    await answer(asks()[0]!, 'approve');
+    expect((await author.run(status)).ok).toBe(false);
+    expect((await author.run(read)).ok).toBe(false);
+    await author.consent('decide');
+    const again = await author.run(read);
+    expect(again.companies[0].decision).toBeUndefined();
+    expect((await author.run({ ...company, revision: again.revision })).asked).toBe(true);
+    await answer(asks()[0]!, 'run_always');
+    const result = await author.run(status);
+    expect(result.accepted).toBe(true);
+    const after = await author.run(read);
+    expect(after.revision).toBe(result.revision);
+    expect(after.companies[0].decision).toBe('keep');
+    await saveSample();
+    expect((await author.run(list)).campaigns).toEqual([]);
+    expect((await viewer.run(read)).ok).toBe(false);
+    expect((await reviewer.call(read)).ok).toBe(true);
   } finally {
     server.close();
   }

@@ -11,7 +11,7 @@ const text = v => typeof v === 'string' && v.trim() && !/[\p{Cc}\p{Bidi_Control}
 const campaignId = v => text(v) && v !== 'list';
 const revision = v => Number.isSafeInteger(v) && v > 0;
 
-function publicLink(value) {
+export function publicLink(value) {
   if (!text(value) || value.length > 500 || !/^https:\/\//i.test(value) || /[\s\\#]/u.test(value)) return;
   try {
     const url = new URL(value);
@@ -51,12 +51,12 @@ function groupFinds(finds) {
   return groups;
 }
 
-function project(value, { action, campaign }, mayDecide) {
+function project(value, { action, campaign }, mayDecide, scope) {
   const access = a => a === 'decide' && mayDecide ? 'decide' : 'read';
   const valid = row => text(row?.name) && ['read', 'decide'].includes(row.access);
   if (action === 'list') {
     const rows = value?.campaigns;
-    if (!Array.isArray(rows) || !rows.every(r => valid(r) && campaignId(r.id)) ||
+    if (!Array.isArray(rows) || !rows.every(r => valid(r) && scope.campaign(r.id)) ||
         new Set(rows.map(r => r.id)).size !== rows.length) return unavailable;
     return { ok: true, campaigns: rows.map(({ id, name, access: a }) => ({ id, name, access: access(a) })) };
   }
@@ -64,17 +64,25 @@ function project(value, { action, campaign }, mayDecide) {
   if (action === 'decide') return value.accepted === true ?
     { ok: true, accepted: true, revision: value.revision } : invalid;
   if (value.campaign !== campaign || !valid(value)) return unavailable;
-  const groups = groupFinds(value.finds);
-  if (!groups) return invalid;
-  return { ok: true, campaign, name: value.name, access: access(value.access), revision: value.revision, groups };
+  const data = scope.project(value);
+  if (!data) return invalid;
+  return { ok: true, campaign, name: value.name, access: access(value.access), revision: value.revision, ...data };
 }
 
-export function makeShortlist(door) {
+const questions = {
+  campaign: campaignId, id: text, reasons, tools: kit => kit?.shortlist,
+  project(value) {
+    const groups = groupFinds(value.finds);
+    return groups && { groups };
+  },
+};
+
+export function makeShortlist(door, scope = questions) {
   // Only the opaque status reference and request kind survive a pending call.
   // They stay with this person's key on this server, including across page reloads.
   const pending = new Map(), busy = new Set();
   return async (kit, job, person, input) => {
-    const spec = kit?.shortlist;
+    const spec = scope.tools(kit);
     if (!spec || !job || job.as === 'wall') return unavailable;
     const granted = name => {
       const tool = person.tools.get(name.split('/')[1]);
@@ -92,8 +100,8 @@ export function makeShortlist(door) {
       if (!held) return { ok: false, why: 'gone' };
       if (held.action === 'decide' && !decide) { pending.delete(key); return unavailable; }
     } else if (action !== 'list') {
-      if (!campaignId(campaign) || (!write && action !== 'review')) return invalid;
-      if (write && (!decide || !revision(seen) || !text(id) || !reasons.has(decision))) return unavailable;
+      if (!scope.campaign(campaign) || (!write && action !== 'review')) return invalid;
+      if (write && (!decide || !revision(seen) || !scope.id(id) || !scope.reasons.has(decision))) return unavailable;
     }
     if (write || held) busy.add(key);
     try {
@@ -116,7 +124,7 @@ export function makeShortlist(door) {
         reply.why : (held?.action ?? action) === 'decide' ? 'changed' : 'off' };
       // Never redisplay a previous read from a completed approval. Read it afresh.
       if (held && held.action !== 'decide') return { ok: true, refresh: true };
-      return project(reply.answer, held ?? { action, campaign }, !!decide);
+      return project(reply.answer, held ?? { action, campaign }, !!decide, scope);
     } finally { if (write || held) busy.delete(key); }
   };
 }

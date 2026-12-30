@@ -1,4 +1,12 @@
+import { practiceCompanies } from './practice.mjs';
+
+const companies = {
+  read: 'recued-core/read-audience-companies', decide: 'recued-core/decide-audience-company',
+  requirement: { slug: 'marketing-audience-growth', publisher: 'recued-core', oldest: 6,
+    message: 'Company samples require Marketing & Audience Growth v6 in Recued. You can still review public questions on v5.' },
+};
 const shortlist = {
+  companies,
   read: 'recued-core/read-audience-review', decide: 'recued-core/decide-audience-find',
   setup: 'In Recued, choose a campaign with daily review enabled. Saving its Setup clears existing shares. Share the review with the person’s Marketing Desk contract. Match its ID in People and screens. Workshop grants the review recipes and operations. Recued still asks for approvals.',
 };
@@ -12,7 +20,7 @@ const tasks = [
   ['reviewer', 'Read the whole group before choosing a lead. Keep uses weekly capacity.'],
 ];
 const practice = {
-  label: 'Try a morning review', title: 'Practice · Marketing Desk', shortlist: [
+  companies: practiceCompanies, label: 'Try a morning review', title: 'Practice · Marketing Desk', shortlist: [
     { name: 'Cedar Inn · Independent hotels', access: 'decide', groups: [
       [
         ['hn', 'How do small hotels cover last-minute shift changes?', 'We have 18 rooms and two night staff. Is there a way to cover a shift without waking the whole team?', 3],
@@ -30,6 +38,16 @@ export default {
   name: 'Marketing Desk', pathWord: 'marketing', shortlist,
   for: 'Compare public questions from shared campaigns. Keep a group for later or pass on one find. Nothing is posted or sent.',
   brings: { 'marketing-audience-growth': { name: 'Marketing & Audience Growth', publisher: 'recued-core', oldest: 5, missing: unavailable } },
+  // Explicit opt-in per role. The campaign operations are already present
+  // for public questions. Never restore one an owner has turned off.
+  extras: ['reader', 'reviewer'].map(role => ({
+    recipe: 'companies-' + role, jobs: [role], requiresPack: companies.requirement,
+    also: ['recipe.' + companies.read, ...(role === 'reviewer' ? ['recipe.' + companies.decide] : [])],
+    name: role === 'reader' ? 'Company samples for Readers' : 'Company decisions for Reviewers',
+    needs: 'Requires Marketing & Audience Growth v6. ' + (role === 'reader' ? 'Compare companies only.' :
+      'Compare, keep or dismiss selected companies. Only kept companies can be offered to Customer Desk.') +
+      ' In Recued, open Companies and share the saved sample separately with each named contract. Replacement or saving Setup removes sharing.',
+  })),
   jobs: [
     { id: 'reviewer', name: 'Reviewer', recipes, also: [...read, ...decide],
       says: 'Read shared public groups. Where allowed, keep a group or pass on one find. Normal approvals apply.' },

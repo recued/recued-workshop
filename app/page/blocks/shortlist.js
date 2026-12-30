@@ -1,6 +1,7 @@
 /** A filter selects groups. The person always sees every member of each
  * matching group, including the ones that did not match the filter. */
 import { button, h, sheet } from '../ui.js';
+import { audience, rehearsal } from './audience.js';
 
 const sources = { hn: 'Hacker News', dev: 'DEV', forum: 'Discourse', github: 'GitHub issues',
   podcasts: 'Apple Podcasts', feed: 'Publication feed' };
@@ -270,15 +271,33 @@ function reviewPage(send, { sample = false, connection, requirement } = {}) {
   } };
 }
 
-export function shortlist({ app, screen, preview }) {
+function views(questions, companies) {
+  if (!companies) return questions();
+  const el = h('div', { class: 'au' });
+  let page;
+  const tabs = ['Public questions', 'Audience explorer'].map((title, i) => button(title, () => open(i)));
+  const strip = row(tabs);
+  function open(index) {
+    page?.leave();
+    page = index ? companies() : questions();
+    tabs.forEach((b, i) => b.setAttribute('aria-pressed', String(i === index)));
+    el.replaceChildren(strip, page.el);
+  }
+  open(0);
+  return { el, leave: () => page.leave(), accessChanged: () => page.accessChanged(), refresh: () => page.refresh() };
+}
+
+export function shortlist({ app, screen, layoutId, preview }) {
   if (preview) return { el: help('Try a morning review in Workshop setup to compare sample questions. This preview stays offline.') };
-  return reviewPage(body => app.post('/api/shortlist', body),
-    { connection: screen.connection, requirement: screen.requirement });
+  const enabled = app.me.layouts.find(l => l.id === layoutId)?.companies;
+  return views(() => reviewPage(body => app.post('/api/shortlist', body),
+    { connection: screen.connection, requirement: screen.requirement }),
+    enabled && (() => audience(body => app.post('/api/companies', body))));
 }
 
 // The practice screen uses the same filters, selection and confirmation.
 // Its private copy disappears when the sheet closes. No real URLs or calls.
-export function practiceReview(title, samples, setup) {
+export function practiceReview(title, samples, setup, companies) {
   const campaigns = samples.map(({ name, access, groups }, c) => ({
     name, access, id: String(c + 1), revision: 1,
     groups: groups.map((group, g) => group.map(([source, title, excerpt, hours], n) => ({
@@ -293,7 +312,8 @@ export function practiceReview(title, samples, setup) {
       [] : g.filter(f => f.id !== id)).filter(g => g.length);
     return { ok: true, accepted: true, revision: ++current.revision };
   };
-  const page = reviewPage(practice, { sample: true });
+  const demo = companies && rehearsal(companies);
+  const page = views(() => reviewPage(practice, { sample: true }), demo && (() => audience(demo, true)));
   return sheet(title, close => h('div', {}, page.el, row(
     button('Finish practice', () => close()), setup && button('Set up my own business', () => close('setup'), primary))),
   { wide: true }).finally(page.leave);

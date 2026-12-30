@@ -1,6 +1,7 @@
 /** What a phone, a desk or a wall screen can ask of this app. Every tap runs with the key of the person who made it. */
 import { pipeline } from 'node:stream/promises';
 import { officeLinks, shareArgs } from './service.mjs';
+import { companyScope, sampleRole } from './companies.mjs';
 import { makeShortlist } from './shortlist.mjs';
 import { customerDirectory, linkedWork } from './customers.mjs';
 import { makeRegisterSearch } from './register-search.mjs';
@@ -37,9 +38,20 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
   const asked = new Map();
   /** Which thing a call that waits for the owner is about, so the others hear of it once it is done. */
   const held = new Map();
-  const review = makeShortlist(door);
-  const reviewTools = new Set(setup?.kits?.flatMap(k => k.shortlist ?
-    [k.shortlist.read, k.shortlist.decide].map(name => name.split('/')[1]) : []));
+  const review = makeShortlist(door), companies = makeShortlist(door, companyScope);
+  const reviewTools = new Set(setup?.kits?.flatMap(k => [k.shortlist, k.shortlist?.companies]
+    .filter(Boolean).flatMap(scope => [scope.read, scope.decide].map(name => name.split('/')[1]))));
+  const reviews = handle => async (req, res) => {
+    const body = await jsonOf(req, 4096);
+    const me = await whoIs(req, res, { newest: true, strict: true });
+    if (!me) return;
+    const kit = setup?.kits?.find(k => k.id === config.industry);
+    const remote = req.workshopStaff?.id;
+    const who = kit?.shortlist && setup.teamTraining.eligible(me, remote) && setup.firstDay.identify(me, remote);
+    if (!who?.member || !who.screens.some(s => s.block === 'shortlist')) throw new Refused(403, { why: 'role' });
+    const job = handle === companies ? sampleRole(kit, setup, who.job, me.person) : who.job;
+    reply(res, await handle(kit, job, me.person, body));
+  };
   const after = (req, outcome, layout, id, ran, picture, finish) => {
     if (outcome.asked && typeof id === 'string') { if (held.size > 500) held.delete(held.keys().next().value); held.set(outcome.ref, { ...held.get(outcome.ref), layout, id, ran, picture, finish }); }
     if (!outcome.ok) return;
@@ -243,16 +255,8 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
       if (sheet === 'all') return pipeline(workbook(sheets), res);
       res.end(csv(sheets[sheet]));
     },
-    'POST /api/shortlist': async (req, res) => {
-      const body = await jsonOf(req, 4096);
-      const me = await whoIs(req, res, { newest: true, strict: true });
-      if (!me) return;
-      const kit = setup?.kits?.find(k => k.id === config.industry);
-      const remote = req.workshopStaff?.id;
-      const who = kit?.shortlist && setup.teamTraining.eligible(me, remote) && setup.firstDay.identify(me, remote);
-      if (!who?.member || !who.screens.some(s => s.block === 'shortlist')) throw new Refused(403, { why: 'role' });
-      reply(res, await review(kit, who.job, me.person, body));
-    },
+    'POST /api/shortlist': reviews(review),
+    'POST /api/companies': reviews(companies),
     'POST /api/documents': async (req, res) => {
       const body = await jsonOf(req, 550000);
       const me = await whoIs(req, res, { newest: true, strict: true });
@@ -310,6 +314,9 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
       const named = new Set(layouts.flatMap(({ layout }) => [...recipesOf(layout)]));
       const personal = setup?.teamTraining?.eligible(me, req.workshopStaff?.id);
       const job = personal && setup.firstDay.identify(me, req.workshopStaff?.id)?.job?.id;
+      const kit = personal && setup.kits.find(k => k.id === config.industry);
+      const companyAccess = kit?.shortlist && sampleRole(kit, setup, kit.jobs.find(j => j.id === job), me.person);
+      if (companyAccess) for (const one of layouts) if (one.id === kit.layout) one.companies = true;
       const prices = job && setup.price?.(job), documents = job && setup.documentFor?.(job);
       const register = me.person.tools.has(SET_UP) ? SET_UP : undefined;
       const tools = Object.fromEntries([...me.person.tools].filter(([name]) => named.has(name) || name === register).map(([name, { title, fields, required }]) => [name, { title, fields, required }]));
