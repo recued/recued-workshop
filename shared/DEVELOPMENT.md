@@ -155,7 +155,14 @@ to the directory containing the unmodified Node.js archives. The optional photo 
   published version and delegates all amounts to the pricing service. The same
   [renderer](../app/page/document-paper.js) draws samples, previews and printed copies.
   Pass only an explicitly chosen recipient name or selected price inputs to the staff sheet.
-  Keep staff answers, draft layouts and live prices out of offline storage.
+  Keep staff answers, draft layouts and live prices out of browser storage.
+- [Issued copies](../app/server/document-register.mjs) are shared by the installation and
+  belong to the first app's encrypted backup. Only an explicit issue can persist filled answers.
+  Bind each review to the server calculation, design, signed-in contract, job, app and series.
+  Allocate and write in one SQLite transaction. Retry the same approval after an uncertain
+  result. Reprint the resolved snapshot, never a fresh calculation. Staff history requires
+  current per-design issue permission and compatible price access. A void adds a separate
+  owner event. Keep its reason off staff responses. Restore with issuance paused.
 - Keep Manager’s `/api/setup/care` on the installation computer. Read background counts from
   each app’s private journals. Only explicit checks contact Recued to inspect grants, schedules
   or backup health. Derive permissions from the kit and use the target setup’s existing grant

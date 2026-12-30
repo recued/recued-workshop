@@ -512,8 +512,9 @@ in several apps. Staff see only the designs you publish to their roles.
    left blank disappears from the printed copy.
 4. Check the **Live sample** and **Print sample**. The example uses fictional answers.
    Staff fill in the real answers later. **Save draft** keeps your changes private.
-5. Choose staff roles separately for each app. **Review and publish** shows who will get
-   the new version. Check the details you intend to print, then choose **Publish design**.
+5. Choose staff roles separately for each app. Leave **Issue** off for people who only need
+   to prepare and print forms. **Review and publish** shows both groups. Check what you intend
+   to print and who can keep a permanent copy, then choose **Publish design**.
 
 | What you need | Section to add |
 | --- | --- |
@@ -543,11 +544,47 @@ unavailable to that role. Work orders and reports can be used without prices.
    the device’s PDF option and save a copy somewhere private. Keep Workshop connected until
    printing begins. If the design, prices or permissions have changed, reopen **Documents**.
 
-**Keep your copy before closing.** Workshop keeps designs, drafts and versions in the first
-app’s [backup](#backups). Filled-in forms are temporary. Closing the form, refreshing the
-page or having the phone discard it loses those entries. No link or email is sent.
-Invoice and receipt layouts print with a **Draft** mark. Workshop does not assign an invoice
-number, issue receipts, collect payments or change your existing accounting records here.
+**Until you issue a copy**, answers are temporary. Print or save a PDF before closing the
+form. Refreshing or having the phone discard the page loses unissued entries. A preview
+does not use a number. Invoices, receipts and designs with issuing enabled print as **Draft**
+until issued. Upgrading keeps existing designs and leaves issuing off.
+
+#### Issue a numbered document
+
+1. On the installation computer open **Workshop Manager → Documents → Numbering**.
+   Each document type has one series shared by all your apps and designs. Choose a prefix
+   and next number. For example, an invoice prefix of `INV` and a next number of `250`
+   give you `INV-000250`. Use different prefixes from other systems you already use.
+   After the first issue the prefix is fixed. You can move a number forward only.
+2. Edit a design. Choose the staff role, turn on **Issue** for that role, then review and
+   publish. This also allows staff to find **their own** copies in that app. Prices still
+   require their own permission. Duplicates and reused versions start with no roles selected.
+3. On the staff phone, preview the filled form. Check the date, customer, totals and terms.
+   A reference can be a job number or an earlier document number. It is separate from
+   the number Workshop assigns. Choose **Review and issue**, then **Issue document**.
+   For a receipt, confirm you already received the full amount. Keep the phone connected.
+4. Look for the assigned number. You can now print or save a PDF and close the form.
+   If you lose the reply, check **Documents → My issued documents** before starting again.
+   **Retry same issue** uses the same review. A review expires after 15 minutes.
+   If the phone closes mid-save, reopen the list to check whether it succeeded.
+
+Workshop keeps a copy on the installation computer. Issuing here does not charge a card,
+send an email, post to accounting software or update a job or contact. Existing app billing
+tools are separate. Choose one place to issue each bill to avoid creating two invoices.
+
+#### Find, reprint or void a copy
+
+Open **Workshop Manager → Documents → Issued documents** to see all apps. Search by number,
+customer, reference or document date (`YYYY-MM-DD`). Choose **Open** beside a number.
+The copy keeps its original wording, logo, amounts, taxes, issuer and versions, even after
+you update a design or price. **My issued documents** on a phone is limited to that staff
+account, app and role, with current issuing and price access. Ask the owner for older copies
+if your access changes.
+
+To correct a mistake, the owner can choose **Void document**, enter a private reason and
+confirm the number. The original stays in history and future prints show **VOID**.
+Its number is never reused. A void cannot recall a PDF, refund a payment or change another
+system. Prepare a new copy with the old number in **Reference** if a replacement is needed.
 
 **Making changes.** Edit a design and save a private draft while staff keep using the live
 version. **Duplicate** makes a separate copy. **Version history** lets you reuse an earlier
@@ -580,7 +617,8 @@ An organiser still has to start a watch and agree separately to local matching.
 ### Backups
 
 1. Sync phones, finish uploads and pause changes and imports. Open **Workshop Manager → Backups**.
-   The first app also holds your business profile, employee list, pricing rules and document designs. **Change reminder** sets
+   The first app also holds your business profile, employee list, pricing rules, designs,
+   numbering and issued documents. **Change reminder** sets
    how often each app asks for a backup. You start each backup yourself.
 2. Choose **Back up selected apps**. Check the list and enter a passphrase of at least 12
    characters twice. Keep it safe. Workshop cannot reset it. Leave the window open while
@@ -1097,6 +1135,12 @@ offers.example.com {
    links where needed. Retire old unattended permissions in Recued. Review automation history, enable access
    and restart only the rules and folder watches you still need. Run just one Workshop for this business.
 
+The first app’s encrypted backup includes the issued documents file and its numbering settings.
+After restoring a register, issuing pauses. Check **Documents → Issued documents** against the
+latest copies from your previous computer. Keep any later documents from that computer.
+In **Numbering**, advance each next number past the last one you used, then confirm. A backup
+can only restore copies it contains. Keep the old installation stopped.
+
 The encrypted folder includes Workshop settings, staff references, local work, saved media and local
 photo matching data. Protect these copies and apply your retention policy to them when removing photos.
 It excludes the Recued database, phone drafts, unsent uploads, source spreadsheets, saved import reports
@@ -1123,6 +1167,9 @@ without an AI service or API key. With permission, staff can match camera photos
 
 The settings file is `~/.recued-workshop/config.json` unless you chose another location with `WORKSHOP_CONFIG`.
 Keep it private. Replacing its `secret` signs out every phone and invalidates existing customer links.
+
+Keep the private `issued-*.sqlite` file beside the original settings. It contains customer details
+and issued copies. Use Workshop backups to move it. Recued's backup alone does not include it.
 
 Back up the private `shifts-*.json` files with these settings. They hold assignments, staff notes,
 custom values, alerts, read positions and activity. Event Photos also keeps its folder selection and

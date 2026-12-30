@@ -3,6 +3,7 @@
 import { button, h, sheet } from './ui.js';
 import { blockTypes, documentDesign, financialDraft, pricingBlock, resolveDocument, takesAnswer } from './document-model.js';
 import { documentPaper, printDocument } from './document-paper.js';
+import { documentHistory } from './document-history.js';
 import { calculatePrice } from './pricing.js';
 
 const stack = (...children) => h('div', { class: 'doc-stack' }, children);
@@ -50,6 +51,7 @@ function example(view, design, rate) {
 
 function editor(view, submit, back, entry, source) {
   const design = structuredClone(source.design), roles = new Set(source.roles);
+  const issuers = new Set(source.issuers);
   const root = stack(), output = stack(), alert = stack();
   const expanded = new Set(['basic']);
   let sampleId, addType = 'short';
@@ -150,15 +152,18 @@ function editor(view, submit, back, entry, source) {
       const missing = items && selected.filter(role => !rates.some(rate => rate.roles.includes(role)));
       if (missing?.length) { issue('First share pricing with ' + rolesFor(view, missing).join(', ') + '.'); return; }
       const approved = await sheet('Publish document design?', close => stack(title(valid.name),
-        help('Staff in these roles can prepare and print this design immediately.'),
+        help('These staff can prepare and print this design.'),
         rolesFor(view, selected).map(label => h('strong', {}, label)),
+        issuers.size > 0 && stack(title('Can also issue numbered copies'),
+          rolesFor(view, [...issuers]).map(label => h('strong', {}, label)),
+          help('These staff can permanently save documents and open their own issued copies. Review Numbering before the first issue.')),
         items && help(items.pricing ? 'Current prices from ' + rates[0].profile.name : 'Staff choose from their own pricing profiles.'),
         help('These roles will replace the previous selection. Check the business details and fixed text on the sample.'),
-        financialDraft(valid.kind) && help('Every copy is marked Draft.'),
+        financialDraft(valid.kind) && help('Unissued copies are marked Draft. Issuing does not move money.'),
         row(button('Cancel', () => close(false)), button('Publish design', () => close(true), main))));
       if (!approved) return;
     }
-    await submit({ action: publish ? 'publish' : 'draft', id: entry?.id, design: valid, roles: selected, confirmed: publish },
+    await submit({ action: publish ? 'publish' : 'draft', id: entry?.id, design: valid, roles: selected, issuers: [...issuers], confirmed: publish },
       valid.name + (publish ? ' published.' : ' draft saved.'));
   }
   function render() {
@@ -178,9 +183,21 @@ function editor(view, submit, back, entry, source) {
       design.blocks.map(section), design.blocks.length < 32 && row(
         select('Section type', choices, addType, type => { addType = type; }), button('Add section', add, { icon: 'plus' })));
     const grants = panel(title('Who can use this design?'),
-      help('Choose staff roles by app. These choices do not grant pricing or customer access.'),
-      view.apps.map(app => stack(h('strong', {}, app.name), row(app.roles.map(r =>
-        tick(r.name, roles.has(r.id), value => { if (value) roles.add(r.id); else roles.delete(r.id); alert.replaceChildren(); }))))),
+      help('Select a role to allow preparation. Turn on Issue separately to allow numbered copies and access to their own history. Pricing and customer access are separate.'),
+      view.apps.map(app => stack(h('strong', {}, app.name), app.roles.map(r => {
+        const grant = tick('Issue', issuers.has(r.id), value => {
+          if (value) issuers.add(r.id); else issuers.delete(r.id);
+        });
+        const box = grant.querySelector('input');
+        box.setAttribute('aria-label', 'Issue · ' + app.name + ' · ' + r.name);
+        box.disabled = !roles.has(r.id);
+        return h('div', { class: 'doc-roles' }, tick(r.name, roles.has(r.id), value => {
+          if (value) roles.add(r.id);
+          else { roles.delete(r.id); issuers.delete(r.id); box.checked = false; }
+          box.disabled = !value;
+          alert.replaceChildren();
+        }), grant);
+      }))),
       actions());
     const sample = h('aside', { class: 'doc-stack doc-sample', 'aria-label': 'Document sample' },
       split(title('Live sample'), button('Back to sections', () => sections.scrollIntoView(), quiet)), output);
@@ -193,11 +210,48 @@ function editor(view, submit, back, entry, source) {
   return root;
 }
 
-export function documentsPanel(view, submit) {
+async function numbering(view, send, submit) {
+  const current = await send({ action: 'numbers' });
+  if (!current.ok) return sheet('Numbering', close => stack(warning(current.say || 'Reopen Documents to check numbering.'),
+    button('Close', () => close())));
+  const rows = current.series.map(s => ({ ...s, start: s.next }));
+  const agreed = await sheet('Document numbering', close => {
+    const issue = stack();
+    function inputs(s) {
+      const name = view.starters.find(d => d.design.kind === s.kind).design.name;
+      const example = h('p', { class: 'help' });
+      const refresh = () => { example.textContent = s.prefix + '-' + String(s.start).padStart(6, '0'); };
+      refresh();
+      return h('div', { class: 'doc-series' }, h('div', {}, h('strong', {}, name), example),
+        field(name + ' prefix', h('input', { type: 'text', maxlength: 12, value: s.prefix, disabled: s.locked,
+          oninput: e => { s.prefix = e.target.value.toUpperCase(); refresh(); } })),
+        field(name + ' next', h('input', { type: 'number', min: s.next, max: 999999999, value: s.start, inputmode: 'numeric',
+          oninput: e => { s.start = e.target.valueAsNumber; refresh(); } })));
+    }
+    const review = async () => {
+      if (rows.some(s => !/^[A-Z][A-Z0-9-]{0,11}$/.test(s.prefix)) || new Set(rows.map(s => s.prefix)).size !== rows.length)
+        issue.replaceChildren(warning('Give each type a different prefix starting with a letter. Use letters, digits or hyphens.'));
+      else if (rows.some(s => !Number.isSafeInteger(s.start) || s.start < s.next || s.start > 999999999))
+        issue.replaceChildren(warning('Use whole numbers. You can only move the next number forward.'));
+      else if (await sheet('Confirm numbering?', done => stack(
+        help('Choose a series separate from other billing systems. Skipped numbers cannot be used later.'),
+        current.paused && help('Confirm that you checked the last numbers on the previous computer. Staff can issue again immediately.'),
+        row(button('Cancel', () => done(false)), button('Confirm numbering', () => done(true), main))))) close(true);
+    };
+    return stack(help('Each type has one series across all designs and apps. The prefix is fixed after the first issue.'),
+      current.paused && warning('This is a restored copy. Advance each next number past any copies issued since the backup. Stop issuing on the previous computer.'),
+      rows.map(inputs), issue, row(button('Cancel', () => close()), button('Save numbering', review, main)));
+  }, { wide: true });
+  if (agreed) await submit({ action: 'configure', confirmed: true, numberVersion: current.version,
+    series: rows.map(({ kind, prefix, start }) => ({ kind, prefix, start })) }, 'Document numbering saved.');
+}
+
+export function documentsPanel(view, submit, send) {
   const root = stack();
   const installed = new Set(view.apps.flatMap(app => app.roles.map(r => r.id)));
   function open(entry, version, copy = false) {
-    const source = { design: version.design, roles: copy ? [] : version.roles.filter(r => installed.has(r)) };
+    const source = { design: version.design, roles: copy ? [] : version.roles.filter(r => installed.has(r)),
+      issuers: copy ? [] : version.issuers?.filter(r => installed.has(r) && version.roles.includes(r)) };
     if (copy) source.design = { ...version.design, name: version.design.name.slice(0, 54) + ' copy' };
     root.replaceChildren(editor(view, submit, show, copy ? null : entry, source));
     root.closest('main')?.scrollTo(0, 0);
@@ -217,6 +271,7 @@ export function documentsPanel(view, submit) {
     return panel(split(title(source.design.name), row(draft && chip('Draft'), live && chip('Live · v' + active),
       !live && versions.length > 0 && chip('Withdrawn'))),
     live && help([live.design.name, live.design.paper, ...rolesFor(view, live.roles)].join(' · ')),
+    live?.issuers?.length && help('Can issue · ' + rolesFor(view, live.issuers).join(', ')),
     lost?.length > 0 && warning('Pricing unavailable for ' + rolesFor(view, lost).join(', ') + '. Check Pricing rules.'),
     row(button(draft ? 'Continue draft' : 'Edit design', () => open(entry, source)),
       button('Duplicate', () => open(entry, source, true), quiet),
@@ -225,19 +280,22 @@ export function documentsPanel(view, submit) {
     versions.length > 0 && h('details', { class: 'doc-fold' }, h('summary', {}, 'Version history'),
       stack(help('Reuse a layout as a draft and choose who can use it again.'), versions.map((v, i) =>
         split(stack(h('strong', {}, 'v' + (i + 1) + ' · ' + v.design.name), help(rolesFor(view, v.roles).join(', '))),
-          button('Use version ' + (i + 1), () => open(entry, { ...v, roles: [] })))).reverse())));
+          button('Use version ' + (i + 1), () => open(entry, { ...v, roles: [], issuers: [] })))).reverse())));
   }
   function show() {
-    root.replaceChildren(h('h2', {}, 'Document designer'),
-      help('Design once and share with selected staff. Your team can fill in the fields, preview and print a copy.'),
+    root.replaceChildren(split(h('h2', {}, 'Document designer'), row(
+      button('Numbering', () => numbering(view, send, submit)),
+      button('Issued documents', () => documentHistory(send, true), main))),
+      view.paused ? warning('Issuing is paused after restore. Review Numbering to resume.') :
+        help('Design once and share with selected staff. Choose separately who can issue and save a numbered copy.'),
       ...(view.templates.length ? [h('div', { class: 'wm-apps' }, view.templates.map(card))] : []),
       title('Start a design'), h('div', { class: 'doc-gallery' }, view.starters.map(({ design, description }) => {
         const icon = h('div', { class: 'doc-thumbnail', 'aria-hidden': 'true' },
           h('strong', {}, design.title), h('i'), h('i'), pricingBlock(design) && h('b'), h('i'));
         icon.style.setProperty('--ink', design.accent);
-        return panel(icon, split(title(design.title), financialDraft(design.kind) && chip('Draft only')),
+        return panel(icon, title(design.title),
           help(description), row(button('Use ' + design.name, () => open(null, { design, roles: [] }))));
-      })), help('Designs do not issue invoices, take payments or save customer answers. Signature lines are for signing on paper.'));
+      })), help('Only issuing saves a permanent copy. Workshop does not collect money or send documents. Signature lines are for signing on paper.'));
     root.closest('main')?.scrollTo(0, 0);
   }
   show();

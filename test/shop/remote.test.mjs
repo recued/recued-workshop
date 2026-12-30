@@ -62,15 +62,16 @@ it('pairs a named employee’s phones, uses the same staff app after restart and
     const pricing = makePricing({ settings: at.settings, kits: [KIT], list: () => [{ id: KIT.id, port: 1 }],
       save: value => Object.assign(at.settings.current, value) });
     at.setup.price = (job, body) => pricing.staff(KIT.id, job, body);
-    const documents = makeDocuments({ settings: at.settings, pricing, company: { profile: () => null },
+    const documents = makeDocuments({ settings: at.settings, folder: at.folder, pricing, company: { profile: () => null },
       save: value => Object.assign(at.settings.current, value) });
-    at.setup.documentFor = (job, body) => documents.staff(KIT.id, job, body);
+    at.setup.documentFor = (job, body, member) => documents.staff(KIT.id, job, body, member);
     const published = pricing.manage({ action: 'publish', version: pricing.manage({ action: 'read' }).version, confirmed: true,
       roles: [KIT.id + '/mechanic'], profile: { name: 'Field service', currency: 'EUR', mode: 'added',
         categories: [{ id: 'work', name: 'Work' }], taxes: [{ id: 'sales', name: 'Tax', rate: '10' }], rules: [] } });
     const library = documents.manage({ action: 'read' });
     const design = library.starters.find(d => d.design.kind === 'invoice').design;
-    const live = documents.manage({ action: 'publish', version: library.version, design, confirmed: true, roles: [KIT.id + '/mechanic'] });
+    const live = documents.manage({ action: 'publish', version: library.version, design, confirmed: true,
+      roles: [KIT.id + '/mechanic'], issuers: [KIT.id + '/mechanic'] });
     const launch = () => startApp(at.settings.current, { folder: at.folder, door: recued.door, setup: at.setup, standIns: at.standIns });
     Object.assign(at.settings.current, { board_key: BOARD, staff_listen: { host: '127.0.0.1', port: 0 }, customer_listen: { host: '127.0.0.1', port: 0 } });
     app = await launch();
@@ -161,6 +162,31 @@ it('pairs a named employee’s phones, uses the same staff app after restart and
     assert.equal(await doc.getByRole('article').count(), 0);
     await preview.click();
     await doc.getByRole('article').getByText('TEST-01').waitFor();
+    await doc.getByRole('button', { name: 'Review and issue' }).click();
+    const confirmIssue = phone.getByRole('dialog', { name: 'Issue this document?' });
+    await confirmIssue.getByRole('button', { name: 'Issue document' }).click();
+    await doc.getByRole('article').getByText('INV-000001').waitFor();
+    assert.doesNotMatch(await doc.getByRole('article').innerText(), /draft/i);
+    await phone.emulateMedia({ media: 'print' });
+    await print.click();
+    await phone.waitForFunction(() => window.paper?.includes('INV-000001'));
+    assert.doesNotMatch(await phone.evaluate(() => window.paper), /Draft|My issued documents/i);
+    await phone.emulateMedia({ media: 'screen' });
+    await doc.getByRole('button', { name: 'Done' }).click();
+    await sheet.getByRole('button', { name: 'Prepare document' }).click();
+    await doc.getByRole('button', { name: 'My issued documents' }).click();
+    await phone.getByRole('button', { name: 'Open INV-000001' }).click();
+    const reopened = phone.getByRole('dialog', { name: 'Issued document', exact: true });
+    await reopened.getByRole('article').getByText('TEST-01').waitFor();
+    documents.manage({ action: 'void', entry: 1, number: 'INV-000001', reason: 'Owner only', confirmed: true });
+    await reopened.getByRole('button', { name: 'Print or save PDF' }).click();
+    await reopened.getByRole('article').getByText('VOID', { exact: true }).waitFor();
+    assert.doesNotMatch(await reopened.innerText(), /Owner only/);
+    await reopened.getByRole('button', { name: 'Back to list' }).click();
+    await phone.getByRole('button', { name: 'Close list' }).click();
+    await doc.getByLabel('Bill to').fill('New draft');
+    await preview.click();
+    await doc.getByRole('article').getByText('New draft').waitFor();
     documents.manage({ action: 'withdraw', version: live.version, id: live.templates[0].id, confirmed: true });
     await print.click();
     await doc.getByRole('alert').waitFor();

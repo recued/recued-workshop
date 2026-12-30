@@ -12,9 +12,9 @@ const starter = (kind, title, description, accent, blocks, style = 'classic') =>
 export const documentStarters = [
   starter('proposal', 'Quotation', 'Present an itemised price, terms and a date to respond by.', '#22566c',
     [customer('Prepared for'), field('valid', 'date', 'Valid until'), items, terms, signature]),
-  starter('invoice', 'Invoice', 'Preview a draft with a billing address, payment date and totals.', '#265c53',
+  starter('invoice', 'Invoice', 'Set out the billing address, payment date and totals.', '#265c53',
     [customer('Bill to'), field('due', 'date', 'Due date'), items, field('payment', 'long', 'Payment instructions')], 'band'),
-  starter('receipt', 'Receipt', 'Design a draft with items, tax and a payment reference.', '#875433',
+  starter('receipt', 'Receipt', 'Confirm a payment already received for the full amount.', '#875433',
     [customer('Customer'), items, field('payment', 'short', 'Payment reference')], 'simple'),
   starter('order', 'Work order', 'Record a request, who will carry it out and the agreed scope.', '#374d78',
     [customer('Customer'), field('assigned', 'short', 'Assigned to'), field('work', 'long', 'Work requested', true),

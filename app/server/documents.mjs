@@ -1,10 +1,11 @@
 /** One owner library in the original app. A staff request names a layout,
  * never its definition. Pricing and document grants are independent. */
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { documentStarters } from '../../shared/document-starters.mjs';
 import { documentDesign, pricingBlock, resolveDocument, takesAnswer } from '../page/document-model.js';
 import { OwnerError } from './owner.mjs';
-import { hashOf } from './secrets.mjs';
+import { hashOf, same } from './secrets.mjs';
+import { makeRegister } from './document-register.mjs';
 
 const check = (ok, message = 'Check the saved document designs.') => {
   if (!ok) throw new OwnerError('said', message);
@@ -19,7 +20,10 @@ function revision(input, publishing) {
     check(design.blocks.length, 'Add a section before publishing.');
     check(input.roles.length, 'Choose at least one staff role.');
   }
-  return { design, roles: [...new Set(input.roles)] };
+  const issuers = input.issuers ?? [];
+  check(Array.isArray(issuers) && issuers.length <= 100 && issuers.every(r => input.roles.includes(r)),
+    'Give staff the design before allowing them to issue a numbered copy.');
+  return { design, roles: [...new Set(input.roles)], ...(issuers.length && { issuers: [...new Set(issuers)] }) };
 }
 
 // Rebuild from allowed properties on save and when opening a backup.
@@ -36,7 +40,8 @@ export function documentBook(data = []) {
   });
 }
 
-export function makeDocuments({ settings, save, company, pricing, now = Date.now }) {
+export function makeDocuments({ settings, save, company, pricing, folder, now = Date.now }) {
+  const register = makeRegister({ settings, folder, save, now });
   const library = () => settings.current?.documents ?? [];
   const view = () => {
     const { apps, profiles, today, version: prices } = pricing.manage({ action: 'read' });
@@ -46,13 +51,20 @@ export function makeDocuments({ settings, save, company, pricing, now = Date.now
       logo: info.logo, accent: info.accent };
     const templates = library();
     return { templates, business, rates, apps, today, starters: documentStarters,
-      version: hashOf(JSON.stringify([prices, business, templates])) };
+      paused: settings.current.documentRegister?.paused === true,
+      version: hashOf(JSON.stringify([prices, business, templates, settings.current.documentRegister])) };
   };
   const manage = body => {
+    if (['history', 'copy', 'void'].includes(body.action)) return register.history(body);
+    if (body.action === 'numbers') return register.numbers();
     const snapshot = view();
     const { action, id } = body;
     if (action === 'read') return snapshot;
     check(body.version === snapshot.version, changed);
+    if (action === 'configure') {
+      register.configure(body);
+      return view();
+    }
     const entries = [...library()], index = entries.findIndex(e => e.id === id);
     check(id === undefined || index >= 0, changed);
     const entry = index < 0 ? { id: randomUUID(), versions: [], draft: null, active: 0 } : { ...entries[index] };
@@ -82,17 +94,35 @@ export function makeDocuments({ settings, save, company, pricing, now = Date.now
     if (index < 0) entries.push(entry);
     else if (!entry.draft && !entry.versions.length) entries.splice(index, 1);
     else entries[index] = entry;
-    save({ documents: documentBook(entries) });
+    const documents = documentBook(entries);
+    if (action === 'publish' && entry.versions.at(-1).issuers) register.ensure();
+    save({ documents });
     return view();
   };
   const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: company.profile()?.zone,
     year: 'numeric', month: '2-digit', day: '2-digit' }).format(now());
-  function staff(app, job, body) {
-    const templates = [];
+  // A review authorises exactly one resolved copy, never a number or totals
+  // chosen by a browser. Identity comes from the live staff pairing.
+  function review(actor, id, number, paper, price, nonce, until) {
+    return createHmac('sha256', settings.current.secret).update(JSON.stringify([
+      'workshop-document', actor, id, number, settings.current.documentRegister, paper,
+      price?.id, price?.number, nonce, until,
+    ])).digest('hex');
+  }
+  function staff(app, job, body, member) {
+    try { return request(app, job, body, member); }
+    catch (error) {
+      if (error instanceof OwnerError) return { ok: false, why: 'said', say: error.message };
+      throw error;
+    }
+  }
+  function request(app, job, body, member) {
+    const templates = [], allowed = [], role = app + '/' + job;
+    const actor = member?.contract_id && hashOf(JSON.stringify([app, job, member.contract_id]));
     let rates;
     for (const { id, active, versions } of library()) {
       const version = versions[active - 1];
-      if (!version?.roles.includes(app + '/' + job)) continue;
+      if (!version?.roles.includes(role)) continue;
       const { design } = version, items = pricingBlock(design);
       let profiles;
       if (items) {
@@ -101,10 +131,12 @@ export function makeDocuments({ settings, save, company, pricing, now = Date.now
         if (!profiles.length) continue;
       }
       if (!body) return true;
+      const mayIssue = !!actor && !!version.issuers?.includes(role);
+      if (mayIssue) allowed.push({ id, prices: profiles?.map(p => p.id) });
       if (body.action === 'list') {
         templates.push({ id, number: active, name: design.name, kind: design.kind,
-          fields: design.blocks.filter(b => takesAnswer(b.type)), ...(items && { profiles }) });
-      } else if (body.action === 'preview' && id === body.id && body.number === active) {
+          mayIssue, fields: design.blocks.filter(b => takesAnswer(b.type)), ...(items && { profiles }) });
+      } else if (['preview', 'issue'].includes(body.action) && id === body.id && body.number === active) {
         let calculation;
         if (items) {
           const rate = profiles.find(p => p.id === body.pricing?.id && p.number === body.pricing?.number);
@@ -112,12 +144,37 @@ export function makeDocuments({ settings, save, company, pricing, now = Date.now
           calculation = pricing.staff(app, job, { action: 'calculate', id: rate.id, number: rate.number, items: body.items });
           if (!calculation.ok) return calculation;
         }
-        try {
-          return { ok: true, number: active, paper: resolveDocument(design, body, calculation) };
-        } catch (e) { return { ok: false, why: 'said', say: e.message }; }
+        let paper;
+        try { paper = resolveDocument(design, body, calculation); }
+        catch (e) { return { ok: false, why: 'said', say: e.message }; }
+        const price = calculation?.summary, receipt = design.kind === 'receipt';
+        if (version.issuers?.length) paper.draft = true;
+        const blocked = !mayIssue ? 'Only staff chosen by the owner can issue this design.' :
+          !settings.current.documentRegister || settings.current.documentRegister.paused ?
+            'The owner must review numbering in Workshop Manager first.' :
+            receipt && !(Number(calculation.result.total) > 0) ? 'Enter a positive amount for a receipt.' : '';
+        if (body.action === 'preview') {
+          const result = { ok: true, number: active, paper };
+          if (!mayIssue) return result;
+          if (blocked) return { ...result, blocked };
+          const nonce = randomUUID(), until = now() + 15 * 60000;
+          return { ...result, review: { nonce, until, approval: review(actor, id, active, paper, price, nonce, until) } };
+        }
+        check(!blocked, blocked);
+        check(body.confirmed === true && (!receipt || body.paid === true),
+          receipt ? 'Confirm the full payment has already been received.' : 'Review the document before issuing.');
+        const { nonce, until, approval } = body.review ?? {};
+        check(typeof nonce === 'string' && nonce.length === 36 && Number.isSafeInteger(until) && now() < until &&
+          typeof approval === 'string' && same(approval, review(actor, id, active, paper, price, nonce, until)),
+        'Check My issued documents first. If it is missing, preview the document again.');
+        const details = { app, job, name: member.name || job, design: design.name, version: active,
+          ...(price && { pricing: price.name, priceVersion: price.number }), ...(receipt && { paid: true }) };
+        return { ok: true, ...register.issue({ approval, actor, kind: design.kind, design: id, price: price?.id, details, paper }) };
       }
     }
     if (!body) return false;
+    if (actor && ['history', 'copy'].includes(body.action))
+      return { ok: true, ...register.history(body, { actor, allowed }) };
     return body.action === 'list' && templates.length ? { ok: true, templates, today: today() } : unavailable();
   }
   return { manage, staff };

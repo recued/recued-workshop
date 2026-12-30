@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { registerFile } from '../app/server/document-register.mjs';
 import { documentStarters } from '../shared/document-starters.mjs';
 import { documentDesign, resolveDocument } from '../app/page/document-model.js';
 import { documentBook, makeDocuments } from '../app/server/documents.mjs';
@@ -38,19 +42,23 @@ it('rejects unsafe assets, arbitrary block types, repeated fields and ambiguous 
   assert.throws(() => resolveDocument(documentDesign(bill), data));
 });
 
-function setup() {
+function setup(t) {
+  const folder = t && mkdtempSync(join(tmpdir(), 'documents-'));
+  if (t) t.after(() => rmSync(folder, { recursive: true, force: true }));
   const settings = { current: { secret: 'local' } };
   const save = value => Object.assign(settings.current, value);
   const kits = ['sales', 'service'].map(id => ({ id, jobs: [{ id: 'desk', as: 'phone' }, { id: 'wall', as: 'wall' }] }));
-  const now = () => Date.parse('2026-12-31T07:30:00Z');
+  let time = Date.parse('2026-12-31T07:30:00Z');
+  const now = () => time;
   const pricing = makePricing({ settings, save, kits, list: () => kits.map(k => ({ id: k.id, port: 1 })), now });
   const company = { profile: () => ({ name: 'Private details', zone: 'America/Los_Angeles' }) };
-  const { manage, staff } = makeDocuments({ settings, save, pricing, company, now });
+  const reopen = () => makeDocuments({ settings, save, pricing, company, now, folder });
+  const { manage, staff } = reopen();
   const read = () => manage({ action: 'read' });
   const change = body => manage({ confirmed: true, version: read().version, ...body });
   const price = body => pricing.manage({ confirmed: true, version: pricing.manage({ action: 'read' }).version, ...body });
   const use = body => staff('sales', 'desk', body);
-  return { settings, price, staff, read, change, use };
+  return { settings, price, staff, read, change, use, folder, reopen, advance: ms => { time += ms; } };
 }
 
 it('keeps drafts private, checks the exact app and role, and rejects stale previews and publications', () => {
@@ -116,4 +124,114 @@ it('binds only permitted current prices, recomputes amounts and blocks output af
   price({ action: 'withdraw', id: rate.id });
   assert.equal(use(input).ok, false);
   assert.equal(use(), false);
+});
+
+const alex = { contract_id: 'first', name: 'Alex' }, pat = { contract_id: 'second', name: 'Pat' };
+const team = ['sales/desk', 'service/desk'];
+const grant = { action: 'publish', design: basic, roles: team, issuers: team };
+function requested(send, form) {
+  const preview = send({ ...form, action: 'preview' });
+  assert.ok(preview.review, JSON.stringify(preview));
+  assert.equal(preview.paper.draft, true);
+  return { ...form, action: 'issue', review: preview.review, confirmed: true };
+}
+
+it('issues the reviewed values only once across apps and restarts, preserving access boundaries and void history', t => {
+  const { staff, change, reopen, advance } = setup(t);
+  const a = body => staff('sales', 'desk', body, alex);
+  const b = body => staff('service', 'desk', body, pat);
+  assert.throws(() => change({ ...grant, roles: [team[0]] }));
+  const id = change(grant).templates[0].id;
+  const form = { ...data, id, number: 1 };
+  const issue = requested(a, form);
+  assert.equal(a({ ...issue, confirmed: false }).ok, false);
+  assert.equal(a({ ...issue, reference: 'unreviewed' }).ok, false);
+  assert.equal(b(issue).ok, false);
+  const second = requested(b, form);
+  const copy = a(issue);
+  assert.equal(copy.paper.documentNumber, 'WO-000001');
+  assert.equal(copy.paper.draft, false);
+  assert.equal(b(second).paper.documentNumber, 'WO-000002');
+  assert.deepEqual(reopen().staff('sales', 'desk', issue, alex), copy);
+  const key = { action: 'copy', entry: copy.entry.id };
+  assert.equal(b(key).ok, false);
+  assert.equal(staff('sales', 'desk', key, pat).ok, false);
+  assert.equal(staff('service', 'desk', key, alex).ok, false);
+  assert.deepEqual(a({ action: 'history' }).rows, [copy.entry]);
+  assert.equal(change({ action: 'history', search: 'jAMie' }).rows.length, 2);
+  const voiding = { ...key, action: 'void', reason: 'Correction', number: copy.entry.number };
+  assert.equal(a({ ...voiding, confirmed: true }).ok, false);
+  assert.throws(() => change({ ...voiding, reason: ' ' }));
+  assert.throws(() => change({ ...voiding, number: 'WO-999999' }));
+  assert.equal(change(voiding).paper.voided, true);
+  assert.equal(change({ ...voiding, reason: 'Other' }).entry.reason, 'Correction');
+  assert.equal(a(issue).paper.voided, true);
+  assert.equal(a(issue).entry.reason, undefined);
+  assert.equal(a(key).entry.reason, undefined);
+  assert.equal(a({ action: 'history', status: 'issued' }).rows.length, 0);
+  advance(16 * 60000);
+  assert.equal(a(issue).ok, false);
+  assert.equal(a(requested(a, form)).paper.documentNumber, 'WO-000003');
+  change({ ...grant, id, design: { ...basic, title: 'New title' }, issuers: [] });
+  assert.equal(a(key).ok, false);
+  assert.equal(a({ action: 'preview', ...form, number: 2 }).review, undefined);
+  assert.deepEqual(change(key).paper, { ...copy.paper, voided: true });
+});
+
+it('shares one numbering series per kind, refuses stale or backward changes, pages history and fails closed on a missing register', t => {
+  const { staff, change, settings, folder } = setup(t);
+  const send = body => staff('sales', 'desk', body, alex);
+  const numbers = () => change({ action: 'numbers' });
+  const configure = (view, prefix, start) => change({ action: 'configure', numberVersion: view.version,
+    series: view.series.map(row => ({ kind: row.kind, prefix: row.kind === 'order' ? prefix : row.prefix, start: row.kind === 'order' ? start : row.next })) });
+  assert.throws(() => configure(numbers(), 'INV', 1));
+  configure(numbers(), 'FIELD', 700);
+  const id = change(grant).templates[0].id;
+  const form = { ...data, id, number: 1 }, prior = numbers();
+  assert.equal(send(requested(send, form)).paper.documentNumber, 'FIELD-000700');
+  assert.throws(() => configure(prior, 'FIELD', 701));
+  assert.throws(() => configure(numbers(), 'FIELD', 700));
+  assert.throws(() => configure(numbers(), 'WORK', 800));
+  const next = change({ ...grant, design: { ...basic, name: 'Second' } }).templates[1].id;
+  for (let i = 0; i < 20; i++) assert.ok(send(requested(send, { ...form, id: next })).ok);
+  const first = send({ action: 'history' });
+  assert.equal(first.more, true);
+  assert.equal(first.rows[0].number, 'FIELD-000720');
+  const last = send({ action: 'history', before: first.rows.at(-1).id });
+  assert.deepEqual(last.rows.map(r => r.number), ['FIELD-000700']);
+  settings.current.documentRegister.paused = true;
+  assert.ok(send({ ...form, action: 'preview' }).blocked);
+  configure(numbers(), 'FIELD', 900);
+  const request = requested(send, form);
+  rmSync(join(folder, registerFile(settings.current)));
+  assert.equal(send(request).ok, false);
+  assert.throws(numbers, /missing|storage/);
+});
+
+it('requires a received payment for a receipt, preserves the original prices, and checks current access for staff reprints', t => {
+  const { staff, change, price } = setup(t);
+  const send = body => staff('sales', 'desk', body, alex);
+  const profile = { name: 'Standard', currency: 'EUR', mode: 'included', categories: [{ id: 'a', name: 'General' }],
+    taxes: [{ id: 'vat', name: 'VAT', rate: '20' }], rules: [] };
+  const rate = price({ action: 'publish', profile, roles: team }).profiles[0];
+  const design = starter('receipt');
+  design.brand = { name: 'Studio', logo: 'data:image/png;base64,iVBORw0KGgoAAA' };
+  const id = change({ ...grant, design }).templates[0].id;
+  const form = { ...data, number: 1, id, pricing: { id: rate.id, number: 1 }, items: [{ price: '120', category: 'a' }] };
+  const receipt = requested(send, form);
+  assert.equal(send(receipt).ok, false);
+  assert.equal(send({ ...receipt, paid: true, items: [{ price: '1', category: 'a' }] }).ok, false);
+  const issued = send({ ...receipt, paid: true, amount: '1', paper: {} });
+  assert.equal(issued.entry.amount, 'EUR 120.00');
+  assert.equal(issued.entry.paid, true);
+  assert.equal(issued.paper.paid, true);
+  assert.equal(issued.paper.brand.logo, design.brand.logo);
+  assert.equal(issued.paper.sections.find(s => s.type === 'items').result.tax, '20.00');
+  const request = { action: 'copy', entry: issued.entry.id };
+  price({ action: 'publish', profile: { ...profile, mode: 'added' }, id: rate.id, roles: team });
+  assert.equal(send({ ...receipt, paid: true }).ok, false);
+  assert.deepEqual(send(request), issued);
+  price({ action: 'withdraw', id: rate.id });
+  assert.equal(send(request).ok, false);
+  assert.deepEqual(change(request).paper, issued.paper);
 });

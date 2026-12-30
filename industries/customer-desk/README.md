@@ -26,7 +26,9 @@ In [Workshop Manager → Documents](../../app/SETUP.md#document-designer), publi
 a **Customer details** section to the roles that need it. For a priced form, share the
 pricing profile with those roles too. Open an active contact and choose **Prepare document**.
 Only the name is copied into the form. Review it, fill in the remaining fields and choose
-**Preview document**. Print or save a PDF before closing. This leaves the contact and timeline unchanged.
+**Preview document**. Print or save a PDF before closing, or choose **Review and issue** if
+the owner allows it. Find numbered copies in **Documents → My issued documents**.
+Only issuing saves a permanent Workshop copy. This leaves the contact and timeline unchanged.
 
 ## Find someone in a large list
 

@@ -34,15 +34,16 @@ function section(block) {
 
 export function documentPaper(doc, sample = false) {
   const { brand, title, accent, style, font, paper, reference, date, sections, draft, footer } = doc;
-  const mark = [sample && 'Sample', draft && 'Draft'].filter(Boolean).join(' · ');
+  const mark = [sample && 'Sample', draft && 'Draft', doc.voided ? 'VOID' : doc.paid && 'Paid in full'].filter(Boolean).join(' · ');
   const el = h('article', { class: 'doc-paper paper-' + style + ' paper-' + font + ' paper-' + paper,
     'aria-label': title + (mark ? ' · ' + mark : '') },
   h('div', { class: 'paper-heading' },
     h('div', { class: 'paper-identity' }, brand.logo && h('img', { alt: 'Business logo', src: brand.logo }),
       brand.name && h('strong', {}, brand.name),
       [brand.address, brand.email, brand.phone].filter(Boolean).map(value => h('div', {}, value))),
-    h('div', { class: 'paper-title' }, mark && h('span', { class: 'paper-mark' }, mark),
-      h('div', {}, title), reference && h('div', { class: 'paper-reference' }, reference), h('time', {}, date))),
+    h('div', { class: 'paper-title' }, mark && h('span', { class: doc.voided ? 'paper-mark paper-void' : 'paper-mark' }, mark),
+      h('div', {}, title), doc.documentNumber && h('strong', { class: 'paper-number' }, doc.documentNumber),
+      reference && h('div', { class: 'paper-reference' }, reference), h('time', {}, date))),
   sections.map(section),
   footer && h('div', { class: 'paper-end' }, footer));
   el.style.setProperty('--ink', accent);

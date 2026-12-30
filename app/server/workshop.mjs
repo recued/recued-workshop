@@ -104,10 +104,10 @@ export function makeWorkshop({ kits, file, settings, ports, first, create, log }
   const sharing = makeSharing({ kits, settings, siteOf, list, company });
   const care = makeCare({ kits, settings, siteOf, list });
   const pricing = makePricing({ kits, settings, list, save: saver(settings, file) });
-  const documents = makeDocuments({ settings, save: saver(settings, file), company, pricing });
+  const documents = makeDocuments({ settings, save: saver(settings, file), company, pricing, folder: dirname(file) });
   const access = id => ({
     documents: body => serial(() => documents.manage(body)),
-    documentFor: (job, body) => documents.staff(id ?? original(), job, body),
+    documentFor: (job, body, member) => documents.staff(id ?? original(), job, body, member),
     id, recued: id && settings.current.recued,
     list: () => list(id ?? original()),
     pricing: body => serial(() => pricing.manage(body)),

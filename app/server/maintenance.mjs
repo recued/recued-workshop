@@ -10,6 +10,7 @@ import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import { DEFAULTS, writePrivately } from './config.mjs';
 import { documentBook } from './documents.mjs';
+import { registerFile, verifyRegister } from './document-register.mjs';
 import { pricingBook } from './pricing.mjs';
 import { companyOf } from './company.mjs';
 import { workshop, makeUpdates } from './updates.mjs';
@@ -94,9 +95,10 @@ async function background(folder, config, kit, at, automation, warnings) {
 const permitted = (name, allowed) => allowed.includes(name) ||
   /^pictures\/(?:[a-zA-Z0-9_-]+\/){1,7}[a-z0-9-]+(?:\.small)?\.(jpg|mov|webm|mp4|pdf)$/.test(name) ||
   /^photo-matches\/(?:cleanup|[\w-]+\/[\w-]+\/[\w-]+)\.json$/.test(name);
-const names = (config, kit) => [...journals(config, kit), 'logo.svg', 'logo.jpg', 'logo.png', 'waiting.json', 'left.json', 'pictures.txt'];
+const names = (config, kit) => [...journals(config, kit), 'logo.svg', 'logo.jpg', 'logo.png', 'waiting.json', 'left.json', 'pictures.txt',
+  ...(config.documentRegister ? [registerFile(config)] : [])];
 const pick = (config) => Object.fromEntries(['secret', 'industry', 'recued', 'board_key', 'page_key', 'contracts', 'people', 'team',
-  'startPlan', 'photo_setup', 'setupChecklist', 'extras', 'halfway', 'company', 'pricing', 'documents'].filter((key) => Object.hasOwn(config, key)).map((key) => [key, config[key]]));
+  'startPlan', 'photo_setup', 'setupChecklist', 'extras', 'halfway', 'company', 'pricing', 'documents', 'documentRegister'].filter((key) => Object.hasOwn(config, key)).map((key) => [key, config[key]]));
 const cipher = (key, iv, name, tag) => {
   const stream = (tag ? createDecipheriv : createCipheriv)('aes-256-gcm', key, iv, { authTagLength: 16 });
   stream.setAAD(Buffer.from('workshop-1/' + name));
@@ -122,13 +124,15 @@ async function inventory(folder, config, kit) {
       files.push({ name, path, size: found.size, modified: found.mtimeMs, changed: found.ctimeMs });
     }
   };
-  for (const name of allowed) await visit(join(folder, name), name, true);
+  const required = registerFile(config);
+  for (const name of allowed) await visit(join(folder, name), name, name !== required);
   await visit(join(folder, 'photo-matches'), 'photo-matches', true);
   if (config.pictures) await visit(config.pictures, 'pictures');
   return files;
 }
 
 async function create(folder, root, config, kit, password, at) {
+  verifyRegister(folder, config);
   const name = at + '-' + randomBytes(8).toString('hex') + '.workshop';
   const list = await inventory(folder, config, kit);
   const source = snapshot(config, list);
@@ -199,6 +203,10 @@ async function inspect(root, name, password, kits, target, expected) {
       await pipeline(createReadStream(from), decode, target ? createWriteStream(join(target, name), { flags: 'wx', mode: 0o600, flush: true })
         : new Writable({ write(_chunk, _encoding, next) { next(); } }));
     }
+    if (config.documentRegister !== undefined) {
+      ensure(seen.has(registerFile(config)));
+      if (target) verifyRegister(target, config);
+    } else ensure(!config.documents?.some(entry => entry.versions.some(v => v.issuers?.length)));
     ensure(before === await stamp(dir, files.length));
     return { config: pick(config), files, source, stamp: before, summary: { fingerprint, at, workshop, app: kit.name, recued: new URL(config.recued).origin, size,
       count: files.length, people: config.people?.length || 0, media: files.filter((r) => r.name.startsWith('pictures/')).length } };
@@ -212,6 +220,8 @@ async function restore({ file, folder, settings, root, kits, ports, begin, now =
   const target = await mkdtemp(join(folder, 'restored-')), created = [];
   try {
     const { config, files } = await inspect(root, body.file, body.password, kits, target, preview.fingerprint);
+    // Numbers might have been issued on the original computer after this copy.
+    if (config.documentRegister) config.documentRegister.paused = true;
     const pictures = join(target, 'pictures');
     await mkdir(pictures, privateDir);
     const active = { ...DEFAULTS, ...config, pictures, staff_url: 'http://127.0.0.1:' + ports.staff,

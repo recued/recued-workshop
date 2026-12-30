@@ -271,11 +271,12 @@ export function workshopManager({ ask, asked, reason, refuse, close, setup }) {
       got => display(got, undefined, '', check));
   };
   const documents = view => {
-    const submit = (choice, notice) => run('Saving design…', () => ask('/documents', { ...choice, version: view.version }), got => {
+    const send = choice => ask('/documents', { ...choice, version: view.version });
+    const submit = (choice, notice) => run('Saving changes…', () => send(choice), got => {
       documents(got);
       message.textContent = notice;
     });
-    show('documents', undefined, documentsPanel(view, submit));
+    show('documents', undefined, documentsPanel(view, submit, send));
   };
   const pricing = view => {
     const submit = (choice, notice) => run('Saving pricing…', () => ask('/pricing', { ...choice, version: view.version }), got => {
