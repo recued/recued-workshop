@@ -170,6 +170,12 @@ to the directory containing the unmodified Node.js archives. The optional photo 
   for one immutable copy in its own app. Store only the key hash. Project only printable data,
   return only the outcome after a decision and close outstanding links and requests on restore.
   Keep document responses separate from app-specific authorisations and accounting.
+- [Document follow-ups](../app/server/document-followups.mjs) bind a review to the original
+  number, customer decision and last attempt. Recheck the link inside the issuance transaction.
+  A pending request reserves the original until cancellation, decline or issue. Preserve
+  the link even after a void. Copy revision answers by field ID and type, then recalculate.
+  For invoices, read the approved customer and full calculation from the sealed copy.
+  Apply current staff permissions to linked numbers, including on retries.
 - Keep Manager’s `/api/setup/care` on the installation computer. Read background counts from
   each app’s private journals. Only explicit checks contact Recued to inspect grants, schedules
   or backup health. Derive permissions from the kit and use the target setup’s existing grant

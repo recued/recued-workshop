@@ -7,6 +7,7 @@ import { OwnerError } from './owner.mjs';
 import { hashOf, same } from './secrets.mjs';
 import { makeRegister } from './document-register.mjs';
 import { staffReviews, linkActions } from './document-approvals.mjs';
+import { checkReplacement, optionsFor } from './document-followups.mjs';
 
 const check = (ok, message = 'Check the saved document designs.') => {
   if (!ok) throw new OwnerError('said', message);
@@ -50,9 +51,16 @@ export function makeDocuments({ settings, save, company, pricing, folder, site =
     current: (row, info) => {
       const { app, job, version, priceVersion } = info;
       const entry = library().find(e => e.id === row.design), published = entry?.versions[version - 1];
-      if (settings.current.documentRegister?.paused || entry?.active !== version || !published?.ownerReview ||
+      if (settings.current.documentRegister?.paused || entry?.active !== version || !published ||
+          !(published.ownerReview || info.source?.replace) ||
           !published.issuers?.includes(app + '/' + job) ||
           !site(app)?.people?.some(p => p.job === job && actorOf(app, job, p) === row.actor)) return false;
+      if (info.source) {
+        const grants = catalog(app, job, row.actor).allowed;
+        if (!grants.some(g => g.id === info.source.design && (!row.price || g.prices?.includes(row.price)))) return false;
+        // The invoice uses the approved calculation, even after a rate update.
+        if (info.source.step === 'invoice') return grants.some(g => g.id === row.design && g.prices?.includes(row.price));
+      }
       if (!row.price) return !pricingBlock(published.design);
       return pricing.staff(app, job, { action: 'list' }).profiles?.some(p => p.id === row.price && p.number === priceVersion) ?? false;
     } });
@@ -68,6 +76,12 @@ export function makeDocuments({ settings, save, company, pricing, folder, site =
       version: hashOf(JSON.stringify([prices, business, templates, settings.current.documentRegister])) };
   };
   const manage = body => {
+    if (['follow', 'preview', 'issue'].includes(body.action)) {
+      // Local Manager can prepare a follow-up in the original app and role.
+      // Its distinct identity keeps the new copy out of employee accounts.
+      const original = register.follow(body.source, undefined, body.action === 'issue' ? body.review?.approval : undefined);
+      return request(original.entry.app, original.entry.job, body, { name: 'Owner' }, original);
+    }
     if (['history', 'copy', 'void', ...linkActions].includes(body.action)) return register.history(body);
     if (['reviewList', 'reviewOpen', 'reviewDecide'].includes(body.action)) return register.reviews(body);
     if (body.action === 'numbers') return register.numbers();
@@ -117,10 +131,10 @@ export function makeDocuments({ settings, save, company, pricing, folder, site =
     year: 'numeric', month: '2-digit', day: '2-digit' }).format(now());
   // A review authorises exactly one resolved copy, never a number or totals
   // chosen by a browser. Identity comes from the live staff pairing.
-  function review(actor, id, number, paper, price, nonce, until) {
+  function review(actor, id, number, paper, price, nonce, until, source) {
     return createHmac('sha256', settings.current.secret).update(JSON.stringify([
       'workshop-document', actor, id, number, settings.current.documentRegister, paper,
-      price?.id, price?.number, nonce, until,
+      price?.id, price?.number, nonce, until, ...(source ? [source] : []),
     ])).digest('hex');
   }
   function staff(app, job, body, member) {
@@ -130,9 +144,8 @@ export function makeDocuments({ settings, save, company, pricing, folder, site =
       throw error;
     }
   }
-  function request(app, job, body, member) {
+  function catalog(app, job, actor) {
     const templates = [], allowed = [], role = app + '/' + job;
-    const actor = actorOf(app, job, member);
     let rates;
     for (const { id, active, versions } of library()) {
       const version = versions[active - 1];
@@ -144,58 +157,82 @@ export function makeDocuments({ settings, save, company, pricing, folder, site =
         profiles = rates.filter(p => !items.pricing || p.id === items.pricing);
         if (!profiles.length) continue;
       }
-      if (!body) return true;
       const mayIssue = !!actor && !!version.issuers?.includes(role);
       if (mayIssue) allowed.push({ id, prices: profiles?.map(p => p.id) });
-      if (body.action === 'list') {
-        templates.push({ id, number: active, name: design.name, kind: design.kind,
-          mayIssue, ownerReview: !!version.ownerReview, fields: design.blocks.filter(b => takesAnswer(b.type)), ...(items && { profiles }) });
-      } else if (['preview', 'issue', 'submit'].includes(body.action) && id === body.id && body.number === active) {
-        let calculation;
-        if (items) {
-          const rate = profiles.find(p => p.id === body.pricing?.id && p.number === body.pricing?.number);
-          if (!rate) return unavailable();
-          calculation = pricing.staff(app, job, { action: 'calculate', id: rate.id, number: rate.number, items: body.items });
-          if (!calculation.ok) return calculation;
-        }
-        let paper;
-        try { paper = resolveDocument(design, body, calculation); }
-        catch (e) { return { ok: false, why: 'said', say: e.message }; }
-        const price = calculation?.summary, receipt = design.kind === 'receipt';
-        if (version.issuers?.length) paper.draft = true;
-        const blocked = !mayIssue ? 'Only staff chosen by the owner can issue this design.' :
-          !settings.current.documentRegister || settings.current.documentRegister.paused ?
-            'The owner must review numbering in Workshop Manager first.' :
-            receipt && !(Number(calculation.result.total) > 0) ? 'Enter a positive amount for a receipt.' : '';
-        if (body.action === 'preview') {
-          const result = { ok: true, number: active, paper };
-          if (!mayIssue) return result;
-          if (blocked) return { ...result, blocked };
-          const nonce = randomUUID(), until = now() + 15 * 60000;
-          return { ...result, review: { nonce, until, approval: review(actor, id, active, paper, price, nonce, until) } };
-        }
-        check(!blocked, blocked);
-        check(body.action === (version.ownerReview ? 'submit' : 'issue'), 'Check whether the owner must approve this design.');
-        check(body.confirmed === true && (!receipt || body.paid === true),
-          receipt ? 'Confirm the full payment has already been received.' : 'Review the document before issuing.');
-        const { nonce, until, approval } = body.review ?? {};
-        check(typeof nonce === 'string' && nonce.length === 36 && Number.isSafeInteger(until) && now() < until &&
-          typeof approval === 'string' && same(approval, review(actor, id, active, paper, price, nonce, until)),
-        version.ownerReview ? 'Check My requests first. If it is missing, preview the document again.' :
-          'Check My issued documents first. If it is missing, preview the document again.');
-        const details = { app, job, name: member.name || job, design: design.name, version: active,
-          ...(price && { pricing: price.name, priceVersion: price.number }), ...(receipt && { paid: true }) };
-        const data = { approval, actor, kind: design.kind, design: id, price: price?.id, details, paper };
-        if (version.ownerReview) return { ok: true, request: register.submit(data) };
-        return { ok: true, ...register.issue(data) };
-      }
+      templates.push({ id, number: active, name: design.name, kind: design.kind,
+        mayIssue, ownerReview: !!version.ownerReview, fields: design.blocks.filter(b => takesAnswer(b.type)), ...(items && { profiles }) });
     }
-    if (!body) return false;
+    return { templates, allowed };
+  }
+  function request(app, job, body, member, owned) {
+    const actor = owned ? hashOf(JSON.stringify(['owner', app])) : actorOf(app, job, member);
+    const { templates, allowed } = catalog(app, job, actor);
+    if (!body) return templates.length > 0;
     const viewer = { actor, allowed, name: member?.name || job };
     if (actor && ['history', 'copy', ...linkActions].includes(body.action))
       return { ok: true, ...register.history(body, viewer) };
     if (actor && staffReviews.includes(body.action)) return { ok: true, ...register.reviews(body, viewer) };
-    return body.action === 'list' && templates.length ? { ok: true, templates, today: today() } : unavailable();
+    if (body.action === 'list' && templates.length) return { ok: true, templates, today: today() };
+    if (!['follow', 'preview', 'issue', 'submit'].includes(body.action)) return unavailable();
+
+    const saving = body.action === 'issue' || body.action === 'submit';
+    const original = owned || ((body.source || body.action === 'follow') &&
+      register.follow(body.source, viewer, saving ? body.review?.approval : undefined));
+    const options = original && optionsFor(original, templates, library(), !!owned);
+    if (body.action === 'follow') return { ok: true, today: today(), ...options };
+    const source = options?.source;
+    const template = (options?.templates ?? templates).find(t => t.id === body.id && t.number === body.number);
+    if (!template) return unavailable();
+    const { id, number, mayIssue, ownerReview, profiles } = template;
+    const { design, issuers } = library().find(e => e.id === id).versions[number - 1];
+    if (source) check(body.reference === source.number, 'Keep the original number as the reference.');
+    let calculation;
+    if (profiles) {
+      const rate = profiles.find(p => p.id === body.pricing?.id && p.number === body.pricing?.number);
+      if (!rate) return unavailable();
+      if (source?.step === 'invoice') {
+        const customer = template.fields.find(f => f.type === 'customer').id;
+        check(body.items === undefined && body.answers?.[customer] === template.answers[customer],
+          'The customer and prices must match the approved document.');
+        calculation = { summary: rate, result: original.paper.sections.find(s => s.type === 'items').result };
+      } else {
+        calculation = pricing.staff(app, job, { action: 'calculate', id: rate.id, number: rate.number, items: body.items });
+        if (!calculation.ok) return calculation;
+      }
+    }
+    let paper;
+    try { paper = resolveDocument(design, body, calculation); }
+    catch (e) { return { ok: false, why: 'said', say: e.message }; }
+    const price = calculation?.summary, receipt = design.kind === 'receipt';
+    if (issuers?.length) paper.draft = true;
+    const blocked = !mayIssue ? 'Only staff chosen by the owner can issue this design.' :
+      !settings.current.documentRegister || settings.current.documentRegister.paused ?
+        'The owner must review numbering in Workshop Manager first.' :
+        receipt && !(Number(calculation.result.total) > 0) ? 'Enter a positive amount for a receipt.' : '';
+    const sign = (nonce, until) => review(actor, id, number, paper, price, nonce, until, source);
+    if (!saving) {
+      const result = { ok: true, number, paper };
+      if (!mayIssue) return result;
+      if (blocked) return { ...result, blocked };
+      const nonce = randomUUID(), until = now() + 15 * 60000;
+      return { ...result, review: { nonce, until, approval: sign(nonce, until) } };
+    }
+    check(!blocked, blocked);
+    check(body.action === (ownerReview ? 'submit' : 'issue'), 'Check whether the owner must approve this design.');
+    check(body.confirmed === true && (!receipt || body.paid === true),
+      receipt ? 'Confirm the full payment has already been received.' : 'Review the document before issuing.');
+    if (owned) checkReplacement(source, body);
+    const { nonce, until, approval } = body.review ?? {};
+    check(typeof nonce === 'string' && nonce.length === 36 && Number.isSafeInteger(until) && now() < until &&
+      typeof approval === 'string' && same(approval, sign(nonce, until)),
+    ownerReview ? 'Check My requests first. If it is missing, preview the document again.' :
+      'Check issued documents first. If it is missing, preview the document again.');
+    const details = { app, job, name: member.name || job, design: design.name, version: number,
+      ...(source && { source }), ...(owned && { byOwner: true }),
+      ...(price && { pricing: price.name, priceVersion: price.number }), ...(receipt && { paid: true }) };
+    const data = { approval, actor, kind: design.kind, design: id, price: price?.id, details, paper };
+    if (ownerReview) return { ok: true, request: register.submit(data) };
+    return { ok: true, ...register.issue(data, owned ? undefined : viewer) };
   }
   return { manage, staff, customer: register.customer, pendingReviews: register.pendingReviews };
 }

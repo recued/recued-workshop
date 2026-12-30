@@ -218,6 +218,25 @@ it('pairs a named employee’s phones, uses the same staff app after restart and
       await reopened.getByRole('button', { name: 'Refresh response' }).click();
       await reopened.getByText('Please change the address.').waitFor();
       assert.doesNotMatch(await reopened.getByRole('article').innerText(), /Sam|Please change/);
+      await reopened.getByRole('button', { name: 'Prepare revision' }).click();
+      const revision = phone.getByRole('dialog', { name: 'Prepare revision' });
+      assert.equal(await revision.getByLabel('Bill to').inputValue(), 'Cedar <b>Works</b>');
+      assert.equal(await revision.getByLabel('Reference').inputValue(), 'INV-000001');
+      await revision.getByLabel('Bill to').fill('Cedar Works\n17 Oak Lane');
+      await revision.getByRole('button', { name: 'Preview document' }).click();
+      await revision.getByRole('article').getByText('13.75').waitFor();
+      assert.doesNotMatch(await revision.getByRole('article').innerText(), /Please change/);
+      await revision.getByRole('button', { name: 'Request owner approval' }).click();
+      await phone.getByRole('button', { name: 'Submit request' }).click();
+      await revision.getByRole('button', { name: 'My requests' }).click();
+      await phone.getByRole('button', { name: 'Open request 1' }).click();
+      await phone.getByRole('button', { name: 'Cancel request' }).click();
+      await phone.getByRole('button', { name: 'Confirm decision' }).click();
+      await phone.getByRole('dialog', { name: 'Document request' }).getByText('Cancelled', { exact: true }).waitFor();
+      await phone.getByRole('button', { name: 'Back to requests' }).click();
+      await phone.getByRole('button', { name: 'Close requests' }).click();
+      await revision.getByRole('button', { name: 'Done' }).click();
+      await reopened.getByRole('button', { name: 'Prepare revision' }).waitFor();
     } finally {
       at.settings.current.customer_url = '';
       await publicSide.stop();

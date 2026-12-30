@@ -48,6 +48,9 @@
 .doc-stack textarea { min-height: 5rem; resize: vertical; }
 .doc-stack .button { white-space: normal; }
 .doc-result { scroll-margin-block-start: 4.5rem; }
+.doc-message { white-space: pre-wrap; border-inline-start: .24rem solid var(--color-border-secondary); padding-inline-start: .8rem; margin: 0; }
+.doc-source { padding: 1rem; border-radius: .65rem; gap: .55rem; background: var(--color-background-secondary); }
+.doc-stack .field :is(input, textarea)[readonly] { background: var(--color-background-secondary); }
 .doc-search { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .65rem; }
 .doc-history-item, .doc-series { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
   padding-block: .7rem; gap: .65rem; border-bottom: 1px solid var(--color-border-secondary); }

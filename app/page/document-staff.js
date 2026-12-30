@@ -17,7 +17,7 @@ const field = (name, input, required) => {
 };
 const option = (value, label, selected) => h('option', { value, selected }, label);
 
-function answer(b, change, first) {
+function answer(b, change, first, locked = false) {
   const props = { maxlength: answerLimit(b.type), oninput: e => change(e.target.value) };
   const control = b.type === 'choice' ? h('select', { onchange: props.oninput },
     option('', 'Choose', true), b.options.map(s => option(s, s))) :
@@ -25,18 +25,23 @@ function answer(b, change, first) {
       placeholder: b.type === 'customer' ? 'Name and contact details' : '' }) :
       h('input', { ...props, type: b.type === 'date' ? 'date' : 'text', inputmode: b.type === 'number' ? 'decimal' : undefined });
   if (first) control.value = first;
+  if (locked) control.readOnly = true;
   return field(b.label, control, b.required);
 }
 
-function confirmIssue({ paper }, receipt, review) {
+function confirmIssue({ paper }, receipt, review, source) {
   return sheet(review ? 'Send for approval?' : 'Issue this document?', close => {
     const amount = paper.sections.find(s => s.type === 'items')?.result;
     const customer = paper.sections.find(s => s.type === 'customer');
-    const confirm = button(review ? 'Submit request' : 'Issue document', () => close(true), { kind: 'main', disabled: receipt });
+    const confirm = button(review ? 'Submit request' : source?.replace ? 'Replace and void ' + source.number : 'Issue document',
+      () => close(true), { kind: 'main', disabled: receipt });
     const paid = receipt && h('label', { class: 'row' }, h('input', { type: 'checkbox',
       onchange: e => { confirm.disabled = !e.target.checked; } }), 'I confirm the full payment has already been received.');
     return stack(h('strong', {}, [paper.title, amount && amount.currency + ' ' + amount.total].filter(Boolean).join(' · ')),
       help([customer?.value, paper.reference, paper.date].filter(Boolean).join(' · ')),
+      source?.replace && h('p', { class: 'banner warning' }, review ?
+        'Approval will replace ' + source.number + ' and mark it void.' :
+        'Issuing will replace ' + source.number + ' and mark it void. Its number stays used.'),
       help(review ? 'Workshop will save these answers for the owner to review. A number is assigned only on approval.' :
         'Workshop will assign the next number and keep this copy permanently. Only the owner can mark it void.'),
       help('This does not send a message or process a payment.'), paid,
@@ -55,10 +60,17 @@ export async function openDocuments(app, { price: fromPrice, customer } = {}) {
       'Reconnect to Workshop and check document access.'), 'danger');
     return;
   }
-  return sheet('Documents', close => {
+  return documentForm(send, { ...listed, templates: choices }, { fromPrice, customer });
+}
+
+export function documentForm(send, listed, { fromPrice, customer, owner = false } = {}) {
+  const { templates: choices, source } = listed;
+  const invoice = source?.step === 'invoice';
+  const title = source ? (invoice ? 'Prepare invoice' : 'Prepare revision') : 'Documents';
+  return sheet(title, close => {
     let template = choices[0], answers, reference, date, profile, items, turn = 0;
     const form = stack(), result = h('div', { class: 'doc-stack doc-result' });
-    const mine = () => button('My issued documents', () => documentHistory(send), { kind: 'quiet' });
+    const mine = () => button(owner ? 'Issued documents' : 'My issued documents', () => documentHistory(send, owner), { kind: 'quiet' });
     const requests = () => button('My requests', () => approvalRequests(send), { kind: 'quiet' });
     const root = stack();
     const invalidate = () => { turn++; result.replaceChildren(); };
@@ -66,7 +78,7 @@ export async function openDocuments(app, { price: fromPrice, customer } = {}) {
     const preview = button('Preview document', () => working(preview, async () => {
       invalidate();
       const request = { action: 'preview', id: template.id, number: template.number, reference, date, answers,
-        ...(profile && { pricing: { id: profile.id, number: profile.number }, items }) };
+        ...(source && { source }), ...(profile && { pricing: { id: profile.id, number: profile.number }, ...(!invoice && { items }) }) };
       const current = turn;
       const show = await send(request);
       if (current !== turn || !form.isConnected) return;
@@ -85,8 +97,9 @@ export async function openDocuments(app, { price: fromPrice, customer } = {}) {
         const review = template.ownerReview;
         const issue = button(review ? 'Request owner approval' : 'Review and issue', () => working(issue, async () => {
           const receipt = template.kind === 'receipt';
-          if (!await confirmIssue(show, receipt, review) || current !== turn || !form.isConnected) return;
-          const approved = structuredClone({ ...request, action: review ? 'submit' : 'issue', review: show.review, confirmed: true, paid: receipt });
+          if (!await confirmIssue(show, receipt, review, source) || current !== turn || !form.isConnected) return;
+          const approved = structuredClone({ ...request, action: review ? 'submit' : 'issue', review: show.review,
+            confirmed: true, paid: receipt, ...(source?.replace && owner && { replace: source.number }) });
           const save = async () => {
             root.replaceChildren(help(review ? 'Saving your request…' : 'Saving the numbered copy…'));
             const saved = await send(approved);
@@ -103,13 +116,15 @@ export async function openDocuments(app, { price: fromPrice, customer } = {}) {
             const done = button('Done', () => close());
             if (saved.request) root.replaceChildren(h('strong', {}, 'Request ' + saved.request.id + ' saved'),
               help('Check My requests for the owner’s decision and any issued copy.'), row(requests(), done));
-            else root.replaceChildren(issuedCopy(send, saved), row(mine(), done));
+            else root.replaceChildren(issuedCopy(send, saved, owner), row(source ? null : mine(), done));
             root.closest('dialog')?.scrollTo(0, 0);
           };
           await save();
         }), { kind: 'main' });
         result.replaceChildren(row(show.review && issue, print, button('Edit answers', () => form.closest('dialog')?.scrollTo(0, 0))),
           ...(show.blocked ? [help(show.blocked)] : []),
+          ...(!invoice && source?.amount && profile ? [help('Previous total ' + source.amount + ' · New total ' +
+            profile.currency + ' ' + show.paper.sections.find(b => b.type === 'items').result.total)] : []),
           help('Design v' + show.number + (profile ? ' · ' + profile.name + ' v' + profile.number : '') +
             ' · ' + show.paper.paper + ' · Check the page size in the print dialog.'),
           h('div', { class: 'paper-preview' }, documentPaper(show.paper)));
@@ -118,18 +133,20 @@ export async function openDocuments(app, { price: fromPrice, customer } = {}) {
     }), { kind: 'main' });
     const build = () => {
       invalidate();
-      answers = {}; reference = ''; date = listed.today;
+      answers = { ...template.answers }; reference = source?.number || ''; date = listed.today;
       if (customer) answers[template.fields.find(b => b.type === 'customer').id] = customer;
       profile = fromPrice ? template.profiles.find(p => p.id === fromPrice.id) : template.profiles?.[0];
-      items = profile && (fromPrice ? structuredClone(fromPrice.items) : [newItem(profile)]);
+      items = profile && (source ? structuredClone(listed.items) : fromPrice ? structuredClone(fromPrice.items) : [newItem(profile)]);
       const lines = stack();
       const draw = () => {
         invalidate();
         lines.replaceChildren(help(profile.currency + ' · ' + priceMode(profile.mode) + ' · Enter 12.50 or 12,50 without grouping.'),
           lineInputs(profile, items, draw, invalidate));
       };
-      if (profile) draw();
-      const pick = profile && field('Pricing profile', h('select', { disabled: !!fromPrice, onchange: e => {
+      if (invoice) lines.append(help('Approved items and amounts are fixed. Check the invoice terms and due date before issuing.'),
+        ...items.map(i => row(h('strong', {}, i.name), help(i.quantity + ' × ' + i.price + ' ' + profile.currency))));
+      else if (profile) draw();
+      const pick = profile && field('Pricing profile', h('select', { disabled: !!fromPrice || !!source, onchange: e => {
         if (items.some(i => i.price || i.name) && !window.confirm('Clear these items and change the pricing profile?')) {
           e.target.value = profile.id;
           return;
@@ -138,15 +155,21 @@ export async function openDocuments(app, { price: fromPrice, customer } = {}) {
         items = [newItem(profile)];
         draw();
       } }, template.profiles.map(p => option(p.id, p.name, p === profile))));
-      form.replaceChildren(help(template.ownerReview && template.mayIssue ?
+      form.replaceChildren(...(source ? [h('section', { class: 'doc-source doc-stack' },
+        h('strong', {}, [invoice ? 'Approved' : 'Changes requested', source.number, source.amount].filter(Boolean).join(' · ')),
+        listed.message && h('p', { class: 'doc-message' }, listed.message),
+        help(invoice ? 'The approved customer, items and totals are locked. Add the invoice details below.' :
+          'The original stays on file. Share a fresh link if you need another customer decision.'),
+        template.warnings.map(text => h('p', { class: 'banner warning' }, text)))] : []),
+      help(template.ownerReview && template.mayIssue ?
         'Preview first. The owner must approve your request before Workshop issues a numbered copy.' : template.mayIssue ?
         'A preview is temporary. Review and issue to assign a number and keep a permanent copy.' : financialDraft(template.kind) ?
         'Draft only. This does not issue a document or record a payment.' :
         'Print or save a copy before closing. The answers are not saved in Workshop.'),
       h('div', { class: 'price-pair' },
-        field('Reference', h('input', { type: 'text', maxlength: 80, oninput: e => { reference = e.target.value; invalidate(); } })),
+        field('Reference', h('input', { type: 'text', maxlength: 80, value: reference, readonly: !!source, oninput: e => { reference = e.target.value; invalidate(); } })),
         field('Document date', h('input', { type: 'date', value: date, oninput: e => { date = e.target.value; invalidate(); } }), true)),
-      ...template.fields.map(b => answer(b, value => { answers[b.id] = value; invalidate(); }, answers[b.id])),
+      ...template.fields.map(b => answer(b, value => { answers[b.id] = value; invalidate(); }, answers[b.id], invoice && b.type === 'customer')),
       ...(profile ? [pick, lines] : []));
     };
     const select = field('Document design', h('select', { onchange: e => {
@@ -156,7 +179,7 @@ export async function openDocuments(app, { price: fromPrice, customer } = {}) {
       build();
     } }, choices.map(t => option(t.id, t.name, t === template))));
     build();
-    root.append(...(listed.templates.some(t => t.mayIssue) ? [row(mine(), requests())] : []), select, form,
+    root.append(...(!source && choices.some(t => t.mayIssue) ? [row(mine(), requests())] : []), select, form,
       row(preview, button('Cancel', () => close())), result);
     return root;
   }, { wide: true });

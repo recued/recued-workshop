@@ -31,6 +31,10 @@ the owner allows it. Find numbered copies in **Documents → My issued documents
 If the owner requires review, choose **Request owner approval** instead and follow the
 saved draft in **My requests**. With permission, open the issued copy and choose
 **Create review link** for [customer sign-off](../../app/SETUP.md#customer-sign-off).
+After a reply, filter **My issued documents** by **Needs revision** or **Ready to invoice**.
+Open the number to [prepare a revision or invoice](../../app/SETUP.md#revise-a-document-or-prepare-an-invoice).
+An invoice uses the customer details and prices from the approved quotation, even if
+the contact has changed since then.
 These decisions leave the contact, timeline and job approvals unchanged.
 
 ## Find someone in a large list

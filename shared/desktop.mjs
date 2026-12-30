@@ -93,6 +93,7 @@ await writeFile(join(folder, 'Start here.txt'), [
   '   For numbered copies, review Numbering, then choose who can issue. Find copies in Issued documents.',
   '   To check drafts first, require owner approval and open Approval requests.',
   '   For customer sign-off, open an issued copy and create a private review link.',
+  '   After a reply, filter Issued documents by Needs revision or Ready to invoice.',
   '   In Automations, review what runs while phones are closed and pause checks for maintenance.',
   '   In Backups, choose Back up selected apps. Copy each verified folder to another drive.',
   '   Back up your business records separately in Recued.',

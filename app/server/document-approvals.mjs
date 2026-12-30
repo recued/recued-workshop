@@ -4,6 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import { OwnerError } from './owner.mjs';
 import { hashOf } from './secrets.mjs';
+import { checkReplacement, connect } from './document-followups.mjs';
 
 const deny = message => { throw new OwnerError('said', message); };
 const stale = () => deny('This review changed. Reopen it to check its current status.');
@@ -78,6 +79,7 @@ export function submitRequest(db, data, time) {
     (approval,actor,kind,design,price,at,details,paper,logo) VALUES (?,?,?,?,?,?,?,?,?)`).run(
     approval, actor, kind, design, price ?? null, time, JSON.stringify(info),
     JSON.stringify({ ...paper, brand: { ...paper.brand, logo: '' } }), logo);
+  connect(db, details.source, { request: result.lastInsertRowid }, time);
   return overview(byId(db, result.lastInsertRowid));
 }
 
@@ -105,6 +107,7 @@ export function reviewRequests(db, body, viewer, { now, approve, current }) {
   if (row.image) paper.brand.logo = row.image;
   const proof = hashOf(JSON.stringify([row.approval, row.details, row.paper, row.image]));
   if (action === 'reviewOpen') return { request: overview(row), paper, proof,
+    ...(!viewer && info.source && { customerMessage: replyOf(db, info.source.entry, now())?.message }),
     outdated: row.state === 'pending' && !current(row, info) };
   if (body.confirmed !== true || body.proof !== proof) stale();
   const state = action === 'reviewCancel' && viewer ? 'cancelled' : action === 'reviewDecide' && !viewer &&
@@ -117,6 +120,7 @@ export function reviewRequests(db, body, viewer, { now, approve, current }) {
   let issued;
   const message = note(body.message, 500, state === 'declined');
   if (state === 'issued') {
+    checkReplacement(info.source, body);
     if (!current(row, info)) deny('Staff, design or pricing changed. Ask for a new preview.');
     const { approval, actor, kind, design, price } = row;
     issued = approve(db, { approval, actor, kind, design, price, paper, details: { ...info, approved: request } });

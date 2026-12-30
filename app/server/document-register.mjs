@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { documentStarters } from '../../shared/document-starters.mjs';
 import { hashOf } from './secrets.mjs';
 import { OwnerError } from './owner.mjs';
+import { connect, enableFollowups, following, hasFollowups, original, sourceOf } from './document-followups.mjs';
 import { enableReviews, closeRestoredReviews, hasReviews, submitRequest, reviewRequests, scopeFor,
   customerAddress, linkActions, replyOf, closeLinks, changeLink, respond } from './document-approvals.mjs';
 
@@ -67,6 +68,7 @@ function open(folder, config, create, write, task) {
     if (db.prepare('SELECT identity FROM installation').get()?.identity !== identity) broken();
     // A v4.9 register remains readable without a write during startup or backup.
     if (write && !hasReviews(db)) enableReviews(db);
+    if (write && !hasFollowups(db)) enableFollowups(db);
     const result = task(db);
     if (write) db.exec('COMMIT');
     return result;
@@ -119,13 +121,12 @@ export function makeRegister({ folder, settings, save, now = Date.now, address =
 
   // Only this transaction allocates a number. A retry reads the original,
   // including any later void, even if the first response never arrived.
-  function issue(data) {
-    return query(true, db => insert(db, data));
+  function issue(data, viewer) {
+    return query(true, db => insert(db, data, scopeFor(viewer)));
   }
-  function insert(db, { approval, actor, kind, design, price, details, paper }) {
+  function insert(db, { approval, actor, kind, design, price, details, paper }, scope) {
     if (!saved() || saved().paused) deny('The owner must review numbering in Workshop Manager first.');
     const previous = db.prepare('SELECT id FROM issued WHERE approval=? AND actor=?').get(approval, actor);
-    const scope = { sql: 'i.actor=?', args: [actor] };
     if (previous) return detail(db, previous.id, scope);
     const { next, prefix } = seriesOf(saved(), db).find(s => s.kind === kind);
     if (next > maxNumber) deny('This document series is full.');
@@ -143,6 +144,7 @@ export function makeRegister({ folder, settings, save, now = Date.now, address =
     const row = db.prepare(`INSERT INTO issued (approval,kind,sequence,number,actor,design,price,summary,terms,logo,paper)
       VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(approval, kind, next, number, actor, design, price ?? null,
       JSON.stringify(summary), terms, logo, JSON.stringify(snapshot));
+    connect(db, details.source, { issued: row.lastInsertRowid, request: details.approved }, summary.at);
     return detail(db, row.lastInsertRowid, scope);
   }
   function submit(data) {
@@ -158,6 +160,10 @@ export function makeRegister({ folder, settings, save, now = Date.now, address =
     return query(false, db => hasReviews(db) ?
       db.prepare("SELECT count(*) AS waiting FROM requests WHERE state='pending'").get().waiting : 0);
   }
+  function follow(input, viewer, approval) {
+    if (!saved() || saved().paused) deny('Review numbering in Workshop Manager first.');
+    return query(false, db => original(db, input, scopeFor(viewer), approval, detail));
+  }
   function customer(app, body) {
     const url = customerAddress(address(app));
     if (!url || !saved() || saved().paused || typeof body.token !== 'string' ||
@@ -171,7 +177,7 @@ export function makeRegister({ folder, settings, save, now = Date.now, address =
   const summary = row => ({ id: row.id, ...JSON.parse(row.summary), voided: row.at });
   const from = ' FROM issued i LEFT JOIN voids v ON v.id=i.id ';
   function detail(db, id, scope) {
-    const row = db.prepare('SELECT i.id,i.design,i.summary,i.paper,l.image,v.at,v.reason' + from +
+    const row = db.prepare('SELECT i.id,i.kind,i.design,i.summary,i.paper,l.image,v.at,v.reason' + from +
       'LEFT JOIN logos l ON l.id=i.logo WHERE i.id=?' + (scope ? ' AND ' + scope.sql : '')).get(id, ...(scope?.args ?? []));
     if (!row) deny('This document is unavailable. Refresh the list.');
     const paper = JSON.parse(row.paper);
@@ -184,7 +190,10 @@ export function makeRegister({ folder, settings, save, now = Date.now, address =
     const template = settings.current.documents?.find(doc => doc.id === row.design);
     const shared = template?.versions[template.active - 1]?.customerReview;
     const canInvite = !paper.voided && !saved().paused && (!scope || !!shared);
-    return { entry, paper, ...(canInvite && { canInvite, hasAddress: !!customerAddress(address(entry.app)) }) };
+    const { next, previous } = reply ? following(db, id, scope) : {};
+    const follow = !next && !saved().paused && sourceOf(entry, row.kind, previous);
+    return { entry, paper, ...(next && { next }), ...(follow && { follow }),
+      ...(canInvite && { canInvite, hasAddress: !!customerAddress(address(entry.app)) }) };
   }
   function history(body, viewer) {
     const { action, entry } = body;
@@ -208,6 +217,9 @@ export function makeRegister({ folder, settings, save, now = Date.now, address =
         if (!reason || reason.length > 400 || body.confirmed !== true ||
             !db.prepare('SELECT id FROM issued WHERE id=? AND number=?').get(entry, body.number))
           deny('Review the number and enter the reason for voiding this document.');
+        const { next } = following(db, entry);
+        if (next?.request) deny('Decline the pending follow-up before voiding this copy.');
+        if (next?.entry && !next.voided) deny('Check the linked document ' + next.number + ' and void it first.');
         db.prepare('INSERT OR IGNORE INTO voids VALUES (?,?,?)').run(entry, now(), reason);
         closeLinks(db, entry, now());
         return detail(db, entry);
@@ -222,6 +234,14 @@ export function makeRegister({ folder, settings, save, now = Date.now, address =
       if (body.status === 'issued') where.push('v.id IS NULL');
       if (body.status === 'void') where.push('v.id IS NOT NULL');
       const at = now(), supported = hasReviews(db);
+      if (body.status === 'revise' || body.status === 'bill') {
+        if (!supported) return { rows: [] };
+        where.push('v.id IS NULL', '(SELECT r.state FROM replies r WHERE r.issued_id=i.id ORDER BY r.id DESC LIMIT 1)=?');
+        args.push(body.status === 'revise' ? 'changes' : 'accepted');
+        if (body.status === 'bill') where.push("i.kind='proposal' AND i.price IS NOT NULL AND json_extract(i.summary,'$.customer') <> ''");
+        if (hasFollowups(db)) where.push(`NOT EXISTS (SELECT 1 FROM followups f LEFT JOIN requests r ON r.id=f.request
+          WHERE f.source=i.id AND (f.issued IS NOT NULL OR r.state='pending'))`);
+      }
       if (['waiting', 'accepted', 'changes', 'declined', 'expired', 'revoked'].includes(body.status)) {
         if (!supported) return { rows: [] };
         where.push(`(SELECT CASE WHEN r.state='waiting' AND r.expires<=? THEN 'expired' ELSE r.state END
@@ -233,9 +253,13 @@ export function makeRegister({ folder, settings, save, now = Date.now, address =
       if (supported) for (const row of rows) {
         const reply = replyOf(db, row.id, at);
         if (reply) row.response = reply.state;
+        if (reply?.state === 'changes' || reply?.state === 'accepted') {
+          const { next } = following(db, row.id, scope);
+          if (next) row.next = next;
+        }
       }
       return { rows: rows.slice(0, 20), more: rows.length > 20 };
     });
   }
-  return { ensure, numbers, configure, issue, history, submit, reviews, pendingReviews, customer };
+  return { ensure, numbers, configure, issue, history, submit, reviews, pendingReviews, customer, follow };
 }

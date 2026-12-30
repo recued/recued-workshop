@@ -610,12 +610,44 @@ for the app where the document was issued.
 4. Choose **Refresh response** on the copy or filter **Issued documents** by response.
    Workshop keeps the answer, name, message and time separately from the printed copy.
    A response leaves the original document, payments, jobs and customer records unchanged.
-   For revisions, issue a new copy with the previous number in **Reference**.
 
 While waiting, choose **Replace link** if you lost it, or **Revoke link** to stop access.
 Changing staff permissions or withdrawing the design leaves existing links open.
 Revoke them separately. Voiding a document closes access through its link. A saved PDF
 stays with its recipient.
+
+#### Revise a document or prepare an invoice
+
+In **Workshop Manager → Documents → Issued documents**, choose a filter and open the
+original number. Staff can do this for their own copies in **Documents → My issued documents**.
+
+- **Needs revision** shows customer requests for changes. Read the message and choose
+  **Prepare revision**. Workshop fills in matching fields and items on the current version
+  of the design. Check any warnings about changed fields or prices. Edit the copy and
+  compare the previous and new totals in the preview. The message stays off the printed copy.
+  To ask the customer to approve the revision, share a new review link after issuing it.
+- **Ready to invoice** shows approved, priced quotations with a customer. Choose
+  **Prepare invoice**. Check the due date and payment instructions. The customer details,
+  items, taxes and totals stay exactly as approved, even if prices have changed since then.
+  If you need a different amount, agree a new quotation with the customer first.
+
+For conversion, publish an invoice design with access to the quotation’s pricing profile.
+Use one **Customer details** field on each design. Give the original app and staff role
+**Issue** access to both designs and access to the profile. A revision needs the original
+design and, for priced copies, the same profile with compatible currency, tax mode and item categories.
+
+Choose **Preview document** and check the new copy before issuing or requesting owner
+approval. Workshop puts the original number in **Reference** and assigns a new number
+only on issue. Open either copy to find the other when you have access. Copies the owner
+prepares directly in Manager stay in Manager. Nothing is sent to the customer automatically.
+
+Only one linked copy can be issued for each reply. A pending owner request holds that place.
+If staff cancel it or the owner declines, reopen the original to try again. Voiding a linked
+invoice does not make the quotation available to invoice a second time.
+
+**Replacing an invoice or receipt** always requires the owner to confirm **Replace and void**
+with the old number. Workshop marks the old copy void only when it issues the replacement.
+The old number and customer reply stay in history. Payments and accounting records are unchanged.
 
 #### Find, reprint or void a copy
 
@@ -629,7 +661,8 @@ if your access changes.
 To correct a mistake, the owner can choose **Void document**, enter a private reason and
 confirm the number. The original stays in history and future prints show **VOID**.
 Its number is never reused. A void cannot recall a PDF, refund a payment or change another
-system. Prepare a new copy with the old number in **Reference** if a replacement is needed.
+system. Resolve a pending request or void the linked copy first. For a customer correction,
+use **Prepare revision** before voiding anything.
 
 **Making changes.** Edit a design and save a private draft while staff keep using the live
 version. **Duplicate** makes a separate copy. **Version history** lets you reuse an earlier

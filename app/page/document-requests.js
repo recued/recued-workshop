@@ -20,11 +20,14 @@ function decide(state, request) {
   const name = publishing ? 'Approve and issue' : decline ? 'Decline request' : 'Cancel request';
   return sheet(name + '?', close => {
     const reason = h('textarea', { rows: 3, maxlength: 500, 'aria-label': 'Reason for declining' });
-    const confirm = button('Confirm decision', () => close({ state, message: reason.value.trim() }), { ...main, disabled: decline });
+    const replace = publishing && request.source?.replace && request.source.number;
+    const confirm = button(replace ? 'Replace and void ' + replace : 'Confirm decision',
+      () => close({ state, message: reason.value.trim(), ...(replace && { replace }) }), { ...main, disabled: decline });
     reason.oninput = () => { confirm.disabled = !reason.value.trim(); };
     return stack(h('strong', {}, description(request)), help(publishing ?
       'This assigns the next number and keeps the reviewed copy. No payment is taken or message sent.' :
       'This ends the request without using a number. The staff member can prepare a new one.'),
+    replace && warn('This will mark ' + replace + ' void as it issues the new copy. The earlier number stays used.'),
     decline && h('label', { class: 'field' }, 'Reason for declining', reason),
     row(button('Go back', () => close()), confirm));
   });
@@ -67,6 +70,10 @@ export function approvalRequests(send, owner = false) {
             row(h('strong', {}, 'Request ' + id), h('span', { class: 'chip' }, states[r.state]), r.number && openIssued(r)),
             help(r.name + ' · ' + label(r.app) + ' · ' + time(r.at)), h('strong', {}, description(r)),
             help([r.design + ' v' + r.version, r.pricing && r.pricing + ' v' + r.priceVersion, r.paid && 'Staff confirmed payment'].filter(Boolean).join(' · ')),
+            r.source && help([(r.source.step === 'invoice' ? 'Approved amount from ' : 'Revision of ') +
+              r.source.number, r.source.amount].filter(Boolean).join(' · ')),
+            got.customerMessage && h('p', { class: 'doc-message' }, got.customerMessage),
+            waiting && r.source?.replace && warn('Approving this revision will mark ' + r.source.number + ' void.'),
             r.decided && help('Decision recorded ' + time(r.decided)), r.message && h('p', {}, r.message),
             waiting && got.outdated && warn('The design, prices or staff access changed. Start a new request.'),
             h('div', { class: 'paper-preview' }, documentPaper(got.paper)), issue,

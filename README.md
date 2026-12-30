@@ -87,6 +87,10 @@ for a design. Staff submit a draft and the owner checks it before it gets a numb
 For [customer sign-off](app/SETUP.md#customer-sign-off), share a private link to one
 issued copy. The customer can approve, request changes or decline on a phone.
 
+**What happens after a reply?** In **Issued documents**, choose **Needs revision** to
+update a copy or **Ready to invoice** to [turn an approved quotation into an invoice](app/SETUP.md#revise-a-document-or-prepare-an-invoice).
+Workshop keeps the original and its reply, then lets you preview the new copy before issuing it.
+
 **Taking a break for maintenance?** In Workshop Manager, use [Automations](app/SETUP.md#automations)
 to pause checks in the apps you choose. Open [Backups](app/SETUP.md#backups) to make and verify
 a separate copy of each selected app. Back up your business records in Recued too.

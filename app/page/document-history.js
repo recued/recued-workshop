@@ -14,6 +14,8 @@ const metadata = entry => [entry.title, entry.amount, entry.customer, entry.refe
 const missed = reply => warning(reply.say || 'Reconnect and check your document access.');
 const responses = { waiting: 'Awaiting customer', accepted: 'Customer approved', changes: 'Changes requested',
   declined: 'Customer declined', expired: 'Link expired', revoked: 'Link revoked' };
+const progress = (next, state) => next.restricted ? 'Follow-up on file' : next.request ? 'Awaiting owner · Request ' + next.request :
+  (state === 'accepted' ? 'Invoiced as ' : 'Revised as ') + next.number + (next.voided ? ' · Void' : '');
 
 function confirmLink(entry, revoke) {
   const replace = entry.reply?.state === 'waiting';
@@ -58,19 +60,39 @@ function voidReason(entry) {
 
 export function issuedCopy(send, initial, owner = false, changed = () => {}) {
   const root = stack();
-  function display({ entry, paper, canInvite, hasAddress }, notice) {
+  function display({ entry, paper, canInvite, hasAddress, follow, next }, notice) {
     const copy = { action: 'copy', entry: entry.id };
     const alert = h('div');
     const reply = entry.reply;
     const waiting = reply?.state === 'waiting';
     const canShare = canInvite && (!reply || waiting || ['expired', 'revoked'].includes(reply.state));
-    const refresh = button('Refresh response', () => working(refresh, async () => {
+    const reload = async () => {
       const next = await send(copy);
-      if (!refresh.isConnected) return;
+      if (!root.isConnected) return;
       if (!next.ok) { root.replaceChildren(missed(next)); return; }
       display(next);
       changed();
-    }));
+    };
+    const refresh = button('Refresh response', () => working(refresh, reload));
+    const prepare = follow && button(follow.step === 'invoice' ? 'Prepare invoice' : 'Prepare revision',
+      () => working(prepare, async () => {
+        const options = await send({ action: 'follow', source: follow });
+        if (!prepare.isConnected) return;
+        if (!options.ok) { alert.replaceChildren(missed(options)); return; }
+        const { documentForm } = await import('./document-staff.js');
+        await documentForm(send, options, { owner });
+        if (root.isConnected) await reload();
+      }), main);
+    const related = (label, id) => {
+      const show = button(label, () => working(show, async () => {
+        const linked = await send({ action: 'copy', entry: id });
+        if (!show.isConnected) return;
+        if (!linked.ok) { alert.replaceChildren(missed(linked)); return; }
+        display(linked);
+        root.closest('dialog')?.scrollTo(0, 0);
+      }));
+      return show;
+    };
     const linkAction = revoke => {
       const control = button(revoke ? 'Revoke link' : waiting ? 'Replace link' : 'Create review link', () => working(control, async () => {
         const choice = await confirmLink(entry, revoke);
@@ -89,9 +111,11 @@ export function issuedCopy(send, initial, owner = false, changed = () => {}) {
       row(h('strong', {}, 'Customer review'), reply && h('span', { class: 'chip' }, responses[reply.state])),
       reply && help('Link created by ' + reply.sender + ' · ' + when(reply.created) +
         (reply.ended ? ' · ' + (reply.respondent || 'Closed') + ' · ' + when(reply.ended) : ' · Expires ' + when(reply.expires))),
-      reply?.message && h('p', {}, reply.message),
+      reply?.message && h('p', { class: 'doc-message' }, reply.message),
       canShare && !hasAddress && help('Set up this app’s customer address before creating a private link.'),
-      (canShare || waiting) && row(canShare && hasAddress && linkAction(false), canShare && waiting && linkAction(true), refresh));
+      next && help(progress(next, reply.state)),
+      (canShare || waiting || follow || next) && row(canShare && hasAddress && linkAction(false),
+        canShare && waiting && linkAction(true), prepare, next?.entry && related('View ' + next.number, next.entry), refresh));
     const print = button('Print or save PDF', () => working(print, async () => {
       const next = await send(copy);
       if (!root.isConnected) return;
@@ -115,10 +139,12 @@ export function issuedCopy(send, initial, owner = false, changed = () => {}) {
     }), { kind: 'quiet' });
     root.replaceChildren(...[
       row(h('strong', {}, entry.number), h('span', { class: 'chip' }, paper.voided ? 'Void' : 'Issued'), print,
-        owner && !paper.voided && cancel),
-      help('Issued ' + when(entry.at) + ' by ' + entry.name + ' · ' + words(entry.app) + ' · ' + words(entry.job)),
+        owner && !paper.voided && (!next || next.voided) && cancel),
+      help('Issued ' + when(entry.at) + ' by ' + entry.name + ' · ' + words(entry.app) + (entry.byOwner ? '' : ' · ' + words(entry.job))),
       help([entry.design + ' v' + entry.version, entry.pricing && entry.pricing + ' v' + entry.priceVersion,
-        entry.paid && 'Payment confirmed by staff', entry.approved && 'Owner approved request ' + entry.approved].filter(Boolean).join(' · ')),
+        entry.paid && 'Payment confirmed', entry.approved && 'Owner approved request ' + entry.approved].filter(Boolean).join(' · ')),
+      entry.source && row(help(entry.source.step === 'invoice' ? 'Invoice from approved document' : 'Revision of earlier document'),
+        related('View ' + entry.source.number, entry.source.entry)),
       paper.voided && warning('Voided ' + when(entry.voided) + (entry.reason ? ' · ' + entry.reason : '')),
       notice && warning(notice), alert, customer, h('div', { class: 'paper-preview' }, documentPaper(paper)),
     ].filter(Boolean));
@@ -133,6 +159,7 @@ export function documentHistory(send, owner = false) {
       placeholder: 'Number, name, date or reference' });
     const status = h('select', { 'aria-label': 'Document status' },
       h('option', { value: '' }, 'All statuses'), h('option', { value: 'issued' }, 'Issued'), h('option', { value: 'void' }, 'Void'),
+      h('option', { value: 'revise' }, 'Needs revision'), h('option', { value: 'bill' }, 'Ready to invoice'),
       Object.entries(responses).map(([value, label]) => h('option', { value }, label)));
     const list = stack(), more = row(), alert = h('div');
     let version = 0, criteria;
@@ -147,7 +174,7 @@ export function documentHistory(send, owner = false) {
       return h('div', { class: 'doc-history-item' }, h('div', {},
         row(h('strong', {}, metadata(entry)), entry.voided != null && h('span', { class: 'chip' }, 'Void'),
           entry.response && h('span', { class: 'chip' }, responses[entry.response])),
-        help([when(entry.at), owner && entry.name, words(entry.app)].filter(Boolean).join(' · '))), open);
+        help([when(entry.at), owner && entry.name, words(entry.app), entry.next && progress(entry.next, entry.response)].filter(Boolean).join(' · '))), open);
     };
     async function load(before) {
       const current = ++version;
@@ -168,7 +195,7 @@ export function documentHistory(send, owner = false) {
     status.onchange = () => load();
     search.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); load(); } };
     queueMicrotask(() => load());
-    return stack(help(owner ? 'All apps. Open a copy to reprint it or mark it void.' :
+    return stack(help(owner ? 'All apps. Open a copy to follow up on a customer response, reprint or void it.' :
       'Your copies in this app, while you have access. Ask the owner for earlier copies if your access changes.'),
     h('div', { class: 'doc-search' }, search, status, button('Search', () => load(), main)), alert, list, more,
     row(button('Close list', () => close())));

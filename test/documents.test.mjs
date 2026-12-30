@@ -386,3 +386,204 @@ it('invalidates earlier links on replacement, revocation, expiry and void, even 
   assert.equal(user({ action: 'open', token: last.token }), undefined);
   assert.throws(() => change({ ...invite, previous: last.id }));
 });
+
+function documentsForCustomer(t, ownerReview = false) {
+  const example = setup(t);
+  const { staff, settings, price, change, reopen } = example;
+  settings.current.people = [{ ...alex, job: 'desk' }];
+  settings.current.customer_url = 'https://sales.example/reception/sales';
+  const send = body => staff('sales', 'desk', body, alex);
+  const profile = { name: 'Retail', currency: 'EUR', mode: 'added', categories: [{ id: 'item', name: 'Goods' }],
+    taxes: [{ name: 'VAT', id: 'vat', rate: '20' }], rules: [] };
+  const rate = price({ action: 'publish', profile, roles: team }).profiles[0];
+  const proposal = change({ ...grant, design: starter('proposal'), customerReview: true }).templates[0].id;
+  const invoice = change({ ...grant, design: starter('invoice'), ownerReview }).templates[1].id;
+  const form = { id: proposal, date: data.date, number: 1, answers: { customer: 'Jamie\n17 Oak Lane', valid: '2027-01-31' },
+    pricing: { id: rate.id, number: 1 }, items: [{ name: 'Parts', quantity: '2', price: '50', category: 'item' }] };
+  const issue = () => send(requested(send, form));
+  const respond = (copy, state) => {
+    const { entry } = copy;
+    const link = change({ action: 'invite', entry: entry.id, number: entry.number, days: 7 }).link;
+    const customer = body => reopen().customer('sales', { ...body, token: link.split('#')[1] });
+    const { proof } = customer({ action: 'open' });
+    const result = customer({ action: 'respond', proof, number: entry.number, confirmed: true, name: 'Jamie', state, message: 'Private reply' });
+    assert.equal(result.state, state);
+    return send({ action: 'copy', entry: entry.id });
+  };
+  const newRate = value => price({ action: 'publish', roles: team, id: rate.id,
+    profile: { ...profile, taxes: [{ ...profile.taxes[0], rate: value }] } });
+  return { ...example, send, issue, respond, newRate, invoice, proposal, form };
+}
+
+function followForm(send, source) {
+  const options = send({ action: 'follow', source });
+  assert.ok(options.templates, options.say);
+  const [{ id, number, profiles, answers }] = options.templates;
+  return { source: options.source, reference: source.number, date: options.today, answers: { ...answers }, id, number,
+    ...(profiles && { pricing: { id: profiles[0].id, number: profiles[0].number } }),
+    ...(source.step === 'revision' && profiles && { items: options.items }) };
+}
+
+it('revises an exact copy on request, keeps feedback private, and requires a fresh decision on the numbered revision', t => {
+  const { send, change, staff, issue, respond, newRate, proposal, form } = documentsForCustomer(t);
+  const copy = issue();
+  assert.equal(copy.follow, undefined);
+  const { follow } = respond(copy, 'changes');
+  assert.equal(follow.step, 'revision');
+  assert.equal(send({ action: 'follow', source: { ...follow, step: 'invoice' } }).ok, false);
+  assert.equal(staff('service', 'desk', { action: 'follow', source: follow }, alex).ok, false);
+  assert.equal(staff('sales', 'desk', { action: 'follow', source: follow }, pat).ok, false);
+  assert.equal(change({ action: 'history', status: 'revise' }).rows[0].id, copy.entry.id);
+  newRate('10');
+  const design = starter('proposal');
+  design.blocks = design.blocks.filter(b => b.id !== 'valid');
+  design.blocks[0].label = 'Recipient';
+  change({ ...grant, id: proposal, design });
+  const draft = followForm(send, follow);
+  assert.equal(draft.answers.customer, form.answers.customer);
+  assert.equal(draft.answers.valid, undefined);
+  assert.match(send({ action: 'follow', source: follow }).templates[0].warnings.join(' '), /Valid until/);
+  draft.items[0].quantity = '3';
+  const save = requested(send, draft), second = requested(send, draft);
+  assert.equal(send({ ...save, source: undefined }).ok, false);
+  assert.equal(send({ ...save, reference: 'Other' }).ok, false);
+  const revised = send(save);
+  assert.equal(revised.entry.number, 'Q-000002');
+  assert.equal(revised.entry.amount, 'EUR 165.00');
+  assert.equal(revised.entry.source.number, copy.entry.number);
+  assert.equal(revised.entry.reply, undefined);
+  assert.equal(revised.follow, undefined);
+  assert.doesNotMatch(JSON.stringify(revised.paper), /Private reply/);
+  assert.deepEqual(send(save).entry, revised.entry);
+  assert.equal(send(second).ok, false);
+  const original = change({ action: 'copy', entry: copy.entry.id });
+  assert.deepEqual(original.paper, copy.paper);
+  assert.equal(original.next.number, revised.entry.number);
+  assert.equal(change({ action: 'history', status: 'revise' }).rows.length, 0);
+  assert.equal(respond(revised, 'accepted').follow.step, 'invoice');
+  assert.equal(change({ action: 'history', status: 'bill' }).rows[0].number, revised.entry.number);
+});
+
+it('bills the accepted customer and exact prices once, including across a rate update, two previews and a restart', t => {
+  const { send, change, issue, respond, newRate, invoice, reopen } = documentsForCustomer(t);
+  const accepted = respond(issue(), 'accepted');
+  const other = respond(issue(), 'accepted');
+  const rejected = respond(issue(), 'declined');
+  assert.equal(rejected.follow, undefined);
+  newRate('3');
+  const draft = followForm(send, accepted.follow);
+  assert.equal(draft.id, invoice);
+  assert.equal(draft.answers.customer, 'Jamie\n17 Oak Lane');
+  assert.equal(draft.answers.valid, undefined);
+  draft.answers.due = '2027-02-01';
+  const issueFirst = requested(send, draft), competing = requested(send, draft);
+  assert.equal(send({ ...issueFirst, answers: { customer: 'Other' } }).ok, false);
+  assert.equal(send({ ...issueFirst, items: [] }).ok, false);
+  assert.equal(send({ ...issueFirst, source: other.follow, reference: other.entry.number }).ok, false);
+  const bill = send(issueFirst);
+  assert.equal(bill.entry.number, 'INV-000001');
+  assert.equal(bill.entry.amount, 'EUR 120.00');
+  assert.equal(bill.entry.priceVersion, 1);
+  assert.equal(bill.paper.reference, accepted.entry.number);
+  const totals = copy => copy.paper.sections.find(s => s.type === 'items').result;
+  assert.deepEqual(totals(bill), totals(accepted));
+  assert.deepEqual(reopen().staff('sales', 'desk', issueFirst, alex).entry, bill.entry);
+  assert.equal(send(competing).ok, false);
+  assert.deepEqual(change({ action: 'history', status: 'bill' }).rows.map(e => e.id), [other.entry.id]);
+  assert.throws(() => change({ action: 'void', entry: accepted.entry.id, number: accepted.entry.number, reason: 'Earlier' }));
+  change({ action: 'void', entry: bill.entry.id, number: bill.entry.number, reason: 'Correction' });
+  assert.equal(send({ action: 'follow', source: accepted.follow }).ok, false);
+  const owner = change(requested(change, followForm(change, other.follow)));
+  assert.equal(owner.entry.number, 'INV-000002');
+  assert.equal(owner.entry.byOwner, true);
+  assert.equal(send({ action: 'copy', entry: owner.entry.id }).ok, false);
+  assert.deepEqual(send({ action: 'copy', entry: other.entry.id }).next, { restricted: true });
+});
+
+it('hides a linked number on both reprint and retry after staff lose access to its design', t => {
+  const { send, form, respond, change, invoice } = documentsForCustomer(t);
+  const saved = requested(send, form);
+  const source = respond(send(saved), 'accepted').follow;
+  const bill = send(requested(send, followForm(send, source)));
+  const read = { action: 'copy', entry: source.entry };
+  assert.equal(send(saved).next.number, bill.entry.number);
+  change({ action: 'withdraw', id: invoice });
+  assert.deepEqual(send(read).next, { restricted: true });
+  assert.deepEqual(send(saved).next, { restricted: true });
+  assert.equal(change(read).next.number, bill.entry.number);
+});
+
+it('reserves a single review slot, releases it on decline, and checks both design grants before owner approval', t => {
+  const { send, issue, respond, change, newRate, proposal, invoice, reopen } = documentsForCustomer(t, true);
+  const source = respond(issue(), 'accepted').follow;
+  const form = followForm(send, source);
+  const submit = draft => ({ ...requested(send, draft), action: 'submit' });
+  const first = submit(form), competing = submit(form);
+  assert.equal(send({ ...first, action: 'issue' }).ok, false);
+  const { request } = send(first);
+  assert.deepEqual(send(first).request, request);
+  assert.equal(send(competing).ok, false);
+  assert.equal(change({ action: 'history', status: 'bill' }).rows.length, 0);
+  assert.throws(() => change({ action: 'void', entry: source.entry, number: source.number, reason: 'Reviewing' }));
+  const decision = id => ({ action: 'reviewDecide', request: id, state: 'issued',
+    proof: change({ action: 'reviewOpen', request: id }).proof });
+  change({ ...decision(request.id), state: 'declined', message: 'Use a different due date' });
+  assert.equal(send(competing).ok, false);
+  const again = () => {
+    const copy = send({ action: 'copy', entry: source.entry });
+    const draft = followForm(send, copy.follow);
+    return send(submit({ ...draft, answers: { ...draft.answers, due: '2027-01-10' } })).request;
+  };
+  const second = again();
+  const approving = decision(second.id);
+  change({ ...grant, id: proposal, design: starter('proposal'), issuers: [] });
+  assert.throws(() => change(approving), /changed/);
+  change({ ...approving, state: 'declined', message: 'Access removed' });
+  change({ ...grant, id: proposal, design: starter('proposal') });
+  const third = again();
+  const final = decision(third.id);
+  newRate('15');
+  assert.equal(change(final).request.number, 'INV-000001');
+  assert.equal(reopen().manage({ ...final, confirmed: true }).request.number, 'INV-000001');
+  const peek = () => send({ action: 'copy', entry: source.entry });
+  assert.equal(peek().next.number, 'INV-000001');
+  change({ action: 'withdraw', id: invoice });
+  assert.deepEqual(peek().next, { restricted: true });
+});
+
+it('requires owner confirmation to replace a bill, voids only with the replacement, and keeps the original decision', t => {
+  const { send, change, issue, respond, form, invoice } = documentsForCustomer(t);
+  const original = send(requested(send, { ...form, id: invoice }));
+  const { follow } = respond(original, 'changes');
+  const draft = followForm(send, follow);
+  draft.answers.customer = 'Jamie\n18 Oak Lane';
+  const review = requested(send, draft);
+  assert.equal(send({ ...review, replace: follow.number }).ok, false);
+  const { request } = send({ ...review, action: 'submit' });
+  const { proof, customerMessage } = change({ action: 'reviewOpen', request: request.id });
+  assert.equal(customerMessage, 'Private reply');
+  const owner = { action: 'reviewDecide', state: 'issued', request: request.id, proof };
+  const lookup = () => change({ action: 'copy', entry: original.entry.id });
+  assert.throws(() => change(owner), /Confirm/);
+  assert.equal(lookup().paper.voided, undefined);
+  const replacement = change({ ...owner, replace: original.entry.number }).request;
+  assert.equal(replacement.number, 'INV-000002');
+  assert.equal(lookup().paper.voided, true);
+  assert.equal(lookup().entry.reply.message, 'Private reply');
+  assert.equal(lookup().next.entry, replacement.issued);
+  const current = send({ action: 'copy', entry: replacement.issued });
+  assert.equal(current.paper.voided, undefined);
+  assert.equal(current.entry.reply, undefined);
+  assert.equal(current.paper.sections[0].value, draft.answers.customer);
+  const correction = respond(current, 'changes').follow;
+  const prepare = requested(change, followForm(change, correction));
+  assert.throws(() => change(prepare), /Confirm/);
+  const confirmed = { ...prepare, replace: correction.number };
+  assert.equal(change(confirmed).entry.number, 'INV-000003');
+  assert.equal(change(confirmed).entry.number, 'INV-000003');
+  assert.equal(change({ action: 'copy', entry: replacement.issued }).paper.voided, true);
+  const other = respond(issue(), 'changes');
+  const direct = requested(change, followForm(change, other.follow));
+  change({ action: 'void', entry: other.entry.id, number: other.entry.number, reason: 'Cancelled' });
+  assert.throws(() => change(direct));
+});
