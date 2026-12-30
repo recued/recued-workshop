@@ -24,7 +24,10 @@ const STATUS = { out: 401 };
 
 export const makeStaff = ({ migrations, operations, backgroundImport, automations, toolsFor, shop, door, pictures, scans, matches, secrets, config, files, old, sample, format, setup, standIns }) => {
   /** The address can change while the app runs, so it is looked at each time. */
-  const cookie = (value, age) => `shop=${value}; Path=/; Max-Age=${age}; HttpOnly; SameSite=Strict${config.staff_url.startsWith('https:') ? '; Secure' : ''}`;
+  // Cookies span ports on the same host. Preserve existing sign-ins on the
+  // first app and keep every additional app's sign-in and sign-out separate.
+  const cookieName = setup?.appId ? 'shop_' + setup.appId : 'shop';
+  const cookie = (value, age) => `${cookieName}=${value}; Path=/; Max-Age=${age}; HttpOnly; SameSite=Strict${config.staff_url.startsWith('https:') ? '; Secure' : ''}`;
   /** `lost`: the browser had no cookie this app can open. That says nothing about the person's key, so the page throws nothing away. */
   const signedOut = (res, lost) => json(res, 401, { ok: false, why: 'out', ...(lost ? { lost: true } : {}) }, { 'set-cookie': cookie('', 0) });
   /** Uploads that wait for the owner's answer: the phone asks again, and the question must not be asked twice. `fresh` says the
@@ -43,7 +46,7 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
   /** The person behind the cookie, or the answer that nobody is. */
   const identify = async (req, res, options) => {
     if (req.workshopStaff) return req.workshopStaff;
-    const session = secrets.unseal(cookieOf(req, 'shop') ?? '');
+    const session = secrets.unseal(cookieOf(req, cookieName) ?? '');
     if (session === null || typeof session.key !== 'string') { signedOut(res, true); return null; }
     const read = await shop.who(session.key, options);
     if (!read.ok) { if (read.why === 'out') signedOut(res); else json(res, 200, { ok: false, why: read.why }); return null; }
@@ -230,7 +233,7 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
       if (body.action === 'welcome' || body.action === 'my-step') {
         return json(res, 200, setup.teamTraining.staff(me, req.workshopStaff?.id, body));
       }
-      json(res, 200, setup.firstDay.staff(me, req.workshopStaff?.id, body, hashOf(cookieOf(req, 'shop') ?? '')));
+      json(res, 200, setup.firstDay.staff(me, req.workshopStaff?.id, body, hashOf(cookieOf(req, cookieName) ?? '')));
     },
     'GET /api/me': async (req, res) => {
       const me = await whoIs(req, res); if (me === null) return;

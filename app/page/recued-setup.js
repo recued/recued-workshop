@@ -112,8 +112,10 @@ export const connectRecued = ({ state, name, render, first, preferences, ask, po
     const { here, connected, url, installer } = state.recued;
     if (installer?.running) { watch(installer); return; }
     message.replaceChildren();
-    const other = fold('Recued runs on another computer', 'Or use a pairing code from this computer.',
-      () => codeForm('Connect', '/check-recued', checked, { failed, request: ask }));
+    const shared = state.apps?.additional;
+    const other = fold(shared ? 'Use a pairing code' : 'Recued runs on another computer',
+      shared ? 'Get a code from your existing Recued.' : 'Or use a pairing code from this computer.',
+      () => codeForm('Connect', '/check-recued', checked, { where: !shared, failed, request: ask }));
     const reconnect = url && !connected && !url.startsWith('http://127.0.0.1:');
     if (reconnect) other.open = true;
     const managed = installer?.managed, ready = managed && installer?.step === 'ready';
@@ -122,11 +124,11 @@ export const connectRecued = ({ state, name, render, first, preferences, ask, po
     const manual = link('https://recued.com', 'recued.com');
     render(1, 'Connect to Recued', name + ' keeps your business records in your own Recued.',
       h('section', { class: 'plan' },
-        h('h2', {}, connected ? 'Connected to your Recued' : reconnect ? 'Reconnect to your Recued'
+        h('h2', {}, connected ? 'Connected to your Recued' : shared ? 'Use the same Recued as your other apps' : reconnect ? 'Reconnect to your Recued'
           : ready ? 'Recued is running' : here ? 'Recued found on this computer' : 'Get Recued for this computer'),
         installer?.issue && warning(problem[installer.issue]),
         installer?.step === 'cancelled' && help('Download cancelled. Nothing was installed.'),
-        connected || reconnect ? h('p', {}, url) : !here && installer?.existing
+        connected || reconnect || shared ? h('p', {}, url) : !here && installer?.existing
           ? h('p', {}, 'Recued files or settings already exist here. Workshop left them in place. Start your existing Recued or use its pairing code below.')
           : offer && !managed
           ? h('p', {}, 'Workshop will download the signed release from Recued, verify it and install it for your computer account. Allow 512 MB of free space.')

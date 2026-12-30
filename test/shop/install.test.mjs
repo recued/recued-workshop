@@ -531,3 +531,51 @@ it('installs Customer Desk with private visit access only and opens the chosen s
     assert.equal(await at.end(), 0);
   } finally { office.stop(); await device.end(); await owner.end(); }
 });
+
+it('adds another app in place, switches setup and preserves both staff sign-ins through one restart', async () => {
+  const before = shop.kept();
+  const manage = name => page.getByRole('button', { name, exact: true }).click();
+  const open = shop.start('--setup');
+  await page.goto(await open.link());
+  assert.equal(await open.over, 0);
+  await manage('Workshop apps');
+  await page.getByRole('button', { name: 'Add Queue Desk' }).waitFor();
+  await fitsIn(page, 'Workshop apps', 'dialog *');
+  await manage('Add Queue Desk');
+  await page.getByRole('heading', { name: 'Add Queue Desk' }).waitFor();
+  const second = new URL(page.url()).origin;
+  assert.notEqual(second, shop.base);
+  await reviewInstall(page);
+  await page.click('.go .main');
+  await says(page, 'Queue Desk is ready', 'h1', 90_000);
+  const other = JSON.parse(readFileSync(join(shop.file, '..', 'apps', 'queue-desk', 'config.json'), 'utf8'));
+  assert.equal(other.recued, before.recued);
+  assert.notEqual(other.secret, before.secret);
+  assert.notEqual(other.pictures, before.pictures);
+  assert.deepEqual(shop.kept(), before);
+  const line = await anna.page.context().newPage();
+  await line.goto(await codeNow());
+  await line.fill('#your-name', 'Taylor');
+  await line.click('text=Start');
+  await line.waitForSelector('.pane');
+  const check = async () => {
+    for (const [origin, kit] of [[shop.base, REPAIR(kits)], [second, QUEUE(kits)]]) {
+      const me = await (await line.request.get(origin + '/api/me')).json();
+      assert.equal(me.ok, true);
+      assert.deepEqual(me.layouts.map(l => l.id), [kit.layout]);
+    }
+  };
+  await check();
+  await manage('Workshop apps');
+  await manage('Manage Auto Repair');
+  await page.waitForURL(url => url.origin === shop.base && url.pathname === '/setup');
+  await page.getByRole('button', { name: 'Workshop apps' }).waitFor();
+  await manage('Workshop apps');
+  await page.getByRole('button', { name: 'Manage Queue Desk' }).waitFor();
+  assert.equal(await program.end(), 0);
+  assert.ok(await isFree(other.staff_listen.port) && await isFree(other.customer_listen.port));
+  program = shop.start();
+  await program.until(/For the shop: \S+/);
+  await check();
+  await line.close();
+});

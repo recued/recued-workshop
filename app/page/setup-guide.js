@@ -32,7 +32,7 @@ const help = (...text) => h('p', { class: 'help' }, text);
 const row = (...inside) => h('div', { class: 'row' }, inside);
 const primary = (title, action) => button(title, action, { kind: 'main' });
 
-export const installGuide = ({ state, show, fold, maintenance, ask, poll, codeForm, reason, refuse, review, install, retry, finishLater }) => {
+export const installGuide = ({ state, apps, show, fold, maintenance, ask, poll, codeForm, reason, refuse, review, install, retry, finishLater }) => {
   const { kits } = state, savedDraft = read();
   const draft = kits.some((k) => k.id === savedDraft.id) ? savedDraft : {};
   let resume = state.recued.resume;
@@ -123,13 +123,16 @@ export const installGuide = ({ state, show, fold, maintenance, ask, poll, codeFo
       if (!got.ok) { refuse(got); return; }
       resume = undefined; appearance = undefined; checklist = undefined; phones = false; start = true; plan = planOf(kit); forgetGuide(); first();
     };
-    render(0, 'Choose your app', 'Try a practice session or set up your own business.',
+    render(0, apps ? 'Add ' + kit.name : 'Choose your app', apps ?
+      'This app will use your existing Recued and start with Workshop. Give staff their own access after setup.' :
+      'Try a practice session or set up your own business.',
+      apps && row(apps),
       earlier && h('section', { class: 'plan' }, h('h2', {}, 'Continue setting up ' + earlier.name),
         h('p', {}, summary(earlier, planOf(earlier, resume.plan)).join(' · ')),
         resume.checklist && help('Template · ', resume.checklist.name),
         help('Your choices are saved here. Reconnect to Recued and review access before installing.'),
         row(primary('Resume setup', restore), button('Forget saved choices', discard))),
-      group('Available apps', h('div', { class: 'kits' }, cards)), actions, maintenance());
+      apps ? help(kit.for) : group('Available apps', h('div', { class: 'kits' }, cards)), actions, maintenance());
   };
   const connect = () => connectRecued({ state, name: kit.name, render, first, preferences, ask, poll, codeForm, reason, refuse, fold, checkpoint });
   const preferences = () => {

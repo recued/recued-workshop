@@ -10,6 +10,7 @@ import { onboarding } from './onboarding.js';
 import { forgetGuide, installGuide, setupSteps } from './setup-guide.js';
 import { appearanceFields } from './appearance.js';
 import { setupAssistant } from './setup-assistant.js';
+import { workshopApps } from './apps-setup.js';
 
 const commands = JSON.parse(document.body.dataset.commands);
 const root = document.querySelector('#app'), page = h('main', { class: 'setup' });
@@ -225,7 +226,8 @@ const finishSetup = async (later = false) => {
   const { gone } = got;
   forgetGuide();
   show(h('h1', {}, later ? 'Setup saved' : 'The setup is closed'),
-    later && h('p', {}, 'Open setup again on this computer and choose Resume setup. Reconnect to Recued to continue.'),
+    later && h('p', {}, state.apps?.additional ? 'Open Workshop apps on this computer, continue this app and choose Resume setup.' :
+      'Open setup again on this computer and choose Resume setup. Reconnect to Recued to continue.'),
     h('p', { class: 'lead' }, gone && 'It is no longer among the devices in your Recued. ', state.installed && 'The app goes on running.'),
     !gone && h('p', { class: 'banner warning', role: 'alert' }, icon('warn'), h('span', {}, 'Recued did not confirm that the setup is off your devices. Look there, under Settings → Devices, and revoke “Workshop setup” if it is still in the list.')),
     h('p', {}, `To open it again, run “${commands.setup}”.`),
@@ -233,6 +235,7 @@ const finishSetup = async (later = false) => {
 };
 const closeSetup = () => h('div', { class: 'row end' }, button('Close the setup', () => finishSetup()));
 const choose = (retry) => installGuide({
+  apps: state.apps && workshopApps({ ask, reason, refuse }),
   state, fold, maintenance, ask: request, poll: ask, codeForm, reason, refuse, review, retry, finishLater: () => finishSetup(true),
   show: (steps, heading, lead, ...inside) => show(steps, heading, lead, leftOn(true), ...inside, state.recued.connected && closeSetup()),
   install: (go, body) => working(go, async () => {
@@ -683,6 +686,8 @@ const manage = () => {
   tell(state.goes);
   show(fresh && setupSteps(4), title, h('p', { class: 'lead' }, look.name && look.name.toLowerCase() !== kit.name.toLowerCase() ? `${look.name}, with ${kit.name}` : guide ? 'Check guests in, review their photos and share private galleries.' : kit.for),
     fresh && state.by_itself?.came && h('p', { class: 'help' }, 'It runs by itself from now on, also after the computer was off. You can close the window you started it in.'),
+    state.apps && h('div', { class: 'row' }, workshopApps({ ask, reason, refuse }),
+      h('span', { class: 'help' }, kit.name + ' · Manage this app or add another.')),
     status, leftOn(), one && device(one),
     assistant.box, moved,
     guide,

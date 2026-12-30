@@ -2,7 +2,7 @@
 import { start, kits } from './setup.mjs';
 import { makeOwner } from './owner.mjs';
 
-export const forUpdates = async () => {
+export const forUpdates = async (apps) => {
   const kit = kits.find((k) => k.id === 'customer-desk');
   const owner = makeOwner({ market: {}, recipes: new Map() });
   const replies = {
@@ -35,8 +35,8 @@ export const forUpdates = async () => {
     get: async (url, options) => {
       if (!url.includes('api.github.com')) throw new Error('unexpected network');
       replies.feeds.push([url, options.redirect]);
-      return Response.json({ tag_name: 'v3.9.1', prerelease: false, draft: false, html_url: 'https://other.invalid', body: 'private-notes' });
+      return Response.json({ tag_name: 'v4.0.1', prerelease: false, draft: false, html_url: 'https://other.invalid', body: 'private-notes' });
     },
-    more: { installer: { managed: () => replies.managed, status: () => ({}), stop: async () => {} } } });
+    more: { apps, installer: { managed: () => replies.managed, status: () => ({}), stop: async () => {} } } });
   return { at, replies };
 };

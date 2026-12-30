@@ -39,7 +39,7 @@ const originOf = (typed) => { try { const { protocol, origin } = new URL(exactly
 /** `settings.current` is the app's own settings, or null before it is set up. `begin` starts the app with new ones, also in the place of one
  *  that runs, and `end` ends this program. `starter` puts it on the computer's list of what it starts, `by_itself` says that it was started by
  *  that, and `said` is the file it then writes to. `named` gives the customers' page a name on the internet. */
-export const makeSetup = ({ kits, file = configFile(), settings, begin, installer = null, shop = () => null, format = '', ports = { staff: 8790, customer: 8791 }, pictures = join(homedir(), 'Shop pictures'),
+export const makeSetup = ({ kits, file = configFile(), settings, begin, installer = null, apps = null, shop = () => null, format = '', ports = { staff: 8790, customer: 8791 }, pictures = join(homedir(), 'Shop pictures'),
   local = findRecued, askCode = codeFrom, pair = pairOwner, address = addressHere, get = fetch, now = Date.now, standIns = makeStandIns({ now }), log = () => {}, starter = null, tailscale = null, save: persist = saver(settings, file), named = null, by_itself = false, said = null, end = () => {},
   faces = makeFaceRuntime({ folder: dirname(file) }), pickFolder = pickCameraFolder, attached = process.env.WORKSHOP_CAMERA_FOLDER }) => {
   const save = (change) => {
@@ -144,7 +144,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
   };
   const typedCode = async (from, code, address) => {
     if (!tries(from)) throw new OwnerError('often');
-    const url = originOf(settings.current?.recued ?? address);
+    const url = originOf(settings.current?.recued ?? apps?.recued ?? address);
     if (url === null) throw new OwnerError('address');
     if (String(code ?? '').trim() === '') throw new OwnerError('code_wrong');
     return lineTo(url, String(code));
@@ -158,7 +158,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
   const enter = async (req, res, { pass, code }) => {
     // Whoever reads along could take the page over, and it can do what the owner can.
     if (!isPrivate(req)) throw new OwnerError('not_private');
-    if (pass !== undefined) return inTurn(() => { free(); if (!takePass(folder, pass, now)) throw new OwnerError('pass'); return begun(res, { here: askedHere(req) }); });
+    if (pass !== undefined) return inTurn(() => { free(); if (!takePass(folder, pass, now)) throw new OwnerError('pass'); return begun(res, { here: askedHere(req), url: apps?.recued ?? null }); });
     // A code says who its Recued belongs to. Until the app has one of its own, anybody's Recued could give one.
     if (settings.current === null) throw new OwnerError('here');
     const got = await typedCode('door', code);
@@ -298,6 +298,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     }
     if (one.here && settings.current?.recued === DEFAULTS.recued && installer?.managed()) recued.managed = true;
     const always = { maintenance: !!one.here, recued, work, said, ...await startNow(), ...leftNow(one) };
+    if (one.here && apps && (kit || apps.id)) always.apps = { additional: !!apps.id };
     if (settings.current === null) { const network = await address(); return { ...always, kits: kits.map(planOf), pictures, network: network === null || network === '127.0.0.1' ? null : doorAt(network, ports.staff).staff_url }; }
     const { people = [], staff_url, customer_url, staff_listen, customer_listen } = settings.current;
     return { ...always, ...(named?.staffNames && { remote: remote.state() }), device: shownNow(one), installed: true, moved: await movedTo(), moving: one.moving, ...(kit ? { kit: planOf(kit), goes: goes() } : {}), staff_url, customer_url, named: await named?.now(), ports: { staff: staff_listen.port, customer: customer_listen.port },
@@ -313,7 +314,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       ...(kit?.guide ? { guide: guideOf(one, kit) } : {}),
       ...(kit ? { ...await yours.about(), extras: kit.extras.map((extra) => ({ recipe: extra.recipe, name: extra.name, needs: extra.needs, jobs: extra.jobs, ...putBy(kit, extra), on: extrasOn().includes(extra.recipe), half: halfway().includes(extra.recipe) })) } : {}) };
   };
-  const maintain = maintenance({ settings, file, kits, now, ports, begin, attached, ownerOf, installer, get,
+  const maintain = maintenance({ settings, file, kits, now, ports, begin, attached, ownerOf, installer, get, apps,
     connected: () => ({ status: goes(), automation: shop()?.automationHealth?.() }) });
   const signature = (kit, setup, plan) => JSON.stringify([kit.id, setup.recued, setup.network, setup.start, plan]);
   const reconnect = () => { throw new OwnerError('said', 'Reconnect to Recued and review your choices again.'); };
@@ -324,6 +325,16 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     if (setup.start && !await canStart()) throw new OwnerError('said', 'Automatic startup is unavailable. Turn off “Start Workshop when I sign in” and try again.');
   };
   const api = {
+    'POST /api/setup/apps': async (one, body, _url, req) => {
+      if (!apps || !atComputer(one, req) || (!kitNow() && !apps.id)) throw new OwnerError('here');
+      if (body.action === 'list') return { apps: apps.list() };
+      if (body.action !== 'open') throw new OwnerError('other');
+      const next = await apps.open(body.id);
+      // Leave the previous owner connection and expire any displayed device
+      // code only after the destination is ready to answer on loopback.
+      await leave();
+      return next;
+    },
     'POST /api/setup/dashboard': async (one, body, _url, req) => {
       if (!atComputer(one, req)) throw new OwnerError('here');
       const kit = installed();
@@ -689,12 +700,12 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
   const route = async (req, res, url) => {
     const name = `${req.method} ${url.pathname}`;
     // `npm run setup` asks this before it sends a browser here.
-    if (name === 'GET /api/setup/here') { const here = proofOf(folder, req.socket.localPort, url.searchParams.get('n'), now); return json(res, 200, here === undefined ? {} : { here, by_itself }); }
+    if (name === 'GET /api/setup/here' && end) { const here = proofOf(folder, req.socket.localPort, url.searchParams.get('n'), now); return json(res, 200, here === undefined ? {} : { here, by_itself }); }
     const body = req.method === 'POST' ? await jsonOf(req, 600_000) : {}; let one = null;
     try {
       if (name === 'POST /api/setup/open') return await enter(req, res, body);
       // `npm stop`, and `npm start` before it starts the app anew: whoever can read the pass is this account.
-      if (name === 'POST /api/setup/end') { if (!takePass(folder, body.pass, now)) throw new OwnerError('pass'); json(res, 200, { ok: true }); end(); return undefined; }
+      if (name === 'POST /api/setup/end') { if (!end || !takePass(folder, body.pass, now)) throw new OwnerError('pass'); json(res, 200, { ok: true }); end(); return undefined; }
       one = mine(req, url.searchParams.has('by_itself'));
       if (one === null) return json(res, 200, { ok: false, why: 'closed', installed: settings.current !== null });
       if (name === 'GET /api/setup') return json(res, 200, { ok: true, ...(await stateOf(one)) });
@@ -721,5 +732,6 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     await faces.stop();
     await Promise.race([last, new Promise((done) => { setTimeout(done, 5000).unref(); })]); await leave();
   };
-  return { route, stop, faces, remote, firstDay, teamTraining, kits, toolsFor: toolsIn(kits) };
+  return { route, stop, faces, remote, firstDay, teamTraining, kits, toolsFor: toolsIn(kits),
+    appId: apps?.id, busy: () => !!(busy() || open?.maintaining), currentCopy: maintain.currentCopy };
 };

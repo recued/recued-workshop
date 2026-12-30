@@ -2,6 +2,7 @@
 
 Choose a ready-made app and try [Recued](https://recued.com) with a task you already know.
 Workshop sets up the screens and staff roles for you. Recued keeps the records and shows who did what.
+You can run all four apps together from one Workshop installation.
 
 - **[Auto Repair](industries/auto-repair/README.md)** comes with weekday booking hours and five services.
   Book a car in and send the driver a quote for approval.
@@ -53,6 +54,10 @@ Workshop sets up the screens and staff roles for you. Recued keeps the records a
 
 Need a break? Choose **Save and finish later**. [Resume setup](app/SETUP.md#resume-setup) on the same computer within 30 days.
 After installation, reopen Workshop anytime to [change your choices or check readiness](app/SETUP.md#setup-assistant).
+
+**Need another app?** Open **[Workshop apps](app/SETUP.md#run-several-apps-together)** on the setup computer.
+For example, add Queue Desk at reception while the team keeps working in Customer Desk.
+Each app has its own staff sign-ins, links and backup. One launcher starts and stops them all.
 
 **What needs attention today?** On the setup computer, open **Setup assistant → [Owner dashboard](app/SETUP.md#owner-dashboard)**.
 Compare staff activity with yesterday, check open handovers and jump to the work that needs a follow-up.

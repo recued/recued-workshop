@@ -346,6 +346,40 @@ Closing the browser window alone leaves the setup session active for up to 15 mi
 While connected, it appears as **Workshop setup** under **Settings → Devices** in Recued. If Recued could
 not confirm that the session ended, check there and revoke **Workshop setup** if it still appears.
 
+## Run several apps together
+
+One Workshop installation can run Auto Repair, Customer Desk, Event Photos and Queue Desk
+at the same time. You can add each app once. They use the same Recued server. Adding an app
+doesn't copy your contacts or give your staff access to another app.
+
+1. On the computer running Workshop, [open setup](#open-setup-again-start-or-stop). After installing
+   your first app, select **Workshop apps** near the top of the page.
+2. Select **Add** for the app you want. You can practise first, choose a template or go straight
+   to setup. Select **Check Recued** or enter a pairing code from the Recued server shown.
+3. Choose access for this app and review its permissions. Select **Install** when ready.
+   Under **People and screens**, give each person a code for the new app. Someone who uses
+   two apps can stay signed in to both in the same browser.
+4. To change apps later, choose **Workshop apps** and **Manage**. Changing setup closes the
+   previous setup session and expires its unused pairing code. Staff keep working.
+   **Open staff app** uses the current browser's staff sign-in. **Refresh apps** checks the list again.
+
+If you choose **Save and finish later**, open **Workshop apps**, select **Continue** for that
+app and choose **Resume setup**. Saved choices last 30 days. If an app can't start, follow its
+message and choose **Retry**. If another program has taken its port, free that port first.
+
+**Starting and stopping.** Reopening Workshop takes you to the first app. Its automatic startup
+setting and **Stop Workshop** apply to every app. An upgrade from a single app keeps its existing
+settings, addresses, pairing and files. Leave those in place. Workshop chooses two free ports for
+each new app and remembers them. Staff phone access, customer links and [remote staff
+access](#remote-staff-access) are set up separately in each app.
+
+**Backups and updates.** [Back up](#back-up-or-move-workshop) each app in its own setup.
+Keep a separate Recued backup for the shared records. Before updating a Workshop-managed Recued,
+sync staff devices, pause imports and make a fresh verified backup in each app. Review the update
+in the first app. For a move, restore the first app first. Then use **Workshop apps** to add
+each remaining app and choose **Move from another computer** on its welcome page, using that
+app's own backup and the same Recued address.
+
 ## People and screens
 
 Open setup and find **People and screens** under **Make it yours** or **All settings**.

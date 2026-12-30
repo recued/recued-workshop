@@ -87,7 +87,7 @@ const details = async (owner, kit) => {
   return { info, binding: eligible ? JSON.stringify([identity, info]) : null, identity };
 };
 
-export const makeUpdates = ({ folder, protection, now, ownerOf, installer, get = fetch, connected }) => {
+export const makeUpdates = ({ folder, protection, now, ownerOf, installer, get = fetch, connected, apps }) => {
   const path = join(folder, 'recued-update.json');
   const managed = (config) => config.recued === DEFAULTS.recued && installer?.managed() === true;
   const receiptFor = (config) => {
@@ -111,9 +111,11 @@ export const makeUpdates = ({ folder, protection, now, ownerOf, installer, get =
       const [available, target, copy] = await Promise.all([workshopRelease(get), details(owner, kit), protection(config, kit, true)]);
       const local = managed(config);
       const ready = local && target.binding && !update?.pending && connected().status === 'ok';
-      if (ready && copy.ready) one.release = { id: randomUUID(), binding: target.binding, file: copy.file,
+      const others = ready && apps ? await apps.copies() : null;
+      if (ready && copy.ready && !others?.missing.length) one.release = { id: randomUUID(), binding: target.binding, file: copy.file, otherFiles: others?.files,
         business: key(config), until: now() + 15 * 60_000 };
       return { update, review: { workshop, available, desktop: commands.start === 'Open Workshop', windows: process.platform === 'win32',
+        ...(apps?.id && { additional: true }), ...(others?.missing.length && { otherBackups: others.missing }),
         local, recued: target.info, backup: copy, needsBackup: !!ready && !copy.ready, confirmation: one.release?.id } };
     }
     if (body.action === 'follow' || body.action === 'close-update') {
@@ -150,6 +152,11 @@ export const makeUpdates = ({ folder, protection, now, ownerOf, installer, get =
       deny('The release or its checks changed. Review the update again.');
     const copy = await protection(config, kit, true);
     if (!copy.ready || copy.file !== consent.file) deny('The backup or your local work changed. Make a fresh backup and review the update again.');
+    if (apps) {
+      const others = await apps.copies();
+      if (others.missing.length || others.files !== consent.otherFiles)
+        deny('Another app or its backup changed. Check Workshop apps and review the update again.');
+    }
     if (now() >= consent.until || !managed(config) || connected().status !== 'ok') deny('Reconnect to Recued and review the update again.');
 
     // Persist the caller's receipt BEFORE the only send. A lost reply or a

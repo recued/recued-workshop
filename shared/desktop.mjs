@@ -80,6 +80,8 @@ await writeFile(join(folder, 'Start here.txt'), [
   '6. Select Review installation and follow any suggested fixes. Review the permissions and select Install.',
   '7. In Setup assistant, apply your design if you want it. Select Check readiness and follow your checklist.',
   '   Open Owner dashboard on this computer to review daily activity, outstanding work and suggested next steps.',
+  '   Need a second app? Choose Workshop apps to add or manage another app on this same Recued.',
+  '   All apps start and stop together. Pair staff and back up each app separately.',
   '   Choose Business settings to rename screens, adjust staff forms and choose how work starts. Save a draft before publishing.',
   '   Have an export? Choose Bring your data. Try a small file, review matches and check the saved results.',
   '8. Choose Start guided training to try a sample task. Open Opening checklist to test your devices and links.',

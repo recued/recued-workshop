@@ -719,6 +719,14 @@ input[type="color"] { width: 5rem; height: 2.75rem; padding: .2rem; border: 1px 
 .file-guide h3 { font-size: 1.12rem; }
 .file-guide strong { color: var(--accent-text); font-size: .89rem; }
 .file-guide .button { justify-self: start; white-space: normal; }
+.app-choices, .app-cards, .app-choice { display: grid; gap: .75rem; min-width: 0; overflow-wrap: anywhere; }
+.app-cards { grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); }
+.app-choice { padding: 1rem; border-radius: var(--border-radius-lg); background: var(--color-background-secondary); }
+.app-choice > .row { align-self: end; }
+.app-choices h3, .app-choices p { margin: 0; }
+.app-choice .button { white-space: normal; }
+.app-choices > h3 { margin-top: .5rem; }
+.app-choices [role=status]:empty { display: none; }
 .owner-stack, .owner-list, .owner-total { display: grid; gap: .65rem; min-width: 0; align-content: start; overflow-wrap: anywhere; }
 .owner-report p, .owner-report h3 { margin: 0; }
 .owner-report [role=status]:empty { display: none; }

@@ -237,7 +237,7 @@ export function maintenance(options) {
     ensure((await lstat(root)).isDirectory());
     return (await readdir(root, { withFileTypes: true })).filter((e) => e.isDirectory() && nameOf.test(e.name)).map((e) => e.name).sort().reverse();
   };
-  return async (one, body) => {
+  const run = async (one, body) => {
     const config = settings.current, kit = kits.find((k) => k.id === config?.industry), at = now();
     try {
       if (kit && body.action === 'summary') {
@@ -313,4 +313,13 @@ export function maintenance(options) {
       deny('Could not finish. Check the passphrase, free space and files, then try again.');
     }
   };
+  // The shared server can restart only after every app has checked its
+  // current files. No passphrase, path or file contents cross between apps.
+  run.currentCopy = async () => {
+    const config = settings.current, kit = kits.find(k => k.id === config?.industry);
+    if (!kit) return null;
+    const copy = await protection(config, kit, true);
+    return copy.ready ? copy.file : null;
+  };
+  return run;
 }

@@ -30,6 +30,7 @@ import { makeRouter } from './router.mjs';
 import { sample } from './sample.mjs';
 import { makeSecrets } from './secrets.mjs';
 import { makeSetup } from './setup.mjs';
+import { makeWorkshop } from './workshop.mjs';
 import { makeShop } from './shop.mjs';
 import { makeFaceScans } from './face-scan.mjs';
 import { makeMatchStore } from './album-matches.mjs';
@@ -45,7 +46,7 @@ import { logoIn } from './yours.mjs';
 
 const PAGE = resolve(dirname(fileURLToPath(import.meta.url)), '../page');
 const SHARED = ['shell.css', 'ui.js', 'steady.js', 'words.js', 'look.js', 'format.js', 'fields.js', 'times.js', 'screens.js', 'blocks/offer.js', 'blocks/book.js', 'blocks/signup.js', 'blocks/visit.js', 'blocks/visit-report.js'];
-const GUIDES = ['file-review.js', 'import-setup.js', 'business-setup.js', 'dashboard-setup.js', 'team-setup.js', 'templates-setup.js', 'opening-setup.js', 'updates-setup.js', 'trouble-setup.js', 'exercise.js', 'blocks/roster.js', 'read-excel-file.min.js', 'spreadsheet.js', 'onboarding.js', 'setup-assistant.js', 'appearance.js', 'practice.js', 'practice-portrait.jpg', 'practice-wide.jpg'];
+const GUIDES = ['apps-setup.js', 'file-review.js', 'import-setup.js', 'business-setup.js', 'dashboard-setup.js', 'team-setup.js', 'templates-setup.js', 'opening-setup.js', 'updates-setup.js', 'trouble-setup.js', 'exercise.js', 'blocks/roster.js', 'read-excel-file.min.js', 'spreadsheet.js', 'onboarding.js', 'setup-assistant.js', 'appearance.js', 'practice.js', 'practice-portrait.jpg', 'practice-wide.jpg'];
 const SETUP = [...GUIDES, 'shell.css', 'ui.js', 'words.js', 'look.js', 'format.js', 'setup.html', 'setup.js', 'setup-guide.js', 'recued-setup.js', 'maintenance-setup.js', 'album-setup.js', 'icon.svg'];
 const STAFF = [...SHARED, 'my-training.js', 'training.html', 'training.js', 'operations-model.js', 'blocks/operations.js', 'blocks/shift-work.js', 'automation.js', 'blocks/automations.js', 'index.html', 'app.js', 'store.js', 'things.js', 'send.js', 'camera.js', 'pictures.js', 'share.js', 'fill.js', 'setup.html', 'setup.js', 'setup-guide.js', 'recued-setup.js', 'maintenance-setup.js', 'album-setup.js', 'sw.js', 'icon.svg', 'app.webmanifest',
   'background.js', 'staff-request.js', 'blocks/field-sync.js', 'blocks/field-draft.js',
@@ -159,6 +160,38 @@ const openPage = (file) => {
 const show = ({ link, file }) => { openPage(file); console.log(`This page sets it up. If it does not open by itself, or shows an error, open it here, on this computer:\n\n  ${link}\n\nThe link is for you alone: it works once, for ten minutes.`); };
 const ALONE = `It needs no window, so you can close this one. “${commands.stop}” ends it.`;
 
+/** One setup and one pair of doors per app. Only the original app owns
+ * the computer's startup entry and the managed Recued installation. */
+export function serveApp({ kits, file, settings, ports, apps, pictures }, options) {
+  const folder = dirname(file), save = saver(settings, file), standIns = makeStandIns();
+  const pathWord = () => kits.find(kit => kit.id === settings.current?.industry)?.pathWord ?? 'shop';
+  const named = makeNamed({ settings, save, pathWord, caddy: makeCaddy({ folder, log: print }), router: makeRouter(), log: print, ...options.naming });
+  let app = null, only = null;
+  const start = async () => {
+    if (!settings.current) { only = await startSetup({ setup, port: ports.staff }); return; }
+    if (only) return begin(settings.current);
+    app = await startApp(settings.current, { folder, setup, standIns });
+    void named.start();
+  };
+  const begin = async config => {
+    if (apps.id && (config.industry !== apps.id || config.recued !== apps.recued))
+      throw new Error('Check the selected app and Recued address before restoring.');
+    only?.handover();
+    await app?.stop(); only = null; app = null;
+    try { app = await startApp(config, { folder, setup, standIns }); settings.current = config; }
+    catch (error) { only = await startSetup({ setup, port: ports.staff }); throw error; }
+  };
+  const setup = makeSetup({ ...options, kits, file, settings, begin, apps, pictures,
+    ...(apps.id && { starter: null, installer: null, end: null }),
+    shop: () => app?.shop ?? null, format: FORMAT, ports, standIns, log: print, tailscale: makeTailscale(), save, named });
+  return { file, ports, settings, setup, get app() { return app; }, start,
+    async stop() {
+      await Promise.all([named.stop(), setup.stop()]);
+      await Promise.all([app?.stop(), only?.stop()]);
+    },
+  };
+}
+
 /** `given`: what stands in for the computer's own list, in a test. */
 export const run = async (args = process.argv.slice(2), given = {}) => {
   const by_itself = args.includes('--by-itself'); if (by_itself) takeGiven(args);
@@ -201,42 +234,38 @@ export const run = async (args = process.argv.slice(2), given = {}) => {
     }
   }
 
-  let app = null, only = null, over = null;
+  let over = null;
   const ports = settings.current === null ? await freePorts(first) : { staff: settings.current.staff_listen.port, customer: settings.current.customer_listen.port };
-  const begin = async (config) => {
-    only?.handover();
-    await app?.stop(); only = null; app = null;
-    try { app = await startApp(config, { folder, setup, standIns }); settings.current = config; } catch (error) { only = await startSetup({ setup, port: ports.staff }); throw error; }
-  };
   /** The end. One in a window leaves the app to the computer, where that is to start it: the shop does not stop because somebody closes a window. */
   const end = (stays) => { over ??= (async () => {
     // What lets customers in from the internet goes first. Whoever starts the app anew waits for its two doors, and finds the ports free then.
-    await Promise.all([named.stop(), setup.stop()]); await Promise.all([app?.stop(), only?.stop()]);
+    await workshop.stop();
     if (stays && !by_itself && settings.current !== null && starter.isOn()) console.log(await starter.start(8, false).catch(() => false) ? `The app goes on by itself. ${ALONE}` : `The app did not start by itself. “${commands.start}” starts it again.`);
     process.exit(0);
   })(); };
   // For a computer on several networks, or one the shop knows by a name: WORKSHOP_ADDRESS says what the phones use.
   const chosen = process.env.WORKSHOP_ADDRESS, address = chosen ? async () => chosen : () => addressHere();
-  const kits = await readKits(), pathWord = () => kits.find((kit) => kit.id === settings.current?.industry)?.pathWord ?? 'shop';
-  const save = saver(settings, file), named = makeNamed({ settings, save, pathWord, caddy: makeCaddy({ folder, log: print }), router: makeRouter(), log: print, ...given.named });
   const installer = makeRecuedInstaller();
-  const standIns = makeStandIns(), setup = makeSetup({ kits, file, settings, begin, installer, shop: () => app?.shop ?? null, format: FORMAT, ports, standIns, log: print, address, starter, tailscale: makeTailscale(), save, named, by_itself, said: by_itself ? log : null, end: () => { setTimeout(() => end(false), 50); } });
+  const workshop = makeWorkshop({ kits: await readKits(), file, settings, ports, first, log: print,
+    create: spec => serveApp(spec, { installer, address, starter, naming: given.named, by_itself,
+      said: by_itself ? log : null, end: () => { setTimeout(() => end(false), 50); } }) });
   // A closed window ends it as Ctrl+C does. Then nobody is left to read what it says, and that must not end it early.
   for (const out of [process.stdout, process.stderr]) out.on('error', () => undefined);
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, () => end(true));
 
-  if (settings.current === null) { only = await startSetup({ setup, port: ports.staff }); show(leavePass(folder, only.port)); return; }
+  if (settings.current === null) { await workshop.start(); show(leavePass(folder, ports.staff)); return; }
   const config = settings.current;
   if (config.recued === DEFAULTS.recued && installer.managed()) {
     await installer.ensureRunning().catch(() => print('Workshop could not start Recued. Start Recued and reopen the setup.'));
   }
-  try { app = await startApp(config, { folder, setup, standIns }); } catch (error) {
+  try { await workshop.start(); } catch (error) {
     if (error.code !== 'EADDRINUSE') throw error;
     // The one in a window has the doors, and leaves them to this one when it is closed.
     if (by_itself && await isOurs(config)) return;
     console.error(by_itself ? `Another program has port ${error.port}. The app tries again in a moment.` : `Port ${error.port} is taken by another program. Close that, or give the app another port in ${file}.`); process.exitCode = 1; return;
   }
-  void named.start(); where(config); const state = app.shop.status().recued;
+  const { app } = workshop.home;
+  where(config); const state = app.shop.status().recued;
   if (state !== 'ok') console.log(state === 'board_key_off' ? `The key of the screens was revoked in Recued. “${commands.setup}” makes a new one.` : `Recued does not answer at ${config.recued} yet. The app keeps trying.`);
   const here = await address(), at = new URL(config.staff_url);
   if (at.protocol === 'http:' && at.hostname !== '127.0.0.1' && here !== null && here !== at.hostname) console.log(`This computer is now at ${here}, and the phones still look for it at ${at.hostname}. Run “${commands.setup}”.`);

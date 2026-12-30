@@ -8,8 +8,8 @@ import { workshopRelease } from '../app/server/updates.mjs';
 
 afterEach(endAll);
 const password = 'a sample unique passphrase';
-const setup = async () => {
-  const { at, replies } = await forUpdates();
+const setup = async (apps) => {
+  const { at, replies } = await forUpdates(apps);
   const page = await at.open();
   const act = (action, more = {}, headers) => page.ask('/maintenance', { action, ...more }, headers);
   const review = async () => (await act('review')).review;
@@ -77,6 +77,21 @@ it('limits checks to the setup computer, separates scheduled records from local 
   const remote = at.page();
   assert.equal((await remote.ask('/open', { code: 'approved' })).ok, true);
   assert.equal((await remote.ask('/maintenance', { action: 'review' })).why, 'here');
+});
+
+it('requires current backups for every app before reviewing and restarting their shared Recued', async () => {
+  let state = { missing: ['Second app'], files: '[]' };
+  const { act, review, apply, replies } = await setup({ copies: async () => state });
+  await act('create', { password });
+  const blocked = await review();
+  assert.deepEqual(blocked.otherBackups, ['Second app']);
+  assert.equal(blocked.confirmation, undefined);
+  state = { missing: [], files: 'first set' };
+  const approved = await review();
+  assert.ok(approved.confirmation);
+  state = { missing: [], files: 'different set' };
+  assert.equal((await apply(approved.confirmation)).ok, false);
+  assert.ok(!replies.sent.some(([name]) => name === 'update.apply'));
 });
 
 it('binds approval to one reviewed release and a fresh matching copy, then resolves the server receipt after reopening', async () => {

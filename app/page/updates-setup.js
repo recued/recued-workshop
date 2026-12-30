@@ -64,7 +64,9 @@ const serverSteps = (review) => {
     check.urgent && help('Your current version is below the supported minimum. Plan an update soon.'),
     check.migration && help('This release changes the database. Recovery may require an earlier snapshot.'),
     check.major && help('Review this major update in Recued.'),
-    !local && help('The owner of this Recued server manages its updates.'),
+    !local && help(review.additional ? 'To manage shared Recued updates, open the first app in Workshop apps.' :
+      'The owner of this Recued server manages its updates.'),
+    review.otherBackups && help('Finish setup or make a fresh verified backup for ' + review.otherBackups.join(', ') + '. Then check again here.'),
     local && !check.major && check.version && !review.confirmation && !review.needsBackup && help('Review the connection, packs and any pending update in Recued.'),
     check.rollback && help('Recued has a rollback record for ' + check.rollback + '. Review recovery in Recued before reverting.'),
     h('strong', {}, 'App packs'), check.packs.map((pack) =>

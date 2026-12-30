@@ -1,0 +1,138 @@
+/** The original app keeps its settings, ports, links and startup entry.
+ * Each additional app lives in a private folder with its own listeners.
+ * Only an authenticated setup page on this computer can ask for a new pass. */
+import { lstatSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { readConfig } from './config.mjs';
+import { nobodyAt } from './network.mjs';
+import { OwnerError } from './owner.mjs';
+import { leavePass } from './pass.mjs';
+import { setupProgress } from './setup-progress.mjs';
+
+const deny = message => { throw new OwnerError('said', message); };
+const stat = path => lstatSync(path, { throwIfNoEntry: false });
+const pair = config => ({ staff: config.staff_listen.port, customer: config.customer_listen.port });
+
+export function makeWorkshop({ kits, file, settings, ports, first, create, log }) {
+  const root = join(dirname(file), 'apps');
+  const active = new Map(), failed = new Map();
+  let stopping = false, last = Promise.resolve();
+  // Two open setup pages can choose the same app or free ports at the same time.
+  const serial = task => {
+    const next = last.then(() => {
+      if (stopping) throw new OwnerError('closed');
+      return task();
+    });
+    last = next.catch(() => {});
+    return next;
+  };
+  const original = () => settings.current?.industry;
+  const siteOf = id => id === original() ? home : active.get(id);
+  const configOf = kit => join(root, kit.id, 'config.json');
+  const location = kit => {
+    const path = configOf(kit);
+    for (const dir of [root, dirname(path)]) {
+      const info = stat(dir);
+      if (info && !info.isDirectory()) deny('Check the Workshop apps folder before reopening this app.');
+    }
+    const info = stat(path);
+    if (info && !info.isFile()) deny('Check the saved settings for this app.');
+    return path;
+  };
+  const reserve = async () => {
+    const taken = new Set([ports.staff, ports.customer]);
+    for (const site of active.values()) for (const n of Object.values(site.ports)) taken.add(n);
+    for (const issue of failed.values()) for (const n of issue.ports ?? []) taken.add(n);
+    for (let i = 0; i < 20; i++) {
+      const staff = first + i * 2, customer = staff + 1;
+      if (customer <= 65535 && !taken.has(staff) && !taken.has(customer) &&
+        (await Promise.all([staff, customer].map(nobodyAt))).every(Boolean)) return { staff, customer };
+    }
+    deny('Workshop could not find two free ports. Close unused programs and try again.');
+  };
+  const list = current => kits.map(kit => {
+    const site = siteOf(kit.id), issue = failed.get(kit.id);
+    const item = { id: kit.id, name: kit.name, description: kit.for, current: kit.id === current, first: kit.id === original() };
+    if (issue) return { ...item, state: 'failed', message: issue.message };
+    if (site?.app) {
+      const layout = site.app.shop.layouts().get(kit.layout)?.layout;
+      const connected = site.app.shop.status().recued === 'ok' && layout;
+      return { ...item, state: connected ? 'running' : 'check', port: site.ports.staff,
+        ...(typeof layout?.name === 'string' && layout.name && layout.name.toLowerCase() !== kit.name.toLowerCase() && { business: layout.name }) };
+    }
+    if (site?.setup.busy()) return { ...item, state: 'busy' };
+    if (site?.settings.current) return { ...item, state: 'retry' };
+    try {
+      const path = location(kit), folder = dirname(path);
+      if (stat(path)) return { ...item, state: 'retry' };
+      const draft = setupProgress({ folder, kits: [kit], now: Date.now }).read();
+      return { ...item, state: draft || site || stat(join(folder, 'unfinished.json')) ? 'resume' : 'available' };
+    } catch { return { ...item, state: 'failed', message: 'Check the Workshop apps folder.' }; }
+  });
+  const start = async (kit, add) => {
+    let site, config;
+    try {
+      const path = location(kit);
+      config = readConfig(path);
+      if (!config && !add) return;
+      if (!config && failed.has(kit.id)) deny('Restore the saved settings before trying again.');
+      if (config && (config.industry !== kit.id || config.recued !== settings.current.recued))
+        deny('The saved app or Recued address does not match this Workshop. Check its settings.');
+      const next = config ? pair(config) : await reserve();
+      site = create({ file: path, settings: { current: config }, ports: next, kits: [kit],
+        apps: access(kit.id), pictures: join(dirname(path), 'pictures') });
+      await site.start();
+      active.set(kit.id, site);
+      failed.delete(kit.id);
+      return site;
+    } catch (error) {
+      await site?.stop().catch(() => {});
+      const message = error instanceof OwnerError ? error.message :
+        error.code === 'EADDRINUSE' ? 'Port ' + error.port + ' is already in use. Free it and retry.' :
+          'Could not start this app. Check its settings and try again.';
+      if (config !== null) failed.set(kit.id, { message, ports: site && Object.values(site.ports) });
+      log(kit.name + ' · ' + message);
+      if (add) deny(message);
+    }
+  };
+  const access = id => ({
+    id, recued: id && settings.current.recued,
+    list: () => list(id ?? original()),
+    copies: async () => {
+      const missing = [], files = [];
+      for (const kit of kits) {
+        const site = active.get(kit.id);
+        if (failed.has(kit.id) || site?.setup.busy()) { missing.push(kit.name); continue; }
+        if (!site?.settings.current) continue;
+        const copy = await site.setup.currentCopy().catch(() => null);
+        if (copy) files.push([kit.id, copy]);
+        else missing.push(kit.name);
+      }
+      return { missing, files: JSON.stringify(files) };
+    },
+    open: target => serial(async () => {
+      const kit = kits.find(k => k.id === target);
+      if (!kit || !original() || target === (id ?? original())) throw new OwnerError('other');
+      const site = siteOf(target) ?? await start(kit, true);
+      if (site.setup.busy()) throw new OwnerError('busy');
+      if (site.settings.current && !site.app) await site.start();
+      return { link: leavePass(dirname(site.file), site.ports.staff).link };
+    }),
+  });
+  const home = create({ file, settings, ports, kits, apps: access() });
+  return {
+    home,
+    async start() {
+      await home.start();
+      if (settings.current) await serial(async () => {
+        for (const kit of kits) if (kit.id !== original()) await start(kit, false);
+      });
+    },
+    async stop() {
+      stopping = true;
+      await last;
+      await Promise.all([...active.values()].map(site => site.stop()));
+      await home.stop();
+    },
+  };
+}
