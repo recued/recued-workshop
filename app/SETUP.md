@@ -380,6 +380,46 @@ in the first app. For a move, restore the first app first. Then use **Workshop a
 each remaining app and choose **Move from another computer** on its welcome page, using that
 app's own backup and the same Recued address.
 
+## Shared customers
+
+If your apps serve the same people, you can use one address book. Sharing starts off.
+In each app that needs it, open **Make it yours** or **All settings** and select **Shared customers**.
+Review which staff will get access and choose **Turn it on**. Reopen the staff app if it was already open.
+Workshop installs **Customer Records** and the necessary packs on your Recued. You can start
+without setting up the Customer Desk staff app. Add Customer Desk later to edit contacts,
+manage duplicates, import files and keep a private contact history.
+
+| Who gets access | Where to find it |
+|---|---|
+| Auto Repair front desk | **Receive a car** or **Book a car in**. A booking keeps its link when the car arrives. |
+| Queue Desk front desk | **Give a number**. Skip the lookup for anyone who wants an anonymous number. |
+| Event Photos organiser | **People → Add person**. Ask for permission before linking. Confirm photo consent separately. |
+
+1. Choose **Find shared customer**. Search by name, mobile or email and review the match.
+   **Use customer** fills the form. Save to link it. Editing the contact fields clears the selection.
+2. For a new person, choose **New customer → Check for matches**. Check people who share a
+   phone or email carefully. Creating a contact saves it immediately, even if you close the form.
+3. For an earlier booking, visit or number, open its details and choose **Shared customer**.
+   For an event guest, open **Delivery → Preview**. Use **Link customer → Compare with these details**
+   or search by hand. Check the proposed person before linking. **Unlink** keeps both records.
+4. After someone updates the address book, choose **Refresh customer** to check the current
+   number and email. Your original record, quotes, invoices, consent and delivery addresses
+   stay as recorded. Check which address you intend to use before sending anything.
+
+**Existing contacts.** Active Customer Desk contacts, including imports, are already available
+by their existing ID. Keep the same Recued backup. No second import is needed.
+For a device-only list, choose a row in **Import customers & vehicles**, then **Find shared
+customer → Compare with these details**. For a larger file, use [Customer Desk file import](../industries/customer-desk/IMPORT.md)
+and review duplicates there. No existing visits or guest lists are matched automatically.
+If a contact was archived or merged, review the link and choose the retained contact.
+
+**Access.** The roles above can search all active names, mobile numbers and emails,
+create contacts and manage links in their own app. Sharing grants no access to CRM notes,
+jobs, other apps' links, galleries or staff accounts. Choose **Turn it off** to withdraw
+directory access for this app. Details already saved on a form or record stay there.
+If a save reports that the link was unconfirmed, reopen **Shared customer** and check the
+link before retrying. Avoid creating the customer or booking again.
+
 ## People and screens
 
 Open setup and find **People and screens** under **Make it yours** or **All settings**.

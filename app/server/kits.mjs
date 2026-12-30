@@ -13,17 +13,19 @@ const packIn = (home) => {
   const { slug, name, publisher, version, requires = [], dependencies = [] } = read(join(home, 'pack.json')), folder = join(home, 'recipes');
   return { slug, name, publisher, version, requires, dependencies, recipes: new Map(readdirSync(folder).filter((file) => file.endsWith('.json')).map((file) => { const recipe = read(join(folder, file)); return [recipe.recipe_id, recipe]; })) };
 };
-/** The add-ons of an industry are folders in its own: packs that only some of its shops want, such as the one for the service a shop keeps its books in. */
-const addonsIn = (home) => readdirSync(home, { withFileTypes: true }).filter((one) => one.isDirectory() && existsSync(join(home, one.name, 'pack.json'))).map((one) => packIn(join(home, one.name)));
+/** An add-on is a pack without its own app. Alongside the apps it can serve several, inside an app it serves just that one. */
+const addonsIn = (home) => readdirSync(home, { withFileTypes: true })
+  .filter((one) => one.isDirectory() && !existsSync(join(home, one.name, 'kit.mjs')) && existsSync(join(home, one.name, 'pack.json')))
+  .map((one) => packIn(join(home, one.name)));
 /** The recipe that hands a layout over has it in its first step. */
 const layoutsIn = (recipes) => [...recipes].flatMap(([id, { steps }]) => { const value = steps[0].sources?.[0]; return value?.layout === 1 ? [{ id, layout: value }] : []; });
 
 export const readKits = async (root = ROOT) => {
-  const shared = packIn(join(root, 'shared')), kits = [];
+  const shared = packIn(join(root, 'shared')), common = addonsIn(join(root, 'industries')), kits = [];
   for (const { name: id } of readdirSync(join(root, 'industries'), { withFileTypes: true }).filter((one) => one.isDirectory()).sort((a, b) => a.name.localeCompare(b.name))) {
     const home = join(root, 'industries', id); if (!existsSync(join(home, 'kit.mjs'))) continue;
     const { default: kit } = await import(pathToFileURL(join(home, 'kit.mjs')).href), pack = packIn(home), [own] = layoutsIn(pack.recipes), needs = appNeeds([own.layout]);
-    const addons = addonsIn(home), nameOf = (recipe) => [pack, shared, ...addons].map(({ recipes }) => recipes.get(recipe)).find(Boolean)?.metadata.name ?? recipe;
+    const addons = [...addonsIn(home), ...common], nameOf = (recipe) => [pack, shared, ...addons].map(({ recipes }) => recipes.get(recipe)).find(Boolean)?.metadata.name ?? recipe;
     const itself = { slug: pack.slug, name: pack.name, publisher: pack.publisher, version: pack.version, needs: pack.requires };
     /** What turning an extra on installs: its add-on, and of what that one needs only what is not there yet. Those stay as the owner has them. */
     const broughtBy = ({ pack: slug, brings = {} }) => {

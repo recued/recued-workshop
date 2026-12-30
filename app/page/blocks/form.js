@@ -3,6 +3,7 @@
  *  free for the next one. What was sent comes back to it if the answer is no.
  *
  *  A form that reads a thing is about that one: it starts with what is known of it, and ends on its page. */
+import { customerForm } from './customers.js';
 import { referenceButton } from '../spreadsheet.js';
 import { makeFields, newTap } from '../fields.js';
 import { chooseFiles, strip, takePictures } from '../pictures.js';
@@ -14,26 +15,26 @@ import { factsOf, firstValues, notYet } from './page.js';
 const make = (ctx, thing = null, anew = undefined) => {
   const { app, say, layout, layoutId, screen } = ctx, tool = ctx.tool(screen.runs), key = ['form', layoutId, screen.id, ...(thing ? [thing.id] : [])].join('|');
   const groups = screen.groups ?? [{ name: '', fields: undefined }], of = typeof screen.pictures === 'string' ? screen.pictures : '', paper = isPaper(layout, { of });
-  let tap = newTap(), writing = 0, opened = false;
+  let tap = newTap(), writing = 0, opened = false, customer;
   const status = h('p', { class: 'help', role: 'status', hidden: true });
-  const fields = makeFields({ ...ctx, tool, names: screen.groups ? groups.flatMap((group) => group.fields) : undefined, ...(thing ? { values: firstValues(thing), called: factsOf(thing) } : {}), onchange: () => { if (opened) keep(); } });
+  const fields = makeFields({ ...ctx, tool, names: screen.groups ? groups.flatMap((group) => group.fields) : undefined, ...(thing ? { values: firstValues(thing), called: factsOf(thing) } : {}), onchange: name => { if (opened) { customer?.edited(name); keep(); } } });
   const pictures = h('div', {}), empty = fields.typed(), again = fields.names.filter((name) => !(screen.keeps ?? []).includes(name));
   const mine = () => app.waiting.pictures.filter((p) => p.form === tap);
   /** Only what the person changed, so the rest is as new as the thing. `always`: pictures are about to be taken, and they go by this tap. */
   const keep = ({ always = false } = {}) => {
     if (!opened || !app.me) return;
-    const seq = ++writing, typed = fields.changed(), nothing = !always && mine().length === 0 && Object.keys(typed).length === 0;
+    const seq = ++writing, typed = fields.changed(), choice = customer?.choice(), nothing = !choice && !always && mine().length === 0 && Object.keys(typed).length === 0;
     const show = (ok) => {
       if (writing !== seq) return;
       status.hidden = nothing && ok;
       status.textContent = say(ok && app.store.lasting ? 'draft_saved' : 'draft_failed');
     };
     status.hidden = true;
-    void (nothing ? app.store.remove('kept', key) : app.store.put('kept', { tap, typed }, key)).then(() => show(true), () => show(false));
+    void (nothing ? app.store.remove('kept', key) : app.store.put('kept', { tap, typed, ...(choice && { choice }) }, key)).then(() => show(true), () => show(false));
   };
   /** Nothing was typed here since the last one went out. What the layout keeps for the next one does not count. */
   const untouched = () => { const typed = fields.changed(); return mine().length === 0 && again.every((name) => !Object.hasOwn(typed, name)); };
-  const show = (one) => { tap = one.tap; fields.put(one.typed); keep(); update(); };
+  const show = (one) => { tap = one.tap; fields.put(one.typed); customer?.restore(one.choice); keep(); update(); };
   /** What was sent from here is with Recued now. What was typed over it meanwhile is the next one's, and stays. */
   const wentOut = (sent) => {
     if (sent.tap !== tap) return;
@@ -54,9 +55,11 @@ const make = (ctx, thing = null, anew = undefined) => {
     const { args, problem } = fields.read(screen.groups); if (problem) { note(problem, 'danger'); return; }
     if (screen.guidance?.confirm && !confirm('Are the details correct? Continue with “' + (screen.button ?? screen.name) + '”?')) return;
     keep();
-    const did = await ctx.tap({ recipe: screen.runs, args: { ...args, ...(thing ? { id: thing.id, seen: thing.revision } : {}), tap }, what: screen.name, form: { tap, key, typed: fields.changed() },
+    const choice = customer?.choice(), sent = tap;
+    const did = await ctx.tap({ recipe: screen.runs, args: { ...args, ...(thing ? { id: thing.id, seen: thing.revision } : {}), tap }, what: screen.name, form: { tap, key, typed: fields.changed(), ...(choice && { choice }) },
       // The owner may take hours, and there is nothing more to do here about this one.
       asked: () => { free(); if (thing && el.isConnected) over(thing.id); } });
+    if (did.done && choice && did.answer.id) await customer.saved(did.answer.id, choice, sent);
     if (did.done && el.isConnected && (thing || screen.opens) && did.answer.id && untouched()) { over(did.answer.id); return; }
     // Another one took what was chosen, or this one did: what is free is read anew. A thing that was changed is too.
     if (did.done || did.first) { if (!thing) fields.again(); else if (el.isConnected) await anew(); }
@@ -65,12 +68,13 @@ const make = (ctx, thing = null, anew = undefined) => {
 
   // Nothing can be typed until what was typed before is back in it, or that would go over the first letters.
   const typed = groups.map((one) => group(one.name, fields.el(one.fields)));
+  if (!thing) customer = customerForm(ctx, fields, () => { keep(); update(); });
   const el = h('form', { class: 'form', novalidate: true, inert: true, onsubmit: (event) => { event.preventDefault(); save.click(); } },
-    !thing && referenceButton(ctx, fields, () => { keep(); update(); }),
+    customer?.el, !thing && referenceButton(ctx, fields, () => { customer?.edited(); keep(); update(); }),
     thing && h('h2', { class: 'thing-title' }, screen.name), paper ? [camera, typed] : [typed, camera], status, h('div', { class: 'form-end' }, save));
   const hidden = () => { if (document.hidden) keep(); };
   document.addEventListener('visibilitychange', hidden);
-  void app.store.get('kept', key).then((kept) => { if (kept) { tap = kept.tap; fields.put(kept.typed); visible.checked = mine().every((one) => one.shown !== false); } }).catch(() => undefined).finally(() => { opened = true; el.inert = false; update(); });
+  void app.store.get('kept', key).then((kept) => { if (kept) { tap = kept.tap; fields.put(kept.typed); customer?.restore(kept.choice); visible.checked = mine().every((one) => one.shown !== false); } }).catch(() => undefined).finally(() => { opened = true; el.inert = false; update(); });
   const update = () => {
     const back = opened && untouched() && app.cameBack(key); if (back) { show(back); return; }
     const there = thing ? [(ctx.thing()?.pictures ?? []).filter((p) => p.of === of), ctx.waiting().pictures.filter((p) => p.of === of)] : [[], []];

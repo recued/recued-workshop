@@ -1,3 +1,4 @@
+import { customerAccess } from '../customer-records/access.mjs';
 import { templates } from './templates.mjs';
 import { training } from './training.mjs';
 import { operations } from './operations.mjs';
@@ -51,5 +52,8 @@ export default {
       needs: 'Let organisers see active Photo Attribution roster IDs, names and email addresses. Choose the matching headshot folder in the People Library. Each import needs permission.' },
     { recipe: 'match-event-pictures', name: 'Use Photo Attribution suggestions', jobs: ['organiser', 'photographer', 'reviewer'], ...adapter,
       needs: 'For local matching, install face_recognition and libvips on the computer with Recued and the pictures. The owner runs the scan in Recued. Workshop reads suggestions only. Staff choose the recipients.' },
+    customerAccess('guest', 'organiser', { name: 'name', email: 'email' },
+      ['people'], ['delivery'], 'Only link a guest with permission.',
+      'This link does not grant photo access or change consent or the delivery email.'),
   ],
 };

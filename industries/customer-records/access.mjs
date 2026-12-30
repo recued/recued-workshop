@@ -1,0 +1,17 @@
+/** One owner choice grants only the directory projection, new contacts and
+ * the two link recipes for this role's own records. Other jobs stay as-is. */
+import { PUBLISHER } from '../../shared/parts.mjs';
+
+export function customerAccess(scope, job, fields, forms, pages, guidance, note) {
+  return {
+    recipe: 'list-shared-customers', with: ['create-shared-customer', 'customer-for-' + scope, 'link-customer-' + scope],
+    jobs: [job], name: 'Shared customers', pack: 'customer-records',
+    needs: 'Let this role find all active customer names, mobile numbers and emails, add customers and link individual records. ' +
+      'Installs the Customer Desk pack if needed, including its notification permission. This access excludes private notes, activity and jobs. ' + guidance,
+    brings: {
+      'shop-app': { name: 'Shop App', publisher: PUBLISHER },
+      'customer-desk': { name: 'Customer Desk', publisher: PUBLISHER, version: 5, ours: true, needs: ['install_bulk_pack', 'notification_send'] },
+    },
+    customers: { fields, forms, pages, note },
+  };
+}

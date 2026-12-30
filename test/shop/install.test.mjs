@@ -579,3 +579,38 @@ it('adds another app in place, switches setup and preserves both staff sign-ins 
   await check();
   await line.close();
 });
+
+it('links an existing visit to a previously saved office contact only after owner and front desk review', async () => {
+  const open = shop.start('--setup');
+  await page.goto(await open.link());
+  assert.equal(await open.over, 0);
+  const on = anna.page;
+  const current = () => on.evaluate(id => shopApp.post('/api/customers', { layout: 'auto-repair', action: 'current', id }), car);
+  await on.goto(shop.base);
+  await on.waitForSelector('.pane');
+  assert.equal((await current()).why, 'off');
+  const turn = async enabled => {
+    const group = await fold('Shared customers');
+    await group.getByRole('button', { name: enabled ? 'Turn it on' : 'Turn it off', exact: true }).click();
+    await says(page, enabled ? 'Turned on' : 'Turned off', '.note', 90_000);
+  };
+  await turn(true);
+  await on.reload();
+  await anna.open(car);
+  const click = name => on.getByRole('button', { name, exact: true }).click();
+  await click('Shared customer');
+  await click('Link customer');
+  await on.getByLabel('Name, mobile or email').fill('private customer');
+  await click('Search customers');
+  await click('Review Private customer name');
+  await fitsIn(on, 'customer selection', 'dialog *');
+  assert.equal((await current()).linked, false);
+  await on.getByRole('dialog', { name: 'Shared customers' }).getByRole('button', { name: 'Link customer' }).click();
+  await on.locator('.customer-choice').getByText('Private customer name', { exact: true }).waitFor();
+  const result = await current();
+  assert.equal(result.customer.name, 'Private customer name');
+  assert.ok((await on.locator('.facts').innerText()).includes('Lola Ruiz'));
+  assert.equal((await on.evaluate(() => shopApp.post('/api/run', { layout: 'auto-repair', recipe: 'read-customer-desk' }))).ok, false);
+  await turn(false);
+  assert.equal((await current()).why, 'off');
+});

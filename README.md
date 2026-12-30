@@ -59,6 +59,10 @@ After installation, reopen Workshop anytime to [change your choices or check rea
 For example, add Queue Desk at reception while the team keeps working in Customer Desk.
 Each app has its own staff sign-ins, links and backup. One launcher starts and stops them all.
 
+**Already know this customer?** Turn on [Shared customers](app/SETUP.md#shared-customers) in the apps
+that need it. The front desk can find the same customer when booking a visit or giving out a number.
+Private contact notes stay in Customer Desk.
+
 **What needs attention today?** On the setup computer, open **Setup assistant → [Owner dashboard](app/SETUP.md#owner-dashboard)**.
 Compare staff activity with yesterday, check open handovers and jump to the work that needs a follow-up.
 

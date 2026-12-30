@@ -17,7 +17,7 @@ import { recipe } from './packs.mjs';
 export const kits = await readKits(), KIT = kits.find((kit) => kit.id === 'auto-repair'), MINUTE = 60_000, HERE = 'http://127.0.0.1:7717', THERE = 'http://192.168.1.9:7717';
 /** The packs an extra brings: ours, and Recued's own for the service, which brings one more of Recued's. */
 const OF_EXTRAS = Object.fromEntries(KIT.extras.flatMap(({ packs }) => (packs === undefined ? [] : [[packs.pack.slug, { version: packs.pack.version, brings: packs.brings.map(({ slug }) => slug) }],
-  ...packs.brings.filter(({ slug }) => slug !== KIT.pack.slug).map(({ slug, oldest, publisher }) => [slug, { version: oldest, publisher, brings: ['email-outbox-pack'] }])])));
+  ...packs.brings.filter(({ slug }) => slug !== KIT.pack.slug && slug !== 'shop-app').map(({ slug, oldest, publisher, along }) => [slug, { version: oldest, publisher, brings: along ? ['email-outbox-pack'] : [] }])])));
 export const MARKET = { 'shop-app': { version: 1 }, 'auto-repair': { version: KIT.pack.version, brings: ['shop-app'] }, 'queue-desk': { version: 1, publisher: 'recued-core' }, 'queue-desk-staff': { version: kits.find((kit) => kit.id === 'queue-desk').pack.version, brings: ['queue-desk', 'shop-app'] },
   'email-outbox-pack': { version: 3, publisher: 'recued-core' }, ...OF_EXTRAS };
 /** The recipes the setup has forms for, as the pack brings them. */

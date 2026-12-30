@@ -1,0 +1,265 @@
+{
+  "recipe_id": "link-customer-guest",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Choose the customer for an event guest",
+    "description": "Use “Choose the customer for an event guest” in Recued. Link or unlink this item after review. Check both revisions and keep the original details on the item.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/customer-records",
+    "tags": [
+      "pack:customer-records",
+      "shop",
+      "contacts",
+      "staff"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.customer-records",
+    "recued-workshop.shop-app",
+    "recued-workshop.customer-desk"
+  ],
+  "variables": {
+    "id": {
+      "type": "string",
+      "label": "Item reference"
+    },
+    "tap": {
+      "type": "string",
+      "label": "Change reference"
+    },
+    "seen": {
+      "type": "number",
+      "label": "Link revision"
+    },
+    "customer": {
+      "type": "string",
+      "label": "Customer reference",
+      "default": ""
+    },
+    "revision": {
+      "type": "number",
+      "label": "Customer revision"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Use your personal staff access."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "target",
+      "guard": "{{config.id}} is_empty",
+      "fail_reason": "Open the item again."
+    },
+    {
+      "id": "before",
+      "op": "recued-workshop.customer-records.association.get",
+      "args": {
+        "id": "guest-{{config.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "change",
+      "guard": "{{config.tap}} is_empty",
+      "fail_reason": "Review the link again."
+    },
+    {
+      "id": "repeat",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true
+        }
+      ],
+      "skip_when": "{{step.before.record.last_tap}} not_equal {{config.tap}}",
+      "stop_when": "{{step.before.record.last_tap}} equal {{config.tap}}"
+    },
+    {
+      "id": "creating",
+      "transform": "any",
+      "conditions": [
+        "{{config.seen}} equal -1"
+      ]
+    },
+    {
+      "id": "changing",
+      "transform": "any",
+      "conditions": [
+        "{{config.customer}} is_not_empty"
+      ]
+    },
+    {
+      "id": "empty",
+      "transform": "all",
+      "conditions": [
+        "{{step.creating}} equal true",
+        "{{step.before.record}} is_not_null"
+      ],
+      "fail_on": "{{step.empty}} equal true",
+      "fail_reason": "A link was added. Check the customer again."
+    },
+    {
+      "id": "same",
+      "transform": "all",
+      "conditions": [
+        "{{step.creating}} equal false",
+        "{{step.before.record._record.revision}} not_equal {{config.seen}}"
+      ],
+      "fail_on": "{{step.same}} equal true",
+      "fail_reason": "The customer link changed. Check it again."
+    },
+    {
+      "id": "client",
+      "op": "recued-workshop.customer-desk.client.get",
+      "args": {
+        "id": "{{config.customer}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.changing}} equal false"
+    },
+    {
+      "id": "exists",
+      "transform": "all",
+      "conditions": [
+        "{{step.changing}} equal true",
+        "{{step.client.record}} is_null"
+      ],
+      "fail_on": "{{step.exists}} equal true",
+      "fail_reason": "Choose a current customer."
+    },
+    {
+      "id": "active",
+      "transform": "all",
+      "conditions": [
+        "{{step.changing}} equal true",
+        "{{step.client.record.archived}} equal true"
+      ],
+      "fail_on": "{{step.active}} equal true",
+      "fail_reason": "This customer has been archived."
+    },
+    {
+      "id": "unmerged",
+      "transform": "all",
+      "conditions": [
+        "{{step.changing}} equal true",
+        "{{step.client.record.merged_into}} is_not_empty"
+      ],
+      "fail_on": "{{step.unmerged}} equal true",
+      "fail_reason": "This customer was merged. Select the retained customer."
+    },
+    {
+      "id": "reviewed",
+      "transform": "all",
+      "conditions": [
+        "{{step.changing}} equal true",
+        "{{step.client.record._record.revision}} not_equal {{config.revision}}"
+      ],
+      "fail_on": "{{step.reviewed}} equal true",
+      "fail_reason": "Customer details changed. Check them again."
+    },
+    {
+      "id": "made",
+      "op": "recued-workshop.customer-records.association.create",
+      "args": {
+        "id": "guest-{{config.id}}",
+        "values": {
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}",
+          "last_tap": "{{config.tap}}",
+          "customer": "{{config.customer}}"
+        }
+      },
+      "skip_when": "{{step.creating}} equal false"
+    },
+    {
+      "id": "edited",
+      "op": "recued-workshop.customer-records.association.update",
+      "args": {
+        "id": "guest-{{config.id}}",
+        "expected_version": 1,
+        "expected_revision": "{{config.seen}}",
+        "set": {
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}",
+          "last_tap": "{{config.tap}}",
+          "customer": "{{config.customer}}"
+        }
+      },
+      "skip_when": "{{step.creating}} equal true"
+    },
+    {
+      "id": "audit",
+      "transform": "merge",
+      "sources": [
+        {
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}"
+        }
+      ]
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "customer-guest-{{config.tap}}",
+        "values": {
+          "who": "{{step.audit.changed_by}}",
+          "person_id": "{{step.audit.changed_by_id}}",
+          "industry": "event-photos",
+          "thing": "{{config.id}}",
+          "title": "Shared customer",
+          "what": "Reviewed customer link"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.repeat"
+      },
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

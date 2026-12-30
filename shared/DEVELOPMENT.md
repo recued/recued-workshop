@@ -7,6 +7,7 @@
 | Folder | Contents |
 | --- | --- |
 | `industries/` | Each industry’s pack, layout, setup choices, add-ons and tests |
+| `industries/customer-records/` | Shared directory recipes and app-specific customer links. This pack has no standalone app. |
 | `app/` | The shared browser app and Workshop server |
 | `shared/` | The **Shop App** pack, shared recipe definitions and build tools |
 | `test/` | App tests and the temporary shop used for integration tests |
@@ -115,3 +116,7 @@ to the directory containing the unmodified Node.js archives. The optional photo 
 - `OLDEST_RECUED` in `shared/parts.mjs` sets the minimum version of Recued for each pack.
   Older versions refuse the installation.
 - Keep the marketplace publisher **`recued-workshop`**. Recued stores each shop’s records under that publisher.
+- The Customer Records pack uses Customer Desk's existing `client` IDs. Add a distinct pair of
+  link recipes for each new consumer, grant them through that kit's role-specific extra and
+  project only the required contact fields in Recued. Keep source documents independent.
+  A new shared pack belongs under `industries/` so the release tool picks up its manifest and recipes.

@@ -1,3 +1,4 @@
+import { customerAccess } from '../customer-records/access.mjs';
 import { templates } from './templates.mjs';
 import { training } from './training.mjs';
 import { operations } from './operations.mjs';
@@ -26,6 +27,10 @@ export default {
   intro, staffTools, start,
   name: 'Queue Desk', pack: 'queue-desk-staff', brings: { 'queue-desk': { name: 'Queue Desk', publisher: 'recued-core' } },
   for: 'A front desk where people take a number and wait: a clinic, a town office, a service counter.',
+  extras: [
+    customerAccess('number', 'front-desk', { name: 'visitor_name', mobile: 'visitor_phone' },
+      ['give'], ['given', 'ticket'], 'Visitors can still take an anonymous number.'),
+  ],
   jobs: [
     { id: 'front-desk', name: 'Front desk', says: 'Gives numbers, and can do all that is done at a counter.', recipes: [...COUNTER, 'give-queue-number'] },
     { id: 'counter', name: 'Counter', says: 'Calls the next person, finishes a number, sets one aside or puts it back.', recipes: COUNTER },

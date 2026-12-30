@@ -1,0 +1,104 @@
+{
+  "recipe_id": "list-shared-customers",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Find shared customers",
+    "description": "Use “Find shared customers” in Recued. Read one page of current customer names, mobile numbers and emails for the staff member choosing a customer.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/customer-records",
+    "tags": [
+      "pack:customer-records",
+      "shop",
+      "contacts",
+      "staff"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.customer-records",
+    "recued-workshop.shop-app",
+    "recued-workshop.customer-desk"
+  ],
+  "variables": {
+    "cursor": {
+      "type": "string",
+      "label": "Next page",
+      "default": ""
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Use your personal staff access."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "clients",
+      "op": "recued-workshop.customer-desk.client.search",
+      "args": {
+        "filters": {
+          "archived": false
+        },
+        "sort": "-_record.created_at",
+        "limit": 200,
+        "cursor": "{{config.cursor}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "cards",
+      "transform": "map",
+      "array": "{{step.clients.records}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "name": "{{item.name}}",
+        "mobile": "{{item.mobile}}",
+        "email": "{{item.email}}",
+        "revision": "{{item._record.revision}}"
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "customers": "{{step.cards}}",
+          "cursor": "{{step.clients.next_cursor}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

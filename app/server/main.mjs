@@ -51,7 +51,7 @@ const SETUP = [...GUIDES, 'shell.css', 'ui.js', 'words.js', 'look.js', 'format.j
 const STAFF = [...SHARED, 'my-training.js', 'training.html', 'training.js', 'operations-model.js', 'blocks/operations.js', 'blocks/shift-work.js', 'automation.js', 'blocks/automations.js', 'index.html', 'app.js', 'store.js', 'things.js', 'send.js', 'camera.js', 'pictures.js', 'share.js', 'fill.js', 'setup.html', 'setup.js', 'setup-guide.js', 'recued-setup.js', 'maintenance-setup.js', 'album-setup.js', 'sw.js', 'icon.svg', 'app.webmanifest',
   'background.js', 'staff-request.js', 'blocks/field-sync.js', 'blocks/field-draft.js',
   'register.css', 'register-pages.js', 'blocks/register-clock.js', 'blocks/register-visit.js', 'blocks/register-offline.js', 'blocks/register-work.js', 'blocks/register-tools.js', 'blocks/register.js', 'blocks/register-model.js', 'blocks/register-summary.js', 'blocks/register-editor.js', 'blocks/register-schedule.js', 'blocks/register-views.js', 'blocks/register-import.js', 'blocks/register-migration.js', 'blocks/register-sources.js',
-  'blocks/library.js', 'blocks/library-ui.js', 'blocks/directory.js',
+  'blocks/customers.js', 'blocks/library.js', 'blocks/library-ui.js', 'blocks/directory.js',
   ...GUIDES, 'blocks/album.js', 'blocks/album-desk.js', 'blocks/collection.js', 'blocks/guest-review.js', 'blocks/board.js', 'blocks/number.js', 'blocks/page.js', 'blocks/form.js', 'blocks/checklist.js', 'blocks/lines.js', 'blocks/message.js', 'blocks/draft.js'];
 const CUSTOMER = [...SHARED, 'check.html', 'check.js', 'customer.html', 'customer.js', 'blocks/service-page.js', 'answers.js', 'icon.svg'];
 // Chromium fetches a module worker without the remote device cookie. Give it

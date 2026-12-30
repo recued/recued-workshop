@@ -1,5 +1,6 @@
 /** One album at a time, shared across the three tabs of this layout. A role sees only
  *  the tools on its own screen. Reads stay in memory and never enter the offline store. */
+import { customerForm, customerPanel } from './customers.js';
 import { shiftButton } from './operations.js';
 import { newTap } from '../fields.js';
 import { button, copyText, h, icon, note, sheet, working } from '../ui.js';
@@ -62,12 +63,14 @@ export const album = (ctx) => {
     note(reply.why === 'no_address' ? 'Set a customer address in setup first.' : reply.say || app.reason(reply.why), 'danger');
     return null;
   };
-  const save = async (recipe, values, close, what) => {
+  const save = async (recipe, values, close, what, customer) => {
     const tap = newTap(), args = { ...(current ? { album: current.id } : {}), tap, ...values };
+    const choice = customer?.choice();
     const result = await ctx.tap({ recipe, args, what });
     if (result.done) {
       guestState.report = '';
       if (recipe === screen.creates) { selected.set(layout, tap); filter = ''; query = ''; }
+      if (choice) await customer.saved(result.answer.id, choice, tap);
       close?.();
     }
     if (!draft && !left) await load(true);
@@ -126,11 +129,16 @@ export const album = (ctx) => {
     const { labels, required, confirm: review } = screen.guidance ?? {};
     const name = input({ required: true, maxlength: 100, autofocus: true }), email = input({ type: 'email', maxlength: 254, required: required?.includes('email') });
     const consent = input({ type: 'checkbox', required: true });
-    return h('div', {}, field(labels?.name ?? 'Name', name), field((labels?.email ?? 'Email') + (email.required ? ' (required)' : ' (optional)'), email),
+    const customer = customerForm(ctx, {
+      names: ['name', 'email'], typed: () => ({ name: name.value, email: email.value }),
+      put: data => { name.value = data.name; email.value = data.email; consent.checked = false; },
+    }, () => {});
+    for (const control of [name, email]) control.addEventListener('input', () => { customer?.edited(); consent.checked = false; });
+    return h('div', {}, customer?.el, field(labels?.name ?? 'Name', name), field((labels?.email ?? 'Email') + (email.required ? ' (required)' : ' (optional)'), email),
       help(words.consent), check(consent, 'They agreed to this.'), primary('Check in', () => {
         if (![name, email, consent].every(f => f.reportValidity()) || !name.value.trim()) return;
         if (review && !confirm('Are the details correct? Check this person in?')) return;
-        return save(screen.registers, { name: name.value.trim(), email: email.value.trim(), consent: true }, close, 'Check in');
+        return save(screen.registers, { name: name.value.trim(), email: email.value.trim(), consent: true }, close, 'Check in', customer);
       }, 'check'));
   });
   const invite = async () => {
@@ -411,7 +419,7 @@ export const album = (ctx) => {
     if (p.current && screen.publishes && data.hasAddress !== false) void link();
     const canEmail = screen.emails && p.email && !p.sent;
     return h('div', {}, row(portrait(p), h('strong', {}, p.email || (data.hasAddress === false ? p.name : 'No email')), chip(...status[p.delivery])),
-      help(`${p.approved.length} approved · ${current.title}`), contactSheet(p.approved, show), target,
+      help(`${p.approved.length} approved · ${current.title}`), customerPanel(ctx, p.id, p), contactSheet(p.approved, show), target,
       p.current && help(p.sent ? 'This link has been emailed.' : p.attempting ? 'Email started, but sending is unconfirmed. Check the mailbox before trying again.' : 'Only give this link to the person above.'),
       p.preview && screen.publishes && help('A ZIP contains approved full-resolution copies. You cannot recall a downloaded copy.'),
       p.preview && check(box, data.hasAddress === false ? 'I checked the guest’s identity and permission to share these pictures.' : words.confirm), row(

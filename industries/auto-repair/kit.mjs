@@ -1,3 +1,4 @@
+import { customerAccess } from '../customer-records/access.mjs';
 import { templates } from './templates.mjs';
 import { training } from './training.mjs';
 import { operations } from './operations.mjs';
@@ -44,6 +45,8 @@ export default {
     { recipe: 'email-invoice', name: 'Send your own invoices as files by email', jobs: ['front-desk'], pack: 'auto-repair-email', also: ['data.mail', 'data.file'], fetches: 'check-invoice-files', needs: 'The photo or PDF of an invoice you wrote yourself then goes out in the email itself, so nobody needs your customers’ page to open it. It needs a mailbox in Recued that can send, chosen in “Your repair shop’s rates”. Recued fetches each file from this app, and keeps a copy under Data → Files. An email carries up to 6 pages and 7 MB.' },
     booksIn({ service: 'QuickBooks', at: 'Intuit', core: 'Accounting & Bookkeeping - QuickBooks Online', of: { work_item: 'items', part_item: 'items', tax_code: 'codes', parts_tax_code: 'line_codes', no_tax_code: 'line_codes' } }),
     booksIn({ service: 'Xero', at: 'Xero', core: 'Accounting & Bookkeeping - Xero', of: { organisation: 'organisations', work_account: 'accounts', part_account: 'accounts', tax_rate: 'rates', parts_tax_rate: 'rates' } }),
+    customerAccess('visit', 'front-desk', { name: 'customer_name', mobile: 'customer_phone', email: 'customer_email' },
+      ['receive', 'book'], ['booking', 'car'], 'Bookings and visits keep the details agreed at the time.'),
   ],
   /** With these the front desk can book cars in from the first day. Drivers see nothing of them until their page has an address. */
   first: [{ recipe: 'set-booking-times', saved: { entity: 'hours', id: 'shop' }, values: {} }],

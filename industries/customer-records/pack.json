@@ -1,0 +1,229 @@
+{
+  "manifest_version": 2,
+  "min_recued_version": "26.12.26",
+  "slug": "customer-records",
+  "publisher": "recued-workshop",
+  "name": "Customer Records",
+  "description": "Use Customer Records in Recued to find a customer across Workshop apps. Keep contact details in Customer Desk and link individual items without changing old records.",
+  "version": 1,
+  "recipes": [],
+  "requires": [
+    "install_bulk_pack"
+  ],
+  "tags": [
+    "pack:customer-records",
+    "contacts",
+    "service",
+    "shop",
+    "staff",
+    "workflow"
+  ],
+  "pack_kind": "app_pack",
+  "service_kind": "workflow",
+  "dependencies": [
+    {
+      "type": "pack",
+      "slug": "shop-app",
+      "min_version": 1
+    },
+    {
+      "type": "pack",
+      "slug": "customer-desk",
+      "min_version": 5
+    }
+  ],
+  "contents": [
+    {
+      "type": "composition",
+      "composition": {
+        "schema_version": 1,
+        "slug": "customer-records",
+        "ingredients": [
+          {
+            "slug": "customer-records-records",
+            "kind": "storage",
+            "entities": {
+              "association": {
+                "fields": [
+                  {
+                    "maps_to": "id",
+                    "field_path": "pk",
+                    "type": "string",
+                    "source_operation": "association.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "customer",
+                    "field_path": "s1",
+                    "type": "string",
+                    "optional": true,
+                    "source_operation": "association.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "changed_by",
+                    "field_path": "s2",
+                    "type": "string",
+                    "source_operation": "association.get",
+                    "pii": "name"
+                  },
+                  {
+                    "maps_to": "changed_by_id",
+                    "field_path": "s3",
+                    "type": "string",
+                    "source_operation": "association.get",
+                    "pii": "external_id"
+                  },
+                  {
+                    "maps_to": "last_tap",
+                    "field_path": "s4",
+                    "type": "string",
+                    "source_operation": "association.get",
+                    "pii": "external_id"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "operations": [
+          {
+            "op": "association.get",
+            "ingredient": "customer-records-records",
+            "risk": "read",
+            "approval": "never",
+            "description": "Read the customer link for one item.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "get",
+              "entity": "association"
+            }
+          },
+          {
+            "op": "association.create",
+            "ingredient": "customer-records-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Link one item to a customer.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string"
+              },
+              {
+                "key": "values",
+                "type": "object",
+                "required": true
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "create",
+              "entity": "association"
+            }
+          },
+          {
+            "op": "association.update",
+            "ingredient": "customer-records-records",
+            "risk": "write",
+            "approval": "never",
+            "description": "Change or remove a customer link at its reviewed revision.",
+            "args": [
+              {
+                "key": "id",
+                "type": "string",
+                "required": true,
+                "affects_target": true
+              },
+              {
+                "key": "expected_version",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "expected_revision",
+                "type": "number",
+                "required": true
+              },
+              {
+                "key": "set",
+                "type": "object"
+              },
+              {
+                "key": "unset",
+                "type": "array"
+              }
+            ],
+            "bind": {
+              "kind": "core.records",
+              "action": "update",
+              "entity": "association"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "recipe",
+      "slug": "customer-records-require-records-runtime",
+      "version": 1,
+      "visible": false
+    },
+    {
+      "type": "recipe",
+      "slug": "list-shared-customers",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "create-shared-customer",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "customer-for-visit",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "link-customer-visit",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "customer-for-number",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "link-customer-number",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "customer-for-guest",
+      "version": 1,
+      "visible": true
+    },
+    {
+      "type": "recipe",
+      "slug": "link-customer-guest",
+      "version": 1,
+      "visible": true
+    }
+  ]
+}

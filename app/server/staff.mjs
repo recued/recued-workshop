@@ -1,6 +1,7 @@
 /** What a phone, a desk or a wall screen can ask of this app. Every tap runs with the key of the person who made it. */
 import { pipeline } from 'node:stream/promises';
 import { officeLinks, shareArgs } from './service.mjs';
+import { customerDirectory } from './customers.mjs';
 import { makeRegisterSearch } from './register-search.mjs';
 import { csv, tables, workbook } from './register-export.mjs';
 import QRCode from 'qrcode';
@@ -146,7 +147,18 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
     if (body.layout !== migrations.layout) denied();
     return json(res, 200, migrations.handle(me.person, body));
   };
+  const customersFor = customerDirectory({ kit: setup?.kits?.find(k => k.id === config.industry), config, run });
   const api = {
+    'POST /api/customers': async (req, res) => {
+      const me = await whoIs(req, res, { newest: true, strict: true });
+      if (!me) return;
+      const body = await jsonOf(req, 16_384);
+      if (!customersFor || !shop.layoutsFor(me.person).some(one => one.id === customersFor.layout))
+        throw new Refused(403, { ok: false, why: 'off' });
+      const result = await customersFor.handle(me, body);
+      if (result.ok && body.action === 'link') shop.touched(body.layout, body.id, req.headers['x-screen']);
+      reply(res, result);
+    },
     'POST /api/register/migration': migration,
     'POST /api/register/search': async (req, res) => {
       const me = await whoIs(req, res, { newest: true, strict: true });
@@ -242,6 +254,7 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
         const extra = me.as !== 'wall' && automations?.layout === one.id && automations.can(me.person) ? { automations: true } : {};
         if (me.as !== 'wall' && migrations?.layout === one.id && migrations.can(me.person, one.layout)) extra.migrations = true;
         if (me.as !== 'wall' && operations?.layout === one.id && operations.list(me.person).length) extra.shifts = operations.list(me.person);
+        if (customersFor?.layout === one.id && customersFor.can(me)) extra.customers = customersFor.screens;
         if (!hints) return { ...one, ...extra };
         const { summary, reference } = hints;
         return { ...one, ...extra, summary, ...(reference?.runs.some((name) => me.person.tools.has(name)) && { reference }) };
@@ -268,6 +281,7 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
       const me = await whoIs(req, res); if (me === null) return;
       const { layout, recipe, args = {}, reads = false } = await jsonOf(req, 1_000_000);
       const layouts = shop.layoutsFor(me.person);
+      if (customersFor?.owns(recipe)) throw new Refused(403, { ok: false, why: 'off' });
       // An attachment can only be registered by the file handler after it checks the upload.
       if (recipe && layouts.some((one) => one.layout.screens.some((s) => s.block === 'register' && s.attach === recipe))) throw new Refused(403, { ok: false, why: 'off' });
       // Library writes require the checked file and the server-derived guest id.
@@ -414,7 +428,12 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
       return sendFile(req, res, file, register ? { 'cache-control': 'no-store' } : {});
     }
     if (path === '/layout.md') { res.writeHead(200, { 'content-type': 'text/markdown; charset=utf-8', 'cache-control': 'no-store' }); res.end(format); return; }
-    if (path === '/sw.js') { files.send(req, res, path, (text) => text.replace('__BUILD__', files.build).replace('__FILES__', JSON.stringify(files.names.filter((n) => !/setup|customer|sw\.js/.test(n))))); return; }
+    if (path === '/sw.js') {
+      // The staff shell needs all of its blocks to reopen offline, including the customer picker.
+      const shell = files.names.filter(n => !n.includes('setup') && !['/customer.html', '/customer.js', '/sw.js'].includes(n));
+      files.send(req, res, path, text => text.replace('__BUILD__', files.build).replace('__FILES__', JSON.stringify(shell)));
+      return;
+    }
     if (files.send(req, res, path === '/' ? '/index.html' : path === '/setup' ? '/setup.html' : path)) return;
     throw new Refused(404, { why: 'page' });
   };

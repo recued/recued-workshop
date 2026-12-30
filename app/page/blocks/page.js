@@ -1,4 +1,5 @@
 /** One thing: what it needs, what can be done next, what was found, its pictures and its story. */
+import { customerPanel } from './customers.js';
 import { labelOf, makeFields, namesOf, newTap } from '../fields.js';
 import { isDay, isDayTime, makeSums } from '../format.js';
 import { strip, takePictures } from '../pictures.js';
@@ -73,6 +74,7 @@ export const page = (ctx) => {
       thing.question && h('div', { class: 'asked' }, h('h3', {}, screen.answers?.title ?? say('question')), h('p', {}, thing.question), answers && actionButton({ name: say('answered'), ...answers, fields: [] }, thing, 'plain')),
       thing.text && h('p', { class: 'lead' }, thing.text),
       (loud.length > 0 || screen.link) && h('div', { class: 'actions' }, loud.map((action, i) => actionButton(action, thing, i === 0 ? 'main large' : 'large')), linkTo(thing)),
+      customerPanel(ctx, thing.id, factsOf(thing)),
       section(say('facts'), factList(ctx, thing)),
       section(say('found'), telling.map((mark) => { const { name, tone } = toneOf(layout, mark.checklist, mark.mark); return h('div', { class: 'found' }, h('p', {}, h('span', { class: `chip ${tone}` }, name), h('strong', {}, mark.label ?? mark.point), mark.reading && h('span', { class: 'reading' }, mark.reading)), mark.note && h('p', { class: 'help' }, mark.note), strip(ctx, picturesOf(mark), [])); }), fine > 0 && h('p', { class: 'help' }, `${fine} × ${marks.filter((mark) => !telling.includes(mark)).map((mark) => toneOf(layout, mark.checklist, mark.mark).name)[0]}`)),
       section(layout.screens.find((s) => s.block === 'lines')?.name ?? say('total'), above.length > 0 && h('p', { class: 'help end' }, say('before_tax')), (thing.lines ?? []).length > 0 && h('ul', { class: 'lines short' }, thing.lines.map((line) => h('li', {}, h('span', {}, line.what), h('span', { class: `chip ${stateTone(line.state)}` }, say(`state_${line.state}`)), h('span', { class: 'amount' }, line.total === null ? say('no_price') : amount(line)))))),

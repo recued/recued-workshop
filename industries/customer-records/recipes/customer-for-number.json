@@ -1,0 +1,124 @@
+{
+  "recipe_id": "customer-for-number",
+  "chat_exposed": false,
+  "version": 1,
+  "ttl": 0,
+  "metadata": {
+    "name": "Show the customer for a waiting number",
+    "description": "Use “Show the customer for a waiting number” in Recued. Show the current contact alongside the original details. Leave archived and merged contacts for staff to review.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/customer-records",
+    "tags": [
+      "pack:customer-records",
+      "shop",
+      "contacts",
+      "staff"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.customer-records",
+    "recued-workshop.shop-app",
+    "recued-workshop.customer-desk"
+  ],
+  "variables": {
+    "id": {
+      "type": "string",
+      "label": "Item reference"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Use your personal staff access."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "target",
+      "guard": "{{config.id}} is_empty",
+      "fail_reason": "Open the item again."
+    },
+    {
+      "id": "before",
+      "op": "recued-workshop.customer-records.association.get",
+      "args": {
+        "id": "number-{{config.id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "client",
+      "op": "recued-workshop.customer-desk.client.get",
+      "args": {
+        "id": "{{step.before.record.customer}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.before.record.customer}} is_empty"
+    },
+    {
+      "id": "active",
+      "transform": "all",
+      "conditions": [
+        "{{step.client.record}} is_not_null",
+        "{{step.client.record.archived}} equal false",
+        "{{step.client.record.merged_into}} is_empty"
+      ]
+    },
+    {
+      "id": "contact",
+      "transform": "merge",
+      "sources": [
+        {
+          "id": "{{step.client.record.id}}",
+          "name": "{{step.client.record.name}}",
+          "mobile": "{{step.client.record.mobile}}",
+          "email": "{{step.client.record.email}}",
+          "revision": "{{step.client.record._record.revision}}"
+        }
+      ],
+      "skip_when": "{{step.active}} equal false"
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "seen": "{{step.before.record._record.revision}}",
+          "linked": "{{step.before.record.customer}}",
+          "customer": "{{step.contact}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}
