@@ -3,6 +3,16 @@ import { collection } from '../../app/page/blocks/collection.js';
 
 export const operations = {
   manage: 'start-photo-event', access: ['see-event-coverage'],
+  dashboard: [
+    { screen: 'people', label: 'Events', action: 'View events', entity: 'occasion', group: 'open',
+      metrics: count => [['Accepting check-ins', count(true)]] },
+    { screen: 'review', label: 'Photos across all events', action: 'Review photos', entity: 'picture', group: 'state',
+      metrics: count => [
+        ['Awaiting review', count('new'), 'Choose the event and check suggested names before sharing any photos.', 2],
+        ['On hold', count('held'), 'Decide which photos should stay on hold or need another shot.', 4],
+        ['Approved', count('approved')],
+      ] },
+  ],
   camera: { identify: 'set-up-shop-phone', add: 'add-event-photo', scan: 'scan-event-photos', save: 'save-event-scan', read: 'see-event-coverage' },
   sources: {
     people: {

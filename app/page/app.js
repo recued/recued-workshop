@@ -283,10 +283,12 @@ const route = () => {
   const known = app.me.layouts.some((one) => one.id === app.at.layout);
   // A setup shortcut belongs to this visit alone. Keep the previous
   // working location in other tabs, and don't reopen a sheet on reload.
-  if (known && app.at.query.has('customize')) {
+  if (known && (app.at.query.has('customize') || app.at.query.has('overview'))) {
     const { layout, screen, id, query } = app.at;
     app.at.customize = query.get('customize');
     query.delete('customize');
+    app.at.overview = query.get('overview');
+    query.delete('overview');
     history.replaceState(null, '', hashOf(layout, screen ?? '', id, query.size ? query : null));
   } else if (known) app.place(location.hash);
   dress(); draw();

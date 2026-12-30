@@ -107,6 +107,8 @@ export const makeShop = ({ door, config, file, seconds = { board: 3, layouts: 30
     boards.set(recipe, { data: read.answer, at: now(), print });
     if (before?.print !== print) tell('board', { recipe, data: read.answer, at: now() }, (screen) => screen.person.tools?.has(recipe));
     else tell('fresh', { recipe, at: now() }, (screen) => screen.person.tools?.has(recipe));
+    // Only a successful read can serve as a current dashboard snapshot.
+    return read.answer;
   };
 
   /** What a key may do now. Asked again once it is old, and by everyone at the same time only once. */

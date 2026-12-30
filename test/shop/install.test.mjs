@@ -69,6 +69,17 @@ const undoOne = async (on, name) => {
   await on.locator('dialog').waitFor({ state: 'detached' });
 };
 const codeNow = (on = page) => codeOn(on);
+const dashboard = async (on, lists, verify) => {
+  await on.getByRole('button', { name: 'Owner dashboard' }).click();
+  const box = on.getByRole('dialog', { name: 'Owner dashboard' });
+  await box.getByRole('button', { name: 'Refresh' }).waitFor();
+  const connect = box.getByRole('button', { name: 'Connect to Recued' });
+  if (await connect.count()) await connect.click();
+  await box.getByText(lists + ' of ' + lists, { exact: true }).waitFor({ timeout: 12_000 });
+  await verify(box);
+  await box.getByRole('button', { name: 'Close' }).click();
+  await box.waitFor({ state: 'detached' });
+};
 /** A person's screens say who is signed in, or ask for a name when nobody has given one. */
 const scan = async (device, link) => { const on = await device.open(link); await on.waitForSelector('#your-name, .pane'); return on; };
 const fits = (what, on = page) => fitsIn(on, what);
@@ -301,6 +312,11 @@ it('another industry goes on the same Recued, with its first line and counter, a
     await give.locator('.tabs a', { hasText: 'Who is in line' }).click();
     await give.locator('.board-metrics button', { hasText: 'Longest wait' }).click();
     await give.locator('.card', { hasText: 'B-1' }).waitFor();
+    await dashboard(on, 1, async box => {
+      assert.equal(await box.getByRole('row', { name: 'Gave a number 1 0' }).count(), 1);
+      assert.equal(await box.locator('.owner-metric').filter({ hasText: 'Waiting' }).first().locator('strong').innerText(), '1');
+      assert.ok(!(await box.innerText()).includes('Collect a parcel'));
+    });
     await importOne(on, 'Import service lines', 'Name,Code\nEnquiries,C');
     const { records } = await floor.owner('records.search', { owner: { publisher: 'recued-core', pack_slug: 'queue-desk' }, entity: 'queue', limit: 100 });
     assert.deepEqual(records.map((r) => r.code).sort(), ['A', 'B', 'C']);
@@ -399,6 +415,9 @@ it('installs Event Photos and can turn on the optional scan reader without givin
     const start = await scan(staff, await codeNow(on));
     await start.fill('#your-name', 'Ari'); await start.click('text=Start');
     await start.getByText('New event', { exact: true }).waitFor();
+    await dashboard(on, 2, async box => {
+      assert.equal(await box.locator('.owner-metric').filter({ hasText: 'Awaiting review' }).locator('strong').innerText(), '0');
+    });
     const use = (name) => start.getByRole('button', { name, exact: true }).click();
     await use('Staff Directory');
     await use('Add employee');
@@ -462,6 +481,15 @@ it('installs Customer Desk with private visit access only and opens the chosen s
     await page.click('text=Start');
     await page.getByRole('button', { name: 'Sales', exact: true }).click();
     await page.getByRole('button', { name: 'Add sale', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Contacts', exact: true }).click();
+    await page.getByRole('button', { name: 'Add contact', exact: true }).click();
+    await page.getByLabel('Display name', { exact: true }).fill('Private customer name');
+    await page.getByRole('button', { name: 'Save contact' }).click();
+    await page.getByRole('button', { name: 'Log activity' }).waitFor();
+    await dashboard(on, 3, async box => {
+      assert.equal(await box.getByRole('row', { name: 'Added contact 1 0' }).count(), 1);
+      assert.ok(!(await box.innerText()).includes('Private customer name'));
+    });
     await on.getByText('Opening checklist', { exact: true }).click();
     await on.getByRole('button', { name: 'Test staff device' }).click();
     const check = await page.context().newPage();

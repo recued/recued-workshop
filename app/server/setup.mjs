@@ -2,6 +2,7 @@
  *  program on this computer, who is handed a pass, or, once the app is installed, for someone with a pairing code from its Recued. Recued
  *  is asked for nothing until a button needs it, and is let go of as soon as the page is closed. No key of the owner's is ever written down. */
 import { makeFirstDay } from './first-day.mjs';
+import { dashboard } from './dashboard.mjs';
 import { keepTraining, makeTeamTraining } from './team-training.mjs';
 import { makeTemplates } from './setup-templates.mjs';
 import { makeRemote } from './remote.mjs';
@@ -301,6 +302,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     const { people = [], staff_url, customer_url, staff_listen, customer_listen } = settings.current;
     return { ...always, ...(named?.staffNames && { remote: remote.state() }), device: shownNow(one), installed: true, moved: await movedTo(), moving: one.moving, ...(kit ? { kit: planOf(kit), goes: goes() } : {}), staff_url, customer_url, named: await named?.now(), ports: { staff: staff_listen.port, customer: customer_listen.port },
       ...(kit?.training && { opening: firstDay.view(one) }),
+      ...(one.here && kit?.operations?.dashboard && { dashboard: true }),
       ...(kit?.templates && one.here && { templates: templates.active(kit) }),
       ...(settings.current.pendingLook && { pendingLook: settings.current.pendingLook }),
       ...(kit?.intro && { startPlan: settings.current.startPlan, team: settings.current.team ?? [] }),
@@ -322,6 +324,21 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     if (setup.start && !await canStart()) throw new OwnerError('said', 'Automatic startup is unavailable. Turn off “Start Workshop when I sign in” and try again.');
   };
   const api = {
+    'POST /api/setup/dashboard': async (one, body, _url, req) => {
+      if (!atComputer(one, req)) throw new OwnerError('here');
+      const kit = installed();
+      if (!kit.operations?.dashboard) throw new OwnerError('industry');
+      const connection = goes();
+      // Opening a report never starts pairing. Only the explicit Connect
+      // button may ask Recued for an owner session.
+      let owner = one.owner?.open() ? one.owner : null;
+      if (!owner && body.connect === true && connection === 'ok' && kit.operations.dashboard.some(s => s.entity))
+        owner = await ownerOf(one);
+      const report = await dashboard({ folder, config: settings.current, kit, shop: shop(), owner, at: now(),
+        connection, team: teamTraining.view, health: () => maintain(one, { action: 'health' }) });
+      if (open !== one) throw new OwnerError('closed');
+      return { report };
+    },
     'POST /api/setup/templates': (one, body, _url, req) => {
       if (!atComputer(one, req)) throw new OwnerError('here');
       return templates.run(one, body);

@@ -28,6 +28,14 @@ it('an office call becomes an assigned job, with live notes, evidence and a hand
     const worker = await signIn(phone, shop.staff, floor.people.Alex.key, { name: 'Alex' });
     await worker.getByRole('heading', { name: 'My jobs', exact: true }).waitFor();
     await page.getByRole('heading', { name: 'Contacts', exact: true }).waitFor();
+    const jobs = await desk.context.newPage();
+    try {
+      await jobs.goto(shop.staff + '/#/' + kit.layout + '/office?overview=Jobs');
+      await jobs.getByRole('heading', { name: 'Jobs', exact: true }).waitFor({ timeout: 10_000 });
+      assert.equal(jobs.url().includes('overview='), false);
+      await jobs.reload();
+      await jobs.getByRole('heading', { name: 'Contacts', exact: true }).waitFor({ timeout: 10_000 });
+    } finally { await jobs.close(); }
     for (const [key, title] of [['terms', 'Business terms'], ['fields', 'Custom fields']]) {
       const tab = await desk.context.newPage();
       try {

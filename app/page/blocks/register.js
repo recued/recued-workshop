@@ -160,7 +160,10 @@ export function register(ctx) {
     d.importFile = () => migrate(d);
   const shortcut = app.at?.screen === screen.id && app.at.customize;
   if (shortcut) delete app.at.customize;
+  const overview = !field && app.at?.screen === screen.id && app.at.overview;
+  if (overview) delete app.at.overview;
   if (d.importFile && app.at?.screen === screen.id && app.at.query.get('bring') === '1') d.page.tab = 'Contacts';
+  else if (tabs.includes(overview)) d.page = pageFor({ tab: overview });
   else if (tabs.includes(screen.guidance?.tab)) d.page = pageFor({ tab: screen.guidance.tab });
   d.write = async (key, args, what) => {
     if (!ctx.can(screen[key])) { note('This action needs another staff role.', 'danger'); return false; }

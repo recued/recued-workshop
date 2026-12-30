@@ -19,14 +19,15 @@ const check = (condition, say = 'This changed. Refresh the shift desk and try ag
 const short = (v, limit = 100) => typeof v === 'string' && v.trim() && v.length <= limit;
 const empty = (source, album, spec) => ({ source, album, version: 0, events: [], rules: [], notes: [], details: {}, read: {}, times: {},
   fields: spec.fields.map((name, i) => ({ name, id: 'base' + i, type: 'text' })) });
+export const eventLimit = 2000;
 const record = (s, what, at, who, item, type, wait) => {
   s.events.unshift({ key: randomUUID(), what, at, who, item, type, wait });
-  if (s.events.length > 2000) s.events.length = 2000;
+  if (s.events.length > eventLimit) s.events.length = eventLimit;
 };
 const idOf = (source, album) => source + '/' + (album || '');
 const clean = (r) => Object.fromEntries(Object.keys(ruleDefaults('UTC')).map((k) => [k, r[k]]));
 
-const shiftFile = (folder, config, industry = config.industry) => join(folder, 'shifts-' + hashOf(JSON.stringify([industry, config.secret, config.recued])).slice(0, 24) + '.json');
+export const shiftFile = (folder, config, industry = config.industry) => join(folder, 'shifts-' + hashOf(JSON.stringify([industry, config.secret, config.recued])).slice(0, 24) + '.json');
 
 // Only counts go to setup. A stored assignment can outlive the live row.
 // Never infer that someone's business work is finished from this journal.
@@ -313,7 +314,7 @@ export function makeOperations({ kit, folder, shop, door, config, matches, now =
       communication: manager || spec.register ? [...spec.messages ?? [], ...s.templates ?? []] : [],
       messages: (s.messages ?? []).filter((m) => manager || m.user === me),
       ...(spec.tools?.waiting && { traffic: traffic(s, fresh, now()), online: !!config.customer_url }),
-      reports: [8, 24, 168].map((hours) => report(fresh, s.events, at - hours * 3600000)), capped: s.events.length >= 2000,
+      reports: [8, 24, 168].map((hours) => report(fresh, s.events, at - hours * 3600000)), capped: s.events.length >= eventLimit,
       rules: manager ? s.rules.map(({ id, rule, issue, on }) => ({ id, rule, issue, on: running({ on }) })) : [] };
   }).catch((error) => ({ ok: false, why: 'said', say: error instanceof ShiftError ?
     error.message : 'Refresh the list and check your access.' }));

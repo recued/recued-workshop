@@ -139,6 +139,32 @@ After installation, [reopen setup](#open-setup-again-start-or-stop) whenever you
 - Open **Your preferences** to change how you work or **Manage access** to review staff and devices.
   Check your [first task](#your-first-task) and try each device and connected service before opening for business.
 
+### Owner dashboard
+
+On the computer running Workshop, open **Setup assistant → Owner dashboard** after installation.
+Start with **Suggested next steps**. A long wait, an overdue repair or an escalated handover can
+give you a reason to check a list. You can also review backup warnings and unfinished staff training.
+The dashboard never sends messages or assigns work. Staff links open with the access already
+paired in that browser. To read a handover, open **Shift desk** on the linked screen.
+
+Choose **Refresh** to check again. **Current work** shows the installed app as it stands now.
+Some counts overlap. For example, a late repair also counts as an open visit.
+
+- **Auto Repair** shows visits and people to contact on the current boards.
+- **Queue Desk** shows the current service board, including waits of 20 minutes or more.
+- **Customer Desk** counts open jobs, reminders and sales across all pages. Open reminders include
+  future dates. An alarm attached to another record does not count as a separate reminder.
+- **Event Photos** counts events accepting check-ins and photos across all events, including those
+  where check-in has closed.
+
+For Customer Desk and Event Photos, choose **Connect to Recued** if asked. If Recued is offline,
+you can still check saved activity and open handovers. An unavailable list has no live count.
+
+**Daily activity** compares today with yesterday using the clock and time zone on the Workshop computer.
+It counts tracked staff actions recorded here. Adding a job and updating it counts twice. Changes made
+elsewhere and earlier imports may be missing. Workshop keeps the latest 2,000 shift events per list or
+event. A **+** marks a minimum where older actions may have dropped out.
+
 ### Setup templates
 
 On the computer running Workshop, choose your app and select **Setup templates**. After installation,

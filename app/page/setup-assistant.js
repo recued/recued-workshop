@@ -7,6 +7,7 @@ import { templateTools } from './templates-setup.js';
 import { teamReadiness } from './team-setup.js';
 import { bringData } from './import-setup.js';
 import { businessSettings } from './business-setup.js';
+import { ownerDashboard } from './dashboard-setup.js';
 
 const help = (...text) => h('p', { class: 'help' }, text);
 const row = (...items) => h('div', { class: 'row' }, items);
@@ -110,13 +111,17 @@ export const setupAssistant = ({ state, ask, asked, reason, refuse, load, reveal
       ].filter(Boolean));
   };
   box.append(h('h2', {}, 'Setup assistant'));
+  const team = () => teamReadiness({ state, ask, asked, reason, refuse, reveal, load });
+  if (state.dashboard) box.append(row(action('Owner dashboard', () => ownerDashboard({
+    ask, asked, reason, refuse, reveal, visit, team, name: state.look?.name || state.kit.name,
+  })), help('Today’s activity, open work and suggested next steps.')));
   if (appearance) box.append(appearance);
   box.append(results, row(button('Your preferences', () => visit('plan'), { kind: 'quiet' }),
     !pending && button('Customize appearance', () => reveal(design), { kind: 'quiet' }),
     state.kit && action('Business settings', () => businessSettings({ asked, reason, refuse, load, reveal })),
     button('Manage access', () => reveal('People and screens'), { kind: 'quiet' }),
     state.kit.transfer && button('Bring your data', () => bringData({ state, guided: imports(), reveal })),
-    state.opening && button('Team readiness', () => teamReadiness({ state, ask, asked, reason, refuse, reveal, load }))));
+    state.opening && button('Team readiness', team)));
   if (state.templates) box.append(templateTools({ state, ask, reason, refuse, load }));
   if (state.maintenance) {
     box.append(reminder);

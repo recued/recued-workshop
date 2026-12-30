@@ -1,6 +1,14 @@
 const stages = { waiting: 'Waiting', called: 'Called', skipped: 'Set aside' };
 export const operations = {
   manage: 'give-queue-number', access: ['see-waiting-line'],
+  dashboard: [
+    { board: 'line', label: 'Current service board', action: 'View service line', metrics: rows => [
+      ['Waiting', rows.filter(r => r.stage === 'waiting').length],
+      ['Called or being served', rows.filter(r => ['called', 'serving'].includes(r.stage)).length],
+      ['Waiting 20 minutes or more', rows.filter(r => r.stage === 'waiting' && r.attention).length, 'Check the longest waits and consider opening another counter.', 1],
+      ['Set aside', rows.filter(r => r.stage === 'skipped').length, 'Check whether anyone has returned before calling again.', 3],
+    ] },
+  ],
   sources: {
     line: {
       read: 'see-waiting-line', opens: 'ticket', tools: { waiting: true }, groupOf: (args, result) => result.number?.split('-')[0] || args.queue,

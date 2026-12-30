@@ -719,6 +719,35 @@ input[type="color"] { width: 5rem; height: 2.75rem; padding: .2rem; border: 1px 
 .file-guide h3 { font-size: 1.12rem; }
 .file-guide strong { color: var(--accent-text); font-size: .89rem; }
 .file-guide .button { justify-self: start; white-space: normal; }
+.owner-stack, .owner-list, .owner-total { display: grid; gap: .65rem; min-width: 0; align-content: start; overflow-wrap: anywhere; }
+.owner-report p, .owner-report h3 { margin: 0; }
+.owner-report [role=status]:empty { display: none; }
+.owner-report h3 { font-size: 1.1rem; }
+.owner-head, .owner-metric, .owner-action { display: flex; align-items: center; justify-content: space-between; gap: .8rem; }
+.owner-action, .owner-head { flex-wrap: wrap; }
+.owner-action > .owner-stack { flex: 1 1 18rem; }
+.owner-action { padding: .75rem 0; border-top: 1px solid var(--color-border-secondary); }
+.owner-action .button, .owner-list .button { white-space: normal; }
+.owner-report section { margin-top: .65rem; min-width: 0; gap: .4rem; }
+.owner-totals, .owner-columns { display: grid; gap: .8rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.owner-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.4rem; }
+.owner-total, .owner-list { padding: .9rem; border-radius: var(--border-radius-lg); background: var(--color-background-secondary); }
+.owner-total { gap: .1rem; }
+.owner-total strong { color: var(--accent-text); font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.owner-list .button { justify-self: start; }
+.owner-days { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.owner-days :is(td, th) { text-align: end; border-bottom: 1px solid var(--color-border-secondary); padding: .55rem .2rem; }
+.owner-days th:first-child { text-align: start; }
+.owner-days tbody th { font-weight: normal; }
+.owner-days tfoot { color: var(--accent-text); font-weight: bold; }
+@media (max-width: 42rem) {
+  .owner-columns { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+  .owner-totals { gap: .4rem; }
+  .owner-total { padding: .55rem; }
+  .owner-total strong { font-size: 1.18rem; }
+  .owner-total .help { font-size: .78rem; }
+  .owner-days { font-size: .9rem; }
+}
 .biz, .biz-stack, .biz-body, .biz-preview, .biz-sample, .biz-diff { display: grid; min-width: 0; gap: .85rem; overflow-wrap: anywhere; }
 .biz h3, .biz p { margin: 0; }
 .biz h3 { font-size: 1.08rem; }
