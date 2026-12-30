@@ -39,3 +39,14 @@
 .au-citation { border-top: 1px solid var(--color-border-secondary); padding-top: .7rem; line-height: 1.55; }
 .au-citation a { color: inherit; text-underline-offset: .2rem; }
 .au-confirm ol { padding-left: 1.5rem; line-height: 1.7; }
+
+.au-prospect {
+  display: grid; text-align: start; gap: .25rem;
+  border-radius: var(--border-radius-md);
+  border: 1px solid var(--color-border-secondary);
+  background: var(--color-background-primary);
+  color: inherit; font: inherit; padding: 1rem; cursor: pointer;
+}
+.au-prospect:hover { border-color: var(--accent); }
+.au-content .row .field { flex: 1 1 14rem; }
+.au-content .row { align-items: center; }

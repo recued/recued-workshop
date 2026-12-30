@@ -58,9 +58,10 @@ without connecting to Recued. **Set up my own business** takes you to the connec
 ### Install an app
 
 **Using Marketing Desk?** Start with [Try a morning review](../industries/marketing-desk/README.md#try-a-morning-review).
-Live access requires a Recued build with Marketing & Audience Growth v5. Recued 26.12.28 lacks it.
-Install v5 in Recued first. [Share a campaign](../industries/marketing-desk/README.md#connect-a-real-campaign)
-with a named account after setup.
+Live questions require Marketing & Audience Growth v5 or later in Recued.
+[Company comparisons](../industries/marketing-desk/README.md#compare-companies) require v6.
+Recued 26.12.28 lacks both. Install the compatible pack in Recued first.
+[Share a campaign](../industries/marketing-desk/README.md#connect-a-real-campaign) with a named account after setup.
 
 1. **App** — Choose your app and select **Set up** or try a [setup template](#setup-templates). To restore a backup instead, use
    [Move from another computer](#back-up-or-move-workshop).
@@ -321,6 +322,9 @@ records that stopped updating, or a change of computer or Wi-Fi. Checks leave yo
 - **[Marketing Desk](../industries/marketing-desk/README.md)** starts with a morning review.
   Give each person a Reader or Reviewer account. In Recued, share a daily review with that account.
   Check the source and date on each question before keeping a group or passing on one find.
+  To compare companies, share a saved sample separately in **Companies**. With both apps on
+  the same Workshop, you can also [hand off a kept company](../industries/marketing-desk/README.md#hand-off-one-company)
+  for a Customer Desk manager to review.
 - **[Queue Desk](../industries/queue-desk/README.md)** starts with **General** and **Counter 1**.
   Choose **Single counter**, **Multiple counters** or **Multiple services** and select **Check my setup**.
   Give someone a number and call it. You can [add more lines and counters](../industries/queue-desk/README.md#open-your-desk) later.

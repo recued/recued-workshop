@@ -1,6 +1,7 @@
 /** What a phone, a desk or a wall screen can ask of this app. Every tap runs with the key of the person who made it. */
 import { pipeline } from 'node:stream/promises';
 import { officeLinks, shareArgs } from './service.mjs';
+import { makeProspects, offeredCompany, prospectRole } from './prospects.mjs';
 import { companyScope, sampleRole } from './companies.mjs';
 import { makeShortlist } from './shortlist.mjs';
 import { customerDirectory, linkedWork } from './customers.mjs';
@@ -41,16 +42,43 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
   const review = makeShortlist(door), companies = makeShortlist(door, companyScope);
   const reviewTools = new Set(setup?.kits?.flatMap(k => [k.shortlist, k.shortlist?.companies]
     .filter(Boolean).flatMap(scope => [scope.read, scope.decide].map(name => name.split('/')[1]))));
+  const prospects = makeProspects(door, setup?.exchange, () => {
+    const kit = setup.kits.find(k => k.id === config.industry);
+    shop.touched(kit.layout, 'register');
+  });
+  const namedMember = (me, remote) => setup.teamTraining.eligible(me, remote) && setup.firstDay.identify(me, remote);
+  // Re-read with the issuing person's current key. No key or grant moves
+  // into the receiving app, including across a change of account or screen.
+  const offerFrom = (kit, me, remote, selection) => async () => {
+    const read = await shop.who(me.person.key, { newest: true, strict: true });
+    if (!read.ok) return;
+    const session = { ...me, person: read.person };
+    const role = () => {
+      const who = namedMember(session, remote);
+      if (!who?.member || !who.screens.some(s => s.block === 'shortlist')) return;
+      return sampleRole(kit, setup, who.job, read.person);
+    };
+    const job = role();
+    if (!job) return;
+    const sample = await companies(kit, job, read.person, { action: 'review', campaign: selection.campaign });
+    if (role()) return offeredCompany(sample, selection);
+  };
   const reviews = handle => async (req, res) => {
     const body = await jsonOf(req, 4096);
     const me = await whoIs(req, res, { newest: true, strict: true });
     if (!me) return;
     const kit = setup?.kits?.find(k => k.id === config.industry);
     const remote = req.workshopStaff?.id;
-    const who = kit?.shortlist && setup.teamTraining.eligible(me, remote) && setup.firstDay.identify(me, remote);
+    const who = kit?.shortlist && namedMember(me, remote);
     if (!who?.member || !who.screens.some(s => s.block === 'shortlist')) throw new Refused(403, { why: 'role' });
     const job = handle === companies ? sampleRole(kit, setup, who.job, me.person) : who.job;
-    reply(res, await handle(kit, job, me.person, body));
+    if (handle === companies && body?.action === 'offer') {
+      if (!job || body.confirm !== true || !setup.exchange?.ready()) throw new Refused(403, { why: 'role' });
+      return reply(res, await setup.exchange.offer(offerFrom(kit, me, remote, body)));
+    }
+    const result = await handle(kit, job, me.person, body);
+    if (handle === companies && result.ok && result.access === 'decide' && setup.exchange?.ready()) result.handoff = true;
+    reply(res, result);
   };
   const after = (req, outcome, layout, id, ran, picture, finish) => {
     if (outcome.asked && typeof id === 'string') { if (held.size > 500) held.delete(held.keys().next().value); held.set(outcome.ref, { ...held.get(outcome.ref), layout, id, ran, picture, finish }); }
@@ -257,6 +285,21 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
     },
     'POST /api/shortlist': reviews(review),
     'POST /api/companies': reviews(companies),
+    'POST /api/prospects': async (req, res) => {
+      const body = await jsonOf(req, 8192);
+      const me = await whoIs(req, res, { newest: true, strict: true });
+      if (!me) return;
+      const kit = setup?.kits?.find(k => k.id === config.industry), remote = req.workshopStaff?.id;
+      const who = kit?.prospects && namedMember(me, remote);
+      const tools = who?.member && prospectRole(kit, config, who.job, me.person);
+      const authorized = () => {
+        const current = namedMember(me, remote);
+        return current?.member && current.member.contract_id === who.member.contract_id &&
+          current.screens.some(s => s.id === kit.prospects.screen) && prospectRole(kit, config, current.job, me.person);
+      };
+      if (!tools || !setup.exchange || !authorized()) throw new Refused(403, { ok: false, why: 'role' });
+      reply(res, await prospects({ person: me.person, by: who.member.name, tools, authorized }, body));
+    },
     'POST /api/documents': async (req, res) => {
       const body = await jsonOf(req, 550000);
       const me = await whoIs(req, res, { newest: true, strict: true });
@@ -315,7 +358,11 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
       const personal = setup?.teamTraining?.eligible(me, req.workshopStaff?.id);
       const job = personal && setup.firstDay.identify(me, req.workshopStaff?.id)?.job?.id;
       const kit = personal && setup.kits.find(k => k.id === config.industry);
-      const companyAccess = kit?.shortlist && sampleRole(kit, setup, kit.jobs.find(j => j.id === job), me.person);
+      const role = kit?.jobs?.find(j => j.id === job);
+      const companyAccess = kit?.shortlist && sampleRole(kit, setup, role, me.person);
+      if (setup?.exchange && prospectRole(kit, config, role, me.person)) {
+        for (const one of layouts) if (one.id === kit.layout) one.prospects = true;
+      }
       if (companyAccess) for (const one of layouts) if (one.id === kit.layout) one.companies = true;
       const prices = job && setup.price?.(job), documents = job && setup.documentFor?.(job);
       const register = me.person.tools.has(SET_UP) ? SET_UP : undefined;

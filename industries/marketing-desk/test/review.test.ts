@@ -27,9 +27,9 @@ it('keeps public and company grants separate through MCP and rechecks sharing be
   const { makeShortlist } = await import(root + '/app/server/shortlist.mjs');
   const { companyScope } = await import(root + '/app/server/companies.mjs');
   const { default: kit } = await import(root + '/industries/marketing-desk/kit.mjs');
-  const { app, storage, execution, ingress, install, asks, answer } =
-    await composedServer([GROWTH_PACK, 'shop-app', 'marketing-desk'].map(pack));
-  for (const slug of [GROWTH_PACK, 'shop-app', 'marketing-desk']) await install(slug);
+  const packs = [GROWTH_PACK, 'shop-app', 'marketing-desk', 'customer-desk'];
+  const { app, storage, execution, ingress, install, asks, answer } = await composedServer(packs.map(pack));
+  for (const slug of packs) await install(slug);
   const defs = execution.contractDefinitionStore!;
   const common = { db: storage.db, workspace: storage.serverInstanceId, key: app.keys!.keyProvider('chat') };
   const growth = createGrowth({ ...common, ...growthPack(app.contractStoreRef!, storage.recipeStore),
@@ -167,7 +167,54 @@ it('keeps public and company grants separate through MCP and rechecks sharing be
     const after = await author.run(read);
     expect(after.revision).toBe(result.revision);
     expect(after.companies[0].decision).toBe('keep');
+
+    // A different delegated key must preview and confirm the transfer.
+    // Approving contact creation must not silently submit the second write.
+    const { makeExchange, makeProspects, offeredCompany, prospectRole } = await import(root + '/app/server/prospects.mjs');
+    const { readKits } = await import(root + '/app/server/kits.mjs');
+    const crm = (await readKits()).find((k: { id: string }) => k.id === 'customer-desk');
+    const spec = crm.prospects;
+    const { contract_id } = defs.mint({ minted_by: 'owner', display_name: 'Office', scope: {}, key_authority: 'contract' });
+    for (const slug of ['set-up-shop-phone', spec.read, spec.create, spec.add, spec.edit]) {
+      execution.grantEntryStore!.set(contract_id, 'recipe.' + crm.publisher + '/' + slug, true, Date.now());
+    }
+    const token = await handleInboundTokenIssue(app.chatDeps!, {
+      label: 'Office', contract_id, grants: {}, concurrency_tier: 5, chat_mode: null,
+    });
+    const key = token.bearer_plaintext, person = { id: contract_id, key, tools: (await door.tools(key)).tools };
+    expect(person.tools.has('read-audience-companies')).toBe(false);
+    const setup = await door.run(key, person.tools.get('set-up-shop-phone'), { name: 'Manager' });
+    if (setup.asked) {
+      await answer(asks()[0]!, 'run_once');
+      expect((await door.follow(key, setup.ref)).ok).toBe(true);
+    } else expect(setup.ok).toBe(true);
+    const tools = prospectRole(crm, { extras: [spec.permission] }, crm.jobs[0], person);
+    expect(tools).toBeDefined();
+    const exchange = makeExchange(() => true);
+    const accept = makeProspects(door, exchange, () => {});
+    const offer = () => exchange.offer(async () => offeredCompany(await author.run(read), { ...company, revision: after.revision }));
+    const { code } = await offer();
+    const receive = (body: object) => accept({ tools, person, by: 'Office', authorized: () => true }, { code, ...body });
+    expect((await receive(list)).activities).toEqual([]);
+    expect(await receive({ action: 'preview' })).toMatchObject({ company: { domain: 'birchlane.example' }, matches: [] });
+    expect((await receive({ action: 'accept', create: true, confirm: true })).asked).toBe(true);
+    await answer(asks()[0]!, 'run_always');
+    expect((await receive(status)).ok).toBe(true);
+    expect((await receive(list)).activities).toEqual([]);
+    const { matches } = await receive({ action: 'preview' });
+    expect(matches).toHaveLength(1);
+    expect((await receive({ action: 'accept', client: matches[0].id, seen: matches[0].seen, confirm: true })).asked).toBe(true);
+    await answer(asks()[0]!, 'run_always');
+    expect((await receive(status)).ok).toBe(true);
+    const { activities } = await receive(list);
+    expect(activities).toHaveLength(1);
+    expect(activities[0].track.events.map((e: { stage: string }) => e.stage)).toEqual(['discovery']);
+    expect((await receive({ action: 'preview', code: (await offer()).code })).existing.id).toBe(activities[0].id);
+    const stale = await offer();
     await saveSample();
+    expect((await receive({ action: 'preview', code: stale.code })).ok).toBe(false);
+    expect((await receive(list)).activities).toHaveLength(1);
+    exchange.clear();
     expect((await author.run(list)).campaigns).toEqual([]);
     expect((await viewer.run(read)).ok).toBe(false);
     expect((await reviewer.call(read)).ok).toBe(true);

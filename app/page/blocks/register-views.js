@@ -61,6 +61,7 @@ const facts = (pairs) => h('dl', { class: 'rg-facts' }, pairs.filter(([, v]) => 
   .map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, String(v)))));
 const details = (d, row) => [
   row.data.notes && h('p', { class: 'rg-text' }, row.data.notes),
+  d.prospects && !row.archived && row.data.prospect && small('Prospect history', () => d.prospects(row.id)),
   facts(custom(d.db, row.kind ?? 'contact').map((f) => [f.label, row.data.values?.[f.id]])),
   !d.field && row.external_id && h('details', {}, h('summary', {}, 'Source details'), facts([
     ['Source', row.external_source], ['Account', row.external_account_id], ['External ID', row.external_id], ['Original ID', row.data.sourceId],

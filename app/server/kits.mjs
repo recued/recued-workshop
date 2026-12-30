@@ -34,12 +34,13 @@ export const readKits = async (root = ROOT) => {
       if (upgradeFrom) target.upgradeFrom = upgradeFrom;
       return { packs: { pack: target, brings: addon.dependencies.map((one) => (one.slug === pack.slug ? itself : { slug: one.slug, oldest: one.min_version, needs: [], ...brings[one.slug] })) } };
     };
-    const extras = (kit.extras ?? []).map((extra) => ({ ...extra, ...broughtBy(extra), recipes: extra.requiresPack ? [] : [extra.recipe, ...(extra.with ?? [])] }));
+    const extras = (kit.extras ?? []).map((extra) => ({ ...extra, ...broughtBy(extra), recipes: extra.requiresPack || extra.localOnly ? [] : [extra.recipe, ...(extra.with ?? [])] }));
     kits.push({
       id, pathWord: kit.pathWord ?? 'shop', name: kit.name, for: kit.for, publisher: pack.publisher, layout: own.id.slice(0, -'-layout'.length), nameOf,
       variablesOf: recipe => pack.recipes.get(recipe)?.variables,
       ...(kit.intro ? { intro: kit.intro, staffTools: kit.staffTools, start: kit.start } : {}),
       ...(kit.training && { training: kit.training }),
+      ...(kit.prospects && { prospects: kit.prospects }),
       ...(kit.shortlist && { shortlist: kit.shortlist }),
       ...(kit.lineTaxes && { lineTaxes: kit.lineTaxes }),
       ...(kit.transfer && { transfer: kit.transfer }),

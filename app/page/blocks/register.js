@@ -1,3 +1,4 @@
+import { prospects } from './prospects.js';
 import { migrate, pendingMigration } from './register-migration.js';
 import { availability, contracts, dispatcher } from './register-schedule.js';
 /** A staff register. Every request runs under the current person's key.
@@ -42,6 +43,7 @@ const menu = (d) => sheet('More', (close) => {
       !d.ctx.preview && d.ctx.app.me.layouts.some((l) => l.id === d.ctx.layoutId && l.automations) && action('Automations', () => d.full(automations)),
       action('Import contacts', () => d.import(false)), action('Import activities', () => d.import(true))),
     !d.field && line(
+      d.prospects && action('Prospects', d.prospects),
       d.ctx.screen.settings && action('Migration assistant', () => migrate(d)),
       d.ctx.screen.settings && action('Worker availability', () => availability(d)),
       action('Service contracts', () => d.full(contracts)),
@@ -158,6 +160,8 @@ export function register(ctx) {
   d.import = entry => d.full(desk => importRows(desk, entry));
   if (!field && !ctx.preview && screen.settings && ctx.can(screen.settings) && app.me.layouts.some(l => l.id === ctx.layoutId && l.migrations))
     d.importFile = () => migrate(d);
+  if (!field && !ctx.preview && app.me.layouts.some(l => l.id === ctx.layoutId && l.prospects))
+    d.prospects = id => prospects(body => app.post('/api/prospects', body), false, id).then(() => d.load());
   const shortcut = app.at?.screen === screen.id && app.at.customize;
   if (shortcut) delete app.at.customize;
   const overview = !field && app.at?.screen === screen.id && app.at.overview;

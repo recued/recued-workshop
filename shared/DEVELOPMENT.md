@@ -48,10 +48,15 @@ to review and save Setup, restart desired schedules and share each campaign agai
 
 Use a Recued development checkout with Marketing & Audience Growth v6 for these combined tests. Run
 `npm run test:packs -- marketing-desk` to install the packs, grant named contracts and
-exercise the public review and the v6 company recipes through MCP with a fictional campaign. The test withdraws sharing
-during approval, then verifies a fresh decision against the owner’s campaign.
-`node --test test/shortlist.test.mjs "industries/marketing-desk/test/*.test.mjs"`
-covers the Workshop boundary, offline practice and the paired staff screen in local browsers.
+exercise the public review and the v6 company recipes through MCP with a fictional campaign.
+The test withdraws sharing during approval, checks a fresh decision and hands off one company
+to a separately paired Customer Desk manager. It checks the state after each approval.
+
+- `node --test test/shortlist.test.mjs test/prospects.test.mjs "industries/marketing-desk/test/*.test.mjs"`
+  covers the Workshop boundary, offline practice and paired staff screens in local browsers.
+- `node --test test/shop/prospects.test.mjs` runs separate staff browsers in one Workshop.
+  It uses a fictional sample service and real Customer Desk recipes on a disposable Recued.
+  It exercises withdrawal of access, a replacement sample and corrected evidence.
 
 ### Customer Desk scale checks
 
@@ -107,6 +112,14 @@ to the directory containing the unmodified Node.js archives. The optional photo 
   external recipes and operations without advance approval. The staff route checks the
   named member, job and published tool name. Recued checks campaign sharing and the opaque
   revision. Keep campaign results out of boards, offline queues, backups and owner dashboards.
+  The optional company extras require v6 and grant the listed recipes only when enabled.
+- The Customer Desk handoff switch is local to Workshop. It grants no recipes.
+  The [exchange](../app/server/prospects.mjs) keeps five-minute references in memory and
+  checks both roles again before saving. The manager reads the paged office register and
+  explicitly picks a contact. New company and discovery IDs use the normalised domain
+  independently of the sample ID. Existing customer IDs stay intact. A discovery is an
+  ordinary Customer Desk activity with up to 100 dated events in its details. It follows
+  the register’s access, archive, export and backup rules. It never updates the campaign.
 - For register migrations, follow [Customer Desk](../industries/customer-desk/migration.mjs).
   Keep source headings, record links, stable IDs and loss reasons in the kit. Use `profiles`
   and `convert` to describe each source. For [vendor exports](../industries/customer-desk/vendor-profiles.mjs),

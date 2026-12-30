@@ -75,6 +75,8 @@ choose **Team size** and select **10–50**. Three agencies appear. Two match an
 name and website conflict. Choose **Show all** to compare them with Studio Hill, whose team
 size is unknown. No searches or account connections are needed for practice.
 
+![Six fictional agencies grouped by team size in the audience explorer](../../app/guide/audience-explorer.png)
+
 **Live company samples require Marketing & Audience Growth v6.** Public questions still work
 with v5. To add company access, open Workshop setup. Enable **Company samples for Readers**
 or **Company decisions for Reviewers** for the roles you want. This adds the corresponding
@@ -97,6 +99,30 @@ ends the previous share. Recheck schedules after upgrading.
 - Each decision is checked separately. A changed sample, an approval request or an uncertain result
   stops the batch. Check the result, refresh and select any remaining rows again. Only the owner can
   undo a decision in Recued. Keeping a company creates no customer and sends nothing.
+
+## Hand off one company
+
+**Try it offline.** In **Audience explorer**, select Birch Lane, choose **Review keep** and
+confirm the selection. Choose **Hand off**, **Use existing company** and **Confirm handoff**.
+Open Birch Lane in the practice register and record a conversation. The trial and conversion
+stay empty. Close practice to discard the example.
+
+**For a real handoff**, install Customer Desk in the same Workshop, connected to the same
+Recued. Turn on **Prospects from Marketing Desk** in Customer Desk setup. Reopen both staff
+apps. The reviewer needs **Company decisions for Reviewers** and decision access to this
+saved sample in Recued. The receiving manager needs their own Customer Desk account.
+
+1. On one **Kept** company, check its name and website. Choose **Hand off** and **Create private code**.
+2. Give the code privately to the intended manager. It lasts five minutes. The first manager
+   to open it reserves it. If access changes, the sample changes or Workshop restarts, make
+   a new code after checking the sample again.
+3. The manager [checks existing companies and confirms the handoff](../customer-desk/README.md#track-a-prospect).
+   This saves the name, domain, sample date, fit and a source link when available. The reviewer
+   gets no access to the customer register or subsequent conversations.
+
+Keeping a company, generating a code and opening the preview all leave Customer Desk unchanged.
+Once accepted, the activity stays in Customer Desk even if the owner later stops sharing the sample.
+Neither app sends a message or creates a sale.
 
 ## What stays in Recued
 

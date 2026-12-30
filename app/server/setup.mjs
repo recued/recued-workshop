@@ -390,7 +390,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       people: people.map(({ name, job, contract_id, employee, directory, member }) => ({ name, job, contract_id, ...(member && { member }),
         ...(kit?.guide?.directory && { linked: !!employee, directory: !!directory }) })),
       ...(kit?.guide ? { guide: guideOf(one, kit) } : {}),
-      ...(kit ? { ...await yours.about(), extras: kit.extras.map((extra) => ({ recipe: extra.recipe, name: extra.name, needs: extra.needs, jobs: extra.jobs, ...(extra.requiresPack && { grants: extra.also }), ...extraPacks(kit, extra), on: extrasOn().includes(extra.recipe), half: halfway().includes(extra.recipe) })) } : {}) };
+      ...(kit ? { ...await yours.about(), extras: kit.extras.map((extra) => ({ recipe: extra.recipe, name: extra.name, needs: extra.needs, jobs: extra.jobs, ...(extra.requiresPack && { grants: extra.also }), ...(extra.localOnly && { grants: [] }), ...extraPacks(kit, extra), on: extrasOn().includes(extra.recipe), half: halfway().includes(extra.recipe) })) } : {}) };
   };
   const maintain = maintenance({ settings, file, kits, now, ports, begin, attached, ownerOf, installer, get, apps,
     connected: () => ({ status: goes(), automation: shop()?.automationHealth?.() }) });
@@ -411,9 +411,15 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     if (!kit.extras.includes(extra)) throw new OwnerError('industry');
     const { recipe, recipes, also = [], jobs, fetches } = extra, { publisher } = kit;
     const others = extrasOn().filter(each => each !== recipe), half = halfway().filter(each => each !== recipe);
+    if (extra.localOnly) {
+      save({ extras: on ? [...others, recipe] : others, halfway: half });
+      apps?.exchange?.clear();
+      return {};
+    }
     // What it needs comes first: without that nobody gets anything, and all stays as it was.
     if (on === true) await prepare(owner, kit, extra, hereNow());
     save({ extras: others, halfway: [...half, recipe] });
+    if (extra.requiresPack && on !== true) apps?.exchange?.clear();
     // What a job has for another reason as well, such as the owner's mail for another extra, stays when this one goes.
     const without = (job) => { const kept = mayOf(kit, kit.jobs.find(({ id }) => id === job)); return { recipes: recipes.filter((each) => !kept.recipes.includes(each)), also: also.filter((each) => !kept.also.includes(each)), publisher }; };
     try { for (const { contract_id, job } of settings.current.people) if (jobs.includes(job)) await (on === true ? letRun(owner, contract_id, { recipes, also, publisher }) : stopRun(owner, contract_id, without(job))).catch(unlessEnded); } finally { shop()?.recheck(); }
@@ -886,6 +892,6 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
   };
   const extraFor = job => kitNow()?.extras.find(extra => extra.requiresPack && extra.jobs.includes(job) &&
     extrasOn().includes(extra.recipe) && !halfway().includes(extra.recipe));
-  return { route, stop, faces, remote, extraFor, firstDay, teamTraining, employees, hold, changeExtra, care, documentFor: apps?.documentFor, documentReview: apps?.documentReview, price: apps?.price, card: apps?.card, kits, toolsFor: toolsIn(kits),
+  return { route, stop, faces, remote, extraFor, exchange: apps?.exchange, firstDay, teamTraining, employees, hold, changeExtra, care, documentFor: apps?.documentFor, documentReview: apps?.documentReview, price: apps?.price, card: apps?.card, kits, toolsFor: toolsIn(kits),
     appId: apps?.id, busy: () => !!(busy() || open?.maintaining), currentCopy: maintain.currentCopy, report: readDashboard };
 };

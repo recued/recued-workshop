@@ -62,7 +62,12 @@ export default {
     pack: 'customer-desk-hubspot',
     connection: { pack: 'customer-desk-hubspot', name: 'Customer Desk for HubSpot', slot: 'hubspot', service: 'HubSpot' },
     needs: 'File imports are already included. Only turn this on to read active contacts and notes directly from a HubSpot account connected in Recued. Managers review the import first. Nothing is written to HubSpot.',
-  }, ...linkedWork],
+  }, ...linkedWork, {
+    recipe: 'receive-prospects', localOnly: true, jobs: ['manager'], name: 'Prospects from Marketing Desk',
+    needs: 'Managers can accept one kept company by private code. They must choose or create the company and confirm a discovery log. Office staff can read the saved activity. No campaign grant, outreach or sale is created.',
+  }],
+  prospects: { role: 'manager', permission: 'receive-prospects', screen: 'office',
+    read: 'read-customer-desk', create: 'add-desk-contact', add: 'add-desk-entry', edit: 'edit-desk-entry' },
   name: 'Customer Desk', pack: 'customer-desk', pathWord: 'customers',
   for: 'A personal contact log, a sales office or a team that schedules and completes jobs at customer sites.',
   asks: [{ recipe: 'daily-desk-briefing', daily: '07:00', why: 'Receive a morning count of overdue follow-ups, waiting visits and unassigned jobs without customer names.' }],

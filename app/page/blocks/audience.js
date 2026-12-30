@@ -1,4 +1,5 @@
-import { button, h } from '../ui.js';
+import { practiceHandoff } from './prospects.js';
+import { button, copyText, h } from '../ui.js';
 import { decideSelection, dimensions, distribution, fits, segment, states } from './audience-model.js';
 
 const box = (cls, ...children) => h('div', { class: 'au-' + cls }, children);
@@ -28,7 +29,7 @@ function evidence(item, practice) {
           new URL(e.url).hostname + ' ↗') : hint('Source link unavailable'))));
 }
 
-function explore(sample, practice, preview) {
+function explore(sample, practice, preview, offer) {
   const rows = sample.companies, decide = sample.access === 'decide';
   const selected = new Set(), compared = new Set(rows.slice(0, 2).map(r => r.id));
   const chart = box('chart'), cards = box('cards'), list = box('list'), tools = box('tools');
@@ -69,6 +70,8 @@ function explore(sample, practice, preview) {
       decide && !r.decision && h('input', { type: 'checkbox', checked: selected.has(r.id), 'aria-label': 'Select ' + r.name,
         onchange: () => toggle(selected, r.id) }),
       box('identity', h('strong', { dir: 'auto' }, r.name), hint(r.domain)), tag(r), hint(states[r.decision ?? 'open']),
+      decide && (sample.handoff || practice) && r.decision === 'keep' &&
+        button('Hand off', () => offer(r), { 'aria-label': 'Hand off · ' + r.name }),
       button(compared.has(r.id) ? 'Comparing ✓' : 'Compare', () => toggle(compared, r.id),
         { 'aria-pressed': String(compared.has(r.id)), 'aria-label': (compared.has(r.id) ? 'Remove from comparison · ' : 'Compare · ') + r.name,
           disabled: !compared.has(r.id) && compared.size >= 3 }))));
@@ -84,6 +87,7 @@ const tagAccess = decide => h('strong', { class: 'sr-source' }, decide ? 'Review
 
 export function audience(send, practice = false) {
   const el = box('page'), body = box('content'), feedback = h('div', { role: 'status', 'aria-live': 'polite' });
+  const practiceRecords = new Map();
   let turn = 0, campaign = '', expiry;
   const select = h('select', { onchange: () => { campaign = select.value; void read(); } });
   const refresh = button('Refresh', () => void start());
@@ -143,7 +147,27 @@ export function audience(send, practice = false) {
         h('ol', {}, selection.map(c => h('li', { dir: 'auto' }, c.name + ' · ' + c.domain + ' · ' + fits[c.fit]))),
         row(button('Cancel', () => show(sample)), run)));
     };
-    body.append(explore(sample, practice, preview));
+    const offer = company => {
+      if (practice) return practiceHandoff({ ...company, at: sample.at }, practiceRecords);
+      const confirm = button('Create private code', async () => {
+        const at = clear();
+        refresh.disabled = true;
+        const reply = await send({ action: 'offer', id: company.id, campaign, revision: sample.revision, confirm: true });
+        if (turn !== at) return;
+        if (!reply.ok) return start('Cannot confirm this handoff. Check the saved sample and both accounts.');
+        refresh.disabled = false;
+        body.append(box('confirm', h('h3', { dir: 'auto' }, company.name),
+          hint('Give this private code to a Customer Desk manager. Open More → Prospects in this Workshop to review it.'),
+          h('code', {}, reply.code), row(button('Copy code', () => copyText(reply.code)), button('Done', () => start())),
+          hint('Expires at ' + new Date(reply.until).toLocaleTimeString() + '. No customer record has been written.')));
+        expiry = setTimeout(hide, Math.max(0, reply.until - Date.now()));
+      }, primary);
+      body.replaceChildren(box('confirm', h('h3', {}, 'Offer one company to Customer Desk?'),
+        h('strong', { dir: 'auto' }, company.name + ' · ' + company.domain),
+        hint('A manager can review the name, domain, sample date, fit and source link for five minutes. Only their confirmation saves a discovery activity.'),
+        row(button('Cancel', () => show(sample)), confirm)));
+    };
+    body.append(explore(sample, practice, preview, offer));
     expire();
   }
   async function read(message) {

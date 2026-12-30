@@ -7,6 +7,7 @@ import { readConfig, saver } from './config.mjs';
 import { makeCare } from './care.mjs';
 import { makeDocuments } from './documents.mjs';
 import { makePricing } from './pricing.mjs';
+import { makeExchange } from './prospects.mjs';
 import { makeSharing } from './sharing.mjs';
 import { makeCompany } from './company.mjs';
 import { nobodyAt } from './network.mjs';
@@ -106,7 +107,14 @@ export function makeWorkshop({ kits, file, settings, ports, first, create, log }
   const pricing = makePricing({ kits, settings, list, save: saver(settings, file) });
   const documents = makeDocuments({ settings, save: saver(settings, file), company, pricing, folder: dirname(file),
     site: id => siteOf(id)?.settings.current });
+  const target = kits.find(kit => kit.prospects);
+  const exchange = makeExchange(() => {
+    const site = target && siteOf(target.id), config = site?.settings.current;
+    return site?.app && config?.industry === target.id && config.recued === settings.current?.recued &&
+      config.extras?.includes(target.prospects.permission) ? site.app : null;
+  });
   const access = id => ({
+    exchange,
     documents: body => serial(() => documents.manage(body)),
     documentFor: (job, body, member) => documents.staff(id ?? original(), job, body, member),
     documentReview: body => documents.customer(id ?? original(), body),
