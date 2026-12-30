@@ -239,6 +239,15 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
       if (sheet === 'all') return pipeline(workbook(sheets), res);
       res.end(csv(sheets[sheet]));
     },
+    'POST /api/pricing': async (req, res) => {
+      const body = await jsonOf(req, 64000);
+      const me = await whoIs(req, res, { newest: true, strict: true });
+      if (!me) return;
+      const remote = req.workshopStaff?.id;
+      const who = setup?.price && setup.teamTraining.eligible(me, remote) && setup.firstDay.identify(me, remote);
+      if (!who?.member || !setup.price(who.job.id)) throw new Refused(403, { why: 'role' });
+      json(res, 200, setup.price(who.job.id, body));
+    },
     'POST /api/training': async (req, res) => {
       if (!setup?.firstDay) throw new Refused(404, { why: 'page' });
       const body = await jsonOf(req, 2048);
@@ -269,10 +278,12 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
       });
       const named = new Set(layouts.flatMap(({ layout }) => [...recipesOf(layout)]));
       const personal = setup?.teamTraining?.eligible(me, req.workshopStaff?.id);
+      const prices = personal && setup.price?.(setup.firstDay.identify(me, req.workshopStaff?.id)?.job?.id);
       const register = me.person.tools.has(SET_UP) ? SET_UP : undefined;
       const tools = Object.fromEntries([...me.person.tools].filter(([name]) => named.has(name) || name === register).map(([name, { title, fields, required }]) => [name, { title, fields, required }]));
       json(res, 200, { ok: true, as: me.as, id: me.person.id.slice(0, 16), build: files.build, state: shop.status(), layouts, tools,
-        ...(personal && { training: true }), ...(register && { setup: register }) });
+        ...(personal && { training: true }), ...(prices && { pricing: true, lineTaxes: setup.kits.find(k => k.id === config.industry)?.lineTaxes }),
+        ...(register && { setup: register }) });
     },
     /** The open line to one screen: the board when it changes, Recued's state, and the news that its key was turned off. */
     'GET /api/live': async (req, res, url) => {

@@ -2,6 +2,7 @@
  *  what the recipe answered. */
 import { labelOf, makeFields, newTap } from '../fields.js';
 import { makeSums, ownTax, taxesOf } from '../format.js';
+import { openPrices } from '../prices.js';
 import { isPaper } from '../screens.js';
 import { share, typedAddress } from '../share.js';
 import { button, group, h, icon, note, pictureName, sheet, working } from '../ui.js';
@@ -33,6 +34,17 @@ export const lines = (ctx) => {
     const did = await ask(line ? line.what : say('line_add', { kind: kind.name }), fields, (args) => save({ ...args, ...own }, screen.name), { help, beside });
     const mine = fields.changed(), now = line && ctx.thing()?.lines?.find((one) => one.id === line.id);
     if (did?.first && now && UNDECIDED.has(now.state) && Object.keys(mine).length > 0) await edit(kind, now, {}, mine);
+  };
+  const calculate = async () => {
+    const money = ctx.thing()?.money;
+    const priced = await openPrices(app, { app, screen, money });
+    if (!priced) return;
+    if (ctx.thing()?.closed || JSON.stringify(ctx.thing()?.money) !== JSON.stringify(money)) {
+      note('Prices changed. Check the rates before adding this line.', 'warning');
+      return;
+    }
+    await edit(priced.kind, null, { what: priced.what, price: priced.price,
+      help: 'Calculated total ' + priced.total + ' for one complete line. Leave units at one and hours empty. Check the saved total before sending.' });
   };
   const taxName = (field) => labelOf(layout, field, ctx.tool(screen.taxes)?.fields?.[field]);
   /** Another tax for this one thing than the shop's usual, which stands under each field. */
@@ -129,7 +141,7 @@ export const lines = (ctx) => {
       section(say('add_again'), again.length > 0 && h('ul', { class: 'ideas' }, again.map((line) => idea(line.what, [line.total === null ? '' : sums().amount(line), fmt.day(line.at)].filter(Boolean).join(' · '), { what: line.what })))),
       h('section', {}, h('h2', {}, screen.name), undecided.length > 0 ? h('ul', { class: 'lines' }, undecided.map(row)) : decided.length === 0 && h('p', { class: 'empty' }, say('lines_none')),
         above(sums().above(undecided)), undecided.length > 0 && h('p', { class: 'sum' }, say('total'), h('strong', {}, money(sums().total(undecided)))), undecided.length > 0 && h('p', { class: 'help end' }, [sums().below(undecided), unpriced > 0 && say('lines_unpriced', { count: unpriced })].filter(Boolean).join(' · ')), own && h('p', { class: 'help end own-tax' }, own),
-        !thing.closed && h('div', { class: 'row' }, screen.kinds.map((kind) => button(say('line_add', { kind: kind.name }), () => void edit(kind, null), { icon: 'plus' })), words, change), sendIt && h('div', { class: 'actions' }, sendIt)),
+        !thing.closed && h('div', { class: 'row' }, screen.kinds.map((kind) => button(say('line_add', { kind: kind.name }), () => void edit(kind, null), { icon: 'plus' })), app.me?.pricing && app.me.lineTaxes && button('Calculate a price', calculate), words, change), sendIt && h('div', { class: 'actions' }, sendIt)),
       section(say('decided'), decided.length > 0 && h('ul', { class: 'lines' }, decided.map(row))),
       section(say('versions'), offers.length > 0 && h('ul', { class: 'versions' }, offers.map((offer) => h('li', {}, h('details', {}, h('summary', {}, h('span', {}, say('version', { n: offer.version })), h('span', { class: `chip ${{ sent: 'warning', accepted: 'success' }[offer.state] ?? 'quiet'}` }, say(`version_${offer.state}`)), h('span', { class: 'amount' }, money(offer.state === 'accepted' ? offer.chosen_total : offer.total))),
         h('ul', { class: 'choose' }, (parsed(offer.lines) ?? []).map((line) => h('li', { class: leftOut(offer, line) ? 'left-out' : '' }, h('span', {}, line.what), h('span', { class: 'amount' }, sums(parsed(offer.shown)).amount(line))))),

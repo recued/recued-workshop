@@ -439,6 +439,62 @@ roles and any accounts Workshop could not read directly in Recued.
 Choose **Review**, finish turning it on or off, then check access again. If an app is
 unavailable, reopen it from **Overview** first. Back up each affected app after changes.
 
+### Pricing rules
+
+Open **Workshop Manager → Pricing rules** on the installation computer. Each profile is a set
+of calculations you can share across apps. Start with **Try tax included**, **Try tax added**
+or **New profile**. The examples are for practice. Check your own rates, exemptions and rounding
+against a bill you trust before sharing them.
+
+1. Give the profile a name staff will recognise, choose the currency and say whether your
+   unit prices include tax. Enter amounts like 12.50 or 12,50 without thousands separators.
+2. Add taxes and any discounts or fees. Try an item, quantity and unit price in **Try an example**.
+   Change a rule to see the effect. **Compare with another total** shows the difference from an
+   amount you type from your payment or accounting system.
+3. **Save draft** keeps the rules private. Sample items are never saved. To share, choose staff
+   roles for each app and an effective date. Choose **Review and publish**, check the example
+   total, date and roles, then **Publish profile**. Nobody receives access by default.
+4. Have staff refresh the app on their signed-in phones, open **Prices**, choose a profile and
+   add the items. **Calculate price** needs a connection to Workshop. The result shows the
+   version, discounts, fees, taxes and total. Choose **Print or save PDF** to keep a copy.
+
+**Try the same meal two ways.** With EUR selected, the example price of €120 includes 20% tax.
+The price before tax is €100. A 10% discount takes that down to €90. Open the service charge’s
+**Calculate on** setting and compare the two choices.
+
+| Calculate the 10% charge on | Charge before tax | Tax | Customer pays |
+| --- | ---: | ---: | ---: |
+| After discounts only | €9.00 | €19.80 | €118.80 |
+| Original subtotal | €10.00 | €20.00 | €120.00 |
+
+**Fine-tune the rules**
+
+- Use **Item categories** for different rates or exemptions. Select categories under each tax
+  or rule to restrict it. An empty selection covers all categories, including ones added later.
+  A tax can include selected earlier taxes in its base.
+- Discounts, fees and minimum charges run from top to bottom. A percentage can use the original
+  subtotal, the amount after earlier discounts only, the running subtotal or selected earlier
+  fees. **Include tax in the calculation base** controls what you multiply. **Tax treatment**
+  controls whether the adjustment changes the price before tax, includes its own tax or
+  leaves tax unchanged.
+- A fixed amount applies once across eligible items. A minimum charge tops up the running subtotal.
+  Under **Conditions and limits**, the lower threshold is included and the upper one is excluded.
+  Use adjacent ranges on the same base for different rates. You can also set a floor or cap on
+  a percentage adjustment.
+- In **Rounding and payments**, round tax per item, per tax across items or once on the bill.
+  Choose a final rounding increment. Deposits and retention split the final amount into payments.
+  No money is collected.
+
+**Changing prices.** A future version takes effect at the start of the date in the time zone shown.
+For the same date, the latest publication wins. Check scheduled versions when editing today's
+prices. **Withdraw** stops new calculations and cancels scheduled versions for that profile.
+Use **Version history** to reuse earlier rules, then choose the roles again. The first app’s
+[backup](#backups) holds all profiles, drafts and versions.
+
+Publishing leaves existing prices, quotations, invoices and accounting settings alone.
+The calculator does not send bills or update external accounts. In Auto Repair you can also
+[start a new line from a calculation](../industries/auto-repair/README.md#use-a-calculated-price).
+
 ### Automations
 
 On the installation computer, open **Workshop Manager → Automations**. Each app shows its saved
@@ -465,7 +521,7 @@ An organiser still has to start a watch and agree separately to local matching.
 ### Backups
 
 1. Sync phones, finish uploads and pause changes and imports. Open **Workshop Manager → Backups**.
-   The first app also holds your business profile and employee list. **Change reminder** sets
+   The first app also holds your business profile, employee list and pricing rules. **Change reminder** sets
    how often each app asks for a backup. You start each backup yourself.
 2. Choose **Back up selected apps**. Check the list and enter a passphrase of at least 12
    characters twice. Keep it safe. Workshop cannot reset it. Leave the window open while

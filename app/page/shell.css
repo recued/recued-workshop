@@ -858,3 +858,19 @@ input[type="color"] { width: 5rem; height: 2.75rem; padding: .2rem; border: 1px 
 @media (max-width: 31rem) {
   .team-filters { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Price breakdowns are shared by staff and local previews. */
+.price-stack, .price-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; min-width: 0; overflow-wrap: anywhere; }
+.price-pair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+.price-pair :is(input, select, label) { min-width: 0; max-width: 100%; }
+.price-row, .price-total { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; flex-wrap: wrap; }
+.price-row .amount { font-variant-numeric: tabular-nums; }
+.price-total { border-top: 1px solid var(--color-border-primary); padding-top: .8rem; font-variant-numeric: tabular-nums; font-size: 1.2rem; }
+#printed-price { display: none; }
+@media print {
+  body:has(#printed-price), html:has(#printed-price) { display: block; height: auto; overflow: visible; background: white; }
+  body:has(#printed-price) > :not(#printed-price) { display: none !important; }
+  #printed-price { display: grid; gap: 12pt; color: black; background: white; }
+  #printed-price .help { color: #333; }
+  #printed-price .price-row { break-inside: avoid; }
+}

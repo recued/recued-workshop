@@ -489,6 +489,38 @@ it('reports private background activity as counts and checks Recued schedules wi
   assert.ok(reportOf(await careOf(page, 'automations'), app).state.unavailable);
 });
 
+it('keeps shared pricing private to local setup and restores its history from the first app backup', async t => {
+  const { start, file, folder, save, first, stop } = await fixture(t);
+  const other = join(folder, 'apps', 'auto-repair', 'config.json');
+  save('auto-repair', first + 2, other);
+  await mkdir(readConfig(file).pictures, { recursive: true });
+  const page = await start(), read = { action: 'read' };
+  assert.equal((await page.ask('/pricing', read, { 'x-setup': 'wrong' })).why, 'closed');
+  assert.equal((await page.ask('/pricing', read, { forwarded: 'for=192.0.2.1' })).why, 'here');
+  const { version } = await page.ask('/pricing', read);
+  const profile = { name: 'Retail', currency: 'EUR', mode: 'included', categories: [{ id: 'main', name: 'Main' }], taxes: [], rules: [] };
+  const view = await page.ask('/pricing', { action: 'publish', version, profile, roles: ['auto-repair/front-desk'], confirmed: true });
+  assert.equal(view.profiles[0].active, 1);
+  assert.equal(readConfig(other).pricing, undefined);
+  const app = 'queue-desk', password = 'workshop test password';
+  const state = async () => reportOf(await careOf(page, 'backups', { check: true }), app);
+  const backup = await careOf(page, 'backup', { app, version: (await state()).version, password, confirmed: true });
+  assert.ok(backup.ok, backup.say);
+  assert.ok((await state()).current);
+  const withdraw = await page.ask('/pricing', { action: 'withdraw', id: view.profiles[0].id, version: view.version, confirmed: true });
+  assert.equal(withdraw.profiles[0].active, 0);
+  assert.equal((await state()).current, false);
+  const request = { file: backup.file, password };
+  const preview = await page.ask('/maintenance', { action: 'preview', ...request });
+  const restored = await page.ask('/maintenance', { action: 'restore', ...request, confirmed: preview.summary.fingerprint });
+  assert.ok(restored.ok && !restored.installed);
+  assert.equal(readConfig(restored.location).pricing[0].versions[0].profile.name, 'Retail');
+  assert.equal(readConfig(restored.location).pricing[0].withdrawn, 0);
+  await stop();
+  const reopened = await (await start()).ask('/pricing', read);
+  assert.equal(reopened.profiles[0].withdrawn, 1);
+});
+
 it('makes independent verified backups, catches stale reviews and distinguishes reminder dates from changed live work', async t => {
   const { start, file, folder, save, first } = await fixture(t);
   const app = 'customer-desk', path = join(folder, 'apps', app, 'config.json');

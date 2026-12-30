@@ -1,4 +1,5 @@
 import { officePages, registerPages } from './register-pages.js';
+import { openPrices } from './prices.js';
 import { personalTraining } from './my-training.js';
 /** The shell: signs a device in, keeps it up to date, and shows the screens its layout and its key allow. What is on them is
  *  in `blocks/`; which there are, and every word of the industry, comes from the layout. */
@@ -264,7 +265,7 @@ const draw = () => {
 
   const switcher = app.me.layouts.length > 1 && h('select', { class: 'switch', 'aria-label': say('choose'), onchange: (event) => app.go(event.target.value, '') }, app.me.layouts.map((l) => h('option', { value: l.id, selected: l.id === layoutId }, l.layout.name)));
   top = put(top, wall ? h('header', { class: 'top wall-top' }, logo(layout.look), h('p', { class: 'wall-name' }, layout.name), h('p', { class: 'wall-clock' }))
-    : h('header', { class: 'top' }, isOne ? h('button', { type: 'button', class: 'button icon-only', 'aria-label': say('back'), onclick: () => app.back() }, icon('back')) : logo(layout.look), title, switcher, training.entry()));
+    : h('header', { class: 'top' }, isOne ? h('button', { type: 'button', class: 'button icon-only', 'aria-label': say('back'), onclick: () => app.back() }, icon('back')) : logo(layout.look), title, switcher, app.me.pricing && button('Prices', () => openPrices(app), { kind: 'quiet' }), training.entry()));
   nav = put(nav, h('nav', { class: 'tabs', hidden: wall || mine.length < 2 }, mine.map((s) => h('a', { href: hashOf(layoutId, s.id), data: { screen: s.id }, 'aria-current': s === screen || (isOne && s === home) ? 'page' : undefined }, h('span', {}, s.name), s.counts && h('span', { class: 'count', hidden: true })))));
   count();
   panes.className = `panes${shown.length > 1 ? ' two' : ''}`;

@@ -485,6 +485,12 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       if (open !== one) throw new OwnerError('closed');
       return result;
     },
+    'POST /api/setup/pricing': async (one, body, _url, req) => {
+      if (!apps || !atComputer(one, req) || !kitNow()) throw new OwnerError('here');
+      const got = await apps.pricing(body);
+      if (open !== one) throw new OwnerError('closed');
+      return got;
+    },
     'POST /api/setup/care': async (one, body, _url, req) => {
       if (!apps || !atComputer(one, req) || !kitNow()) throw new OwnerError('here');
       one.copying = body.action === 'backup';
@@ -868,6 +874,6 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     await faces.stop();
     await Promise.race([last, new Promise((done) => { setTimeout(done, 5000).unref(); })]); await leave();
   };
-  return { route, stop, faces, remote, firstDay, teamTraining, employees, hold, changeExtra, care, card: apps?.card, kits, toolsFor: toolsIn(kits),
+  return { route, stop, faces, remote, firstDay, teamTraining, employees, hold, changeExtra, care, price: apps?.price, card: apps?.card, kits, toolsFor: toolsIn(kits),
     appId: apps?.id, busy: () => !!(busy() || open?.maintaining), currentCopy: maintain.currentCopy, report: readDashboard };
 };

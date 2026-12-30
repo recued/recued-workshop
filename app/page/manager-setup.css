@@ -97,3 +97,13 @@
 @media (max-width: 32rem) {
   .wm-tabs { display: grid; grid-template-columns: 1fr 1fr; }
 }
+
+.price-editor { display: grid; align-items: start; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
+.price-editor .wm-panel { gap: 1rem; }
+.price-options > summary { cursor: pointer; font-weight: 600; }
+.price-options[open] > summary { margin-bottom: .85rem; }
+@media (min-width: 55rem) {
+  .price-jump { display: none; }
+  .price-editor { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+  .price-preview { position: sticky; top: 1rem; max-height: calc(100dvh - 2rem); overflow: auto; }
+}

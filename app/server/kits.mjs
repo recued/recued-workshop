@@ -40,6 +40,7 @@ export const readKits = async (root = ROOT) => {
       variablesOf: recipe => pack.recipes.get(recipe)?.variables,
       ...(kit.intro ? { intro: kit.intro, staffTools: kit.staffTools, start: kit.start } : {}),
       ...(kit.training && { training: kit.training }),
+      ...(kit.lineTaxes && { lineTaxes: kit.lineTaxes }),
       ...(kit.transfer && { transfer: kit.transfer }),
       ...(kit.templates && { templates: kit.templates }),
       ...(kit.guide ? { guide: kit.guide } : {}),

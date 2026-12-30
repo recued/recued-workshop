@@ -183,8 +183,8 @@ function receipts(copies) {
 
 function profileLocation(apps) {
   const first = apps.find(app => app.first);
-  return first ? 'The ' + first.name + ' backup includes the business profile and employee list.' :
-    'The first app holds the business profile and employee list.';
+  return first ? 'The ' + first.name + ' backup includes the business profile, employee list and pricing rules.' :
+    'The first app holds the business profile, employee list and pricing rules.';
 }
 
 export function backupsPanel(ctx) {

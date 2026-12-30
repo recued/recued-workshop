@@ -77,6 +77,19 @@ tax” below the work and parts of their car. It is for that car only, and the f
 - **Leave the field empty** to give the car your usual tax again.
 - **Where your prices include the tax,** the app takes your usual one out first. At 21%, a part of 121 costs a driver who pays none 100.
 
+## Use a calculated price
+
+If your role has [Pricing rules](../../app/SETUP.md#pricing-rules), open **Work and parts → Calculate a price**.
+Choose a profile, enter the items and check the customer total. If asked, choose how the shop
+normally **enters** prices. A shop that shows tax-inclusive totals to drivers might still type
+prices before tax. Check **Your repair shop’s rates** if you are unsure.
+
+Where the currency, tax and amounts match, choose **Use for Work** or **Use for Part**.
+This fills in one new line for the whole calculation. Keep quantity at one and hours empty.
+Review the description and price, save, then check the customer total before sending.
+If you need itemised charges, different rates, a deposit or a separate rounding adjustment,
+keep the breakdown and enter the lines separately. The normal quotation and approval steps still apply.
+
 ## The booking page
 
 It is at the address you give your customers' page, for your website, Google Maps and a code on the wall. Until it has one, only the front desk

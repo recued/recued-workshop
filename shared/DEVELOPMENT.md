@@ -143,6 +143,12 @@ to the directory containing the unmodified Node.js archives. The optional photo 
   role descriptions and a training plan. Restrict staff business details to the approved app
   and the authenticated personal training request. Never put employee contact details in it.
   Account changes run through the target app’s setup so revocation also ends its device codes.
+- Pricing profiles and their history live in the first app. Manager previews and the staff server
+  use [the same calculator](../app/page/pricing.js). Keep amounts as decimal strings at the boundary.
+  Staff send a profile ID, version and items. Resolve the active grant from the authenticated app and
+  role on every use. Keep drafts, role lists and pricing setup off the remote staff route.
+  A kit can map its line kinds to the corresponding tax fields with `lineTaxes` when its existing
+  save recipe can reproduce the amount. Keep the normal edit and approval steps in that app.
 - Keep Manager’s `/api/setup/care` on the installation computer. Read background counts from
   each app’s private journals. Only explicit checks contact Recued to inspect grants, schedules
   or backup health. Derive permissions from the kit and use the target setup’s existing grant

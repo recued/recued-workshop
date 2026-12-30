@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { it } from 'node:test';
 import { chromium } from 'playwright-core';
 import { makeNamed } from '../../app/server/named.mjs';
+import { makePricing } from '../../app/server/pricing.mjs';
 import { startApp } from '../../app/server/main.mjs';
 import { readConfig } from '../../app/server/config.mjs';
 import { BOARD, makeRecued } from '../helpers/app.mjs';
@@ -57,6 +58,12 @@ it('pairs a named employee’s phones, uses the same staff app after restart and
       } };
     };
     await at.installed();
+    const pricing = makePricing({ settings: at.settings, kits: [KIT], list: () => [{ id: KIT.id, port: 1 }],
+      save: value => Object.assign(at.settings.current, value) });
+    at.setup.price = (job, body) => pricing.staff(KIT.id, job, body);
+    const published = pricing.manage({ action: 'publish', version: pricing.manage({ action: 'read' }).version, confirmed: true,
+      roles: [KIT.id + '/mechanic'], profile: { name: 'Field service', currency: 'EUR', mode: 'added',
+        categories: [{ id: 'work', name: 'Work' }], taxes: [{ id: 'sales', name: 'Tax', rate: '10' }], rules: [] } });
     const launch = () => startApp(at.settings.current, { folder: at.folder, door: recued.door, setup: at.setup, standIns: at.standIns });
     Object.assign(at.settings.current, { board_key: BOARD, staff_listen: { host: '127.0.0.1', port: 0 }, customer_listen: { host: '127.0.0.1', port: 0 } });
     app = await launch();
@@ -111,6 +118,26 @@ it('pairs a named employee’s phones, uses the same staff app after restart and
       return (await cache.keys()).map((req) => req.url);
     });
     assert.ok(cached.includes(base + 'index.html'));
+    await phone.getByRole('button', { name: 'Prices', exact: true }).click();
+    const sheet = phone.getByRole('dialog');
+    await sheet.getByLabel('Unit price').fill('12,50');
+    await sheet.getByRole('button', { name: 'Calculate price' }).click();
+    await sheet.getByText('13.75', { exact: true }).waitFor();
+    await sheet.getByText('Compare with another total').click();
+    await sheet.getByLabel('Accounting or payment total').fill('13.70');
+    await sheet.getByText('Other total differs by EUR -0.05').waitFor();
+    await phone.emulateMedia({ media: 'print' });
+    await phone.evaluate(() => { window.print = () => { window.paper = document.body.innerText; }; });
+    await sheet.getByRole('button', { name: 'Print or save PDF' }).click();
+    const paper = await phone.evaluate(() => window.paper);
+    assert.match(paper, /Field service[\s\S]*13\.75/);
+    assert.doesNotMatch(paper, /Calculate price|Accounting or payment/);
+    await phone.emulateMedia({ media: 'screen' });
+    pricing.manage({ action: 'withdraw', version: published.version, id: published.profiles[0].id, confirmed: true });
+    await sheet.getByRole('button', { name: 'Calculate price' }).click();
+    await sheet.getByRole('alert').waitFor();
+    assert.equal(await sheet.getByText('13.75', { exact: true }).count(), 0);
+    await sheet.getByRole('button', { name: 'Close', exact: true }).last().click();
     assert.ok(cached.every((url) => url.startsWith(base) && !/api\/|\?|setup|\/p\//.test(url.slice(base.length))));
     await phone.getByRole('button', { name: 'My training' }).click();
     await phone.getByLabel('Replace front brake pads').check();
@@ -137,11 +164,13 @@ it('pairs a named employee’s phones, uses the same staff app after restart and
       (await fetch('./company-setup.js')).status,
       (await fetch('./sharing-setup.js')).status,
       (await fetch('./care-setup.js')).status,
+      (await fetch('./pricing-setup.js')).status,
+      (await fetch('./api/setup/pricing', { method: 'POST', body: '{}' })).status,
       (await fetch('./api/setup/care', { method: 'POST', body: '{}' })).status,
       (await fetch('./api/setup/sharing', { method: 'POST', body: '{}' })).status,
       (await fetch('./api/setup/company', { method: 'POST', body: '{}' })).status,
       (await fetch('./api/setup/manager', { method: 'POST', body: '{}' })).status,
-    ]), [404, 404, 404, 404, 404, 404, 404, 404, 404]);
+    ]), [404, 404, 404, 404, 404, 404, 404, 404, 404, 404, 404]);
     assert.equal((await phone.evaluate(() => fetch('./setup-guide.js').then((r) => r.status))), 404);
     assert.equal((await phone.evaluate(() => fetch('./recued').then((r) => r.status))), 404);
     assert.equal(await phone.evaluate(() => document.cookie), '');

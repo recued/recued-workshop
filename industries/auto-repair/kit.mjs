@@ -28,6 +28,7 @@ export default {
   training, templates,
   operations,
   pathWord: 'repair',
+  lineTaxes: { work: 'work_tax', part: 'parts_tax' },
   intro, staffTools, start,
   name: 'Auto Repair', pack: 'auto-repair',
   for: 'A garage that repairs its customers’ cars, with people at a front desk and in the workshop.',
