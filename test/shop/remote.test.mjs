@@ -134,8 +134,10 @@ it('pairs a named employee’s phones, uses the same staff app after restart and
     assert.deepEqual(await phone.evaluate(async () => [
       (await fetch('./manager')).status,
       (await fetch('./manager-setup.js')).status,
+      (await fetch('./company-setup.js')).status,
+      (await fetch('./api/setup/company', { method: 'POST', body: '{}' })).status,
       (await fetch('./api/setup/manager', { method: 'POST', body: '{}' })).status,
-    ]), [404, 404, 404]);
+    ]), [404, 404, 404, 404, 404]);
     assert.equal((await phone.evaluate(() => fetch('./setup-guide.js').then((r) => r.status))), 404);
     assert.equal((await phone.evaluate(() => fetch('./recued').then((r) => r.status))), 404);
     assert.equal(await phone.evaluate(() => document.cookie), '');

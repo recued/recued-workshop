@@ -2,6 +2,7 @@
  * setup and opening a staff screen are separate, explicit choices. */
 import { button, h } from './ui.js';
 import { appAction, staffLink } from './apps-setup.js';
+import { companyPanel, pairing } from './company-setup.js';
 
 const help = (...parts) => h('p', { class: 'help' }, parts);
 const row = (...parts) => h('div', { class: 'row' }, parts);
@@ -144,14 +145,24 @@ function snapshot({ apps, at, zone }, open, connect) {
 
 export function workshopManager({ ask, asked, reason, refuse, close, setup }) {
   const content = h('div', { class: 'wm-content' }), message = h('p', { class: 'help', role: 'status' });
-  const refresh = button('Refresh', () => load()), leave = button('Close Manager', close, { kind: 'quiet' });
+  let tab = 'overview', selected;
+  const refresh = button('Refresh', () => visit(tab, selected)), leave = button('Close Manager', close, { kind: 'quiet' });
+  const menu = h('nav', { class: 'row wm-tabs', 'aria-label': 'Workshop Manager' });
   const home = h('main', { class: 'workshop-home' }, h('div', { class: 'wm-shell' },
     h('header', { class: 'wm-split' }, row(h('img', { src: '/icon.svg', alt: '', width: 40, height: 40 }),
-      h('h1', {}, 'Workshop Manager')), row(refresh, leave)), message, content));
+      h('h1', {}, 'Workshop Manager')), row(refresh, leave)), menu, message, content));
+  const show = (name, id, ...items) => {
+    tab = name;
+    selected = id;
+    menu.replaceChildren(...[['overview', 'Overview'], ['profile', 'Business profile'], ['employees', 'Employees']].map(([key, label]) =>
+      button(label, () => visit(key), { kind: tab === key ? 'main' : 'quiet', 'aria-current': tab === key ? 'page' : undefined })));
+    content.replaceChildren(...items);
+    home.scrollTop = 0;
+  };
   let busy = false;
-  const run = async (label, task) => {
+  const run = async (label, task, done) => {
     if (busy || !home.isConnected) return;
-    busy = content.inert = refresh.disabled = leave.disabled = true;
+    busy = menu.inert = content.inert = refresh.disabled = leave.disabled = true;
     message.textContent = label;
     try {
       const got = await task();
@@ -164,9 +175,9 @@ export function workshopManager({ ask, asked, reason, refuse, close, setup }) {
       }
       message.textContent = '';
       if (got.link) { location.replace(got.link); return; }
-      content.replaceChildren(...snapshot(got, open, () => load(true)));
+      await done(got);
     } finally {
-      busy = content.inert = refresh.disabled = leave.disabled = false;
+      busy = menu.inert = content.inert = refresh.disabled = leave.disabled = false;
     }
   };
   const open = (item, view) => {
@@ -181,7 +192,25 @@ export function workshopManager({ ask, asked, reason, refuse, close, setup }) {
       return got;
     });
   };
-  const load = (connect = false) => run('Checking your apps…', () => (connect ? asked : ask)('/manager', { connect }));
+  const company = (view, name, id) => {
+    const go = (next, person) => { message.textContent = ''; company(view, next, person); };
+    const submit = (body, notice) => run('Saving changes…', () => asked('/company', { version: view.version, ...body }), async got => {
+      const { device, failed, ...updated } = got;
+      company(updated, name, updated.selected ?? id);
+      message.textContent = failed?.length ? 'Could not confirm removal in ' + failed.join(', ') +
+        '. Check the connection and try again. This employee is still listed as active.' : notice;
+      if (device) {
+        await pairing(device, view.apps.find(a => a.id === body.app).name);
+        const hidden = await ask('/hide', {});
+        if (!hidden.ok) message.textContent = 'Could not confirm the code ended. Keep it private for 15 minutes.';
+      }
+    });
+    show(name, id, companyPanel({ view, name, id, go, submit, open: app => open({ ...app, current: app.id === view.current }, 'appearance') }));
+  };
+  const visit = (name, id) => name === 'overview' ? load() :
+    run('Checking your business…', () => ask('/company', { action: 'read' }), got => company(got, name, id));
+  const load = (connect = false) => run('Checking your apps…', () => (connect ? asked : ask)('/manager', { connect }),
+    got => show('overview', undefined, ...snapshot(got, open, () => load(true))));
   queueMicrotask(() => load());
   return home;
 }

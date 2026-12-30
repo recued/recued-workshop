@@ -13,6 +13,9 @@ export const makeStandIns = ({ now = Date.now } = {}) => {
     contractOf: (standIn) => live(standIn)?.contract,
     isGood: (standIn) => live(standIn) !== undefined,
     end: (standIn) => { given.delete(standIn); },
+    revoke: contract => {
+      for (const [code, entry] of given) if (entry.contract === contract) given.delete(code);
+    },
     /** The key behind what a device shows. A key itself is one too; for a stand-in that is over there is none. */
     keyOf: (shown) => (typeof shown !== 'string' ? undefined : shown.startsWith(SIGN) ? live(shown)?.key : shown),
   };

@@ -144,6 +144,11 @@ export const installGuide = ({ state, apps, show, fold, maintenance, ask, poll, 
         appearance = use.checked ? editor.value() : undefined; design(); remember();
       } });
       custom.replaceChildren(h('section', { class: 'plan' }, h('h2', {}, 'Make it yours'),
+        state.apps?.design && row(button('Use business profile', () => {
+          const { name, accent } = state.apps.design;
+          appearance = { ...editor.value(), name, accent };
+          design(); remember();
+        }), help('Preview the name and colour of ' + state.apps.design.name + '. You can add the logo later.')),
         h('label', { class: 'field check' }, use, h('span', {}, 'Customize the name and appearance')),
         ...(appearance ? [...editor.fields, help('Your design stays on this computer until you apply it in the setup assistant.')] :
           [help('Keep the current design. You can change it and add a logo after installation.')])));

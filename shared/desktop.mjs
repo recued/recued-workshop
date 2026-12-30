@@ -81,6 +81,8 @@ await writeFile(join(folder, 'Start here.txt'), [
   '7. In Setup assistant, apply your design if you want it. Select Check readiness and follow your checklist.',
   '   Open Owner dashboard on this computer to review daily activity, outstanding work and suggested next steps.',
   '   Open Workshop Manager for activity, handovers and warnings across your Workshop apps.',
+  '   Save a Business profile and choose which teams can see your contact details and opening hours.',
+  '   In Employees, link existing sign-ins or give each person a role in the apps they need.',
   '   Use Add another app to set up another app on this same Recued.',
   '   All apps start and stop together. Pair staff and back up each app separately.',
   '   To reuse contact details, open Shared customers in each participating app and review staff access.',

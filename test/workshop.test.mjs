@@ -19,7 +19,7 @@ const api = async link => {
   const url = new URL(link), origin = url.origin;
   let token = '';
   const ask = async (path, body, headers) => (await fetch(origin + '/api/setup' + path, {
-    method: body ? 'POST' : 'GET', headers: { origin, 'content-type': 'application/json', 'x-setup': token, ...headers },
+    method: body ? 'POST' : 'GET', headers: { origin, connection: 'close', 'content-type': 'application/json', 'x-setup': token, ...headers },
     body: JSON.stringify(body),
   })).json();
   const opened = await ask('/open', { pass: url.hash.split('=')[1] });
@@ -29,7 +29,7 @@ const api = async link => {
     open: id => ask('/apps', { action: 'open', id }) };
 };
 
-async function fixture(t) {
+async function fixture(t, options = {}) {
   const folder = await mkdtemp(join(tmpdir(), 'workshop-apps-'));
   const file = join(folder, 'config.json');
   let first, workshop;
@@ -42,7 +42,7 @@ async function fixture(t) {
   const start = async () => {
     const settings = { current: readConfig(file) };
     workshop = makeWorkshop({ kits, file, settings, first, ports: { staff: first, customer: first + 1 },
-      log: () => {}, create: spec => serveApp(spec, { local: null, address: async () => '127.0.0.1' }) });
+      log: () => {}, create: spec => serveApp(spec, { local: null, address: async () => '127.0.0.1', ...options }) });
     await workshop.start();
     return api(leavePass(folder, first).link);
   };
@@ -160,4 +160,108 @@ it('keeps the lower bound for each day separate from handovers and excludes unfi
   const apps = [{ state: 'running', port: 8790, report }, { state: 'resume' }, { state: 'available' }];
   assert.deepEqual(managerTotals(apps), { installed: 1, running: 1, counted: 1, escalated: 2,
     today: { value: 2, minimum: false }, yesterday: { value: 1, minimum: true }, open: { value: 3, minimum: false } });
+});
+
+it('keeps shared details local, reviews stale saves and offers the design when installing another app', async t => {
+  const { start, file, stop } = await fixture(t);
+  const home = await start();
+  const read = { action: 'read' };
+  assert.equal((await home.ask('/company', read, { 'x-setup': 'wrong' })).why, 'closed');
+  assert.equal((await home.ask('/company', read, { forwarded: 'for=10.0.0.5' })).why, 'here');
+  const { version } = await home.ask('/company', read);
+  const profile = { name: 'Private studio', email: 'private@example.com', phone: '800', address: 'Water road', hours: 'Weekdays',
+    accent: '#174232', logo: '', zone: 'America/Vancouver', currency: 'CAD', share: ['queue-desk'] };
+  const save = changes => home.ask('/company', { action: 'profile', version, profile: { ...profile, ...changes } });
+  for (const invalid of [{ share: ['event-photos'] }, { zone: 'Not real' }, { currency: 'DEF' }, { logo: 'javascript:void 0' }])
+    assert.equal((await save(invalid)).ok, false);
+  assert.deepEqual((await save({ secret: 'forbidden' })).profile, profile);
+  assert.equal((await save({ name: 'Stale' })).ok, false);
+  assert.deepEqual(readConfig(file).company.profile, profile);
+  assert.doesNotMatch(JSON.stringify(await home.ask('/manager', {})), /private@example|Water road/);
+  assert.equal((await home.ask('', undefined, { forwarded: 'for=10.0.0.5' })).apps.design, undefined);
+  const next = await api((await home.open('customer-desk')).link);
+  assert.deepEqual((await next.ask('')).apps.design, { name: profile.name, accent: profile.accent, logo: '' });
+  assert.equal((await next.ask('/company', read)).why, 'here');
+  await stop();
+  assert.deepEqual((await (await start()).ask('/company', read)).profile, profile);
+});
+
+it('links by account, preserves separate staff records and retries only unfinished revocations after restart', async t => {
+  const revoked = [];
+  let fail = true;
+  const owner = { open: () => true, leave: async () => true, call: async (method, { contract_id }) => {
+    assert.equal(method, 'collection.contract.revokeContract');
+    revoked.push(contract_id);
+    if (contract_id === 'private-queue' && fail) throw new Error('connection lost');
+  } };
+  const { start, stop, save, first, folder, file } = await fixture(t, {
+    local: 'test', askCode: async () => ({ url: address(1), code: 'test' }), pair: async () => owner,
+  });
+  const photoFile = join(folder, 'apps', 'event-photos', 'config.json');
+  const original = readConfig(file), photos = save('event-photos', first + 2, photoFile);
+  const account = (job, contract_id, extra = {}) => ({ name: 'Lee', job, contract_id, ...extra });
+  const desk = account('counter', 'private-queue', { member: 'local-id' });
+  const event = account('photographer', 'private-photo', { employee: 'portrait-id', employeeSince: 123 });
+  writeConfig({ ...original, people: [desk, account('front-desk', 'admin', { name: 'Owner' }), account('wall', 'screen')] }, file);
+  writeConfig({ ...photos, people: [event] }, photoFile);
+  let page = await start();
+  const read = () => page.ask('/company', { action: 'read' });
+  let view = await read();
+  const change = async body => {
+    const got = await page.ask('/company', { version: view.version, confirmed: true, ...body });
+    if (got.ok) view = got;
+    return got;
+  };
+  assert.deepEqual(view.apps.map(a => a.accounts.length), [1, 1]);
+  assert.doesNotMatch(JSON.stringify(view), /private-|portrait-id|local-id|contract_id|Owner|Wall screen/);
+  const add = number => change({ action: 'employee', employee: { number, name: 'Lee' } });
+  const id = (await add('B1')).selected;
+  assert.equal((await add('b1')).ok, false);
+  const other = (await add('B2')).selected;
+  assert.deepEqual(view.apps.map(a => a.accounts[0].employee), [null, null]);
+  const [a, b] = view.apps.map(app => ({ app: app.id, account: app.accounts[0].ref }));
+  assert.equal((await change({ action: 'grant', id, ...a, job: 'wall', name: 'Bad' })).ok, false);
+  assert.equal((await change({ action: 'link', id, ...a, confirmed: false })).ok, false);
+  assert.ok((await change({ action: 'link', id, ...a })).ok);
+  assert.equal((await change({ action: 'link', id: other, ...a })).ok, false);
+  assert.deepEqual(readConfig(photoFile).people, [{ ...event, workshopId: id }]);
+  assert.ok((await change({ action: 'unlink', id, ...a })).ok);
+  assert.deepEqual(readConfig(photoFile).people, [event]);
+  page = await api((await page.open('event-photos')).link);
+  for (const target of [a, b]) assert.ok((await change({ action: 'link', id, ...target })).ok);
+  assert.equal(readConfig(photoFile).company, undefined);
+  assert.deepEqual(readConfig(file).people[0], { ...desk, workshopId: id });
+  assert.deepEqual(revoked, []);
+  const leave = () => change({ action: 'leave', id });
+  assert.deepEqual((await leave()).failed, ['Queue Desk']);
+  assert.equal(view.employees[0].left, false);
+  assert.deepEqual(readConfig(photoFile).people, []);
+  await stop();
+  fail = false;
+  page = await start();
+  view = await read();
+  assert.deepEqual((await leave()).failed, []);
+  assert.equal(view.employees[0].left, true);
+  assert.equal(view.employees[1].left, false);
+  assert.deepEqual(revoked, ['private-photo', 'private-queue', 'private-queue']);
+  assert.deepEqual(readConfig(file).people.map(p => p.contract_id), ['admin', 'screen']);
+  assert.ok((await change({ action: 'return', id })).ok);
+  assert.deepEqual(view.apps.map(a => a.accounts), [[], []]);
+});
+
+it('does not mark a linked employee as gone if an upgraded app cannot identify their old role', async t => {
+  const { folder, file, first, save, start } = await fixture(t);
+  const id = 'e702655e-ca8c-4e74-b858-372dfa2501c6';
+  const company = { employees: [{ name: 'Lee', number: 'X', id }] };
+  writeConfig({ ...readConfig(file), company }, file);
+  const path = join(folder, 'apps', 'customer-desk', 'config.json');
+  const old = { name: 'Lee', job: 'retired-role', contract_id: 'previous', workshopId: id };
+  writeConfig({ ...save('customer-desk', first + 2, path), people: [old] }, path);
+  const page = await start();
+  const view = await page.ask('/company', { action: 'read' });
+  assert.ok(view.apps.find(a => a.id === 'customer-desk').unavailable);
+  const got = await page.ask('/company', { action: 'leave', id, confirmed: true, version: view.version });
+  assert.equal(got.ok, false);
+  assert.deepEqual(readConfig(file).company, company);
+  assert.deepEqual(readConfig(path).people, [old]);
 });

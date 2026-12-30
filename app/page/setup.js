@@ -456,14 +456,25 @@ const extraForm = async ({ recipe, name, needs, packs = [], mails = [], jobs, on
 
 const lookForm = () => {
   const editor = appearanceFields(state.design, state.pendingLook), file = h('input', { type: 'file', accept: 'image/svg+xml,image/png,image/jpeg' });
+  const brand = state.apps?.design, useLogo = h('input', { type: 'checkbox' });
+  useLogo.onchange = () => { if (useLogo.checked) file.value = ''; };
+  file.onchange = () => { if (file.files[0]) useLogo.checked = false; };
   const logo = async (data) => { const got = await ask('/logo', { data }); if (!got.ok) { refuse(got); return false; } state.look.logo = data !== null; return true; };
   const save = button('Save', () => void working(save, async () => {
+    if (useLogo.checked && !(await logo(brand.logo))) return;
     if (file.files[0] && !(await logo(await new Promise((done) => { const reader = new FileReader(); reader.onload = () => done(reader.result); reader.onerror = () => done(''); reader.readAsDataURL(file.files[0]); })))) return;
     const got = await asked('/look', { appearance: editor.value() }); if (!got.ok) { refuse(got); return; }
     note('Saved. Every screen follows within a minute.', 'success'); await load();
   }), { kind: 'main' });
-  const drop = state.look.logo && button('Take the logo away', () => void working(drop, async () => { if (await logo(null)) save.click(); }));
-  return h('div', { class: 'form' }, editor.fields, field('look-logo', state.look.logo ? 'Another logo' : 'A logo', file, 'SVG, PNG or JPG.'),
+  const drop = state.look.logo && button('Take the logo away', () => void working(drop, async () => {
+    if (await logo(null)) { useLogo.checked = false; file.value = ''; save.click(); }
+  }));
+  return h('div', { class: 'form' },
+    brand && h('div', { class: 'row' }, button('Use business profile', () => editor.useBrand(brand)),
+      h('span', { class: 'help' }, 'Preview the name and colour of ' + brand.name + '.')),
+    editor.fields, field('look-logo', state.look.logo ? 'Another logo' : 'A logo', file, 'SVG, PNG or JPG.'),
+    brand?.logo && h('label', { class: 'field check' }, useLogo, h('img', { width: 40, alt: '', src: brand.logo }),
+      h('span', {}, 'Use the business profile logo')),
     h('p', { class: 'help' }, 'Saving publishes the design to all screens using this layout in Recued.'),
     h('div', { class: 'row' }, save, drop));
 };
@@ -739,6 +750,7 @@ const manage = () => {
     if (view === 'team' && state.opening) void assistant.team();
     if (view === 'people') reveal('People and screens');
     if (view === 'health') reveal('Business health and backups');
+    if (view === 'appearance') reveal('Name, colour and logo');
   }
   // While the app gets nothing, the page looks again, and changes only what says so. That does not keep the page open.
   void (async () => { for (let goes = state.goes; goes !== 'ok' && title.isConnected;) { await wait(3000); const next = title.isConnected ? await ask('?by_itself') : {}; if (next.ok && next.goes !== goes) { goes = next.goes; tell(goes); } if (next.why === 'closed') return; } })();

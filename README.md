@@ -58,6 +58,10 @@ After installation, reopen Workshop anytime to [change your choices or check rea
 **Running your business?** Double-click **Open Workshop** again. [Workshop Manager](app/SETUP.md#workshop-manager)
 shows today’s activity, open handovers and warnings across your apps. Choose **Manage** to change an app’s settings.
 
+Set up your [Business profile](app/SETUP.md#business-profile) once, then choose which teams can see
+your contact details and opening hours. In [Employees](app/SETUP.md#employees), give each person
+the roles they need and turn off their linked sign-ins together when they leave.
+
 **Need another app?** Choose **[Add another app](app/SETUP.md#run-several-apps-together)** in Workshop Manager.
 For example, add Queue Desk at reception while the team keeps working in Customer Desk.
 Each app has its own staff sign-ins, links and backup. One launcher starts and stops them all.

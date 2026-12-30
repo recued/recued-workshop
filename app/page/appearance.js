@@ -36,5 +36,6 @@ export const appearanceFields = (base, chosen, changed = () => {}, { styleOnly =
     field('Text style', font), field('Spacing', spacing), field('Corners', corners));
   fields.addEventListener('input', () => { draw(); changed(value()); });
   draw();
-  return { fields: [fields, preview, h('div', { class: 'row end' }, toggle)], value };
+  const useBrand = brand => { name.value = brand.name; accent.value = brand.accent; draw(); changed(value()); };
+  return { fields: [fields, preview, h('div', { class: 'row end' }, toggle)], value, useBrand };
 };

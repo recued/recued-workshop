@@ -130,3 +130,9 @@ to the directory containing the unmodified Node.js archives. The optional photo 
   `operations.dashboard` and activity labels in `operations.events`. Keep names, notes, record IDs
   and keys out of reports. Only recorded actions and open handovers add up across apps.
   Manager uses the local setup session. Staff links open the app’s own origin without an owner token.
+- The original config owns `company`. Each app stores `workshopId` on explicitly linked
+  staff accounts. Keep app membership, photo directory identifiers and Workshop employee IDs
+  separate. Manager reads phone roles, extras and training from the kit. New kits need accurate
+  role descriptions and a training plan. Restrict staff business details to the approved app
+  and the authenticated personal training request. Never put employee contact details in it.
+  Account changes run through the target app’s setup so revocation also ends its device codes.

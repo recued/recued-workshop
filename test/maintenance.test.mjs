@@ -16,7 +16,9 @@ it('checks local problems, verifies portable files, keeps an existing install an
   const pictures = join(root, 'pictures'), photo = 'sample/file-0001.jpg';
   await mkdir(join(pictures, 'sample'), { recursive: true });
   await writeFile(join(pictures, photo), 'a photo');
-  const config = { industry: 'sample', secret: 'x'.repeat(44), board_key: 'original-key', pictures, people: [{ name: 'Partner' }],
+  const id = '02f207ee-da78-41ce-b904-63d0666d327e';
+  const company = { profile: null, employees: [{ name: 'Private employee', phone: '', email: '', number: 'PR-1', id, left: false }] };
+  const config = { industry: 'sample', secret: 'x'.repeat(44), board_key: 'original-key', pictures, company, people: [{ name: 'Partner', workshopId: id }],
     automation_key: 'unattended', contracts: { automation: 'auto' }, recued: 'http://127.0.0.1:7717', camera_folder: join(root, 'missing') };
   const journal = 'shifts-' + hashOf(JSON.stringify(['sample', config.secret, config.recued])).slice(0, 24) + '.json';
   await writeFile(join(root, journal), JSON.stringify({ list: { notes: ['history'], passes: { old: {} }, rules: [{ on: 'auto' }] } }));
@@ -33,7 +35,7 @@ it('checks local problems, verifies portable files, keeps an existing install an
   await assert.rejects(here(owner, { ...preview, password: 'incorrect-passphrase' }));
   const { summary } = await here(owner, preview);
   assert.equal(summary.media, 1);
-  assert.doesNotMatch(JSON.stringify(summary), /Partner|original-key/);
+  assert.doesNotMatch(JSON.stringify(summary), /Partner|original-key|Private employee/);
   const restore = { action: 'restore', file, password, confirmed: summary.fingerprint };
   await assert.rejects(here({}, restore));
   const separate = await here(owner, restore);
@@ -54,6 +56,8 @@ it('checks local problems, verifies portable files, keeps an existing install an
   assert.equal((await move(owner, restore)).installed, true);
   assert.equal(await readFile(join(started.pictures, photo), 'utf8'), 'a photo');
   assert.equal(started.secret, config.secret);
+  assert.deepEqual(started.company, company);
+  assert.equal(started.people[0].workshopId, id);
   assert.equal(started.automation_key, undefined);
   assert.equal(started.customer_url, '');
   assert.equal(started.staff_listen.host, '127.0.0.1');

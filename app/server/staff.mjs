@@ -245,7 +245,9 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
       const me = await whoIs(req, res, { newest: true, strict: true });
       if (!me) return;
       if (body.action === 'welcome' || body.action === 'my-step') {
-        return json(res, 200, setup.teamTraining.staff(me, req.workshopStaff?.id, body));
+        const result = setup.teamTraining.staff(me, req.workshopStaff?.id, body);
+        if (result.ok && result.task && setup.card) result.business = setup.card();
+        return json(res, 200, result);
       }
       json(res, 200, setup.firstDay.staff(me, req.workshopStaff?.id, body, hashOf(cookieOf(req, cookieName) ?? '')));
     },

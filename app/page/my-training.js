@@ -6,6 +6,9 @@ import { exercise } from './exercise.js';
 
 const help = (text) => h('p', { class: 'help' }, text);
 const count = ({ index, total }) => index + ' of ' + total + ' steps done';
+const business = card => card && h('details', { class: 'part' },
+  h('summary', {}, 'Business details · ' + card.name),
+  [card.phone, card.email, card.address, card.hours, card.zone + ' · ' + card.currency].filter(Boolean).map(text => h('p', {}, text)));
 
 export function personalTraining(app, refresh, signOut) {
   let current, welcome, hidden, version = 0, loading = false;
@@ -44,7 +47,7 @@ export function personalTraining(app, refresh, signOut) {
       const { name, role, description, task } = result;
       const back = button(task.step ? 'Finish later' : 'Back to work', () => close());
       box.replaceChildren(h('div', { class: 'welcome-heading' }, h('strong', {}, 'Welcome, ' + name), h('span', { class: 'chip' }, role)),
-        h('p', {}, description), help('Workshop saves each completed step. Your setup owner can see your progress.'),
+        h('p', {}, description), business(result.business), help('Workshop saves each completed step. Your setup owner can see your progress.'),
         exercise(task, run, [], 'You’ve finished the practice for this role. Your work is waiting on the same screen.'), back);
       const dialog = box.closest('dialog');
       if (dialog) dialog.scrollTop = 0;

@@ -698,3 +698,72 @@ it('opens the local owner home with three apps, checks live counts on request an
   await page.getByText('On the app’s own computer', { exact: true }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Manage Auto Repair' }).count(), 0);
 });
+
+it('issues two independent employee sign-ins, shares a business card only by choice and revokes both on departure', async () => {
+  const open = shop.start('--manager'), staff = makeDevice();
+  const link = await open.link();
+  assert.equal(await open.over, 0);
+  const press = (name, where = page) => where.getByRole('button', { name, exact: true }).click();
+  const field = name => page.getByLabel(name, { exact: true });
+  const confirm = name => press(name, page.getByRole('dialog', { name, exact: true }));
+  const before = (await contracts()).map(c => c.contract_id).sort();
+  try {
+    await page.goto(link);
+    await press('Business profile');
+    await field('Business name').fill('Westside Service');
+    await field('Opening hours').fill('Tuesday to Saturday, 8 to 6');
+    await field('Time zone').selectOption('America/Vancouver');
+    await field('Currency').selectOption('CAD');
+    await field('Queue Desk').check();
+    await fitsIn(page, 'profile on a phone', 'main *');
+    await press('Save business profile');
+    await page.getByText(/Business profile saved/).waitFor();
+    await press('Review Queue Desk design');
+    const design = page.locator('details[open]').filter({ hasText: 'Name, colour and logo' }).first();
+    await press('Use business profile', design);
+    assert.equal(await design.getByLabel('The name at the top').inputValue(), 'Westside Service');
+    await press('Workshop Manager');
+    await press('Employees');
+    await press('Add employee');
+    await field('Employee name').fill('Morgan Lee');
+    await field('Employee number').fill('WS-27');
+    await field('Email').fill('private@example.org');
+    await press('Save employee');
+    await page.getByText('Employee saved.').waitFor();
+    assert.deepEqual((await contracts()).map(c => c.contract_id).sort(), before);
+    let employee;
+    for (const [app, job] of [['Queue Desk', 'counter'], ['Customer Desk', 'field']]) {
+      await press('Give access', page.getByRole('region', { name: app, exact: true }));
+      const grant = page.getByRole('dialog', { name: 'Give access · ' + app });
+      await grant.getByLabel('Role', { exact: true }).selectOption(job);
+      await press('Give access and show code', grant);
+      const dialog = page.getByRole('dialog', { name: 'Sign in · ' + app });
+      const url = await dialog.getByRole('link').getAttribute('href');
+      assert.match(new URL(url).hash, /^#in=s\./);
+      if (employee) await employee.goto(url);
+      else employee = await staff.open(url);
+      await press('My training', employee);
+      const training = employee.getByRole('dialog', { name: 'My training' });
+      await training.getByText('Welcome, Morgan Lee').waitFor();
+      if (app === 'Queue Desk') {
+        await training.getByText('Business details · Westside Service').click();
+        await training.getByText('Tuesday to Saturday, 8 to 6').waitFor();
+        assert.doesNotMatch(await training.innerText(), /private@example|WS-27/);
+      } else assert.doesNotMatch(await training.innerText(), /Westside Service|private@example|WS-27/);
+      await press('Done', dialog);
+    }
+    await press('Refresh');
+    await page.getByText(/Local app opened/).first().waitFor();
+    await fitsIn(page, 'employee roles on a phone', 'main *');
+    assert.equal((await contracts()).length, before.length + 2);
+    await press('Record departure');
+    await confirm('Record departure');
+    await page.getByText('Departure recorded.').waitFor();
+    assert.deepEqual((await contracts()).map(c => c.contract_id).sort(), before);
+    await press('Record return');
+    await confirm('Record return');
+    await page.getByText('Employee returned. No sign-ins were restored.').waitFor();
+    assert.deepEqual((await contracts()).map(c => c.contract_id).sort(), before);
+    await press('Close Manager');
+  } finally { await staff.end(); }
+});

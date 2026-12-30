@@ -3,7 +3,8 @@
  * Only an authenticated setup page on this computer can ask for a new pass. */
 import { lstatSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { readConfig } from './config.mjs';
+import { readConfig, saver } from './config.mjs';
+import { makeCompany } from './company.mjs';
 import { nobodyAt } from './network.mjs';
 import { OwnerError } from './owner.mjs';
 import { leavePass } from './pass.mjs';
@@ -95,9 +96,16 @@ export function makeWorkshop({ kits, file, settings, ports, first, create, log }
       if (add) deny(message);
     }
   };
+  const company = makeCompany({ settings, save: saver(settings, file), kits, list, siteOf });
   const access = id => ({
     id, recued: id && settings.current.recued,
     list: () => list(id ?? original()),
+    profile: company.profile,
+    card: () => company.card(id ?? original()),
+    company: (body, owner, display) => serial(async () => {
+      const current = id ?? original();
+      return { ...await company.run(current, body, owner, display), current };
+    }),
     // One clock for every app, including a refresh across midnight. Read
     // through each running site's dashboard without opening another setup
     // session or starting a stopped app just to count its work.

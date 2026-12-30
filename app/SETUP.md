@@ -368,6 +368,51 @@ Workshop. There is nothing extra to install or pair for the overview.
 - **Open staff app** uses the staff sign-in for that app in this browser. It never gives
   someone owner access. Keep your Manager window private and choose **Close Manager** when done.
 
+### Business profile
+
+Open **Workshop Manager → Business profile** on this computer. Enter the business name, contact
+details, address, opening hours, time zone and currency. Add a colour and a PNG or JPG logo if
+you like. Choose **Save business profile**.
+
+- **Show business details to staff** starts with every app unchecked. Select the apps where
+  staff should see your details, then save. Signed-in staff can open **My training → Business
+  details**. Clear a box and save to stop sharing the card with that app. Your hours, time zone
+  and currency are for reference. Booking rules, prices and record times stay as they were.
+- **Use the saved design** lets you review one app at a time. Select **Review** for the app,
+  then **Use business profile** to preview your name and colour. Check the logo option if you
+  want to replace the app’s logo too. **Save** publishes the design on that app’s screens,
+  including customer pages. Later edits to your profile leave published designs alone.
+  When adding an app you can also choose **Use business profile** during setup.
+
+### Employees
+
+1. In **Workshop Manager → Employees**, choose **Add employee**. Give the person a unique
+   number or short code. Two people can have the same name. The phone and email here are
+   private to Manager. Saving an employee gives them no access.
+2. For an existing sign-in, select the right account under its app and choose **Link account**.
+   Check both names and the role. This preserves existing devices and training. If you picked
+   the wrong person, **Unlink only** leaves the sign-in working so you can correct the link.
+3. For a new sign-in, choose **Give access**, review the role and extras, and show the code
+   only to that employee. Choose **Done** after they sign in. Repeat for each app they need.
+   If Recued asks you to connect, use your owner code.
+4. Choose **Manage access** to see roles, training, the last recorded local pairing and
+   remote device counts. **Replace code** signs out that account’s devices. To remove just
+   one remote device, use **Remote staff access** in that app’s setup. To change roles,
+   first delegate unfinished work, turn off that app’s account, then give the new role.
+
+**When someone leaves**, review accounts still waiting to be linked, then check open handovers
+and assignments in each app. **Record departure** turns off all the linked accounts in Recued.
+If an app fails, check the remaining accounts and try again. **Former employees → Manage access →
+Record return** makes someone active again. Give fresh access only where needed.
+
+Owner and wall screen accounts stay in app setup. Each app keeps its own records, staff lists
+and photos. Manage those separately, including staff status in Event Photos. Editing a name in
+Manager leaves existing account names unchanged.
+
+The first app’s [Workshop backup](#back-up-or-move-workshop) includes the profile and employee list.
+Each app’s backup holds its own account links. Back up all the apps after changing access.
+After restoring, check every link and review active contracts in Recued before issuing codes.
+
 ## Run several apps together
 
 One Workshop installation can run Auto Repair, Customer Desk, Event Photos and Queue Desk
