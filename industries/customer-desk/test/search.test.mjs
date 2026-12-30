@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { makeDoor } from '../../../app/server/door.mjs';
 import { readKits } from '../../../app/server/kits.mjs';
 import { fits, makeDevice, signIn } from '../../../test/helpers/browser.mjs';
 import { startShop } from '../../../test/helpers/shop.mjs';
@@ -16,17 +18,23 @@ it('a phone finds a contact beyond page one, filters, returns, and records a cal
     for (const name of Object.keys(people)) await shop.floor.allowAhead(name);
     const page = await signIn(phone, shop.staff, shop.floor.people.Manager.key, { name: 'Manager' });
     await page.getByText('Start with a customer').waitFor();
-    for (let start = 1; start < 75; start += 25) {
-      const rows = Array.from({ length: 25 }, (_, index) => {
-        const n = start + index;
-        return { id: 'client-' + n, tap: 'import-' + n, name: 'Customer ' + n, category: n > 70 ? 'South' : 'North', email: 'person' + n + '@example.org', mobile: '',
-          external_source: 'vendor', external_account_id: '01', external_id: 'a' + n, details: '{}' };
-      });
-      const result = await page.evaluate(async body => (await fetch('/api/run', {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
-      })).json(), { layout: kit.layout, recipe: 'migrate-desk-contacts', args: { rows } });
-      assert.equal(result.answer?.count, 25, JSON.stringify(result));
-    }
+    // An import of 75 contacts, as the app hands it to Recued.
+    const { key } = shop.floor.people.Manager, door = makeDoor({ url: shop.floor.recued }), { tools } = await door.tools(key);
+    const rows = Array.from({ length: 75 }, (_, i) => i + 1).map(n => ({ id: 'client-' + n, tap: 'import-' + n, name: 'Customer ' + n,
+      category: n > 70 ? 'South' : 'North', email: 'person' + n + '@example.org', mobile: '',
+      external_source: 'vendor', external_account_id: '01', external_id: 'a' + n, archived: false, details: '{}' }));
+    const { answer: { ref } } = await door.run(key, tools.get('import-desk-contacts'), { rows, list: 'address-book', last: true });
+    const until = async (phase, tries = 100) => {
+      const { answer } = await door.follow(key, ref);
+      if (answer.phase === phase) return answer;
+      assert.ok(tries > 0, JSON.stringify(answer));
+      await delay(100);
+      return until(phase, tries - 1);
+    };
+    const { review } = await until('review');
+    const yes = await door.run(key, tools.get('save-desk-import'), { import_id: ref, review_id: review.review_id });
+    assert.equal(yes.ok, true, JSON.stringify(yes));
+    assert.equal((await until('finished')).saved, 75);
     const requests = [];
     page.on('request', r => {
       if (r.method() === 'POST' && /\/api\/(run|register\/search)$/.test(r.url())) requests.push(r.postDataJSON());

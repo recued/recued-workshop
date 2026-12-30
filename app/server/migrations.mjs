@@ -1,6 +1,7 @@
 /** One live import per installation. Only the original manager may continue it.
  * The key stays in memory. After a restart the manager signs in and reviews
- * again. Source pages are committed before their cursors, never the reverse. */
+ * again. Recued reads and saves the long lists by itself and keeps its place,
+ * so what it began goes on without this app. */
 import { randomBytes } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import { lossReport, reviewOf } from './migration-report.mjs';
@@ -15,12 +16,14 @@ const fresh = () => randomBytes(12).toString('hex');
 const phases = ['reading', 'comparing', 'checking', 'saving', 'verifying'];
 const timeout = 'Recued did not confirm the request. Reconnect and compare again.';
 const permissions = 'Check the manager code and connection access, then resume.';
+const outdated = 'Update the pack for the connected account in Recued before reading from it. You can import a file from your old app meanwhile.';
 const disk = 'Check free space and write access on the Workshop computer, then resume.';
 const reason = (error) => error.path ? disk : error.message || timeout;
 const active = (job) => phases.includes(job?.phase);
+const savedIn = ({ counts }) => counts.reduce((n, r) => n + r.saved, 0);
 
 export function makeMigrations({ kit, config, folder, door, shop, automations, delay = wait }) {
-  const { profiles, convert, readPage, connectedTables, compare: reconcile, write, target } = kit.migrations;
+  const { profiles, convert, connectedTables, compare: reconcile, write, target, imports, importRow } = kit.migrations;
   const { read, writes, ready: compatible } = target(kit.pack.layout);
   const required = [read, ...Object.values(writes)];
   const can = (person, layout) => {
@@ -48,15 +51,19 @@ export function makeMigrations({ kit, config, folder, door, shop, automations, d
     return streams.length && streams.every(name => person.tools.has(name)) &&
       config.extras?.includes(streams[0]) && !config.halfway?.includes(streams[0]);
   };
+  // What a manager's code still needs for Recued to save whole lists. Without it, records go one at a time.
+  const lacking = (person) => Object.values(imports ?? {}).filter(name => !person.tools.has(name));
+  // An older pack hands over one page at a time.
+  const readable = (person, profile) => Object.values(profile.streams).every(name => person.tools.get(name)?.fields.list);
   const options = (person) => Object.entries(profiles).filter(([, p]) => !p.sections).map(([id, profile]) => ({ id, name: profile.name, history: profile.history,
     guide: profile.guide, files: profile.files,
     example: profile.example, historyExample: profile.historyExample,
     ...(available(person, profile) && { connection: true }) }));
   const summary = (current, dir) => {
-    const { id, source, account, phase, message, saved, total, connected, review, retained, pages, at, finished, setup } = current;
+    const { id, source, account, phase, message, until, saved, total, connected, review, retained, at, finished, setup } = current;
     const read = Object.fromEntries(Object.entries(current.read).map(([k, { count, done }]) => [k, { count, done }]));
-    return { id, source, name: profiles[source]?.name ?? source, account, phase, message, saved, total, read, connected, review,
-      retained, pages, at, finished, setup, active: active(current),
+    return { id, source, name: profiles[source]?.name ?? source, account, phase, message, until, saved, total, read, connected, review,
+      retained, at, finished, setup, active: active(current),
       matching: current.matching, matchingOption: !current.counts && profiles[source]?.matching,
       ...(review && !active(current) && { report: reviewOf(store.get(current, 'report', dir)) }) };
   };
@@ -64,13 +71,13 @@ export function makeMigrations({ kit, config, folder, door, shop, automations, d
   const view = person => {
     if (!job) return { ok: true, options: options(person), history: history(person) };
     if (!allowed(person)) return { ok: false, say: 'Another manager has an import open. Ask them to finish it first.' };
-    return { ok: true, job: summary(job) };
+    return { ok: true, job: { ...summary(job), lacking: lacking(person).map(kit.nameOf) } };
   };
   const ready = () => {
     check(!pause && !stopping, 'Paused. Resume to compare against the latest saved records.');
   };
   const checkpoint = (phase, message = '') => {
-    job.phase = phase; job.message = message; save();
+    job.phase = phase; job.message = message; delete job.until; save();
   };
   const notify = () => { shop.refresh(); shop.touched(kit.layout, job.id); };
   const guardRules = () => check(!automations?.importsEnabled(), 'Pause rules that include imported records before starting a migration.');
@@ -82,62 +89,132 @@ export function makeMigrations({ kit, config, folder, door, shop, automations, d
   };
   // Never retry an uncertain write blindly. Reconcile every external ID
   // against Recued again before offering more writes.
-  const request = async (person, name, args, writing = false) => {
+  const ask = async (person, call, writing = false) => {
     for (let attempt = 0; ; attempt++) {
       ready();
-      const tool = person.tools.get(name);
-      check(tool && allowed(person), permissions);
-      const result = await door.run(person.key, tool, args, OWN);
+      check(allowed(person), permissions);
+      const result = await call();
       if (result.ok) return result.answer;
       if (result.asked) {
         job.pending = result.ref; save();
         refuse('Waiting for the owner in Recued. Resume after the decision.');
       }
       if (['out', 'off', 'account', 'level'].includes(result.why)) refuse(permissions);
-      if (attempt >= 4 || !(result.why === 'busy' || !writing && ['silent', 'there'].includes(result.why))) refuse(timeout);
+      if (attempt >= 4 || !(result.why === 'busy' || !writing && ['silent', 'there'].includes(result.why))) refuse(result.say || timeout);
       job.message = 'Waiting to retry…';
       await delay(1000 * 2 ** attempt);
       job.message = '';
     }
   };
+  const request = (person, name, args, writing) => {
+    const tool = person.tools.get(name);
+    check(tool, permissions);
+    return ask(person, () => door.run(person.key, tool, args, OWN), writing);
+  };
+  // Looks at what Recued does by itself until it has come this far.
+  const follow = async (person, ref, until) => {
+    for (let pause = 250; ; pause = Math.min(pause * 2, 4000)) {
+      const state = await ask(person, () => door.follow(person.key, ref)), { halted, waiting } = state;
+      check(halted?.by !== 'problem', halted?.reason);
+      job.message = halted ? 'Paused in Recued. The owner can resume it on the recipe’s page.' : waiting?.reason ?? '';
+      job.until = waiting?.until;
+      if (until(state)) return state;
+      check(!state.over, 'This import was ended in Recued. Compare again before continuing.');
+      await delay(pause);
+    }
+  };
+  // Recued reads each list at the pace the other service allows, and keeps it until it is here.
   const collect = async (person, profile) => {
-    const sections = Object.keys(job.read);
-    for (const key of sections) {
-      const progress = job.read[key];
-      while (!progress.done) {
-        if (job.pages % 10 === 0) await verified(person);
-        const data = await request(person, profile.streams[key], { after: progress.cursor });
-        const { account, rows, cursor, total } = readPage(data);
-        const count = progress.count + rows.length;
-        check(total == null || progress.expected == null || total === progress.expected, 'The source total changed. Start from a fresh export.');
-        const expected = progress.expected ?? total;
-        check(expected == null || (cursor ? count < expected : count === expected),
-          'The source total and received rows differ. Review a fresh export.');
-        check(!job.account || job.account === account, 'The connected account changed. Restore the original connection before continuing.');
-        check(!cursor || !progress.seen.includes(cursor), 'The connection repeated a page. Check the export before trying again.');
-        check(progress.count + rows.length <= 50000 && job.pages < 2000, 'This import is too large. Choose a smaller export.');
-        const bytes = Buffer.byteLength(JSON.stringify(data));
-        check(job.bytes + bytes <= 50000000, 'The data exceeds 50 MB. Choose a smaller export.');
-        put('page-' + job.pages, { key, data });
-        progress.expected = expected;
+    for (const [key, progress] of Object.entries(job.read)) {
+      if (progress.done) continue;
+      // A list is here to its end or not at all. An earlier version kept half of one.
+      while (job.pages && get('page-' + (job.pages - 1)).key === key) job.pages--;
+      await verified(person);
+      check(readable(person, profile), outdated);
+      // Asked again under the same name, Recued goes on with the same list.
+      const { ref } = await request(person, profile.streams[key], { list: job.id });
+      progress.ref = ref; save();
+      const within = (ok) => {
+        if (ok) return;
+        void door.end(person.key, ref);
+        refuse('This import is too large. Choose an export of up to 50,000 records and 50 MB per list.');
+      };
+      await follow(person, ref, ({ read, phase }) => {
+        within(read <= 50000);
+        progress.count = read;
+        return phase === 'kept';
+      });
+      let pages = job.pages, bytes = 0;
+      for (let after = ''; after !== null;) {
+        const { records, next, account } = await ask(person, () => door.follow(person.key, ref, after));
+        check(account && (job.account || account) === account, 'The connected account changed. Restore the original connection before continuing.');
+        bytes += Buffer.byteLength(JSON.stringify(records));
+        within(bytes <= 50000000);
+        put('page-' + pages++, { key, rows: records.map(({ id, values }) => ({ id, ...values })) });
         job.account = account;
-        job.pages++; job.bytes += bytes;
-        progress.count += rows.length;
-        if (cursor) progress.seen.push(cursor);
-        progress.cursor = cursor;
-        progress.done = !cursor;
-        save();
+        after = next;
       }
+      job.pages = pages; progress.done = true; save();
+      await door.end(person.key, ref);
     }
   };
   const source = async (profile) => {
     if (!job.connected) return readSourceFiles(get('files'), profile);
     const pages = Object.fromEntries(Object.keys(job.read).map(k => [k, []]));
     for (let i = 0; i < job.pages; i++) {
-      const { key, data } = get('page-' + i);
-      pages[key].push(...readPage(data).rows);
+      const { key, rows, data } = get('page-' + i);
+      pages[key].push(...rows ?? data.page.results);
     }
     return connectedTables(pages);
+  };
+  // Approved records of one kind go to Recued as one list. It compares each once
+  // more, and after the yes it saves them, through a restart of either program.
+  const saveList = async (person, action, rows) => {
+    const before = job.saved, parts = [];
+    let size = Infinity;
+    for (const row of rows.map(importRow)) {
+      const bytes = Buffer.byteLength(JSON.stringify(row));
+      size += bytes;
+      if (size > 1000000 || parts.at(-1).length === 1000) { parts.push([]); size = bytes; }
+      parts.at(-1).push(row);
+    }
+    // Recued takes a name once, so half a list from before never comes back.
+    job.lists = (job.lists ?? 0) + 1; save();
+    for (const [i, part] of parts.entries()) {
+      const { ref } = await request(person, imports[action], { rows: part, list: job.id + '-' + job.lists, last: i === parts.length - 1 });
+      if (job.list !== ref) { job.list = ref; save(); }
+    }
+    // It is over at once where everything is there already.
+    const compared = await follow(person, job.list, state => ['review', 'finished'].includes(state.phase));
+    const refused = (compared.review ?? compared).refused, [first] = compared.problems;
+    check(!refused, refused + ' of these records cannot be saved. ' + [first?.label, first?.reason].filter(Boolean).join(' · '));
+    if (compared.review) {
+      await verified(person);
+      guardRules();
+      const response = await request(person, imports.save, { import_id: job.list, review_id: compared.review.review_id }, true);
+      check(response?.done, timeout);
+      await follow(person, job.list, state => { job.saved = before + state.saved; return ['review', 'finished'].includes(state.phase); });
+    }
+    await settle(person);
+  };
+  const saveEach = async (person, action, rows) => {
+    for (const [i, args] of rows.entries()) {
+      if (i % 25 === 0) { await verified(person); guardRules(); save(); }
+      const response = await request(person, writes[action], args, true);
+      check(response?.done && response.id === args.id, timeout);
+      job.saved++;
+    }
+  };
+  // Recued finishes a list the manager approved. Any other is ended here. What is missing then is compared and handed in anew.
+  const settle = async (person) => {
+    const { ok, why, answer } = await door.follow(person.key, job.list);
+    check(ok || why === 'gone', timeout);
+    if (answer?.phase === 'saving' && answer.halted?.by !== 'problem') {
+      checkpoint('saving');
+      await follow(person, job.list, state => state.phase !== 'saving');
+    }
+    if (ok) await door.end(person.key, job.list);
+    delete job.list; save();
   };
   const compare = async (person, data) => {
     const live = await request(person, read, {});
@@ -146,14 +223,14 @@ export function makeMigrations({ kit, config, folder, door, shop, automations, d
   };
   const present = (info, losses) => {
     const transfer = { id: job.id, provider: profiles[job.source].name, started: new Date(job.at).toISOString(),
-      via: job.connected ? 'connection' : 'files', utc: job.utc, matching: job.matching, files: job.files, pages: job.pages,
-      received: Object.fromEntries(Object.entries(job.read).map(([name, r]) => [name, { count: r.count, expected: r.expected }])) };
+      via: job.connected ? 'connection' : 'files', utc: job.utc, matching: job.matching, files: job.files,
+      received: Object.fromEntries(Object.entries(job.read).map(([name, r]) => [name, { count: r.count }])) };
     put('report', { ...info, losses, transfer });
     job.review = fresh();
   };
   // The verification receipt is durable before any source bytes are removed.
   if (job?.phase === 'complete' && !job.retained) {
-    try { store.removeSource(job); } catch { job.message = 'Records verified. Remove the saved copy to finish cleanup.'; }
+    try { store.removeSource(); } catch { job.message = 'Records verified. Remove the saved copy to finish cleanup.'; }
   }
   const run = async (person, apply) => {
     await verified(person);
@@ -164,6 +241,7 @@ export function makeMigrations({ kit, config, folder, door, shop, automations, d
       save();
       check(response.why !== 'no', 'Declined in Recued. Check saved work before continuing.');
     }
+    if (job.list) await settle(person);
     const profile = profiles[job.source];
     if (job.connected) await collect(person, profile);
     ready();
@@ -173,7 +251,7 @@ export function makeMigrations({ kit, config, folder, door, shop, automations, d
     const { jobs, info, setup } = current;
     if (profile.accountInFile) { job.account = info.user; job.origin = info.source; }
     job.setup = !!setup;
-    job.saved = info.counts.reduce((n, r) => n + r.saved, 0);
+    job.saved = savedIn(info);
     job.total = job.saved + jobs.length;
     const fingerprint = hashOf(JSON.stringify([info, losses, jobs, setup]));
     if (!apply || job.fingerprint !== fingerprint) {
@@ -194,41 +272,27 @@ export function makeMigrations({ kit, config, folder, door, shop, automations, d
       job.setup = false;
       save();
     }
-    let checked = -25;
-    for (let index = 0; index < jobs.length;) {
-      if (index - checked >= 25) { await verified(person); guardRules(); checked = index; }
-      ready();
-      const { action, args } = write(data, jobs[index]);
-      const batch = !profile.individual && kit.migrations.batches?.[action];
-      const rows = [args];
-      if (batch && person.tools.has(batch)) {
-        let bytes = Buffer.byteLength(JSON.stringify(args));
-        while (rows.length < 25 && index + rows.length < jobs.length) {
-          const next = write(data, jobs[index + rows.length]);
-          bytes += Buffer.byteLength(JSON.stringify(next.args));
-          if (next.action !== action || bytes > 100000) break;
-          rows.push(next.args);
-        }
-      }
-      const response = rows.length > 1 ? await request(person, batch, { rows: rows.map(kit.migrations.batchRow) }, true)
-        : await request(person, writes[action], args, true);
-      check(response?.done && response.id === args.id && (rows.length === 1 || response.count === rows.length), timeout);
-      job.saved += rows.length; index += rows.length;
-      if (index - checked >= 25) save();
-    }
+    const groups = Map.groupBy(jobs.map(one => write(data, one)), ({ action }) => action);
+    // Contacts come before their history. Changes to saved records check each revision, so they go one at a time.
+    const listed = lacking(person).length === 0;
+    for (const [action, group] of groups)
+      await (listed && imports?.[action] ? saveList : saveEach)(person, action, group.map(({ args }) => args));
     checkpoint('verifying');
     const final = await compare(person, data);
     check(!final.setup && !final.jobs.length && final.info.counts.every(r => r.matched + r.changed === r.source), 'Some records are missing. Compare again before continuing.');
+    job.saved = savedIn(final.info);
     job.finished = Date.now();
     present({ ...final.info, completed: new Date(job.finished).toISOString() }, losses);
     checkpoint('complete', final.info.changes.length ? 'Finished with differences. Check the comparison.' : 'All selected records accounted for.');
-    if (!job.retained) store.removeSource(job);
+    if (!job.retained) store.removeSource();
   };
   function launch(person, apply) {
     pause = false;
     try { checkpoint(apply ? 'checking' : 'reading'); }
     catch { job.phase = 'paused'; job.message = disk; return; }
-    work = run(person, apply).catch(error => {
+    work = run(person, apply).catch(async error => {
+      // A manager's pause also holds what Recued is saving. A list that is only read goes on.
+      if (pause && job.list) await door.end(person.key, job.list);
       try {
         if (job.phase === 'complete') checkpoint('complete', 'Records verified. Remove the saved copy to finish cleanup.');
         else checkpoint('paused', reason(error));
@@ -241,6 +305,10 @@ export function makeMigrations({ kit, config, folder, door, shop, automations, d
       if (apply || job.saved) notify();
     });
   }
+  // Nobody needs what Recued still reads or holds for an import that was removed here.
+  const endLists = (person, { list, read }) => {
+    for (const ref of [list, ...Object.values(read).map(r => !r.done && r.ref)]) if (ref) void door.end(person.key, ref);
+  };
   const handle = (person, body) => {
     try {
       check(!stopping && can(person) && viewer(person), permissions);
@@ -250,7 +318,7 @@ export function makeMigrations({ kit, config, folder, door, shop, automations, d
         const { job: saved, dir } = store.saved(actor, body.id);
         if (body.action === 'inspect') return { ok: true, archived: summary(saved, dir), busy: !!job || unreadable };
         check(body.confirmed === true, 'Confirm removal first.');
-        if (body.action === 'deleteSaved') store.clear(saved, dir);
+        if (body.action === 'deleteSaved') { store.clear(saved, dir); endLists(person, saved); }
         else store.forgetSource(saved, dir);
         return { ok: true, history: history(person), busy: !!job || unreadable };
       }
@@ -269,9 +337,10 @@ export function makeMigrations({ kit, config, folder, door, shop, automations, d
         let files;
         if (connected === true) {
           check(available(person, profile), permissions);
+          check(readable(person, profile), outdated);
           const keys = Object.keys(profile.streams);
           for (const key of body.history === true ? keys : keys.slice(0, 1))
-            streams[key] = { count: 0, cursor: '', seen: [], done: false };
+            streams[key] = { count: 0, done: false };
         } else {
           check(profile.accountInFile || typeof account === 'string' && /^[\w.@-]{1,100}$/.test(account), 'Enter one stable account ID, using letters, numbers, dots, dashes or underscores.');
           files = sourceFiles(body.files, profile).map(({ name, data, section }, i) => ({
@@ -280,7 +349,7 @@ export function makeMigrations({ kit, config, folder, door, shop, automations, d
         }
         const next = { id: fresh(), format: 2, at: Date.now(), actor, source, files, account: connected === true || profile.accountInFile ? '' : account,
           connected: connected === true, utc: body.utc === true, matching: false,
-          read: streams, saved: 0, pages: 0, bytes: 0, retained: false };
+          read: streams, saved: 0, pages: 0, retained: false };
         if (files) store.put(next, 'files', body.files);
         job = next;
         launch(person, false);
@@ -306,6 +375,7 @@ export function makeMigrations({ kit, config, folder, door, shop, automations, d
           } else if (body.action === 'clear' && body.confirmed === true) {
             check(!job.pending, 'Resolve the pending request in Recued and resume before clearing this import.');
             store.clear(job);
+            endLists(person, job);
             job = null;
           } else refuse('Review the latest comparison before continuing.');
         }

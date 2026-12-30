@@ -1,9 +1,9 @@
 /** All live records belong to Recued. A field key has its own reads and writes,
  * scoped to the current contract on the server, even outside the Workshop UI. */
 import { readFileSync } from 'node:fs';
-import { ANSWER, BY, PUBLISHER, SHOP, canary, either, entity, fresh, guard, logged, notGone, object, operation, pack, pageOnly, person, recipe, refuse, staffOnly, sure } from '../../shared/parts.mjs';
+import { ANSWER, BY, PUBLISHER, RECUED_WITH_IMPORTS, SHOP, canary, either, entity, fresh, guard, logged, notGone, object, operation, pack, pageOnly, person, recipe, refuse, staffOnly, sure } from '../../shared/parts.mjs';
 
-const SLUG = 'customer-desk', HOME = `${PUBLISHER}.${SLUG}`, VERSION = 5;
+const SLUG = 'customer-desk', HOME = `${PUBLISHER}.${SLUG}`, VERSION = 6;
 const layout = JSON.parse(readFileSync(new URL('./layout.json', import.meta.url), 'utf8'));
 const pk = ['id', 'pk', 'pii:external_id'];
 const by = [['changed_by', 's8', 'pii:name'], ['changed_by_id', 's9', 'pii:external_id'], ['last_tap', 's10', 'pii:external_id']];
@@ -157,39 +157,45 @@ const write = (isEntry, edit) => {
     ], edit ? modified : {});
 };
 
-// Dedicated manager grants. Construct the operations here, never pass caller
-// operations to the store. Re-import edits still use the revision-checked editor.
+// A manager's reviewed list, handed in part by part. Recued compares and saves it as a whole. The author, the kind
+// of record and the operation are set here, never by the caller. Edits still use the revision-checked editor.
+// A key takes no recipe that repeats a step, so the contacts of up to 1,000 records are looked up in ten steps of 100.
+const tenths = Array.from({ length: 10 }, (_, i) => i);
 const importRows = (history) => {
   const entity = history ? 'entry' : 'client';
-  const columns = ['external_source', 'external_account_id', 'external_id', 'details',
-    ...history ? ['client', 'subject'] : ['name', 'category', 'mobile', 'email']];
-  const values = { ...BY, last_tap: '{{item.tap}}', archived: false,
-    ...Object.fromEntries(columns.map(k => [k, '{{item.' + k + '}}'])),
-    ...history && { kind: 'log', state: 'Recorded', assignee: '', duration: 0, amount: 0,
-      when_at: '{{item.when_at}}' } };
-  return define(history ? 'migrate-desk-history' : 'migrate-desk-contacts', history ? 'Import customer history' : 'Import customer contacts',
-    'Save up to 25 reviewed records from the migration assistant. Keep original identifiers and the manager who approved the import.',
-    { rows: { type: 'array', label: 'Reviewed records' } }, [...staff,
-      guard('empty', '{{config.rows}} is_empty', 'Choose records to import.'),
-      guard('large', '{{config.rows.25}} is_not_null', 'Import up to 25 records at once.'),
-      sure({ id: 'invalid', transform: 'filter', array: '{{config.rows}}', mode: 'any',
-        conditions: ['id', 'tap', ...columns.filter(k => !['category', 'mobile', 'email'].includes(k))].map(field => ({ field, operator: 'is_empty' })) },
-      '{{step.invalid}} is_not_empty', 'Review the names, links and original IDs before importing.'),
+  // Recued shows a record that cannot be saved by the first text it has.
+  const needed = [...history ? ['subject', 'client', 'kind', 'state'] : ['name'], 'external_source', 'external_account_id', 'external_id', 'details'];
+  const columns = [...needed, 'archived', ...history ? ['when_at', 'bell', 'duration', 'amount'] : ['category', 'mobile', 'email']];
+  const values = { ...Object.fromEntries(columns.map(k => [k, '{{item.' + k + '}}'])), ...history && { assignee: '' }, last_tap: '{{item.tap}}', ...BY };
+  const any = (id, array, conditions, reason) => sure({ id, transform: 'filter', array, mode: 'any',
+    conditions: conditions.map(([field, operator, value]) => ({ field, operator, ...value !== undefined && { value } })) }, `{{step.${id}}} is_not_empty`, reason);
+  return define(history ? 'import-desk-history' : 'import-desk-contacts', history ? 'Import customer history' : 'Import customer contacts',
+    'Hand in reviewed records from the migration assistant, one part of the list at a time. Nothing is saved before the manager approves the whole list. Original identifiers are kept.',
+    { rows: { type: 'array', label: 'Reviewed records' }, list: str('Name of the list'), last: { type: 'boolean', label: 'This is the last part', default: false } }, [...staff,
+      guard('large', '{{config.rows.1000}} is_not_null', 'Hand in up to 1,000 records at once.'),
+      any('invalid', '{{config.rows}}', ['id', 'tap', ...needed].map(field => [field, 'is_empty']), 'Review the names, links and original IDs before importing.'),
       ...history ? [
+        { id: 'stages', transform: 'map', array: '{{config.rows}}', expression: { name: '{{item.kind}} · {{item.state}}' } },
+        any('unknown', '{{step.stages}}', [['name', 'not_in', Object.entries(stepsFor).flatMap(([kind, names]) => names.map(name => kind + ' · ' + name))]], 'Choose a supported type of work and stage.'),
+        any('negative', '{{config.rows}}', [['duration', 'less', 0], ['amount', 'less', 0]], 'Enter a positive duration and amount.'),
         { id: 'customers', transform: 'unique', array: '{{config.rows}}', field: 'client' },
         { id: 'ids', transform: 'pluck', array: '{{step.customers}}', field: 'client' },
-        sure(fresh('people', HOME + '.client.get_many', { ids: '{{step.ids}}' }), '{{step.people.missing}} is_not_empty', 'A linked contact is missing.'),
-        sure({ id: 'inactive', transform: 'filter', array: '{{step.people.records}}', field: 'archived', operator: 'equal', value: true },
-          '{{step.inactive}} is_not_empty', 'A linked contact is archived.'),
+        { id: 'groups', transform: 'chunk', array: '{{step.ids}}', size: 100 },
+        ...tenths.map(i => sure(fresh('people_' + i, HOME + '.client.get_many', { ids: `{{step.groups.${i}}}` }, { skip_when: `{{step.groups.${i}}} is_null` }),
+          `{{step.people_${i}.missing}} is_not_empty`, 'A linked contact is missing.')),
+        { id: 'people', transform: 'flatten', array: tenths.map(i => `{{step.people_${i}.records}}`) },
+        any('inactive', '{{step.people}}', [['archived', 'equal', true]], 'A linked contact is archived.'),
       ] : [],
-      { id: 'ops', transform: 'map', array: '{{config.rows}}', expression: { entity, action: 'create', args: { id: '{{item.id}}', values } } },
-      { id: 'commit', op: HOME + '.client.batch', args: { ops: '{{step.ops}}' } },
-      { id: 'count', transform: 'count', input: '{{step.commit.results}}' },
-      object('saved', { record: '{{step.commit.results.0.record}}' }),
-      audit(entity, history ? 'Imported {{step.count}} activities' : 'Imported {{step.count}} contacts'),
-      answer({ done: true, count: '{{step.count}}', id: '{{step.saved.record.id}}' }),
-    ]);
+      { id: 'records', transform: 'map', array: '{{config.rows}}', expression: { id: '{{item.id}}', entity, values } },
+    ], { output: [], imports: { rows: '{{step.records}}', list: '{{config.list}}', last: '{{config.last}}', save: HOME + '.client.batch' } });
 };
+// The manager's yes to one of their own lists, as Recued compared it. What changed since then is left as it is.
+const saveImport = define('save-desk-import', 'Save an import', 'Save a list handed in by the migration assistant after the manager has approved it. Recued then finishes it by itself.',
+  { import_id: str('Import'), review_id: str('Reviewed comparison') }, [...staff,
+    { id: 'commit', op: HOME + '.client.batch', args: { import_id: '{{config.import_id}}', review_id: '{{config.review_id}}', on_changed: 'keep' } },
+    object('by', BY),
+    logged({ key: 'desk-import-{{config.import_id}}', from: 'step.by', industry: SLUG, thing: '{{config.import_id}}', title: 'Customer Desk', what: 'Approved an import · {{step.commit.to_save}} records' }),
+    answer({ done: true, id: '{{config.import_id}}' })]);
 
 const advanceTo = ['Working', ...waiting, 'Completed'];
 const batch = (ops) => [{ id: 'commit', op: HOME + '.entry.batch', args: { ops } },
@@ -350,11 +356,11 @@ const publicReply = define('reply-to-service-visit', 'Reply about my visit',
     { id: 'commit', op: HOME + '.entry.batch', args: { ops: '{{step.ops}}' } }, answer({ done: true })], modified);
 
 // The installer checks existing rows before promoting them. New visit history fields are optional.
-const upgrades = [1, 2, 3, 4].map((from_v) => {
+const upgrades = [1, 2, 3, 4, 5].map((from_v) => {
   const versions = { from_v, new_v: VERSION };
   const name = 'Update Customer Desk from version ' + from_v;
   return {
-    recipe_id: 'customer-desk-upgrade-from-' + from_v, version: from_v === 4 ? 1 : from_v === 3 ? 2 : 3, chat_exposed: false, ttl: 0,
+    recipe_id: 'customer-desk-upgrade-from-' + from_v, version: Math.min(VERSION - from_v, 4), chat_exposed: false, ttl: 0,
     metadata: { name, author: PUBLISHER, supported_platforms: [], recipe_bundle: PUBLISHER + '/' + SLUG,
       description: 'Use “' + name + '” in Recued. Check existing records before enabling paged searches for large customer lists.' },
     variables: {}, prefetch_steps: [], output: { render: [] },
@@ -363,9 +369,9 @@ const upgrades = [1, 2, 3, 4].map((from_v) => {
       { id: 'finish', op: 'core.records.finalize-migration', args: versions }],
   };
 });
-export const recipes = [canary(SLUG), show, wall, morning, setLink, publicRead, publicReply, ...upgrades, importRows(false), importRows(true), read(false), read(true), inspect, history, settings, progress(true), progress(false), merge,
+export const recipes = [canary(SLUG), show, wall, morning, setLink, publicRead, publicReply, ...upgrades, importRows(false), importRows(true), saveImport, read(false), read(true), inspect, history, settings, progress(true), progress(false), merge,
   ...[false, true].flatMap((flag) => [write(flag, false), write(flag, true), file(flag), open(flag), note(flag), bookmark(flag)])];
-export const manifest = pack({ slug: SLUG, name: 'Customer Desk', version: VERSION, tags: ['contacts', 'service', 'shop', 'staff', 'workflow'],
+export const manifest = pack({ slug: SLUG, name: 'Customer Desk', version: VERSION, oldest: RECUED_WITH_IMPORTS, tags: ['contacts', 'service', 'shop', 'staff', 'workflow'],
   description: 'Use Customer Desk in Recued with Workshop to keep customer histories, remember follow-ups, track sales and assign service jobs. Staff can update their own jobs on the move.',
   requires: ['notification_send'], dependencies: [{ type: 'pack', slug: 'shop-app', min_version: 1 }], entities, operations,
   recipes: recipes.map(({ recipe_id, version }) => ({ recipe_id, version, visible: ![...upgrades.map((r) => r.recipe_id), show.recipe_id, recipes[0].recipe_id].includes(recipe_id) })) });

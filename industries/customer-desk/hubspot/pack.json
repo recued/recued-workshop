@@ -1,11 +1,11 @@
 {
   "manifest_version": 2,
-  "min_recued_version": "26.12.26",
+  "min_recued_version": "26.12.29",
   "slug": "customer-desk-hubspot",
   "publisher": "recued-workshop",
   "name": "Customer Desk for HubSpot",
   "description": "Use Customer Desk for HubSpot in Recued to read contacts and notes for a reviewed import. A manager can check the linked records before saving them in Customer Desk.",
-  "version": 1,
+  "version": 2,
   "recipes": [],
   "requires": [
     "install_bulk_pack",
@@ -51,18 +51,12 @@
             }
           },
           {
-            "op": "contacts.page",
+            "op": "contacts.list",
             "ingredient": "desk-hubspot",
             "risk": "read",
             "approval": "never",
             "cache_ttl_ms": 0,
-            "description": "Read a single page of HubSpot contacts for the manager to review before migration.",
-            "args": [
-              {
-                "key": "query.after",
-                "type": "string"
-              }
-            ],
+            "description": "List the active HubSpot contacts for the manager to review before migration.",
             "required_scopes": [
               "crm.objects.contacts.read"
             ],
@@ -71,27 +65,31 @@
               "method": "GET",
               "path_template": "/crm/v3/objects/contacts",
               "static_query": {
-                "properties": "firstname,lastname,email,phone,mobilephone,company,address,city,state,zip,country,createdate,lastmodifieddate",
-                "limit": "100"
+                "properties": "firstname,lastname,email,phone,mobilephone,company,address,city,state,zip,country,createdate,lastmodifieddate"
               }
             },
+            "result_path": "results",
             "pagination": {
-              "style": "single_page"
+              "style": "query_token",
+              "page_size": {
+                "placement": "query",
+                "param": "limit",
+                "value": 100
+              },
+              "token_from": "paging.next.after",
+              "token_to": {
+                "placement": "query",
+                "param": "after"
+              }
             }
           },
           {
-            "op": "notes.page",
+            "op": "notes.list",
             "ingredient": "desk-hubspot",
             "risk": "read",
             "approval": "never",
             "cache_ttl_ms": 0,
-            "description": "Read a single page of HubSpot notes for the manager to review before migration.",
-            "args": [
-              {
-                "key": "query.after",
-                "type": "string"
-              }
-            ],
+            "description": "List the active HubSpot notes for the manager to review before migration.",
             "required_scopes": [
               "crm.objects.contacts.read"
             ],
@@ -101,12 +99,22 @@
               "path_template": "/crm/v3/objects/notes",
               "static_query": {
                 "properties": "hs_timestamp,hs_note_body,hs_attachment_ids,hubspot_owner_id",
-                "limit": "100",
                 "associations": "contacts"
               }
             },
+            "result_path": "results",
             "pagination": {
-              "style": "single_page"
+              "style": "query_token",
+              "page_size": {
+                "placement": "query",
+                "param": "limit",
+                "value": 100
+              },
+              "token_from": "paging.next.after",
+              "token_to": {
+                "placement": "query",
+                "param": "after"
+              }
             }
           }
         ]
@@ -115,13 +123,13 @@
     {
       "type": "recipe",
       "slug": "import-hubspot-contacts",
-      "version": 1,
+      "version": 2,
       "visible": true
     },
     {
       "type": "recipe",
       "slug": "import-hubspot-notes",
-      "version": 1,
+      "version": 2,
       "visible": true
     }
   ]

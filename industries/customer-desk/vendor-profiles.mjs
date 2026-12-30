@@ -8,7 +8,7 @@ const table = (contacts, activities, notes) => name => {
 };
 
 export const profiles = {
-  'contact-log': { name: 'Contact log', sections: ['contacts', 'activities', 'categories', 'settings'], accountInFile: true, individual: true },
+  'contact-log': { name: 'Contact log', sections: ['contacts', 'activities', 'categories', 'settings'], accountInFile: true },
   hubspot: {
     name: 'HubSpot', history: 'Notes',
     guide: 'Open CRM → Contacts in HubSpot. Choose the contacts you want, then Export. Choose CSV with English headings and include Record ID. Notes need a separate file.',

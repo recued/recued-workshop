@@ -12,7 +12,7 @@ const pair = (email, phone) => {
 };
 
 export const jobber = {
-  name: 'Jobber', primary: 'Clients', history: 'Visits', individual: true, convert,
+  name: 'Jobber', primary: 'Clients', history: 'Visits', convert,
   guide: 'Choose Clients → More Actions → Export Clients → CSV. Keep J-ID. For completed visits, use Insights → Reports → Visits and export all columns. Unfinished visits stay out of Customer Desk.',
   matching: 'Additional matching uses a unique email and phone pair in these files for missing client IDs, and job number plus date for missing visit IDs. Check the links before approving. A changed date can create a new entry.',
   example: 'J-ID,First Name,Last Name,Email,Main Phone,Property Street 1,Property City\r\n101_301,Robin,Lee,robin@example.com,5550101,1 High Street,Toronto',

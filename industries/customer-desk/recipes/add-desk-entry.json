@@ -1,7 +1,7 @@
 {
   "recipe_id": "add-desk-entry",
   "chat_exposed": false,
-  "version": 5,
+  "version": 6,
   "ttl": 0,
   "metadata": {
     "name": "Add a Customer Desk entry",

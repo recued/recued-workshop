@@ -167,10 +167,13 @@ export function migrationSources(d, { page, progress, report, active, pick, spre
     const counts = Object.entries(job.read).map(([name, r]) => name + ' · ' + r.count);
     page.replaceChildren(stack(
       group(job.name + (job.account ? ' · ' + job.account : ''), message,
-        counts.length > 0 && help(counts.join(' · ') + ' · ' + job.pages + ' pages'),
+        job.until && help('It goes on by itself · ' + showDate(job.until)),
+        counts.length > 0 && help(counts.join(' · ')),
         phase === 'review' ? help(job.total === job.saved ? 'All these records are already in this address book.' :
           'Ready to add · ' + job.report.counts.map(r => r.type + ' · ' + r.pending).join(' · ')) :
           job.total != null && help(job.saved + ' of ' + job.total + ' new records saved'),
+        !archived && phase === 'review' && job.lacking.length > 0 && job.total - job.saved > 500 && help('Your code saves one record at a time, so a list this long can take hours. ' +
+          'The owner can turn on what makes it faster for you in Recued · ' + job.lacking.join(' · ')),
         job.active && help('You can close this window. Leave Workshop and Recued running. Open Migration assistant to check progress.')),
       job.report && coverage(job.report.losses), job.report && report(job.report, downloads),
       job.report && help('Downloads contain private information and are not encrypted. Store them in a safe place.'),

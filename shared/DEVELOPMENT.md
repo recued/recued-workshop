@@ -91,17 +91,23 @@ to the directory containing the unmodified Node.js archives. The optional photo 
   and `convert` to describe each source. For [vendor exports](../industries/customer-desk/vendor-profiles.mjs),
   `files` describes the required first list and optional lists with examples. The profile's
   `table` maps ZIP names to those sections. Use `sections` for a separate custom upload form,
-  `accountInFile` for IDs supplied with the rows, and `individual` if a batch recipe would drop fields.
+  and `accountInFile` for IDs supplied with the rows.
   A profile with `matching` can offer a second reviewed comparison before the first write.
   Keep any optional matching off until the manager requests it.
   `target(layout)` selects the read and write recipes and checks the installed fields with `ready`.
   `compare(data, live, actor)` checks access and returns `jobs`, report `info` and optionally a
   separate `setup` change for shared settings. `write` prepares each approved record.
+- `imports` names the recipes that let Recued save a long list by itself. One recipe for `creates` and one for
+  `adds` take the rows in parts, with the `list` name and `last` for the final part, and `save` gives the
+  manager's yes. All three are recipes of the manager role. `importRow` shapes one row for them. Write them
+  with `imports` in `recipe()`, as [Customer Desk](../industries/customer-desk/pack.mjs) does. A recipe
+  with `foreach` cannot be given to a staff code, so check linked records in fixed groups.
 - The shared [worker](../app/server/migrations.mjs) checks the comparison again before saving,
   verifies the final register and keeps encrypted restart points and reports per manager.
   For an optional [read-only connection](../industries/customer-desk/hubspot/pack.mjs), put the
-  main list first in `streams`, followed by optional history. Return the account ID, rows and next
-  cursor from each page. Workshop saves the page before advancing. Leave credentials in Recued.
+  main list first in `streams`, followed by optional history. Each is a recipe with a `list` setting and
+  `imports` with the `rows`, the `next` position and the `account`. Recued reads the whole list, waits
+  when the service asks it to, and keeps the place. Workshop then takes the finished list. Leave credentials in Recued.
 
 ## Release checks
 
@@ -112,6 +118,6 @@ to the directory containing the unmodified Node.js archives. The optional photo 
 - **Queue Desk for Staff** writes records in Recued’s Queue Desk pack. When Recued releases a new Queue Desk
   version, update `WRITTEN_FOR` in the staff pack on the same day. New installations get the latest version
   and cannot call numbers if the versions disagree. Run `npm run test:packs` to check.
-- `OLDEST_RECUED` in `shared/parts.mjs` sets the minimum version of Recued for each pack.
-  Older versions refuse the installation.
+- `OLDEST_RECUED` in `shared/parts.mjs` sets the minimum version of Recued for each pack. A pack with an
+  import recipe gives `RECUED_WITH_IMPORTS` as its `oldest`. Older versions refuse the installation.
 - Keep the marketplace publisher **`recued-workshop`**. Recued stores each shop’s records under that publisher.

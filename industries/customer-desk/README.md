@@ -26,7 +26,7 @@ Open **Contacts** and type part of a name, phone number or email address. Choose
 narrow the list by category or a custom field. **Activity** also searches the customer’s details.
 Dates follow your own time zone, which you can change under **More → Time zone**.
 
-With Customer Desk v2.4 and pack version 5, the Workshop computer prepares the register when you
+With Customer Desk v2.4 and pack version 5 or newer, the Workshop computer prepares the register when you
 first open it. A large list can take several minutes. You can return on the same staff code to
 check progress. Your phone shows 60 results at a time. Use **Next page** for more, or **Back** to
 return to the same search after opening a customer. Bulk changes apply to the records you select

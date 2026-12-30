@@ -1,0 +1,143 @@
+{
+  "recipe_id": "import-desk-contacts",
+  "chat_exposed": false,
+  "version": 6,
+  "ttl": 0,
+  "metadata": {
+    "name": "Import customer contacts",
+    "description": "Use “Import customer contacts” in Recued. Hand in reviewed records from the migration assistant, one part of the list at a time. Nothing is saved before the manager approves the whole list. Original identifiers are kept.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/customer-desk",
+    "tags": [
+      "pack:customer-desk",
+      "shop",
+      "contacts",
+      "staff"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.customer-desk",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "rows": {
+      "type": "array",
+      "label": "Reviewed records"
+    },
+    "list": {
+      "type": "string",
+      "label": "Name of the list"
+    },
+    "last": {
+      "type": "boolean",
+      "label": "This is the last part",
+      "default": false
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Use your personal code for Customer Desk."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "large",
+      "guard": "{{config.rows.1000}} is_not_null",
+      "fail_reason": "Hand in up to 1,000 records at once."
+    },
+    {
+      "id": "invalid",
+      "transform": "filter",
+      "array": "{{config.rows}}",
+      "mode": "any",
+      "conditions": [
+        {
+          "field": "id",
+          "operator": "is_empty"
+        },
+        {
+          "field": "tap",
+          "operator": "is_empty"
+        },
+        {
+          "field": "name",
+          "operator": "is_empty"
+        },
+        {
+          "field": "external_source",
+          "operator": "is_empty"
+        },
+        {
+          "field": "external_account_id",
+          "operator": "is_empty"
+        },
+        {
+          "field": "external_id",
+          "operator": "is_empty"
+        },
+        {
+          "field": "details",
+          "operator": "is_empty"
+        }
+      ],
+      "fail_on": "{{step.invalid}} is_not_empty",
+      "fail_reason": "Review the names, links and original IDs before importing."
+    },
+    {
+      "id": "records",
+      "transform": "map",
+      "array": "{{config.rows}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "entity": "client",
+        "values": {
+          "name": "{{item.name}}",
+          "external_source": "{{item.external_source}}",
+          "external_account_id": "{{item.external_account_id}}",
+          "external_id": "{{item.external_id}}",
+          "details": "{{item.details}}",
+          "archived": "{{item.archived}}",
+          "category": "{{item.category}}",
+          "mobile": "{{item.mobile}}",
+          "email": "{{item.email}}",
+          "last_tap": "{{item.tap}}",
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}"
+        }
+      }
+    }
+  ],
+  "output": {
+    "render": [],
+    "import": {
+      "rows": "{{step.records}}",
+      "list": "{{config.list}}",
+      "last": "{{config.last}}",
+      "save": "recued-workshop.customer-desk.client.batch"
+    }
+  }
+}

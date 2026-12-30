@@ -18,9 +18,8 @@ export function lossReport(info) {
   if (transfer) {
     rows.push('Started on ' + transfer.started, 'Transfer ' + transfer.id);
     if (transfer.via === 'connection') {
-      rows.push('Connected account · ' + transfer.pages + ' pages received');
-      for (const [name, item] of Object.entries(transfer.received))
-        rows.push(name + ' · ' + item.count + ' received · ' + (item.expected ?? 'unknown') + ' expected');
+      rows.push('Connected account');
+      for (const [name, item] of Object.entries(transfer.received)) rows.push(name + ' · ' + item.count + ' received');
     } else {
       for (const file of transfer.files ?? []) rows.push([file.section, file.name, file.bytes + ' bytes', file.copy].map(clean).join(' · '));
       if (transfer.utc) rows.push('Times without offsets were read as UTC.');
