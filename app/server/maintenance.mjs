@@ -9,6 +9,7 @@ import { Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import { DEFAULTS, writePrivately } from './config.mjs';
+import { documentBook } from './documents.mjs';
 import { pricingBook } from './pricing.mjs';
 import { companyOf } from './company.mjs';
 import { workshop, makeUpdates } from './updates.mjs';
@@ -95,7 +96,7 @@ const permitted = (name, allowed) => allowed.includes(name) ||
   /^photo-matches\/(?:cleanup|[\w-]+\/[\w-]+\/[\w-]+)\.json$/.test(name);
 const names = (config, kit) => [...journals(config, kit), 'logo.svg', 'logo.jpg', 'logo.png', 'waiting.json', 'left.json', 'pictures.txt'];
 const pick = (config) => Object.fromEntries(['secret', 'industry', 'recued', 'board_key', 'page_key', 'contracts', 'people', 'team',
-  'startPlan', 'photo_setup', 'setupChecklist', 'extras', 'halfway', 'company', 'pricing'].filter((key) => Object.hasOwn(config, key)).map((key) => [key, config[key]]));
+  'startPlan', 'photo_setup', 'setupChecklist', 'extras', 'halfway', 'company', 'pricing', 'documents'].filter((key) => Object.hasOwn(config, key)).map((key) => [key, config[key]]));
 const cipher = (key, iv, name, tag) => {
   const stream = (tag ? createDecipheriv : createCipheriv)('aes-256-gcm', key, iv, { authTagLength: 16 });
   stream.setAAD(Buffer.from('workshop-1/' + name));
@@ -180,6 +181,7 @@ async function inspect(root, name, password, kits, target, expected) {
       ['http:', 'https:'].includes(new URL(config.recued).protocol) && Array.isArray(files));
     // A different computer needs its own opening checks.
     if (config.setupChecklist) config.setupChecklist = openingList(kit, config.setupChecklist);
+    if (config.documents !== undefined) config.documents = documentBook(config.documents);
     if (config.pricing !== undefined) config.pricing = pricingBook(config.pricing);
     if (config.company !== undefined) config.company = companyOf(config.company);
     const before = await stamp(dir, files.length);

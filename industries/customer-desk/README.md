@@ -20,6 +20,14 @@ Changing the view changes the main tabs. Your contacts and history stay together
 Already have customers? Select [**Import from a file**](#move-from-another-crm) on the first screen.
 You can leave the optional connections switched off.
 
+## Prepare a document for a contact
+
+In [Workshop Manager → Documents](../../app/SETUP.md#document-designer), publish a design with
+a **Customer details** section to the roles that need it. For a priced form, share the
+pricing profile with those roles too. Open an active contact and choose **Prepare document**.
+Only the name is copied into the form. Review it, fill in the remaining fields and choose
+**Preview document**. Print or save a PDF before closing. This leaves the contact and timeline unchanged.
+
 ## Find someone in a large list
 
 Open **Contacts** and type part of a name, phone number or email address. Choose **Filters** to

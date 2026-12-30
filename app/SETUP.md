@@ -495,6 +495,65 @@ Publishing leaves existing prices, quotations, invoices and accounting settings 
 The calculator does not send bills or update external accounts. In Auto Repair you can also
 [start a new line from a calculation](../industries/auto-repair/README.md#use-a-calculated-price).
 
+### Document designer
+
+Open **Workshop Manager → Documents** on the installation computer. You can use one design
+in several apps. Staff see only the designs you publish to their roles.
+
+1. Choose **Use Quotation**, **Use Work order**, **Use Service report**, **Use Invoice**,
+   **Use Receipt** or **Use Blank document**. The design name helps staff find the form.
+   The printed title is what the reader sees.
+2. Choose a layout, colour, type and A4 or US Letter. Add a footer if you like.
+   In **Business details and logo**, type the details to print or choose **Use business profile**.
+   Check what you copied. The name, address, phone, email, colour and logo become part of this
+   design. Later edits to your business profile leave published versions alone.
+3. Open a section to change its label, move it or remove it. Under **Section type**,
+   choose a field and press **Add section**. Mark required answers. An optional answer
+   left blank disappears from the printed copy.
+4. Check the **Live sample** and **Print sample**. The example uses fictional answers.
+   Staff fill in the real answers later. **Save draft** keeps your changes private.
+5. Choose staff roles separately for each app. **Review and publish** shows who will get
+   the new version. Check the details you intend to print, then choose **Publish design**.
+
+| What you need | Section to add |
+| --- | --- |
+| A name or mailing address | Customer details |
+| A job description or observations | Short answer or Long answer |
+| A due date, measurement or choice from a list | Date, Number or List of choices |
+| Items, tax, discounts, charges and a total | Priced items |
+| Terms, instructions or a return address | Fixed text |
+| A place to sign by hand | Signature line |
+
+**Using prices.** A design can use one specific [pricing profile](#pricing-rules) or any profile
+available to the signed-in person. Share the pricing first. For example, grant the front desk
+your service pricing, then publish a quotation to that same role. The design follows the
+current pricing version. Removing access to the required prices also makes the design
+unavailable to that role. Work orders and reports can be used without prices.
+
+**Filling in a document**
+
+1. Refresh the signed-in staff app and open **Documents**. You can also choose **Prepare
+   document** after calculating a price to carry the items into a compatible layout. From a
+   Customer Desk contact, **Prepare document** copies just the name into the first customer
+   field. Review it and add any other details you want to print.
+2. Enter a reference if needed, check the date and complete the fields marked with an asterisk.
+   Choose **Preview document**. Check the customer, items, terms and amounts. An edit clears
+   the preview. Open it again to see the change.
+3. Choose **Print or save PDF**. Check the paper size in the print dialog. If available, choose
+   the device’s PDF option and save a copy somewhere private. Keep Workshop connected until
+   printing begins. If the design, prices or permissions have changed, reopen **Documents**.
+
+**Keep your copy before closing.** Workshop keeps designs, drafts and versions in the first
+app’s [backup](#backups). Filled-in forms are temporary. Closing the form, refreshing the
+page or having the phone discard it loses those entries. No link or email is sent.
+Invoice and receipt layouts print with a **Draft** mark. Workshop does not assign an invoice
+number, issue receipts, collect payments or change your existing accounting records here.
+
+**Making changes.** Edit a design and save a private draft while staff keep using the live
+version. **Duplicate** makes a separate copy. **Version history** lets you reuse an earlier
+layout. Choose the roles again before publishing either one. **Withdraw** stops new use
+across the apps, including printing from an open preview. Previously saved files stay as they were.
+
 ### Automations
 
 On the installation computer, open **Workshop Manager → Automations**. Each app shows its saved
@@ -521,7 +580,7 @@ An organiser still has to start a watch and agree separately to local matching.
 ### Backups
 
 1. Sync phones, finish uploads and pause changes and imports. Open **Workshop Manager → Backups**.
-   The first app also holds your business profile, employee list and pricing rules. **Change reminder** sets
+   The first app also holds your business profile, employee list, pricing rules and document designs. **Change reminder** sets
    how often each app asks for a backup. You start each backup yourself.
 2. Choose **Back up selected apps**. Check the list and enter a passphrase of at least 12
    characters twice. Keep it safe. Workshop cannot reset it. Leave the window open while

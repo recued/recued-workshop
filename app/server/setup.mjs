@@ -485,6 +485,12 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       if (open !== one) throw new OwnerError('closed');
       return result;
     },
+    'POST /api/setup/documents': async (one, body, _url, req) => {
+      if (!apps || !atComputer(one, req) || !kitNow()) throw new OwnerError('here');
+      const got = await apps.documents(body);
+      if (open !== one) throw new OwnerError('closed');
+      return got;
+    },
     'POST /api/setup/pricing': async (one, body, _url, req) => {
       if (!apps || !atComputer(one, req) || !kitNow()) throw new OwnerError('here');
       const got = await apps.pricing(body);
@@ -843,7 +849,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     const name = `${req.method} ${url.pathname}`;
     // `npm run setup` asks this before it sends a browser here.
     if (name === 'GET /api/setup/here' && end) { const here = proofOf(folder, req.socket.localPort, url.searchParams.get('n'), now); return json(res, 200, here === undefined ? {} : { here, by_itself }); }
-    const body = req.method === 'POST' ? await jsonOf(req, 600_000) : {}; let one = null;
+    const body = req.method === 'POST' ? await jsonOf(req, url.pathname === '/api/setup/documents' ? 1_100_000 : 600_000) : {}; let one = null;
     try {
       if (name === 'POST /api/setup/open') return await enter(req, res, body);
       // `npm stop`, and `npm start` before it starts the app anew: whoever can read the pass is this account.
@@ -874,6 +880,6 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     await faces.stop();
     await Promise.race([last, new Promise((done) => { setTimeout(done, 5000).unref(); })]); await leave();
   };
-  return { route, stop, faces, remote, firstDay, teamTraining, employees, hold, changeExtra, care, price: apps?.price, card: apps?.card, kits, toolsFor: toolsIn(kits),
+  return { route, stop, faces, remote, firstDay, teamTraining, employees, hold, changeExtra, care, documentFor: apps?.documentFor, price: apps?.price, card: apps?.card, kits, toolsFor: toolsIn(kits),
     appId: apps?.id, busy: () => !!(busy() || open?.maintaining), currentCopy: maintain.currentCopy, report: readDashboard };
 };

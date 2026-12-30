@@ -5,6 +5,7 @@ import { appAction, staffLink } from './apps-setup.js';
 import { companyPanel, pairing } from './company-setup.js';
 import { sharingPanel } from './sharing-setup.js';
 import { automationsPanel, backupsPanel } from './care-setup.js';
+import { documentsPanel } from './documents-setup.js';
 import { pricingPanel } from './pricing-setup.js';
 
 const help = (...parts) => h('p', { class: 'help' }, parts);
@@ -158,7 +159,7 @@ export function workshopManager({ ask, asked, reason, refuse, close, setup }) {
     tab = name;
     selected = id;
     menu.replaceChildren(...[['overview', 'Overview'], ['profile', 'Business profile'], ['employees', 'Employees'],
-      ['sharing', 'Sharing'], ['pricing', 'Pricing rules'], ['automations', 'Automations'], ['backups', 'Backups']].map(([key, label]) =>
+      ['sharing', 'Sharing'], ['pricing', 'Pricing rules'], ['documents', 'Documents'], ['automations', 'Automations'], ['backups', 'Backups']].map(([key, label]) =>
       button(label, () => visit(key), { kind: tab === key ? 'main' : 'quiet', 'aria-current': tab === key ? 'page' : undefined })));
     content.replaceChildren(...items);
     home.scrollTop = 0;
@@ -269,6 +270,13 @@ export function workshopManager({ ask, asked, reason, refuse, close, setup }) {
     return run(check ? 'Checking…' : 'Reading local settings…', () => (check && automation ? asked : ask)('/care', { action: name, check }),
       got => display(got, undefined, '', check));
   };
+  const documents = view => {
+    const submit = (choice, notice) => run('Saving design…', () => ask('/documents', { ...choice, version: view.version }), got => {
+      documents(got);
+      message.textContent = notice;
+    });
+    show('documents', undefined, documentsPanel(view, submit));
+  };
   const pricing = view => {
     const submit = (choice, notice) => run('Saving pricing…', () => ask('/pricing', { ...choice, version: view.version }), got => {
       pricing(got);
@@ -278,6 +286,7 @@ export function workshopManager({ ask, asked, reason, refuse, close, setup }) {
   };
   const visit = (name, id) => {
     if (name === 'overview') return load();
+    if (name === 'documents') return run('Reading designs…', () => ask('/documents', { action: 'read' }), documents);
     if (name === 'pricing') return run('Reading pricing rules…', () => ask('/pricing', { action: 'read' }), pricing);
     if (name === 'automations' || name === 'backups') return care(name);
     if (name === 'sharing') return run('Reading sharing settings…', () => ask('/sharing', { action: 'read' }), sharing);

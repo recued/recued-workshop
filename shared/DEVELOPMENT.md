@@ -149,6 +149,13 @@ to the directory containing the unmodified Node.js archives. The optional photo 
   role on every use. Keep drafts, role lists and pricing setup off the remote staff route.
   A kit can map its line kinds to the corresponding tax fields with `lineTaxes` when its existing
   save recipe can reproduce the amount. Keep the normal edit and approval steps in that app.
+- [Document starters](document-starters.mjs) supply editable layouts. Keep the
+  [model](../app/page/document-model.js) restricted to typed fields and inert text. The
+  [server](../app/server/documents.mjs) checks the signed-in app and job, loads the current
+  published version and delegates all amounts to the pricing service. The same
+  [renderer](../app/page/document-paper.js) draws samples, previews and printed copies.
+  Pass only an explicitly chosen recipient name or selected price inputs to the staff sheet.
+  Keep staff answers, draft layouts and live prices out of offline storage.
 - Keep Manager’s `/api/setup/care` on the installation computer. Read background counts from
   each app’s private journals. Only explicit checks contact Recued to inspect grants, schedules
   or backup health. Derive permissions from the kit and use the target setup’s existing grant

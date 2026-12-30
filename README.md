@@ -76,6 +76,11 @@ turning either choice on. Private contact notes stay in Customer Desk.
 Try a tax-included or tax-added example. Change a rate and watch the total change.
 When it looks right, choose which teams can use **Prices** on their phones.
 
+**Want a form with your own logo and wording?** Go to **Workshop Manager → [Documents](app/SETUP.md#document-designer)**.
+Start with a quotation, work order or service report. Choose the fields and who can use the
+design. Staff can fill it in on a phone and print or save a PDF. Invoice and receipt layouts
+are available as drafts.
+
 **Taking a break for maintenance?** In Workshop Manager, use [Automations](app/SETUP.md#automations)
 to pause checks in the apps you choose. Open [Backups](app/SETUP.md#backups) to make and verify
 a separate copy of each selected app. Back up your business records in Recued too.

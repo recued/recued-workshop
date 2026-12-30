@@ -5,6 +5,7 @@ import { lstatSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { readConfig, saver } from './config.mjs';
 import { makeCare } from './care.mjs';
+import { makeDocuments } from './documents.mjs';
 import { makePricing } from './pricing.mjs';
 import { makeSharing } from './sharing.mjs';
 import { makeCompany } from './company.mjs';
@@ -103,7 +104,10 @@ export function makeWorkshop({ kits, file, settings, ports, first, create, log }
   const sharing = makeSharing({ kits, settings, siteOf, list, company });
   const care = makeCare({ kits, settings, siteOf, list });
   const pricing = makePricing({ kits, settings, list, save: saver(settings, file) });
+  const documents = makeDocuments({ settings, save: saver(settings, file), company, pricing });
   const access = id => ({
+    documents: body => serial(() => documents.manage(body)),
+    documentFor: (job, body) => documents.staff(id ?? original(), job, body),
     id, recued: id && settings.current.recued,
     list: () => list(id ?? original()),
     pricing: body => serial(() => pricing.manage(body)),

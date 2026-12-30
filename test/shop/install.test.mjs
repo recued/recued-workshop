@@ -882,6 +882,16 @@ it('publishes a staff price and uses it once in a normal line with the same tax 
   await click(page.locator('.price-editor'), 'Review and publish');
   await click(page.getByRole('dialog'), 'Publish profile');
   await page.getByText('Live · v1', { exact: true }).waitFor();
+  await click(page, 'Documents');
+  await click(page, 'Use Quotation');
+  await page.getByLabel('Printed title').fill('Your service plan');
+  await page.getByLabel('Front desk', { exact: true }).first().check();
+  await click(page.locator('.doc-columns'), 'Save draft');
+  await click(page, 'Continue draft');
+  assert.equal(await page.getByLabel('Printed title').inputValue(), 'Your service plan');
+  await click(page.locator('.doc-columns'), 'Review and publish');
+  await click(page.getByRole('dialog'), 'Publish design');
+  await page.getByText('Quotation published.', { exact: true }).waitFor();
 
   const at = anna.page;
   await at.goto(shop.base);
@@ -895,6 +905,17 @@ it('publishes a staff price and uses it once in a normal line with the same tax 
   await modal.getByLabel('Unit price', { exact: true }).fill('121');
   await click(modal, 'Calculate price');
   await modal.getByText('119.79', { exact: true }).waitFor();
+  await click(modal, 'Prepare document');
+  const doc = at.getByRole('dialog', { name: 'Documents' });
+  assert.equal(await doc.getByLabel('Unit price').inputValue(), '121');
+  await doc.getByLabel('Prepared for').fill('Jana');
+  await click(doc, 'Preview document');
+  const paper = doc.getByRole('article');
+  await paper.getByText('Your service plan').waitFor();
+  await paper.getByText('119.79').waitFor();
+  assert.match(await paper.innerText(), /Service package/);
+  await fitsIn(at, 'document', 'dialog[aria-label="Documents"] *');
+  await click(doc, 'Cancel');
   assert.equal(await modal.getByRole('button', { name: 'Use for Work' }).count(), 0);
   await modal.getByLabel('How does your shop enter line prices?').selectOption('net');
   await fitsIn(at, 'price sheet', 'dialog *');
@@ -904,6 +925,7 @@ it('publishes a staff price and uses it once in a normal line with the same tax 
   await click(modal, 'Save');
   const amount = at.locator('.line').filter({ hasText: 'Service package' }).locator('.line-end .amount');
   assert.equal(await amount.innerText(), '€119.79');
+  await click(page, 'Pricing rules');
   await click(page, 'Withdraw');
   await click(page.getByRole('dialog'), 'Withdraw profile');
   await page.getByText('Withdrawn', { exact: true }).waitFor();
@@ -911,5 +933,6 @@ it('publishes a staff price and uses it once in a normal line with the same tax 
   await at.reload();
   assert.equal(await amount.innerText(), '€119.79');
   assert.equal(await at.getByRole('button', { name: 'Prices', exact: true }).count(), 0);
+  assert.equal(await at.getByRole('button', { name: 'Documents', exact: true }).count(), 0);
   await click(page, 'Close Manager');
 });

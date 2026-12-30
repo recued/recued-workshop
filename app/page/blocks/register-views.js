@@ -112,7 +112,9 @@ export function profile(d, row) {
   return h('div', { class: 'rg-columns' },
     stack(group(row.name, line(row.category && stage(d, row), data.company), reach(row, row),
       facts([['Email', row.email], ['Address', data.address], ['Birthday', data.birthday], ['Gender', data.gender], ['Fax', data.fax],
-        ['First name', data.firstName], ['Last name', data.lastName]]), details(d, row), line(options(d, row))),
+        ['First name', data.firstName], ['Last name', data.lastName]]), details(d, row), line(options(d, row),
+          !row.archived && !d.ctx.preview && d.ctx.app.me?.documents &&
+            small('Prepare document', () => d.ctx.app.openDocuments({ customer: row.name })))),
       action && group('Next action', card(d, action, due(action))),
       linkedWork(d, row),
       d.db.window?.total > d.db.window?.size && quiet('Open work and visits below are from this page of the timeline.'),

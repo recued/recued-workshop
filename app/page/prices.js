@@ -122,7 +122,9 @@ export async function openPrices(app, context) {
       const { result, summary } = got;
       const caption = 'Version ' + summary.number + ' · In effect from ' + summary.start + ' · ' + new Date().toLocaleString();
       answer.replaceChildren(help(caption), priceBreakdown(result, true),
-        row(button('Print or save PDF', () => printPrice(result, caption))));
+        row(got.canPrepare && button('Prepare document', () => app.openDocuments({
+          price: { id: profile.id, number: profile.number, items: structuredClone(items) },
+        })), button('Print or save PDF', () => printPrice(result, caption))));
       if (context) answer.append(offerButtons(result, context, close));
       answer.scrollIntoView({ block: 'nearest' });
     }), { kind: 'main' });

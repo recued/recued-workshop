@@ -10,6 +10,7 @@ import { it } from 'node:test';
 import { chromium } from 'playwright-core';
 import { makeNamed } from '../../app/server/named.mjs';
 import { makePricing } from '../../app/server/pricing.mjs';
+import { makeDocuments } from '../../app/server/documents.mjs';
 import { startApp } from '../../app/server/main.mjs';
 import { readConfig } from '../../app/server/config.mjs';
 import { BOARD, makeRecued } from '../helpers/app.mjs';
@@ -61,9 +62,15 @@ it('pairs a named employee’s phones, uses the same staff app after restart and
     const pricing = makePricing({ settings: at.settings, kits: [KIT], list: () => [{ id: KIT.id, port: 1 }],
       save: value => Object.assign(at.settings.current, value) });
     at.setup.price = (job, body) => pricing.staff(KIT.id, job, body);
+    const documents = makeDocuments({ settings: at.settings, pricing, company: { profile: () => null },
+      save: value => Object.assign(at.settings.current, value) });
+    at.setup.documentFor = (job, body) => documents.staff(KIT.id, job, body);
     const published = pricing.manage({ action: 'publish', version: pricing.manage({ action: 'read' }).version, confirmed: true,
       roles: [KIT.id + '/mechanic'], profile: { name: 'Field service', currency: 'EUR', mode: 'added',
         categories: [{ id: 'work', name: 'Work' }], taxes: [{ id: 'sales', name: 'Tax', rate: '10' }], rules: [] } });
+    const library = documents.manage({ action: 'read' });
+    const design = library.starters.find(d => d.design.kind === 'invoice').design;
+    const live = documents.manage({ action: 'publish', version: library.version, design, confirmed: true, roles: [KIT.id + '/mechanic'] });
     const launch = () => startApp(at.settings.current, { folder: at.folder, door: recued.door, setup: at.setup, standIns: at.standIns });
     Object.assign(at.settings.current, { board_key: BOARD, staff_listen: { host: '127.0.0.1', port: 0 }, customer_listen: { host: '127.0.0.1', port: 0 } });
     app = await launch();
@@ -133,6 +140,32 @@ it('pairs a named employee’s phones, uses the same staff app after restart and
     assert.match(paper, /Field service[\s\S]*13\.75/);
     assert.doesNotMatch(paper, /Calculate price|Accounting or payment/);
     await phone.emulateMedia({ media: 'screen' });
+    await sheet.getByRole('button', { name: 'Prepare document' }).click();
+    const doc = phone.getByRole('dialog', { name: 'Documents' });
+    const preview = doc.getByRole('button', { name: 'Preview document' });
+    await preview.click();
+    await doc.getByRole('alert').filter({ hasText: 'Bill to' }).waitFor();
+    await doc.getByLabel('Bill to').fill('Cedar <b>Works</b>');
+    await preview.click();
+    await doc.getByRole('article').getByText('13.75').waitFor();
+    await phone.emulateMedia({ media: 'print' });
+    const print = doc.getByRole('button', { name: 'Print or save PDF' });
+    await print.click();
+    await phone.waitForFunction(() => window.paper?.includes('Cedar <b>Works</b>'));
+    const invoice = await phone.evaluate(() => window.paper);
+    assert.match(invoice, /draft/i);
+    assert.match(invoice, /13\.75/);
+    assert.doesNotMatch(invoice, /Calculate price|Preview document|Compare with another total/);
+    await phone.emulateMedia({ media: 'screen' });
+    await doc.getByLabel('Reference').fill('TEST-01');
+    assert.equal(await doc.getByRole('article').count(), 0);
+    await preview.click();
+    await doc.getByRole('article').getByText('TEST-01').waitFor();
+    documents.manage({ action: 'withdraw', version: live.version, id: live.templates[0].id, confirmed: true });
+    await print.click();
+    await doc.getByRole('alert').waitFor();
+    assert.equal(await doc.getByRole('article').count(), 0);
+    await doc.getByRole('button', { name: 'Cancel' }).click();
     pricing.manage({ action: 'withdraw', version: published.version, id: published.profiles[0].id, confirmed: true });
     await sheet.getByRole('button', { name: 'Calculate price' }).click();
     await sheet.getByRole('alert').waitFor();
@@ -165,12 +198,14 @@ it('pairs a named employee’s phones, uses the same staff app after restart and
       (await fetch('./sharing-setup.js')).status,
       (await fetch('./care-setup.js')).status,
       (await fetch('./pricing-setup.js')).status,
+      (await fetch('./documents-setup.js')).status,
+      (await fetch('./api/setup/documents', { method: 'POST', body: '{}' })).status,
       (await fetch('./api/setup/pricing', { method: 'POST', body: '{}' })).status,
       (await fetch('./api/setup/care', { method: 'POST', body: '{}' })).status,
       (await fetch('./api/setup/sharing', { method: 'POST', body: '{}' })).status,
       (await fetch('./api/setup/company', { method: 'POST', body: '{}' })).status,
       (await fetch('./api/setup/manager', { method: 'POST', body: '{}' })).status,
-    ]), [404, 404, 404, 404, 404, 404, 404, 404, 404, 404, 404]);
+    ]), Array(13).fill(404));
     assert.equal((await phone.evaluate(() => fetch('./setup-guide.js').then((r) => r.status))), 404);
     assert.equal((await phone.evaluate(() => fetch('./recued').then((r) => r.status))), 404);
     assert.equal(await phone.evaluate(() => document.cookie), '');

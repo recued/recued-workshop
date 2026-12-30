@@ -89,6 +89,7 @@ await writeFile(join(folder, 'Start here.txt'), [
   '   Choose separately which work summaries managers can see on a contact in Customer Desk.',
   '   Shared customers and Linked work in app setup control the same choices.',
   '   In Pricing rules, try a tax or discount, check the total and choose who can use Prices.',
+  '   In Documents, design a form, check the sample and share it with selected staff.',
   '   In Automations, review what runs while phones are closed and pause checks for maintenance.',
   '   In Backups, choose Back up selected apps. Copy each verified folder to another drive.',
   '   Back up your business records separately in Recued.',
