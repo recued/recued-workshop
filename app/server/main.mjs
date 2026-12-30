@@ -47,7 +47,7 @@ import { logoIn } from './yours.mjs';
 
 const PAGE = resolve(dirname(fileURLToPath(import.meta.url)), '../page');
 const SHARED = ['shell.css', 'ui.js', 'steady.js', 'words.js', 'look.js', 'format.js', 'fields.js', 'times.js', 'screens.js', 'blocks/offer.js', 'blocks/book.js', 'blocks/signup.js', 'blocks/visit.js', 'blocks/visit-report.js'];
-const GUIDES = ['sharing-setup.js', 'company-setup.js', 'manager-setup.js', 'manager-setup.css', 'apps-setup.js', 'file-review.js', 'import-setup.js', 'business-setup.js', 'dashboard-setup.js', 'team-setup.js', 'templates-setup.js', 'opening-setup.js', 'updates-setup.js', 'trouble-setup.js', 'exercise.js', 'blocks/roster.js', 'read-excel-file.min.js', 'spreadsheet.js', 'onboarding.js', 'setup-assistant.js', 'appearance.js', 'practice.js', 'practice-portrait.jpg', 'practice-wide.jpg'];
+const GUIDES = ['care-setup.js', 'sharing-setup.js', 'company-setup.js', 'manager-setup.js', 'manager-setup.css', 'apps-setup.js', 'file-review.js', 'import-setup.js', 'business-setup.js', 'dashboard-setup.js', 'team-setup.js', 'templates-setup.js', 'opening-setup.js', 'updates-setup.js', 'trouble-setup.js', 'exercise.js', 'blocks/roster.js', 'read-excel-file.min.js', 'spreadsheet.js', 'onboarding.js', 'setup-assistant.js', 'appearance.js', 'practice.js', 'practice-portrait.jpg', 'practice-wide.jpg'];
 const SETUP = [...GUIDES, 'shell.css', 'ui.js', 'words.js', 'look.js', 'format.js', 'setup.html', 'setup.js', 'setup-guide.js', 'recued-setup.js', 'maintenance-setup.js', 'album-setup.js', 'icon.svg'];
 const STAFF = [...SHARED, 'my-training.js', 'training.html', 'training.js', 'operations-model.js', 'blocks/operations.js', 'blocks/shift-work.js', 'automation.js', 'blocks/automations.js', 'index.html', 'app.js', 'store.js', 'things.js', 'send.js', 'camera.js', 'pictures.js', 'share.js', 'fill.js', 'setup.html', 'setup.js', 'setup-guide.js', 'recued-setup.js', 'maintenance-setup.js', 'album-setup.js', 'sw.js', 'icon.svg', 'app.webmanifest',
   'background.js', 'staff-request.js', 'blocks/field-sync.js', 'blocks/field-draft.js',
@@ -98,6 +98,10 @@ export const startApp = async (config, { log = print, folder = dirname(configFil
   const automations = kit?.automations && makeAutomations({ kit, folder, config, shop, door, log });
   if (automations) shop.automationHealth = automations.health;
   const operations = kit?.operations && makeOperations({ kit, folder, config, shop, door, matches, log });
+  // Pause only between checks, after the current result is saved. Keep
+  // the runner's own ordering with staff edits, approvals and retries.
+  const rules = automations ?? (kit?.operations?.access && operations);
+  if (rules) shop.ruleChecks = { exclusive: rules.exclusive, wake: rules.wake };
   const backgroundImport = kit?.operations?.camera && makeBackgroundImport({ kit, folder, config, shop, door, matches, pictures, secrets, scans, operations, log });
   const migrations = kit?.migrations && makeMigrations({ kit, folder, config, door, shop, automations });
   const staffPage = both('staff', makeStaff({ migrations, operations, backgroundImport, automations, toolsFor, shop, door, pictures, scans, matches, secrets, config, files: withSetup(STAFF), old, sample, format: FORMAT, setup, standIns }));

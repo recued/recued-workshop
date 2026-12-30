@@ -203,11 +203,11 @@ export function automations(d) {
         current && h('p', {}, p.escalation ? 'Still waiting · ' + item.rule.name : messageFor(item.rule, { row, client })),
         current && hint([actions[action], destination(action, p.assignee, state.people)].join(' · ')),
         !current && p.status === 'review' && hint('Refresh rules and check the latest record before approving.'),
-        item.on && ['review', 'failed'].includes(p.status) && line(
+        item.on && !state.paused && ['review', 'failed'].includes(p.status) && line(
           p.status === 'review' && current && operation('Approve', 'approve', item, fields),
           p.status === 'failed' && operation('Retry', 'retry', item, fields), operation('Skip', 'skip', item, fields)));
       };
-      const rule = (item) => group(item.rule.name, h('strong', {}, item.on ? 'Enabled' : 'Paused'),
+      const rule = (item) => group(item.rule.name, h('strong', {}, item.on ? state.paused ? 'On hold' : 'Enabled' : 'Paused'),
         hint(summary(item.rule, d.db, state.people)), item.error && h('p', { role: 'alert' }, item.error), line(
           button('Edit', () => edit(item.rule, item)), button('Duplicate', () => edit({ ...item.rule, name: item.rule.name + ' copy', existing: false })),
           item.on ? operation('Pause', 'pause', item) : state.enabled && button('Enable', () => edit(item.rule, item), main),
@@ -222,7 +222,8 @@ export function automations(d) {
         groups.get(t.group).push(t);
       }
       body.replaceChildren(...[
-        hint(state.enabled ? 'Workshop checks enabled rules every minute while this computer and Recued are running. Staff can close the app.' :
+        hint(state.paused ? 'The owner paused rule checks in Workshop Manager. You can still save drafts.' :
+          state.enabled ? 'Workshop checks enabled rules every minute while this computer and Recued are running. Staff can close the app.' :
           'Practice or save paused rules here. For live work, open Workshop setup → Automation access → Allow automations.'),
         state.problem && h('p', { role: 'alert' }, state.problem),
         state.checked && hint('Last checked ' + showDate(state.checked)),

@@ -62,7 +62,7 @@ const packStatus = (kit, packs) => [...kit.brings, kit.pack].map((part) => {
       found.version < expected ? 'older' : found.version > part.version ? 'newer' : 'ok';
   return { name: part.name, version: found?.version, expected, state };
 });
-const serverBackup = (health) => {
+export const serverBackup = (health) => {
   const state = (value) => ['waiting', 'current', 'due'].includes(value) ? value : 'unavailable';
   if (health?.monitoring !== 'active')
     return { monitoring: ['paused', 'not_configured'].includes(health?.monitoring) ? health.monitoring : 'unavailable' };

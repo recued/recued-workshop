@@ -197,9 +197,15 @@ export const makeYours = ({ settings, kitNow, shop, format, folder, save, tailsc
   /** Where the layout has a page on which anybody can book, its address is the customers' own, and the code is there to be printed. */
   const about = async () => {
     const { name, look, screens } = layoutNow(), { customer_url: url } = settings.current, books = screens.some((screen) => screen.block === 'book');
-    return { asks: kitNow().asks.map(({ recipe, name: called, why, before, list, extra }) => ({ name: called ?? kitNow().nameOf(recipe), why, before, several: list !== undefined, extra })), look: { name, accent: look?.accent, logo: logoIn(folder) !== undefined },
+    return { asks: kitNow().asks.map(({ recipe, name: called, why, before, list, extra, daily }) => ({ ...(daily && { daily: true }), name: called ?? kitNow().nameOf(recipe), why, before, several: list !== undefined, extra })), look: { name, accent: look?.accent, logo: logoIn(folder) !== undefined },
       design: { ...look, name, screens: screens.slice(0, 3).map((screen) => screen.name) },
       ...(books ? { book: url ? { url, svg: await QRCode.toString(url, { type: 'svg', margin: 1 }) } : {} } : {}) };
   };
-  return { api, about, reaches };
+  const schedule = async (owner, ask) => {
+    const { one, all, paused } = await dailyOf(owner, ask);
+    if (!one) return { state: 'off' };
+    if (all.length > 1 || !timeOf(one.cron_expression)) return { state: 'custom' };
+    return { state: !one.enabled ? 'off' : paused ? 'paused' : 'on', at: timeOf(one.cron_expression) };
+  };
+  return { api, about, reaches, schedule };
 };

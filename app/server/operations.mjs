@@ -156,7 +156,7 @@ export function makeOperations({ kit, folder, shop, door, config, matches, now =
     save(book);
     for (const s of scopes) notify(s);
   };
-  const runner = ruleRunner({ active: enabled, check: checkAll, failed: () => log('Unable to refresh shift alerts.') });
+  const runner = ruleRunner({ active: () => enabled() && !config.automation_paused, check: checkAll, failed: () => log('Unable to refresh shift alerts.') });
 
   // Called only for completed staff recipes. Record the result once, including
   // when a phone retries an action after a dropped acknowledgement.
@@ -262,6 +262,7 @@ export function makeOperations({ kit, folder, shop, door, config, matches, now =
     } else if (['save', 'enable', 'pause', 'remove', 'run'].includes(action)) {
       version();
       check(manager && spec.templates);
+      check(!config.automation_paused || !['run', 'enable'].includes(action), 'The owner paused rule checks in Workshop Manager.');
       const item = s.rules.find((r) => r.id === body.id);
       if (body.id) check(item);
       if (action === 'run') {
@@ -310,7 +311,7 @@ export function makeOperations({ kit, folder, shop, door, config, matches, now =
     const seen = s.events.findIndex((e) => e.key === s.read[person.id]);
     return { ok: true, ...describe(s), manager, staff, me: person.staff?.id, rows: fresh, version: s.version,
       notes: s.notes, events: s.events.slice(0, 250).map(({ tap, ...e }) => e), unread: seen < 0 ? s.events.length : seen,
-      enabled: enabled(), checked: s.checked, issue: s.issue, alerts, tasks, pass,
+      enabled: enabled() && !config.automation_paused, paused: !!config.automation_paused, checked: s.checked, issue: s.issue, alerts, tasks, pass,
       communication: manager || spec.register ? [...spec.messages ?? [], ...s.templates ?? []] : [],
       messages: (s.messages ?? []).filter((m) => manager || m.user === me),
       ...(spec.tools?.waiting && { traffic: traffic(s, fresh, now()), online: !!config.customer_url }),

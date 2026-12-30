@@ -64,7 +64,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
   const over = async (was) => { if (was === null) return; hide(was); await named?.settled(); await letGo(was); };
   const leave = async () => { const was = open; open = null; await over(was); if (behind.length > 0) log('Recued did not confirm that the setup is off your devices. Look there, under Settings → Devices, for “Workshop setup”.'); };
   const busy = () => open?.work?.running || installer?.status().running;
-  const close = () => { if (open !== null && !busy() && !open.maintaining && now() - open.seen > OPEN_FOR) void leave(); };
+  const close = () => { if (open !== null && !busy() && !open.maintaining && !open.copying && now() - open.seen > OPEN_FOR) void leave(); };
   const idle = setInterval(close, MINUTE); idle.unref();
   /** `by_itself`: the page looks again without anybody there, and that keeps it open no longer. */
   const mine = (req, by_itself) => { close(); if (open === null || !same(String(req.headers['x-setup'] ?? ''), open.token)) return null; if (!by_itself) open.seen = now(); return open; };
@@ -384,7 +384,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       ...(settings.current.pendingLook && { pendingLook: settings.current.pendingLook }),
       ...(kit?.intro && { startPlan: settings.current.startPlan, team: settings.current.team ?? [] }),
       ...(kit?.operations?.camera && { backgroundImport: { on: !!settings.current.import_key, recipes: importAccess(kit).map(kit.nameOf) } }),
-      ...((kit?.automations || kit?.operations?.access) && { automation: { alerts: !!kit.operations?.access, on: !!settings.current.automation_key, recipes: automationAccess(kit).map(kit.nameOf) } }),
+      ...((kit?.automations || kit?.operations?.access) && { automation: { alerts: !!kit.operations?.access, on: !!settings.current.automation_key, paused: !!settings.current.automation_paused, recipes: automationAccess(kit).map(kit.nameOf) } }),
       people: people.map(({ name, job, contract_id, employee, directory, member }) => ({ name, job, contract_id, ...(member && { member }),
         ...(kit?.guide?.directory && { linked: !!employee, directory: !!directory }) })),
       ...(kit?.guide ? { guide: guideOf(one, kit) } : {}),
@@ -418,6 +418,48 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     if (on !== true && fetches !== undefined) await letOut(owner);
     save({ extras: [...others, ...(on === true ? [recipe] : [])], halfway: half }); return {};
   };
+  const changeAutomation = async (one, { on, importing }, connect = () => ownerOf(one)) => {
+    const kit = installed(), name = kit.name + (importing ? ' background imports' : ' automations');
+    const supported = importing ? kit.operations?.camera : kit.automations || kit.operations?.access;
+    const field = importing ? 'import_key' : 'automation_key', role = importing ? 'imports' : 'automation';
+    if (!supported || typeof on !== 'boolean' || on === !!settings.current[field]) throw new OwnerError('plan_changed');
+    const reset = importing ? {} : { automation_paused: false };
+    if (!on) {
+      const { [role]: automation, ...contracts } = settings.current.contracts;
+      // A failed revocation stays on the target app's cleanup list.
+      noted(one, automation, name);
+      save({ [field]: '', contracts, ...reset });
+      await connect();
+      const failed = await tidy(one);
+      if (failed) throw failed;
+      return {};
+    }
+    const owner = await connect();
+    try {
+      const grant = await makeKey(owner, { name, recipes: importing ? importAccess(kit) : automationAccess(kit), publisher: kit.publisher }, making(one));
+      save({ [field]: grant.key, contracts: { ...settings.current.contracts, [role]: grant.contract_id }, ...reset });
+      unfinished.drop([grant.contract_id]);
+      return {};
+    } catch (error) {
+      await connect().then(() => tidy(one)).catch(() => {});
+      throw error;
+    }
+  };
+  const care = {
+    maintain,
+    recipes: importing => (importing ? importAccess : automationAccess)(installed()),
+    pending: unfinished.pending,
+    schedule: yours.schedule,
+    access: (owner, choice) => changeAutomation({ owner, url: settings.current.recued, off: 0 }, choice, async () => owner),
+    pause: paused => {
+      const checks = shop()?.ruleChecks;
+      if (!checks) throw new OwnerError('busy');
+      return checks.exclusive(() => {
+        save({ automation_paused: paused });
+        if (!paused) checks.wake();
+      });
+    },
+  };
   const managerOwner = async one => {
     const line = await ownerOf(one);
     if (open !== one || one.url !== settings.current.recued) throw new OwnerError('closed');
@@ -442,6 +484,15 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       const result = await apps.overview(now(), owner);
       if (open !== one) throw new OwnerError('closed');
       return result;
+    },
+    'POST /api/setup/care': async (one, body, _url, req) => {
+      if (!apps || !atComputer(one, req) || !kitNow()) throw new OwnerError('here');
+      one.copying = body.action === 'backup';
+      try {
+        const got = await apps.care(body, () => managerOwner(one));
+        if (open !== one) throw new OwnerError('closed');
+        return got;
+      } finally { one.copying = false; one.seen = now(); }
     },
     'POST /api/setup/sharing': async (one, body, _url, req) => {
       if (!apps || !atComputer(one, req) || !kitNow()) throw new OwnerError('here');
@@ -715,29 +766,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       const { key, contract_id } = await orNothing(one, () => makeAccount(one, kit, job, called, link));
       await codeFor(one, key, called, job.as, contract_id); return {};
     },
-    'POST /api/setup/automation': async (one, { on, importing }) => {
-      const kit = installed(), name = kit.name + (importing ? ' background imports' : ' automations');
-      const supported = importing ? kit.operations?.camera : kit.automations || kit.operations?.access;
-      const field = importing ? 'import_key' : 'automation_key', role = importing ? 'imports' : 'automation';
-      if (!supported || typeof on !== 'boolean' || on === !!settings.current[field]) throw new OwnerError('plan_changed');
-      if (!on) {
-        const { [role]: automation, ...contracts } = settings.current.contracts;
-        // Stop locally even if Recued is down. Keep revocation on the same
-        // cleanup list as any other key the owner still needs to turn off.
-        noted(one, automation, name);
-        save({ [field]: '', contracts });
-        await ownerOf(one);
-        await tidy(one);
-        return {};
-      }
-      const made = await orNothing(one, async () => {
-        const grant = await makeKey(await ownerOf(one), { name, recipes: importing ? importAccess(kit) : automationAccess(kit), publisher: kit.publisher }, making(one));
-        save({ [field]: grant.key, contracts: { ...settings.current.contracts, [role]: grant.contract_id } });
-        return grant;
-      });
-      unfinished.drop([made.contract_id]);
-      return {};
-    },
+    'POST /api/setup/automation': (one, body) => changeAutomation(one, body),
     /** The key of the screens was revoked in Recued. A new one may do what the first one could. */
     'POST /api/setup/screens': async (one) => {
       const kit = installed(), name = `${kit.name}: screens`, old = settings.current.contracts?.screens, { contract_id } = await orNothing(one, async () => {
@@ -839,6 +868,6 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     await faces.stop();
     await Promise.race([last, new Promise((done) => { setTimeout(done, 5000).unref(); })]); await leave();
   };
-  return { route, stop, faces, remote, firstDay, teamTraining, employees, hold, changeExtra, card: apps?.card, kits, toolsFor: toolsIn(kits),
+  return { route, stop, faces, remote, firstDay, teamTraining, employees, hold, changeExtra, care, card: apps?.card, kits, toolsFor: toolsIn(kits),
     appId: apps?.id, busy: () => !!(busy() || open?.maintaining), currentCopy: maintain.currentCopy, report: readDashboard };
 };

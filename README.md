@@ -72,6 +72,10 @@ or giving out a number. Separately, choose which [work summaries](app/SETUP.md#l
 managers can see on the contact in Customer Desk. Review the fields and staff roles before
 turning either choice on. Private contact notes stay in Customer Desk.
 
+**Taking a break for maintenance?** In Workshop Manager, use [Automations](app/SETUP.md#automations)
+to pause checks in the apps you choose. Open [Backups](app/SETUP.md#backups) to make and verify
+a separate copy of each selected app. Back up your business records in Recued too.
+
 **Want a closer look at one app?** Choose **[Dashboard](app/SETUP.md#owner-dashboard)** under that app
 to see what needs a follow-up and open the relevant staff list.
 

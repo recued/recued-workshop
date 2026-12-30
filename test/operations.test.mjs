@@ -40,6 +40,13 @@ it('survives restart, honours existing matches and assignment, and expires a han
   desk = make();
   at += 30 * 60000;
   rows.push({ ...initial, id: 'item-102', number: 'A2' });
+  config.automation_paused = true;
+  await desk.tick();
+  const held = await send('list');
+  assert.ok(held.paused && !held.enabled && held.rules[0].on);
+  assert.equal(held.alerts.length, 0);
+  assert.equal((await send('run', { version: held.version })).ok, false);
+  config.automation_paused = false;
   await Promise.all([desk.tick(), desk.tick()]);
   const next = await send('list', {}, 'kim');
   assert.equal(next.notes[0].assigned, 'kim');

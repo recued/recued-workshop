@@ -814,3 +814,55 @@ it('reviews a sharing grant in Manager, reconciles it with Recued and leaves the
   assert.equal(desk().extras.includes('read-linked-visits'), false);
   await press('Close Manager');
 });
+
+it('checks unattended permissions, pauses without replacing the key and verifies two separate app backups in Manager', async () => {
+  const open = shop.start('--manager'), link = await open.link();
+  assert.equal(await open.over, 0);
+  await page.goto(link);
+  const press = (name, parent = page) => parent.getByRole('button', { name, exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const summary = () => JSON.parse(readFileSync(join(shop.file, '..', 'apps', 'customer-desk', 'config.json'), 'utf8'));
+  const confirm = async (name, choice, status) => {
+    await press(name + ' · Customer Desk');
+    await press(choice, dialog);
+    await page.getByRole('status').filter({ hasText: status + ' in Customer Desk.' }).waitFor({ timeout: 60_000 });
+  };
+  const prior = await setups();
+  await press('Automations');
+  await press('Review automation access · Customer Desk');
+  await press('Cancel', dialog);
+  assert.deepEqual(await setups(), prior);
+  await confirm('Review automation access', 'Allow automations', 'Automation access allowed');
+  const original = summary().contracts.automation;
+  assert.ok(original);
+  await press('Check access and schedules');
+  const office = page.getByRole('region', { name: 'Customer Desk', exact: true });
+  await office.getByText('Recued permissions match the listed actions.').waitFor();
+  await confirm('Pause checks', 'Pause checks', 'Checks paused');
+  assert.ok(summary().automation_paused);
+  await confirm('Resume checks', 'Resume checks', 'Checks resumed');
+  assert.equal(summary().contracts.automation, original);
+  const { tokens } = await floor.owner('chat.inbound_token.list');
+  const { token_id } = tokens.find(t => t.contract_id === original);
+  await floor.owner('chat.inbound_token.revoke', { token_id });
+  await press('Check access and schedules');
+  await office.getByText('Access inactive', { exact: true }).waitFor();
+  await confirm('Review automation access', 'Turn off automation access', 'Automation access turned off');
+  assert.ok(!(await contracts()).some(c => c.contract_id === original));
+  await press('Backups');
+  await press('Back up selected apps');
+  for (const name of ['Auto Repair', 'Customer Desk', 'Queue Desk'])
+    await dialog.getByLabel(name, { exact: true }).setChecked(name !== 'Auto Repair');
+  await fitsIn(page, 'backup selection', 'dialog *');
+  for (const label of ['Backup passphrase', 'Repeat passphrase'])
+    await dialog.getByLabel(label, { exact: true }).fill('temporary test passphrase');
+  await press('Make encrypted backups', dialog);
+  await page.getByText('2 of 2 backups verified', { exact: true }).waitFor({ timeout: 60_000 });
+  assert.equal(await page.locator('input[type=password]').count(), 0);
+  await fitsIn(page, 'backup results', 'main *');
+  await press('Check files before update');
+  await office.getByText('Backed up within 24 hours and matches the current files.').waitFor();
+  await press('Automations');
+  await press('Review schedule · Auto Repair');
+  await page.locator('details[open]').filter({ hasText: 'Tell me each morning' }).first().waitFor();
+});

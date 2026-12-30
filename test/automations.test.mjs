@@ -114,6 +114,24 @@ function shop(t) {
 const idOf = ({ id, version }) => ({ id, version });
 const decision = (item) => ({ ...idOf(item), stamp: item.pending[0].stamp, tap: item.pending[0].tap });
 
+it('holds due work over a restart, blocks manual checks and resumes once with the existing rule', async t => {
+  const s = shop(t);
+  const { rules: [saved] } = await s.send('enable', { rule: rule({ action: 'note', existing: true }) });
+  s.config.automation_paused = true;
+  await s.restart();
+  await s.tick();
+  assert.equal((await s.send('run')).ok, false);
+  assert.equal((await s.send('enable', { rule: saved.rule })).ok, false);
+  assert.equal(s.writes.length, 0);
+  const current = await s.send('list');
+  assert.ok(current.paused && !current.enabled && current.rules[0].on);
+  s.config.automation_paused = false;
+  await s.tick();
+  await s.tick();
+  assert.equal(s.writes.length, 1);
+  assert.equal((await s.send('list')).rules[0].id, saved.id);
+});
+
 it('starts with new matches only, remembers a wait over restart, then stops escalation when a worker resolves the issue', async (t) => {
   const s = shop(t);
   const r = rule({ action: 'note', wait: 1, escalate: 1 });
@@ -179,6 +197,11 @@ it('binds approval to the current record, rejects stale edits and pauses until t
   const initial = await s.send('enable', { rule: r });
   const queued = (await s.send('run')).rules[0];
   assert.equal(queued.pending[0].status, 'review');
+  s.config.automation_paused = true;
+  assert.equal((await s.send('approve', decision(queued))).ok, false);
+  assert.equal((await s.send('list')).rules[0].pending[0].status, 'review');
+  assert.equal(s.writes.length, 0);
+  s.config.automation_paused = false;
   s.answer.items[0]._record.revision++;
   assert.equal((await s.send('approve', decision(queued))).ok, false);
   assert.equal(s.writes.length, 0);

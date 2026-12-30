@@ -4,6 +4,7 @@
 import { lstatSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { readConfig, saver } from './config.mjs';
+import { makeCare } from './care.mjs';
 import { makeSharing } from './sharing.mjs';
 import { makeCompany } from './company.mjs';
 import { nobodyAt } from './network.mjs';
@@ -99,9 +100,11 @@ export function makeWorkshop({ kits, file, settings, ports, first, create, log }
   };
   const company = makeCompany({ settings, save: saver(settings, file), kits, list, siteOf });
   const sharing = makeSharing({ kits, settings, siteOf, list, company });
+  const care = makeCare({ kits, settings, siteOf, list });
   const access = id => ({
     id, recued: id && settings.current.recued,
     list: () => list(id ?? original()),
+    care: (body, owner) => serial(() => care(id ?? original(), body, owner)),
     sharing: (body, owner) => serial(() => sharing(id ?? original(), body, owner)),
     profile: company.profile,
     card: () => company.card(id ?? original()),

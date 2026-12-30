@@ -17,6 +17,8 @@ export const makeUnfinished = (file) => {
   };
   return {
     list,
+    // Manager can show a warning without attempting to recover a damaged file.
+    pending: () => existsSync(file) || existsSync(aside),
     add: (one) => write([...list(), one]),
     drop: (ids) => { const all = list(), left = all.filter(({ contract_id }) => !ids.includes(contract_id)); if (left.length < all.length) write(left); },
     /** Whether some of it could not be read, and what the owner says once they have looked in Recued themselves. */

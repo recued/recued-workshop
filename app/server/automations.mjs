@@ -62,7 +62,7 @@ export function makeAutomations({ kit, folder, config, door, shop, now = Date.no
   };
   const view = (book) => ({
     ok: true, templates, recommended: kit.intro?.presets?.find((p) => p.id === config.startPlan?.preset)?.name,
-    people: people(), enabled: !!config.automation_key, checked, problem,
+    people: people(), enabled: !!config.automation_key && !config.automation_paused, paused: !!config.automation_paused, checked, problem,
     history: book.history, rules: book.rules.map((item) => {
       const { id, version, rule, error } = item;
       const pending = Object.values(item.seen).filter((s) => !['ignored', 'done'].includes(s.status));
@@ -224,6 +224,8 @@ export function makeAutomations({ kit, folder, config, door, shop, now = Date.no
     const fail = (say) => ({ ok: false, why: 'said', say });
     const { action, id, version } = body;
     if (action === 'list') return view(book);
+    if (config.automation_paused && !['pause', 'remove', 'save'].includes(action))
+      return fail('The owner paused rule checks in Workshop Manager.');
     if (action === 'run' || ['approve', 'skip', 'retry'].includes(action)) {
       if (!config.automation_key) return fail(waitMessage);
       const accepted = await scan(book, action === 'run' ? null : body, actor);
@@ -269,7 +271,7 @@ export function makeAutomations({ kit, folder, config, door, shop, now = Date.no
   }).catch(() => ({ ok: false, why: 'said', say: waitMessage }));
 
   const { exclusive, tick, wake, start, stop, stopped } = ruleRunner({
-    active: () => !!config.automation_key,
+    active: () => !!config.automation_key && !config.automation_paused,
     check: async () => {
       const book = read();
       if (book.rules.some((item) => running(item, config))) await scan(book);
@@ -280,7 +282,7 @@ export function makeAutomations({ kit, folder, config, door, shop, now = Date.no
     },
   });
   return {
-    layout: kit.layout, handle, tick, wake, start, stop, health: () => ({ checked, problem: !!problem }),
+    layout: kit.layout, handle, tick, wake, start, stop, exclusive, health: () => ({ checked, problem: !!problem }),
     importsEnabled: () => !!config.automation_key && read().rules.some(item => running(item, config) && item.rule.imports),
     can: (person) => [recipes.read, recipes.manage, recipes.create, recipes.note].every((name) => person.tools?.has(name)),
   };

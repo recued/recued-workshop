@@ -85,11 +85,12 @@ function ruleEditor(s, send, template, item) {
 
 function rules(s, send) {
   const edit = (base, item) => ruleEditor(s, send, base, item);
-  return stack(help(s.enabled ? 'Workshop checks about once a minute. Leave Workshop and Recued running.' :
+  return stack(help(s.paused ? 'The owner paused rule checks in Workshop Manager. You can still save drafts.' :
+    s.enabled ? 'Workshop checks about once a minute. Leave Workshop and Recued running.' :
     'Try rules and save drafts here. The owner can allow live checks under Automation access in setup.'),
   s.issue && help(s.issue), s.checked > 0 && help('Last checked ' + date(s.checked)),
   line(button('New rule', () => edit({}), main), s.enabled && submit('Check now', () => send('run'))),
-  s.rules.map((item) => group(item.rule.name, help([item.on ? 'On' : 'Paused', item.rule.message, nameOf(s, item.rule.owner)].join(' · ')),
+  s.rules.map((item) => group(item.rule.name, help([item.on ? s.paused ? 'On hold' : 'On' : 'Paused', item.rule.message, nameOf(s, item.rule.owner)].join(' · ')),
     item.issue && help(item.issue), line(button('Edit rule', () => edit(item.rule, item)),
       button('Duplicate', () => edit({ ...item.rule, name: item.rule.name + ' copy' }), quiet),
       item.on ? submit('Pause', () => send('pause', { id: item.id })) :

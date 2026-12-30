@@ -722,7 +722,7 @@ const manage = () => {
           h('p', { class: 'help' }, 'For local matching, enable Scan for faces before granting this access. You can turn access off and back on to update it. Review and delivery stay manual.'),
           h('p', { class: 'help' }, recipes.join(' · ')), change];
       }),
-      state.automation && fold('Automation access', state.automation.on ? 'On' : 'Off', () => {
+      state.automation && fold('Automation access', state.automation.paused ? 'Checks paused in Workshop Manager' : state.automation.on ? 'On' : 'Off', () => {
         const { on, recipes } = state.automation;
         const change = button(on ? 'Turn off and pause all rules' : 'Allow automations', () => does(change, '/automation', { on: !on }, () => load()), { kind: 'main' });
         return [h('p', {}, state.automation.alerts ? 'Allow Workshop to check the live list for internal staff alerts, even when nobody is signed in. Set up each rule in Shift desk → Automations.' : 'Allow Workshop to read the register, create work and add internal notes with its own Recued key. Managers choose which rules to run under More → Automations.'),
@@ -751,6 +751,10 @@ const manage = () => {
     if (view === 'people') reveal('People and screens');
     if (view === 'health') reveal('Business health and backups');
     if (view === 'appearance') reveal('Name, colour and logo');
+    if (view.startsWith('daily-')) {
+      const ask = asks[Number(view.slice(6))];
+      if (ask?.daily) reveal(ask.name);
+    }
   }
   // While the app gets nothing, the page looks again, and changes only what says so. That does not keep the page open.
   void (async () => { for (let goes = state.goes; goes !== 'ok' && title.isConnected;) { await wait(3000); const next = title.isConnected ? await ask('?by_itself') : {}; if (next.ok && next.goes !== goes) { goes = next.goes; tell(goes); } if (next.why === 'closed') return; } })();

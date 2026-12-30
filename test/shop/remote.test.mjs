@@ -136,10 +136,12 @@ it('pairs a named employee’s phones, uses the same staff app after restart and
       (await fetch('./manager-setup.js')).status,
       (await fetch('./company-setup.js')).status,
       (await fetch('./sharing-setup.js')).status,
+      (await fetch('./care-setup.js')).status,
+      (await fetch('./api/setup/care', { method: 'POST', body: '{}' })).status,
       (await fetch('./api/setup/sharing', { method: 'POST', body: '{}' })).status,
       (await fetch('./api/setup/company', { method: 'POST', body: '{}' })).status,
       (await fetch('./api/setup/manager', { method: 'POST', body: '{}' })).status,
-    ]), [404, 404, 404, 404, 404, 404, 404]);
+    ]), [404, 404, 404, 404, 404, 404, 404, 404, 404]);
     assert.equal((await phone.evaluate(() => fetch('./setup-guide.js').then((r) => r.status))), 404);
     assert.equal((await phone.evaluate(() => fetch('./recued').then((r) => r.status))), 404);
     assert.equal(await phone.evaluate(() => document.cookie), '');

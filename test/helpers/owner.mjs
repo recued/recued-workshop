@@ -25,7 +25,12 @@ export const makeOwner = ({ recipes = new Map(), market = {}, packs = {}, record
     'collection.contract.revokeContract': ({ contract_id }) => { const one = contracts.get(contract_id); if (one === undefined) throw new OwnerError('not_found', 'No such contract'); one.off = true; one.keys.clear(); return { ok: true }; },
     'contract.grant.write': ({ contract_id, entry_key, granted }) => { live(contract_id).may[granted ? 'add' : 'delete'](entry_key); return { ok: true, granted }; },
     'contract.grant.read': ({ contract_id }) => ({ grants: [...live(contract_id).may].map((entry_key) => ({ entry_key, granted: true, set_at: 0 })) }),
-    'chat.inbound_token.list': () => ({ tokens: [...contracts.values()].flatMap(({ contract_id, name, keys }) => [...keys.keys()].map((token_id) => ({ token_id, contract_id, label: name }))) }),
+    'collection.contract.listContracts': ({ contract_id } = {}) => ({ contracts: [...contracts.values()]
+      .filter(c => !contract_id || c.contract_id === contract_id)
+      .map(c => ({ contract_id: c.contract_id, lifecycle_state: c.off ? 'revoked' : 'active' })) }),
+    'chat.inbound_token.list': () => ({ tokens: [...contracts.values()].flatMap(({ contract_id, name, keys }) =>
+      [...keys].map(([token_id, key]) => ({ token_id, contract_id, label: name, revoked_at: null,
+        bearer_hash: createHash('sha256').update(key).digest('hex') }))) }),
     'chat.inbound_token.issue': ({ contract_id, label }) => { const one = live(contract_id); if (one.keys.size > 0) throw new OwnerError('bad_request', 'This contract already has a key.'); const token_id = `t${(n += 1)}`, bearer_plaintext = `key-for-${label}-number-${n}`; one.keys.set(token_id, bearer_plaintext); return { record: { token_id }, bearer_plaintext }; },
     'chat.inbound_token.delete': ({ token_id }) => { let deleted = false; for (const one of contracts.values()) deleted = one.keys.delete(token_id) || deleted; return { deleted }; },
     'packs.list': () => ({ packs: [], installed_versions: Object.entries(packs).map(([slug, one]) => ({ slug, version: one.version, publisher: by(one) })) }),

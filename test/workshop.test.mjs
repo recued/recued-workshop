@@ -7,6 +7,7 @@ import { it } from 'node:test';
 import { DEFAULTS, readConfig, writeConfig } from '../app/server/config.mjs';
 import { readKits } from '../app/server/kits.mjs';
 import { shiftFile } from '../app/server/operations.mjs';
+import { hashOf } from '../app/server/secrets.mjs';
 import { managerTotals } from '../app/page/manager-setup.js';
 import { serveApp } from '../app/server/main.mjs';
 import { nobodyAt } from '../app/server/network.mjs';
@@ -382,4 +383,147 @@ it('checks Recued grants in bounded pages without changing custom permissions or
   assert.equal(owner.calls.filter(([m]) => m === 'contract.grant.read').length, 25);
   assert.ok(!owner.calls.some(([m]) => m === 'contract.grant.write'));
   assert.equal(readConfig(file).extras, undefined);
+});
+
+const careOf = (page, action, extra = {}) => page.ask('/care', { action, ...extra });
+const reportOf = (view, app) => view.apps.find(a => a.id === app).report;
+
+it('keeps checks local until requested, separates import access and restores an owner pause across a restart', async t => {
+  const owner = makeOwner();
+  const { start, stop, save, first, folder, file } = await fixture(t, ownerOptions(owner));
+  const app = 'event-photos', target = join(folder, 'apps', app, 'config.json');
+  save(app, first + 2, target);
+  let page = await start();
+  const read = async (check = false) => reportOf(await careOf(page, 'automations', { check }), app);
+  const choose = async (role, on, extra) => {
+    const item = (await read()).access.find(a => a.role === role);
+    return careOf(page, 'access', { role, app, on, version: item.version, confirmed: true, ...extra });
+  };
+  for (const [headers, reason] of [[{ 'x-setup': 'wrong' }, 'closed'], [{ 'x-forwarded-for': '127.0.0.1' }, 'here']])
+    assert.equal((await page.ask('/care', { action: 'automations', check: true }, headers)).why, reason);
+  assert.ok((await read()).access.every(a => !a.on && !a.grants));
+  assert.equal((await choose('automation', true, { confirmed: false })).ok, false);
+  assert.equal((await choose('automation', true, { role: 'imports' })).ok, false);
+  assert.equal((await choose('automation', true, { app: 'queue-desk' })).ok, false);
+  assert.equal(owner.lines(), 0);
+  assert.ok((await choose('automation', true)).ok);
+  assert.ok((await choose('imports', true)).ok);
+  const config = readConfig(target);
+  assert.ok(config.import_key && config.automation_key && config.import_key !== config.automation_key);
+  assert.equal(readConfig(file).automation_key, undefined);
+  const before = await read(true);
+  for (const item of before.access) assert.equal(item.grants, 'match');
+  assert.doesNotMatch(JSON.stringify(before), /key-for-|contract_id|bearer|automation_key|import_key/);
+  const change = { app, role: 'automation', confirmed: true, paused: true, version: before.access[0].version };
+  const calls = owner.calls.length;
+  assert.ok((await careOf(page, 'pause', change)).ok);
+  assert.equal((await careOf(page, 'pause', { ...change, paused: false })).ok, false);
+  assert.equal(owner.calls.length, calls);
+  await stop();
+  page = await start();
+  const held = await read();
+  assert.ok(held.access[0].paused && !held.access[1].paused);
+  assert.ok((await careOf(page, 'pause', { ...change, version: held.access[0].version, paused: false })).ok);
+  assert.equal(readConfig(target).automation_key, config.automation_key);
+  const grant = owner.named('Event Photos automations');
+  const [[token, key]] = grant.keys;
+  grant.keys.set(token, 'replacement');
+  const replaced = await read(true);
+  assert.deepEqual(replaced.access.map(item => item.grants), ['inactive', 'match']);
+  assert.ok(!JSON.stringify(replaced).includes(hashOf('replacement')));
+  grant.keys.set(token, key);
+  grant.may.clear();
+  assert.equal((await read(true)).access[0].grants, 'missing');
+  assert.equal(grant.may.size, 0);
+  owner.before = async (method, args) => {
+    if (method === 'collection.contract.revokeContract' && args.contract_id === grant.contract_id) throw new OwnerError('silent');
+  };
+  assert.equal((await choose('automation', false)).ok, false);
+  const failed = await read();
+  assert.ok(failed.cleanup && !failed.access[0].on && failed.access[1].on);
+  assert.ok(!readConfig(target).automation_key && owner.named('Event Photos automations'));
+  assert.equal((await choose('automation', true)).ok, false);
+  owner.before = null;
+  const local = await api(leavePass(join(folder, 'apps', app), first + 2).link);
+  assert.ok((await local.ask('/tidy', {})).ok);
+  assert.equal((await read()).cleanup, false);
+  assert.equal(owner.named('Event Photos automations'), undefined);
+  assert.equal(readConfig(target).import_key, config.import_key);
+});
+
+it('reports private background activity as counts and checks Recued schedules without resuming them', async t => {
+  const owner = makeOwner(), { start, save, first, folder } = await fixture(t, ownerOptions(owner));
+  const app = 'auto-repair', home = join(folder, 'apps', app);
+  const file = join(home, 'config.json'), config = save(app, first + 2, file);
+  const { contract_id } = await owner.call('collection.contract.mintContract', { display_name: 'Worker' });
+  writeConfig({ ...config, automation_key: 'unpublished', contracts: { automation: contract_id }, automation_paused: true }, file);
+  const journal = shiftFile(home, config), secret = 'private customer details';
+  const desk = 'customer-desk', office = join(folder, 'apps', desk), path = join(office, 'config.json');
+  const other = save(desk, first + 4, path);
+  writeConfig({ ...other, automation_key: 'unpublished', contracts: { automation: 'second' }, automation_paused: true }, path);
+  const key = hashOf(JSON.stringify([desk, other.secret, other.recued])).slice(0, 32);
+  await writeFile(join(office, 'automations-' + key + '.json'), JSON.stringify({ history: [secret], rules: [
+    { on: 'second', rule: { name: secret }, seen: {
+      a: { status: 'failed', issue: secret }, b: { status: 'review', source: secret },
+      c: { status: 'sending', issue: secret }, d: { status: 'done', issue: secret },
+    } },
+  ] }));
+  await writeFile(journal, JSON.stringify({ list: { rules: [{ on: contract_id, rule: { name: secret }, states: {} },
+    { on: 'replaced', issue: secret }, { on: '' }], checked: 1, notes: [secret] } }));
+  const { schedule } = await owner.call('schedules.create', { recipe_id: 'tell-me-each-morning',
+    publisher_id: 'recued-workshop', mode: 'recurring', cron_expression: '15 8 * * *', enabled: true });
+  owner.dishes.find(d => d.dish_id === schedule.dish_id).enabled = false;
+  const page = await start();
+  const local = reportOf(await careOf(page, 'automations'), app);
+  assert.deepEqual([local.state.total, local.state.enabled, local.state.problems], [3, 1, 0]);
+  assert.ok(!local.state.stale && !local.schedules[0].state);
+  assert.equal(owner.lines(), 0);
+  const view = await careOf(page, 'automations', { check: true });
+  const { review, pending, failed } = reportOf(view, desk).state;
+  assert.deepEqual([review, pending, failed], [1, 1, 1]);
+  const [daily] = reportOf(view, app).schedules;
+  assert.deepEqual([daily.state, daily.at], ['paused', '08:15']);
+  assert.equal(owner.dishes.find(d => d.dish_id === schedule.dish_id).enabled, false);
+  assert.doesNotMatch(JSON.stringify(view), /private customer|unpublished|cron_expression|schedule_id|\.json/);
+  await writeFile(journal, 'broken');
+  assert.ok(reportOf(await careOf(page, 'automations'), app).state.unavailable);
+});
+
+it('makes independent verified backups, catches stale reviews and distinguishes reminder dates from changed live work', async t => {
+  const { start, file, folder, save, first } = await fixture(t);
+  const app = 'customer-desk', path = join(folder, 'apps', app, 'config.json');
+  const config = save(app, first + 2, path);
+  for (const c of [readConfig(file), config]) await mkdir(c.pictures, { recursive: true });
+  const page = await start();
+  const read = async () => reportOf(await careOf(page, 'backups', { check: true }), app);
+  const before = await read();
+  const password = 'workshop test password', original = { app, version: before.version, confirmed: true };
+  assert.equal((await careOf(page, 'backup', { ...original, password, confirmed: false })).ok, false);
+  assert.ok((await careOf(page, 'reminder', { ...original, days: 30 })).ok);
+  assert.equal((await careOf(page, 'backup', { ...original, password })).ok, false);
+  const request = { ...original, version: (await read()).version, password };
+  assert.equal((await careOf(page, 'restore', request)).ok, false);
+  const made = await careOf(page, 'backup', request);
+  assert.equal(made.ok, true, made.say);
+  assert.equal(made.location, join(folder, 'apps', app, 'backups', made.file));
+  assert.equal((await careOf(page, 'backup', request)).ok, false);
+  const local = await api(leavePass(join(folder, 'apps', app), first + 2).link);
+  const preview = await local.ask('/maintenance', { action: 'preview', file: made.file, password });
+  assert.ok(preview.summary.same);
+  const restored = await local.ask('/maintenance', { action: 'restore', file: made.file, password, confirmed: preview.summary.fingerprint });
+  assert.ok(restored.ok && !restored.installed);
+  assert.notEqual(restored.location, path);
+  assert.equal(readConfig(restored.location).secret, config.secret);
+  assert.deepEqual(readConfig(path), config);
+  const verified = await read();
+  assert.ok(verified.recent && verified.current && verified.days === 30);
+  const firstBackup = reportOf(await careOf(page, 'backups'), 'queue-desk');
+  assert.ok(!firstBackup.recent && firstBackup.days === 7);
+  await writeFile(join(folder, 'apps', app, 'logo.svg'), 'new content');
+  const changed = await read();
+  assert.ok(changed.recent && !changed.current);
+  assert.doesNotMatch(JSON.stringify(changed), /workshop test password|\.workshop|config\.json/);
+  await rm(join(made.location, 'index'));
+  const missing = await read();
+  assert.ok(missing.changed && !missing.recent && !missing.current);
 });

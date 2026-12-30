@@ -143,3 +143,11 @@ to the directory containing the unmodified Node.js archives. The optional photo 
   role descriptions and a training plan. Restrict staff business details to the approved app
   and the authenticated personal training request. Never put employee contact details in it.
   Account changes run through the target app’s setup so revocation also ends its device codes.
+- Keep Manager’s `/api/setup/care` on the installation computer. Read background counts from
+  each app’s private journals. Only explicit checks contact Recued to inspect grants, schedules
+  or backup health. Derive permissions from the kit and use the target setup’s existing grant
+  and cleanup flow. Pause between checks under the same lock as staff approvals. Keep folder
+  watches and Recued schedules independent of rule checks.
+- Create each selected backup in its own request using the target app’s maintenance code.
+  Keep passwords out of stored state. Compare the saved receipt with live files using the
+  same check that gates updates. Restore through the original app’s setup.

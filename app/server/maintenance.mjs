@@ -33,6 +33,62 @@ const journals = (config, kit) => {
   return ['shifts-' + id(kit.id).slice(0, 24) + '.json', 'automations-' + id(kit.id).slice(0, 32) + '.json',
     'watch-' + id(kit.layout).slice(0, 24) + '.json'];
 };
+
+// Summarise the journals the workers already write. No titles, messages,
+// assignments, record references, folder paths or receipts leave the app.
+async function background(folder, config, kit, at, automation, warnings) {
+  const state = { total: 0, enabled: 0, review: 0, pending: 0, failed: 0, problems: 0 };
+  const paused = !!config.automation_paused;
+  if (kit.operations?.camera) state.watch = { running: false };
+  if (config.automation_key && automation?.problem && !paused) {
+    state.problem = true;
+    warnings.push('The last automation check failed.');
+  }
+  for (const name of journals(config, kit)) {
+    const path = join(folder, name);
+    if (!await stat(path)) continue;
+    try {
+      await regular(path);
+      const book = await json(path);
+      if (name.startsWith('watch-')) {
+        const running = !!(book.on && config.import_key && book.contract && book.contract === config.contracts?.imports);
+        const problem = !!(book.issue || (book.on && !running));
+        if (problem) warnings.push('Check background import access and the last scan.');
+        if (book.pending) warnings.push('A background scan is unfinished.');
+        state.watch = { running, problem, pending: !!book.pending, scan: !!book.scan,
+          added: Number.isSafeInteger(book.added) ? book.added : 0, checked: Number.isFinite(book.checked) ? book.checked : undefined };
+        continue;
+      }
+      const shifts = name.startsWith('shifts-');
+      for (const scope of shifts ? Object.values(book) : [book]) {
+        state.total += scope.rules.length;
+        const active = scope.rules.filter(r => r.on && config.automation_key && r.on === config.contracts?.automation);
+        if (!active.length) continue;
+        state.enabled += active.length;
+        const checked = shifts ? scope.checked : automation?.checked;
+        if (Number.isFinite(checked) && checked > 0 && checked <= at)
+          state.checked = Math.min(state.checked ?? checked, checked);
+        if (!paused && (!Number.isFinite(checked) || checked > at || at - checked > 300000)) state.stale = true;
+        if (scope.issue) state.problem = true;
+        for (const r of active) {
+          if (r.error || r.issue) state.problems++;
+          for (const item of Object.values(r.seen ?? {})) {
+            if (item.status === 'review') state.review++;
+            else if (item.status === 'failed') state.failed++;
+            else if (item.issue && !['done', 'ignored'].includes(item.status)) state.pending++;
+          }
+        }
+      }
+    } catch {
+      state.unavailable = true;
+      warnings.push('A local work file could not be read. Check storage before restarting.');
+    }
+  }
+  if (state.problem || state.problems || state.failed || state.pending)
+    warnings.push('Review automation access, failed rules and pending actions.');
+  if (state.stale) warnings.push('Active rules have no recent successful check.');
+  return state;
+}
 const permitted = (name, allowed) => allowed.includes(name) ||
   /^pictures\/(?:[a-zA-Z0-9_-]+\/){1,7}[a-z0-9-]+(?:\.small)?\.(jpg|mov|webm|mp4|pdf)$/.test(name) ||
   /^photo-matches\/(?:cleanup|[\w-]+\/[\w-]+\/[\w-]+)\.json$/.test(name);
@@ -254,6 +310,8 @@ export function maintenance(options) {
         return { due: !copy || copy.at > at || at - copy.at >= days * DAY ||
           !nameOf.test(copy.file) || !(await stat(join(root, copy.file)))?.isDirectory(), update: updates.status(config) };
       }
+      if (kit && one === null && body.action === 'background')
+        return background(folder, config, kit, at, connected().automation, []);
       const backups = await list(one === null && body.action === 'health');
       if (body.action === 'reminder' && kit) {
         if (!periods.includes(body.days)) deny('Choose a reminder interval.');
@@ -273,28 +331,7 @@ export function maintenance(options) {
           if (config.pictures && !(await stat(config.pictures))?.isDirectory()) warnings.push('Check access to the pictures folder.');
           if (kit.operations?.camera && (attached || config.camera_folder) && !(await stat(attached || config.camera_folder))?.isDirectory())
             warnings.push('Reconnect the attached import folder.');
-          if (automation?.problem) warnings.push('The last automation check failed.');
-          for (const name of journals(config, kit)) {
-            const path = join(folder, name);
-            if (!await stat(path)) continue;
-            try {
-              const book = await json(path);
-              if (name.startsWith('watch-')) {
-                if (book.issue || (book.on && (!config.import_key || book.contract !== config.contracts?.imports)))
-                  warnings.push('Check background import access and the last scan.');
-                if (book.pending) warnings.push('A background scan is unfinished.');
-              } else {
-                for (const scope of name.startsWith('shifts-') ? Object.values(book) : [book]) {
-                  const active = scope.rules.filter((r) => r.on);
-                  const checked = scope.checked || automation?.checked;
-                  if (scope.issue || active.some((r) => r.error || r.issue || !config.automation_key || r.on !== config.contracts?.automation ||
-                    Object.values(r.seen || {}).some((item) => item.issue && item.status !== 'done')))
-                    warnings.push('Review automation access, failed rules and pending actions.');
-                  if (active.length && (!checked || at - checked > 300000)) warnings.push('Active rules have no recent successful check.');
-                }
-              }
-            } catch { warnings.push('A local work file could not be read. Check storage before restarting.'); }
-          }
+          await background(folder, config, kit, at, automation, warnings);
         }
         return { root, backups, recentBackup, backup, workshop, update: kit && updates.status(config), warnings: [...new Set(warnings)] };
       }
@@ -327,8 +364,15 @@ export function maintenance(options) {
   run.currentCopy = async () => {
     const config = settings.current, kit = kits.find(k => k.id === config?.industry);
     if (!kit) return null;
+    await list(true);
     const copy = await protection(config, kit, true);
     return copy.ready ? copy.file : null;
+  };
+  run.backupStatus = async (compare = false) => {
+    const config = settings.current, kit = kits.find(k => k.id === config?.industry);
+    await list(true);
+    const copy = await protection(config, kit, compare);
+    return { copy, pending: !!updates.status(config)?.pending };
   };
   return run;
 }

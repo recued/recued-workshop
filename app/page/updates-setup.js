@@ -41,7 +41,7 @@ const packAdvice = {
   newer: 'This pack needs a newer Workshop.',
   unknown: 'Could not confirm this pack.',
 };
-const backupAdvice = (health) => {
+export const backupAdvice = (health) => {
   const state = { current: 'Within your time limit', due: 'Overdue', waiting: 'Waiting for the first check', unavailable: 'Unknown' };
   return health.monitoring === 'active' ? [
     item('Scheduled Recued backup', state[health.backup], health.backup === 'current'),

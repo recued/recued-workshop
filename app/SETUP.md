@@ -439,6 +439,47 @@ roles and any accounts Workshop could not read directly in Recued.
 Choose **Review**, finish turning it on or off, then check access again. If an app is
 unavailable, reopen it from **Overview** first. Back up each affected app after changes.
 
+### Automations
+
+On the installation computer, open **Workshop Manager → Automations**. Each app shows its saved
+permissions, enabled rules and any work awaiting attention. Choose **Check access and schedules**
+to check the saved access key, compare the listed actions with Recued and check scheduled
+notifications. This runs no rules. If you see **Access inactive**, turn that access off here.
+Allow it again only if the team still needs it.
+
+- **Review automation access** lists what the app can do while staff phones are closed.
+  Allow access only where needed. Staff choose the rules and review individual actions in
+  **Automations** under **More** in Customer Desk or **Shift desk** in the other apps.
+- **Pause checks** lets the current check finish, then holds automatic checks, manual runs
+  and approvals in that app. Rules, permissions and history stay in place across restarts.
+  When you **Resume checks**, work that came due during the pause may run immediately.
+- To withdraw permission, choose **Review automation access → Turn off automation access**.
+  If Workshop reports unfinished access, open that app's setup to finish removing it.
+  If you later allow access again, staff must enable individual rules again.
+
+Work already sent to Recued can still finish. **Review schedule** opens that app's daily
+notification settings. Scheduled notifications and the Event Photos folder watch run
+independently of rule checks. To stop unattended photo imports, use **Review import access**.
+An organiser still has to start a watch and agree separately to local matching.
+
+### Backups
+
+1. Sync phones, finish uploads and pause changes and imports. Open **Workshop Manager → Backups**.
+   The first app also holds your business profile and employee list. **Change reminder** sets
+   how often each app asks for a backup. You start each backup yourself.
+2. Choose **Back up selected apps**. Check the list and enter a passphrase of at least 12
+   characters twice. Keep it safe. Workshop cannot reset it. Leave the window open while
+   Workshop makes and verifies each encrypted copy using that passphrase.
+3. Copy each entire `.workshop` folder to another drive. If a copy fails, retry just that app.
+   After an interruption, reopen **Backups** and check the verified dates before trying again.
+   To preview or restore a copy, open **Health and backups** for the matching app and follow
+   [Back up or move Workshop](#back-up-or-move-workshop).
+4. **Check files before update** compares each app with its latest verified copy. Make a fresh
+   copy if the files changed or the backup is over 24 hours old.
+
+Back up your business records separately in Recued. **Check Recued backups** reads the
+scheduled backup status. Enter recovery words only in Recued.
+
 ## Run several apps together
 
 One Workshop installation can run Auto Repair, Customer Desk, Event Photos and Queue Desk
@@ -467,7 +508,7 @@ settings, addresses, pairing and files. Leave those in place. Workshop chooses t
 each new app and remembers them. Staff phone access, customer links and [remote staff
 access](#remote-staff-access) are set up separately in each app.
 
-**Backups and updates.** [Back up](#back-up-or-move-workshop) each app in its own setup.
+**Backups and updates.** Use [Backups](#backups) in Workshop Manager or [back up](#back-up-or-move-workshop) each app in its own setup.
 Keep a separate Recued backup for the shared records. Before updating a Workshop-managed Recued,
 sync staff devices, pause imports and make a fresh verified backup in each app. Review the update
 in the first app. For a move, restore the first app first. Then use **Workshop apps** to add

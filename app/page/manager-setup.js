@@ -4,6 +4,7 @@ import { button, h } from './ui.js';
 import { appAction, staffLink } from './apps-setup.js';
 import { companyPanel, pairing } from './company-setup.js';
 import { sharingPanel } from './sharing-setup.js';
+import { automationsPanel, backupsPanel } from './care-setup.js';
 
 const help = (...parts) => h('p', { class: 'help' }, parts);
 const row = (...parts) => h('div', { class: 'row' }, parts);
@@ -155,7 +156,8 @@ export function workshopManager({ ask, asked, reason, refuse, close, setup }) {
   const show = (name, id, ...items) => {
     tab = name;
     selected = id;
-    menu.replaceChildren(...[['overview', 'Overview'], ['profile', 'Business profile'], ['employees', 'Employees'], ['sharing', 'Sharing']].map(([key, label]) =>
+    menu.replaceChildren(...[['overview', 'Overview'], ['profile', 'Business profile'], ['employees', 'Employees'],
+      ['sharing', 'Sharing'], ['automations', 'Automations'], ['backups', 'Backups']].map(([key, label]) =>
       button(label, () => visit(key), { kind: tab === key ? 'main' : 'quiet', 'aria-current': tab === key ? 'page' : undefined })));
     content.replaceChildren(...items);
     home.scrollTop = 0;
@@ -223,8 +225,52 @@ export function workshopManager({ ask, asked, reason, refuse, close, setup }) {
     }, got => { sharing(got); message.textContent = notice; });
     show('sharing', undefined, sharingPanel({ view, submit, open, visit, asked, reason, refuse }));
   };
+  const care = (name, check = false) => {
+    const automation = name === 'automations';
+    const read = () => ask('/care', { action: name });
+    const display = (view, copies, notice, checked = false) => {
+      const change = (choice, success) => run('Saving changes…', async () => {
+        const result = await asked('/care', { ...choice, confirmed: true });
+        if (result.why === 'closed') return result;
+        const fresh = await read();
+        if (!fresh.ok) return fresh;
+        display(fresh);
+        return result;
+      }, () => { message.textContent = success; });
+      // One request per app. A disconnected browser can reopen Backups to
+      // see the verified receipts, without storing a password or retrying a write.
+      const copy = choice => run('Preparing backups…', async () => {
+        const results = [];
+        try {
+          for (const app of choice.apps) {
+            message.textContent = 'Making and verifying backup ' + (results.length + 1) + ' of ' + choice.apps.length + ' · ' + app.name;
+            const result = await ask('/care', { action: 'backup', app: app.id, version: app.report.version,
+              password: choice.password, confirmed: true });
+            if (result.why === 'closed') return result;
+            results.push({ id: app.id, name: app.name, ...(result.ok ? { file: result.file, location: result.location } : { error: reason(result) }) });
+          }
+        } finally { choice.password = ''; }
+        const fresh = await read();
+        return { ok: true, results, fresh };
+      }, ({ fresh, results }) => {
+        if (fresh.why === 'closed') return refuse(fresh);
+        display(fresh.ok ? fresh : { apps: view.apps.map(({ report, ...app }) => app) }, results,
+          fresh.ok ? '' : 'Refresh to check the latest backup status.');
+      });
+      const records = () => run('Checking Recued backups…', () => asked('/care', { action: 'records' }), got => {
+        display({ ...view, records: got.records }, copies);
+        content.querySelector('[aria-label="Recued records"]').scrollIntoView({ block: 'nearest' });
+      });
+      const panel = automation ? automationsPanel : backupsPanel;
+      show(name, undefined, panel({ view, open, change, check: () => care(name, true), checked, copy, copies, records }));
+      if (notice) message.textContent = notice;
+    };
+    return run(check ? 'Checking…' : 'Reading local settings…', () => (check && automation ? asked : ask)('/care', { action: name, check }),
+      got => display(got, undefined, '', check));
+  };
   const visit = (name, id) => {
     if (name === 'overview') return load();
+    if (name === 'automations' || name === 'backups') return care(name);
     if (name === 'sharing') return run('Reading sharing settings…', () => ask('/sharing', { action: 'read' }), sharing);
     return run('Checking your business…', () => ask('/company', { action: 'read' }), got => company(got, name, id));
   };
