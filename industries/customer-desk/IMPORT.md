@@ -130,7 +130,8 @@ may ask the owner before it saves. Codes made with this version have all three.
 ### Saved imports
 
 Workshop handles one background import at a time. To switch accounts before finishing, pause
-the import if needed and choose **Save for later**. Resolve any pending request in Recued first.
+the import if needed and choose **Save for later**. Recued stops saving it too. Resolve any pending
+request in Recued first.
 Only the original manager can open these files and reports in the staff app.
 
 - In **More → Migration assistant → Saved imports**, choose **Review saved import → Resume and compare**.

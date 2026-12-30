@@ -370,6 +370,8 @@ export function makeMigrations({ kit, config, folder, door, shop, automations, d
             launch(person, true);
           } else if (body.action === 'park' && ['review', 'paused', 'complete'].includes(job.phase)) {
             check(!job.pending, 'Resolve the pending request in Recued and resume before putting this import away.');
+            // Put away, it is not saved to its end behind the manager's back.
+            if (job.list) void door.end(person.key, job.list);
             store.park(job);
             job = null;
           } else if (body.action === 'clear' && body.confirmed === true) {
@@ -398,6 +400,7 @@ export function makeMigrations({ kit, config, folder, door, shop, automations, d
       return null;
     } catch { return null; }
   };
-  return { can, handle, archive, layout: kit.layout, idle: () => work, saving: () => ['saving', 'verifying'].includes(job?.phase),
+  // Recued may still be saving an open list after this app was restarted.
+  return { can, handle, archive, layout: kit.layout, idle: () => work, saving: () => !!job?.list || ['saving', 'verifying'].includes(job?.phase),
     stop: async () => { stopping = true; await work; } };
 }

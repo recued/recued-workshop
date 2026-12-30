@@ -336,6 +336,25 @@ it('lets Recued finish a list whose approval got lost on the way, and hands noth
   assert.deepEqual(desk.live.clients.map(row => row.external_id), ['001', '002', '003']);
 });
 
+it('counts as saving while Recued goes on after a restart, and stops the list when the import is put away', async t => {
+  const desk = start(t, null, true);
+  const first = await desk.run('start', threePeople);
+  assert.equal(desk.current().saving(), false);
+  desk.interrupt();
+  await desk.run('approve', { review: first.review, accepted: true });
+  await desk.restart();
+  assert.equal(desk.view().phase, 'paused');
+  assert.equal(desk.current().saving(), true);
+  await desk.run('park');
+  assert.equal(desk.current().saving(), false);
+  assert.deepEqual(desk.ended, [first.id + '-1']);
+  const again = await desk.run('restore', { id: first.id });
+  assert.deepEqual([again.phase, again.saved, again.total], ['review', 0, 3], again.message);
+  const done = await desk.run('approve', { review: again.review, accepted: true });
+  assert.equal(done.phase, 'complete', done.message);
+  assert.equal(desk.live.clients.length, 3);
+});
+
 it('ends a list when the manager pauses, keeps what it saved, and hands in only the rest under a new name', async t => {
   const desk = start(t, null, true);
   const first = await desk.run('start', threePeople);
