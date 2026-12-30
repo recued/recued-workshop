@@ -53,14 +53,29 @@ export function companyOf(value = {}) {
   }) };
 }
 
+export const businessRecord = {
+  id: 'business', name: 'Business details', source: 'Workshop Manager',
+  fields: { name: 'Name', phone: 'Phone', email: 'Email', address: 'Address', hours: 'Hours', zone: 'Time zone', currency: 'Currency' },
+  access: 'Read the current business card under My training. Customers and wall screens cannot see the card.',
+  private: 'Employee details, logos and design choices stay out of the card.',
+  retained: 'The business profile and published designs stay in place.',
+};
+
 export function makeCompany({ settings, save, kits, list, siteOf }) {
   const read = () => companyOf(settings.current?.company);
   const profile = () => read().profile;
   const card = id => {
     const info = profile();
     if (!info?.share.includes(id)) return;
-    const { name, phone, email, address, hours, zone, currency } = info;
-    return { name, phone, email, address, hours, zone, currency };
+    return Object.fromEntries(Object.keys(businessRecord.fields).map(key => [key, info[key]]));
+  };
+  const shareCard = (id, on) => {
+    const company = read();
+    if (!company.profile || !kits.some(kit => kit.id === id && kit.training)) changed();
+    const share = company.profile.share.filter(key => key !== id);
+    if (on) share.push(id);
+    company.profile.share = share;
+    save({ company });
   };
   const inspect = () => {
     const company = read(), ids = new Set(company.employees.map(e => e.id));
@@ -171,10 +186,10 @@ export function makeCompany({ settings, save, kits, list, siteOf }) {
   const run = (current, body, owner, display) => {
     if (body.action === 'read') return inspect();
     const others = kits.filter(k => k.id !== current).map(k => siteOf(k.id)).filter(s => s?.app && !s.setup.busy());
-    const lock = i => i === others.length ? change(body, owner, display) : others[i].setup.employees.hold(() => lock(i + 1));
+    const lock = i => i === others.length ? change(body, owner, display) : others[i].setup.hold(() => lock(i + 1));
     return lock(0);
   };
-  return { run, profile, card };
+  return { run, profile, card, shareCard };
 }
 
 export const accountFor = (kit, config, reference) => {

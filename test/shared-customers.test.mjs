@@ -58,3 +58,11 @@ it('stops an incomplete comparison without offering a false new contact', async 
   }, () => {}, () => true), /disconnected/);
   assert.equal(await findCustomers(() => assert.fail(), () => {}, () => false), null);
 });
+
+it('withholds an in-flight page when the owner withdraws directory access', async () => {
+  const { config, ask } = service(async () => {
+    config.extras = [];
+    return { ok: true, answer: { customers: [customer] } };
+  });
+  await assert.rejects(ask({ action: 'find', query: 'Lee' }), { status: 403 });
+});

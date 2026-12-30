@@ -12,6 +12,8 @@ import { serveApp } from '../app/server/main.mjs';
 import { nobodyAt } from '../app/server/network.mjs';
 import { leavePass } from '../app/server/pass.mjs';
 import { makeWorkshop } from '../app/server/workshop.mjs';
+import { makeOwner } from './helpers/owner.mjs';
+import { OwnerError } from '../app/server/owner.mjs';
 
 const kits = await readKits();
 const address = port => 'http://127.0.0.1:' + port;
@@ -264,4 +266,120 @@ it('does not mark a linked employee as gone if an upgraded app cannot identify t
   assert.equal(got.ok, false);
   assert.deepEqual(readConfig(file).company, company);
   assert.deepEqual(readConfig(path).people, [old]);
+});
+
+const sharingRule = (view, app, record) => view.rules.find(rule => rule.app === app && rule.record.id === record);
+const choice = rule => ({ app: rule.app, record: rule.record.id, version: rule.version });
+const ownerOptions = owner => ({ local: 'test', askCode: async () => ({ url: address(1), code: 'test' }), pair: owner.line });
+
+it('shows only local sharing metadata and updates the same business card choice from either setup', async t => {
+  const { start, file } = await fixture(t);
+  const original = readConfig(file);
+  const profile = { name: 'Private name', phone: 'private phone', currency: 'CAD', zone: 'UTC', accent: '#335566', share: [] };
+  writeConfig({ ...original, company: { profile }, people: [{ contract_id: 'private contract', name: 'Private staff', job: 'front-desk' }] }, file);
+  const page = await start();
+  const read = { action: 'read' };
+  const ask = body => page.ask('/sharing', body);
+  assert.equal((await page.ask('/sharing', read, { 'x-setup': 'wrong' })).why, 'closed');
+  assert.equal((await page.ask('/sharing', read, { 'x-forwarded-for': '127.0.0.1' })).why, 'here');
+  const view = await ask(read);
+  assert.doesNotMatch(JSON.stringify(view), /private (name|phone|staff|contract)|contract_id|board_key|#pass|config\.json/i);
+  assert.ok(!JSON.stringify(view).includes(original.secret));
+  for (const rule of view.rules.filter(r => !r.local)) {
+    const peer = sharingRule(view, rule.peer.app, rule.peer.record);
+    assert.deepEqual(peer.peer, { app: rule.app, record: rule.record.id });
+    assert.notEqual(peer.summary, rule.summary);
+  }
+  const card = sharingRule(view, 'queue-desk', 'business'), unavailable = sharingRule(view, 'customer-desk', 'business');
+  const set = { ...choice(card), action: 'set', on: true, confirmed: true };
+  assert.equal((await ask({ ...set, ...choice(unavailable) })).ok, false);
+  assert.ok((await ask(set)).ok);
+  const company = await page.ask('/company', read);
+  assert.deepEqual(company.profile.share, ['queue-desk']);
+  assert.equal(company.profile.phone, profile.phone);
+  assert.ok((await page.ask('/company', { action: 'profile', version: company.version, profile })).ok);
+  assert.equal(sharingRule(await ask(read), 'queue-desk', 'business').on, false);
+  assert.equal(readConfig(file).extras, undefined);
+});
+
+it('recovers an interrupted cross-app grant and rejects stale reviews, foreign extras and unconfirmed changes', async t => {
+  const packs = { 'shop-app': { version: 1 }, 'customer-desk': { version: 5 } };
+  const owner = makeOwner({ packs, market: { ...packs, 'customer-records': { version: 2 } } });
+  const { first, folder, save, start, stop } = await fixture(t, ownerOptions(owner));
+  const target = join(folder, 'apps', 'auto-repair', 'config.json');
+  const config = save('auto-repair', first + 2, target), people = [];
+  for (const [name, job] of [['Owner', 'front-desk'], ['Second', 'front-desk'], ['Third', 'mechanic'], ['Wall', 'wall']]) {
+    const key = await owner.call('collection.contract.mintContract', { display_name: name });
+    people.push({ ...key, name, job });
+  }
+  writeConfig({ ...config, people }, target);
+  const extra = kits.find(k => k.id === 'auto-repair').extras.find(e => e.customers);
+  const grants = name => extra.recipes.filter(recipe => owner.named(name).may.has('recipe.recued-workshop/' + recipe));
+  let page = await start();
+  const ask = body => page.ask('/sharing', body);
+  const read = async () => sharingRule(await ask({ action: 'read' }), 'auto-repair', 'customer');
+  const rule = await read();
+  assert.deepEqual(rule.roles, [{ name: 'Front desk', count: 2 }]);
+  const set = { ...choice(rule), action: 'set', confirmed: true, on: true };
+  for (const invalid of [{ confirmed: false }, { on: 'false' }, { record: 'read-customer-desk' }, { app: 'event-photos' }])
+    assert.equal((await ask({ ...set, ...invalid })).ok, false);
+  assert.equal(owner.lines(), 0);
+  owner.before = async (method, args) => {
+    if (method === 'contract.grant.write' && args.contract_id === people[1].contract_id) throw new OwnerError('silent');
+  };
+  assert.equal((await ask(set)).ok, false);
+  assert.deepEqual(grants('Owner'), extra.recipes);
+  assert.deepEqual(grants('Second'), []);
+  assert.deepEqual(readConfig(target).halfway, [extra.recipe]);
+  await stop();
+  owner.before = null;
+  page = await start();
+  assert.equal((await ask(set)).ok, false);
+  const retry = await read();
+  assert.ok(retry.partial && !retry.on);
+  assert.ok((await ask({ ...set, ...choice(retry) })).ok);
+  assert.deepEqual(grants('Second'), extra.recipes);
+  for (const name of ['Third', 'Wall']) assert.deepEqual(grants(name), []);
+  const before = await read();
+  const local = await api(leavePass(join(folder, 'apps', 'auto-repair'), first + 2).link);
+  // Even if the role and account count stay the same, a replacement
+  // receives the current setting and invalidates the open review.
+  assert.ok((await local.ask('/off', { contract_id: people[1].contract_id })).ok);
+  assert.ok((await local.ask('/person', { name: 'Second', job: 'front-desk' })).ok);
+  assert.notEqual(owner.named('Second').contract_id, people[1].contract_id);
+  assert.deepEqual(grants('Second'), extra.recipes);
+  assert.equal((await ask({ ...set, ...choice(before), on: false })).ok, false);
+  const current = await read();
+  assert.deepEqual(current.roles, before.roles);
+  assert.ok((await local.ask('/extra', { recipe: extra.recipe, on: false })).ok);
+  assert.equal((await ask({ ...set, ...choice(current) })).ok, false);
+  assert.equal((await read()).on, false);
+  assert.deepEqual(grants('Owner'), []);
+  assert.deepEqual(grants('Second'), []);
+});
+
+it('checks Recued grants in bounded pages without changing custom permissions or assuming an unreadable account is safe', async t => {
+  const owner = makeOwner({});
+  const { file, start } = await fixture(t, ownerOptions(owner));
+  const people = [];
+  for (let i = 0; i < 25; i++) {
+    const name = 'Staff ' + i, key = await owner.call('collection.contract.mintContract', { display_name: name });
+    people.push({ ...key, name, job: i ? 'counter' : 'front-desk' });
+  }
+  const permission = 'recipe.recued-workshop/list-shared-customers';
+  for (const i of [0, 24]) owner.named('Staff ' + i).may.add(permission);
+  people[2].contract_id = 'unknown';
+  writeConfig({ ...readConfig(file), people }, file);
+  const page = await start();
+  const ask = body => page.ask('/sharing', body);
+  const view = await ask({ action: 'read' });
+  const check = { ...choice(sharingRule(view, 'queue-desk', 'customer')), action: 'check' };
+  const first = (await ask(check)).check;
+  assert.deepEqual([first.checked, first.total], [24, 25]);
+  assert.deepEqual(first.issues.map(i => i.reason), ['remaining', 'unknown']);
+  const last = (await ask({ ...check, offset: first.checked })).check;
+  assert.deepEqual(last.issues, [{ name: 'Staff 24', role: 'Counter', reason: 'custom' }]);
+  assert.equal(owner.calls.filter(([m]) => m === 'contract.grant.read').length, 25);
+  assert.ok(!owner.calls.some(([m]) => m === 'contract.grant.write'));
+  assert.equal(readConfig(file).extras, undefined);
 });

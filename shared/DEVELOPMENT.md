@@ -126,6 +126,13 @@ to the directory containing the unmodified Node.js archives. The optional photo 
   Check the contact, filter the link prefix and limit fields in the recipe before returning results.
   A page with a cursor can contain no visible results. Only a page without a cursor ends the list.
   A source's directory grant and the manager's summary grant can be withdrawn separately.
+- Define shared customer fields, source keys and summary views in
+  [definitions.mjs](../industries/customer-records/definitions.mjs). Each participating kit
+  marks its role-specific extra with `sharing.record` and a reciprocal `sharing.peer`.
+  Manager reads this metadata and the existing app settings without querying contacts.
+  Keep permission changes in the target setup's `changeExtra`, including its interruption marker.
+  A check reads only the app's registered contracts, in pages. Reapplying a choice changes
+  the listed roles only. Business cards use the existing local profile sharing list.
 - Workshop Manager reads each running kit’s existing dashboard. Supply live metrics in
   `operations.dashboard` and activity labels in `operations.events`. Keep names, notes, record IDs
   and keys out of reports. Only recorded actions and open handovers add up across apps.

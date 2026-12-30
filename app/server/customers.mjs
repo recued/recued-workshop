@@ -31,7 +31,12 @@ export function customerDirectory({ kit, config, run }) {
     access.recipes.every(name => me.person.tools.has(name));
   const handle = async (me, body) => {
     if (!can(me) || body?.layout !== kit.layout) throw new Refused(403, { ok: false, why: 'off' });
-    const ask = (recipe, args) => run(me.person, recipe, args);
+    const ask = async (recipe, args) => {
+      const result = await run(me.person, recipe, args);
+      // An owner can withdraw the grant while Recued is reading a page.
+      if (!can(me)) throw new Refused(403, { ok: false, why: 'off' });
+      return result;
+    };
     const { action, id, tap, seen } = body;
     if (action === 'current') {
       check(key(id));

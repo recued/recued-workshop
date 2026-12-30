@@ -66,10 +66,11 @@ the roles they need and turn off their linked sign-ins together when they leave.
 For example, add Queue Desk at reception while the team keeps working in Customer Desk.
 Each app has its own staff sign-ins, links and backup. One launcher starts and stops them all.
 
-**Already know this customer?** Turn on [Shared customers](app/SETUP.md#shared-customers) in the apps
-that need it. The front desk can find the same customer when booking a visit or giving out a number.
-Private contact notes stay in Customer Desk. You can also let managers see
-[linked work](app/SETUP.md#linked-work) on the contact, one app at a time.
+**Already know this customer?** Open **Workshop Manager → [Sharing](app/SETUP.md#sharing)**.
+Choose which teams can [find a customer](app/SETUP.md#shared-customers) when booking a visit
+or giving out a number. Separately, choose which [work summaries](app/SETUP.md#linked-work)
+managers can see on the contact in Customer Desk. Review the fields and staff roles before
+turning either choice on. Private contact notes stay in Customer Desk.
 
 **Want a closer look at one app?** Choose **[Dashboard](app/SETUP.md#owner-dashboard)** under that app
 to see what needs a follow-up and open the relevant staff list.

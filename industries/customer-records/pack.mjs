@@ -1,5 +1,6 @@
 /** Reuse the original client keys, including vendor imports and their history.
  * Only the link lives here. Neither direction needs a second address book. */
+import { directory, sources } from './definitions.mjs';
 import { ANSWER, BY, PUBLISHER, SHOP, canary, entity, fresh, guard, logged, object, operation, pack, person, recipe, refuse, staffOnly } from '../../shared/parts.mjs';
 
 const version = 2, slug = 'customer-records', home = PUBLISHER + '.' + slug, desk = PUBLISHER + '.customer-desk';
@@ -26,8 +27,9 @@ const define = (id, name, description, variables, steps, more = {}) => recipe({
   depends_on: [home, SHOP, desk], chat_exposed: false, output: ANSWER, ...more,
 });
 // Explicit projection in Recued, before results cross the staff contract.
-const card = path => ({ id: '{{' + path + '.id}}', name: '{{' + path + '.name}}', mobile: '{{' + path + '.mobile}}',
-  email: '{{' + path + '.email}}', revision: '{{' + path + '._record.revision}}' });
+const card = path => ({ id: '{{' + path + '.id}}',
+  ...Object.fromEntries(Object.keys(directory.fields).map(field => [field, '{{' + path + '.' + field + '}}'])),
+  revision: '{{' + path + '._record.revision}}' });
 const list = define('list-shared-customers', 'Find shared customers',
   'Read one page of current customer names, mobile numbers and emails for the staff member choosing a customer.',
   { cursor: str('Next page', '') }, [
@@ -98,8 +100,8 @@ const upgrade = {
   steps: [{ id: 'verify_links', op: 'core.records.verify-migration', args: { kind: 'association', ...versions } },
     { id: 'finish', op: 'core.records.finalize-migration', args: versions }],
 };
-export const recipes = [canary(slug), list, add, ...links('visit', 'auto-repair', 'a booking or visit'),
-  ...links('number', 'queue-desk', 'a waiting number'), ...links('guest', 'event-photos', 'an event guest'), upgrade];
+export const recipes = [canary(slug), list, add,
+  ...Object.entries(sources).flatMap(([kind, source]) => links(kind, source.slug, source.item)), upgrade];
 export const manifest = pack({ slug, name: 'Customer Records', version, tags: ['contacts', 'service', 'shop', 'staff', 'workflow'],
   description: 'Use Customer Records in Recued to find a customer across Workshop apps. Keep contact details in Customer Desk and link individual items without changing old records.',
   dependencies: [{ type: 'pack', slug: 'shop-app', min_version: 1 }, { type: 'pack', slug: 'customer-desk', min_version: 5 }],

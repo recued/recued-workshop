@@ -59,6 +59,16 @@ export const readKits = async (root = ROOT) => {
   return kits;
 };
 
+/** Pack names and mail access for the same review in setup and Manager. */
+export function extraPacks(kit, { packs }) {
+  if (!packs) return {};
+  const brings = packs.brings.filter(({ slug, missing, ours }) => slug !== kit.pack.slug && (!missing || ours));
+  return {
+    packs: [packs.pack, ...brings].flatMap(({ name, along = [] }) => [name, ...along]),
+    mails: brings.filter(({ needs }) => needs.includes('mail_send')).map(({ name }) => name),
+  };
+}
+
 /** Public presentation hints, only on the matching industry’s own layout. */
 export const toolsIn = (kits) => {
   const tools = new Map(kits.filter((kit) => kit.staffTools).map((kit) => [kit.layout, kit.staffTools]));

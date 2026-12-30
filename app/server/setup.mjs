@@ -18,7 +18,7 @@ import { Refused, askedHere, directlyHere, isPrivate, isThisComputer, json, json
 import { checkCameraFolder, pickCameraFolder } from './camera-folder.mjs';
 import { makeOnboarding } from './onboarding.mjs';
 import { canStore, photoChoices, preferences, setupProgress } from './setup-progress.mjs';
-import { toolsIn } from './kits.mjs';
+import { extraPacks, toolsIn } from './kits.mjs';
 import { makeFaceRuntime } from './face-runtime.mjs';
 import { install, letOut, letRun, makeKey, newEnough, newKey, prepare, resolvePacks, savedNow, stopRun, turnOff, unlessEnded } from './install.mjs';
 import { addressHere } from './network.mjs';
@@ -244,9 +244,6 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     ...(kit.transfer && { transfer: { ...kit.transfer, layout: kit.layout } }),
     ...(kit.intro && { intro: kit.intro }), ...(kit.guide && { practice: true }), screens: kit.keys.screens.map(kit.nameOf), starts: kit.starts, customers: kit.keys.customers.map(kit.nameOf),
     ...(Object.values(kit.operations?.sources || {}).some((s) => s.tools?.waiting) && { waiting: true }), jobs: kit.jobs.map(({ id, name, says, as, recipes }) => ({ id, name, says, as, recipes: recipes.map(kit.nameOf) })) });
-  /** What turning an extra on puts there, where it is not there yet. The industry's own pack is, since the install. `mails`: packs that could send email and are not
-   *  there for that. */
-  const putBy = (kit, { packs }) => { if (packs === undefined) return {}; const brings = packs.brings.filter(({ slug, missing, ours }) => slug !== kit.pack.slug && (!missing || ours)); return { packs: [packs.pack, ...brings].flatMap(({ name, along = [] }) => [name, ...along]), mails: brings.filter(({ needs }) => needs.includes('mail_send')).map(({ name }) => name) }; };
   const personAt = (contract_id) => { const one = settings.current?.people?.find((person) => person.contract_id === contract_id); if (one === undefined) throw new OwnerError('person'); return one; };
   const extrasOn = () => settings.current.extras ?? [], halfway = () => settings.current.halfway ?? [];
   /** What a job may do now: its own recipes, and what the owner turned on for it since. */
@@ -317,11 +314,11 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     return { ...shownNow(holder), port: ports.staff };
   };
   const account = reference => accountFor(installed(), settings.current, reference);
+  const hold = task => {
+    if (pending || busy() || open?.maintaining) throw new OwnerError('busy');
+    return inTurn(task);
+  };
   const employees = {
-    hold: task => {
-      if (pending || busy() || open?.maintaining) throw new OwnerError('busy');
-      return inTurn(task);
-    },
     link: (reference, workshopId) => updatePerson(account(reference), { workshopId: workshopId || undefined }),
     remove: (owner, reference) => removeAccount(owner, account(reference)),
     replace: async (owner, reference, display) => {
@@ -391,7 +388,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       people: people.map(({ name, job, contract_id, employee, directory, member }) => ({ name, job, contract_id, ...(member && { member }),
         ...(kit?.guide?.directory && { linked: !!employee, directory: !!directory }) })),
       ...(kit?.guide ? { guide: guideOf(one, kit) } : {}),
-      ...(kit ? { ...await yours.about(), extras: kit.extras.map((extra) => ({ recipe: extra.recipe, name: extra.name, needs: extra.needs, jobs: extra.jobs, ...putBy(kit, extra), on: extrasOn().includes(extra.recipe), half: halfway().includes(extra.recipe) })) } : {}) };
+      ...(kit ? { ...await yours.about(), extras: kit.extras.map((extra) => ({ recipe: extra.recipe, name: extra.name, needs: extra.needs, jobs: extra.jobs, ...extraPacks(kit, extra), on: extrasOn().includes(extra.recipe), half: halfway().includes(extra.recipe) })) } : {}) };
   };
   const maintain = maintenance({ settings, file, kits, now, ports, begin, attached, ownerOf, installer, get, apps,
     connected: () => ({ status: goes(), automation: shop()?.automationHealth?.() }) });
@@ -404,6 +401,27 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
   };
   const checkStart = async (setup) => {
     if (setup.start && !await canStart()) throw new OwnerError('said', 'Automatic startup is unavailable. Turn off “Start Workshop when I sign in” and try again.');
+  };
+  /** Something the job can do from now on, or no more: for everyone who has it, and for whoever gets it later. Until it is so for everyone it is
+   *  neither on nor off, and that is written down first: a stop on the way must not look like the one or the other. */
+  const changeExtra = async (owner, extra, on) => {
+    const kit = installed();
+    if (!kit.extras.includes(extra)) throw new OwnerError('industry');
+    const { recipe, recipes, also = [], jobs, fetches } = extra, { publisher } = kit;
+    const others = extrasOn().filter(each => each !== recipe), half = halfway().filter(each => each !== recipe);
+    // What it needs comes first: without that nobody gets anything, and all stays as it was.
+    if (on === true) await prepare(owner, kit, extra, hereNow());
+    save({ extras: others, halfway: [...half, recipe] });
+    // What a job has for another reason as well, such as the owner's mail for another extra, stays when this one goes.
+    const without = (job) => { const kept = mayOf(kit, kit.jobs.find(({ id }) => id === job)); return { recipes: recipes.filter((each) => !kept.recipes.includes(each)), also: also.filter((each) => !kept.also.includes(each)), publisher }; };
+    try { for (const { contract_id, job } of settings.current.people) if (jobs.includes(job)) await (on === true ? letRun(owner, contract_id, { recipes, also, publisher }) : stopRun(owner, contract_id, without(job))).catch(unlessEnded); } finally { shop()?.recheck(); }
+    if (on !== true && fetches !== undefined) await letOut(owner);
+    save({ extras: [...others, ...(on === true ? [recipe] : [])], halfway: half }); return {};
+  };
+  const managerOwner = async one => {
+    const line = await ownerOf(one);
+    if (open !== one || one.url !== settings.current.recued) throw new OwnerError('closed');
+    return line;
   };
   const api = {
     'POST /api/setup/apps': async (one, body, _url, req) => {
@@ -425,14 +443,15 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       if (open !== one) throw new OwnerError('closed');
       return result;
     },
+    'POST /api/setup/sharing': async (one, body, _url, req) => {
+      if (!apps || !atComputer(one, req) || !kitNow()) throw new OwnerError('here');
+      const got = await apps.sharing(body, () => managerOwner(one));
+      if (open !== one) throw new OwnerError('closed');
+      return got;
+    },
     'POST /api/setup/company': async (one, body, _url, req) => {
       if (!apps || !atComputer(one, req) || !kitNow()) throw new OwnerError('here');
-      const owner = async () => {
-        const line = await ownerOf(one);
-        if (open !== one || one.url !== settings.current.recued) throw new OwnerError('closed');
-        return line;
-      };
-      const got = await apps.company(body, owner, end => {
+      const got = await apps.company(body, () => managerOwner(one), end => {
         if (open !== one) { end(); throw new OwnerError('closed'); }
         hide(one);
         one.endEmployeeCode = end;
@@ -758,19 +777,10 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       }), 200);
       return { restarts: true };
     },
-    /** Something the job can do from now on, or no more: for everyone who has it, and for whoever gets it later. Until it is so for everyone it is
-     *  neither on nor off, and that is written down first: a stop on the way must not look like the one or the other. */
     'POST /api/setup/extra': async (one, { recipe, on }) => {
-      const kit = installed(), extra = kit.extras.find((each) => each.recipe === recipe); if (extra === undefined) throw new OwnerError('other');
-      const owner = await ownerOf(one), { recipes, also = [], jobs, fetches } = extra, { publisher } = kit, others = extrasOn().filter((each) => each !== recipe), half = halfway().filter((each) => each !== recipe);
-      // What it needs comes first: without that nobody gets anything, and all stays as it was.
-      if (on === true) await prepare(owner, kit, extra, hereNow());
-      save({ extras: others, halfway: [...half, recipe] });
-      // What a job has for another reason as well, such as the owner's mail for another extra, stays when this one goes.
-      const without = (job) => { const kept = mayOf(kit, kit.jobs.find(({ id }) => id === job)); return { recipes: recipes.filter((each) => !kept.recipes.includes(each)), also: also.filter((each) => !kept.also.includes(each)), publisher }; };
-      try { for (const { contract_id, job } of settings.current.people) if (jobs.includes(job)) await (on === true ? letRun(owner, contract_id, { recipes, also, publisher }) : stopRun(owner, contract_id, without(job))).catch(unlessEnded); } finally { shop()?.recheck(); }
-      if (on !== true && fetches !== undefined) await letOut(owner);
-      save({ extras: [...others, ...(on === true ? [recipe] : [])], halfway: half }); return {};
+      const kit = installed(), extra = kit.extras.find(each => each.recipe === recipe);
+      if (!extra) throw new OwnerError('other');
+      return changeExtra(await ownerOf(one), extra, on);
     },
     /** Whether this computer starts the app when somebody signs in. What runs now goes on either way. */
     'POST /api/setup/by-itself': async (_one, { on }) => {
@@ -829,6 +839,6 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     await faces.stop();
     await Promise.race([last, new Promise((done) => { setTimeout(done, 5000).unref(); })]); await leave();
   };
-  return { route, stop, faces, remote, firstDay, teamTraining, employees, card: apps?.card, kits, toolsFor: toolsIn(kits),
+  return { route, stop, faces, remote, firstDay, teamTraining, employees, hold, changeExtra, card: apps?.card, kits, toolsFor: toolsIn(kits),
     appId: apps?.id, busy: () => !!(busy() || open?.maintaining), currentCopy: maintain.currentCopy, report: readDashboard };
 };

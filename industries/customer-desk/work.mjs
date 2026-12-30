@@ -1,13 +1,9 @@
 /** Each manager grant depends on just one other industry. Recipe inputs
  * never include a source record id. Resolve only a link from this contact. */
-import { PUBLISHER, RECUED, SHOP, fresh, guard, object, pack, person, recipe, staffOnly } from '../../shared/parts.mjs';
+import { sources as scope, directory, summary as sharedSummary } from '../customer-records/definitions.mjs';
+import { PUBLISHER, SHOP, fresh, guard, object, pack, person, recipe, staffOnly } from '../../shared/parts.mjs';
 
 const records = PUBLISHER + '.customer-records', desk = PUBLISHER + '.customer-desk';
-const scope = {
-  visit: { app: 'Auto Repair', slug: 'auto-repair', version: 1, fields: 'vehicle description, booking date and time, visit date and stage' },
-  number: { app: 'Queue Desk', slug: 'queue-desk', publisher: RECUED, version: 6, fields: 'queue number, time and status' },
-  guest: { app: 'Event Photos', slug: 'event-photos', version: 2, fields: 'event name, check-in time and whether check-in is open' },
-};
 const prefix = kind => 'customer-desk-' + kind + 's';
 const reader = kind => 'read-linked-' + kind + 's';
 const visits = new Map([['received', 'Waiting for inspection'], ['inspected', 'Ready to quote'], ['quoted', 'With the driver'],
@@ -25,7 +21,7 @@ function describe(kind, item) {
   return { title: item.booked || 'Booking', state: appointments.get(item.state) ?? 'Booked', at,
     localTime: [item.day, item.time].filter(Boolean).join(' ') };
 }
-export const linkedWork = Object.entries(scope).map(([kind, { app, slug, fields, publisher = PUBLISHER }]) => ({
+export const linkedWork = Object.entries(scope).map(([kind, { app, slug, fields, view, publisher = PUBLISHER }]) => ({
   name: 'Linked work from ' + app, recipe: reader(kind), pack: prefix(kind), jobs: ['manager'],
   needs: 'Show managers the ' + fields + ' for records linked to a contact. First turn on Shared customers in ' + app +
     '. Managers can read existing and new summaries until you turn this off here. They cannot open the other app through this permission.',
@@ -35,7 +31,11 @@ export const linkedWork = Object.entries(scope).map(([kind, { app, slug, fields,
       needs: ['install_bulk_pack'], missing: 'First turn on Shared customers in ' + app + '.' },
     [slug]: { name: app, publisher, missing: 'First set up ' + app + ' and turn on Shared customers there.' },
   },
-  work: { kind, app, requires: ['read-customer-desk', 'read-desk-history'], describe: item => describe(kind, item) },
+  sharing: { record: sharedSummary(kind), peer: { app: slug, record: directory.id } },
+  work: { kind, app, requires: ['read-customer-desk', 'read-desk-history'], describe(item) {
+    const values = describe(kind, item);
+    return Object.fromEntries(Object.keys(view).filter(key => Object.hasOwn(values, key)).map(key => [key, values[key]]));
+  } },
 }));
 
 // A staff recipe has a fixed step budget. Page in groups of five, check

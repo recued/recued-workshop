@@ -3,6 +3,7 @@
 import { button, h } from './ui.js';
 import { appAction, staffLink } from './apps-setup.js';
 import { companyPanel, pairing } from './company-setup.js';
+import { sharingPanel } from './sharing-setup.js';
 
 const help = (...parts) => h('p', { class: 'help' }, parts);
 const row = (...parts) => h('div', { class: 'row' }, parts);
@@ -154,7 +155,7 @@ export function workshopManager({ ask, asked, reason, refuse, close, setup }) {
   const show = (name, id, ...items) => {
     tab = name;
     selected = id;
-    menu.replaceChildren(...[['overview', 'Overview'], ['profile', 'Business profile'], ['employees', 'Employees']].map(([key, label]) =>
+    menu.replaceChildren(...[['overview', 'Overview'], ['profile', 'Business profile'], ['employees', 'Employees'], ['sharing', 'Sharing']].map(([key, label]) =>
       button(label, () => visit(key), { kind: tab === key ? 'main' : 'quiet', 'aria-current': tab === key ? 'page' : undefined })));
     content.replaceChildren(...items);
     home.scrollTop = 0;
@@ -207,8 +208,26 @@ export function workshopManager({ ask, asked, reason, refuse, close, setup }) {
     });
     show(name, id, companyPanel({ view, name, id, go, submit, open: app => open({ ...app, current: app.id === view.current }, 'appearance') }));
   };
-  const visit = (name, id) => name === 'overview' ? load() :
-    run('Checking your business…', () => ask('/company', { action: 'read' }), got => company(got, name, id));
+  const sharing = view => {
+    const submit = (choice, notice) => run('Updating sharing…', async () => {
+      const result = await asked('/sharing', { ...choice, action: 'set', confirmed: true });
+      // A failed write may have reached only some accounts. Do not keep
+      // displaying the old choice as if it applied to everyone.
+      if (!result.ok && !['closed', 'left'].includes(result.why)) {
+        const current = await ask('/sharing', { action: 'read' });
+        if (current.ok) sharing(current);
+        else if (current.why === 'closed') return current;
+        else content.replaceChildren(help('Could not check sharing. Refresh before making another change.'));
+      }
+      return result;
+    }, got => { sharing(got); message.textContent = notice; });
+    show('sharing', undefined, sharingPanel({ view, submit, open, visit, asked, reason, refuse }));
+  };
+  const visit = (name, id) => {
+    if (name === 'overview') return load();
+    if (name === 'sharing') return run('Reading sharing settings…', () => ask('/sharing', { action: 'read' }), sharing);
+    return run('Checking your business…', () => ask('/company', { action: 'read' }), got => company(got, name, id));
+  };
   const load = (connect = false) => run('Checking your apps…', () => (connect ? asked : ask)('/manager', { connect }),
     got => show('overview', undefined, ...snapshot(got, open, () => load(true))));
   queueMicrotask(() => load());

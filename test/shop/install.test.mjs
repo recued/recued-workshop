@@ -767,3 +767,50 @@ it('issues two independent employee sign-ins, shares a business card only by cho
     await press('Close Manager');
   } finally { await staff.end(); }
 });
+
+it('reviews a sharing grant in Manager, reconciles it with Recued and leaves the reverse direction independent', async () => {
+  const open = shop.start('--manager'), link = await open.link();
+  assert.equal(await open.over, 0);
+  await page.goto(link);
+  const press = (name, parent = page) => parent.getByRole('button', { name, exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const directory = 'Customer directory · Auto Repair', summary = 'Linked work from Auto Repair · Customer Desk';
+  const review = async name => { await press('Review ' + name); await page.getByRole('dialog', { name, exact: true }).waitFor(); };
+  const change = async (name, on) => {
+    await review(name);
+    await press(on ? 'Turn on' : 'Turn off', dialog);
+    const notice = name.replace(' · ', ' in ') + ' turned ' + (on ? 'on' : 'off');
+    await page.getByRole('status').filter({ hasText: notice }).waitFor({ timeout: 90_000 });
+  };
+  const desk = () => JSON.parse(readFileSync(join(shop.file, '..', 'apps', 'customer-desk', 'config.json'), 'utf8'));
+  const saved = desk().people.find(p => p.name === 'Owner').contract_id;
+  const entry_key = 'recipe.recued-workshop/read-linked-visits';
+  const hasGrant = async () => (await floor.owner('contract.grant.read', { contract_id: saved })).grants.some(g => g.entry_key === entry_key && g.granted);
+  const prior = await setups();
+  await press('Sharing');
+  await review(summary);
+  await fitsIn(page, 'sharing review', 'dialog *');
+  await press('Cancel', dialog);
+  assert.deepEqual(await setups(), prior);
+  assert.equal(await hasGrant(), false);
+  await fitsIn(page, 'sharing settings', 'main *');
+  await change(directory, true);
+  assert.equal(await hasGrant(), false);
+  await change(summary, true);
+  assert.ok(await hasGrant());
+  await change(directory, false);
+  assert.ok(await hasGrant());
+  assert.equal(shop.kept().extras.includes('list-shared-customers'), false);
+  await floor.owner('contract.grant.write', { contract_id: saved, entry_key, granted: null });
+  await review(summary);
+  await press('Check access in Recued', dialog);
+  await dialog.getByText(/Missing sharing permissions/).waitFor();
+  assert.equal(await hasGrant(), false);
+  await press('Reapply current setting', dialog);
+  await page.getByRole('status').filter({ hasText: 'Linked work from Auto Repair in Customer Desk turned on' }).waitFor({ timeout: 90_000 });
+  assert.ok(await hasGrant());
+  await change(summary, false);
+  assert.equal(await hasGrant(), false);
+  assert.equal(desk().extras.includes('read-linked-visits'), false);
+  await press('Close Manager');
+});

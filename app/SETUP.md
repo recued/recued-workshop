@@ -413,6 +413,32 @@ The first app’s [Workshop backup](#back-up-or-move-workshop) includes the prof
 Each app’s backup holds its own account links. Back up all the apps after changing access.
 After restoring, check every link and review active contracts in Recued before issuing codes.
 
+### Sharing
+
+Open **Workshop Manager → Sharing** on this computer. For example, you can let the front
+desk find customers when giving out numbers, while keeping the waiting list out of
+Customer Desk. Both choices start off. When you upgrade, Workshop keeps your choices.
+
+1. Find the app and choose **Review** under **Use the directory** or **Show linked work
+   in Customer Desk**. Check the fields, the roles and how many accounts will have access.
+   The setting also applies to future accounts with those roles.
+2. Choose **Turn on** or **Turn off**. Connect to Recued as the owner if asked.
+   Reopen the staff app to see the change. You can change either choice independently.
+   Turning both off keeps existing links and details already saved in each app.
+3. Under **Business details**, choose which teams see your [business card](#business-profile)
+   in **My training**. Use [Employees](#employees) to manage individual sign-ins.
+
+**On** and **Off** show your saved choices. To compare them with permissions in Recued,
+choose **Review → Check access in Recued** and continue through any remaining accounts.
+This checks permissions without changing them. It does not test a sign-in. If you made
+individual exceptions, review them in Recued before choosing **Reapply current setting**.
+That action replaces sharing exceptions for everyone in the listed roles. Check other
+roles and any accounts Workshop could not read directly in Recued.
+
+**Unfinished** means a change stopped partway through. Some accounts may still have access.
+Choose **Review**, finish turning it on or off, then check access again. If an app is
+unavailable, reopen it from **Overview** first. Back up each affected app after changes.
+
 ## Run several apps together
 
 One Workshop installation can run Auto Repair, Customer Desk, Event Photos and Queue Desk
@@ -451,8 +477,10 @@ app's own backup and the same Recued address.
 ## Shared customers
 
 If your apps serve the same people, you can use one address book. Sharing starts off.
-In each app that needs it, open **Make it yours** or **All settings** and select **Shared customers**.
-Review which staff will get access and choose **Turn it on**. Reopen the staff app if it was already open.
+In [Sharing](#sharing), choose **Review** under **Use the directory** for the app that needs it.
+Review which staff will get access and choose **Turn on**. You can also change the same setting
+in that app under **Make it yours** or **All settings → Shared customers**.
+Reopen the staff app if it was already open.
 Workshop installs **Customer Records** and the necessary packs on your Recued. You can start
 without setting up the Customer Desk staff app. Add Customer Desk later to edit contacts,
 manage duplicates, import files and keep a private contact history.
@@ -495,9 +523,10 @@ can show a summary on the contact in Customer Desk. Each choice starts off.
 
 1. In the app where the work happens, use [Shared customers](#shared-customers) to link
    the customer. Existing links work too. A matching name alone never creates a link.
-2. Open **Customer Desk** in Workshop setup. Under **Make it yours** or **All settings**,
-   open **Linked work from Auto Repair**, **Linked work from Queue Desk** or
-   **Linked work from Event Photos**. Review the details and select **Turn it on**.
+2. In [Sharing](#sharing), find that app and choose **Review** under **Show linked work
+   in Customer Desk**. Review the details and select **Turn on**. In Customer Desk setup,
+   **Linked work from Auto Repair**, **Linked work from Queue Desk** and **Linked work
+   from Event Photos** control the same settings.
 3. As a **Manager**, open **Contacts**, choose the person and look for **Linked work**.
    Reopen the staff app if needed. Each app lists the most recently linked items first.
    Use **Refresh linked work** to check the latest status. **Show more** and
