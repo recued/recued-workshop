@@ -11,6 +11,7 @@ import { forgetGuide, installGuide, setupSteps } from './setup-guide.js';
 import { appearanceFields } from './appearance.js';
 import { setupAssistant } from './setup-assistant.js';
 import { workshopApps } from './apps-setup.js';
+import { workshopManager } from './manager-setup.js';
 
 const commands = JSON.parse(document.body.dataset.commands);
 const root = document.querySelector('#app'), page = h('main', { class: 'setup' });
@@ -108,7 +109,7 @@ const refuse = (got) => {
 const wantsCode = (got) => ['code', 'command'].includes(got?.why);
 const asked = async (path, body) => {
   const got = await ask(path, body); if (got.ok || !wantsCode(got)) return got;
-  const connected = await sheet('Recued wants to know it is you', (close) => h('div', { class: 'form' }, h('p', {}, WHY[got.why]), codeForm('Connect', '/recued', () => close(true), { where: !state.installed })));
+  const connected = await sheet('Recued wants to know it is you', (close) => h('div', { class: 'form' }, h('p', {}, WHY[got.why]), codeForm('Connect', '/recued', () => close(true), { where: !state?.installed && !inManager() })));
   return connected ? ask(path, body) : { ok: false, why: 'left' };
 };
 /** Runs what a button asks for. `then` gets the answer when it worked. */
@@ -132,6 +133,10 @@ const codeForm = (label, path, then, { where = true, failed = refuse, request = 
 
 /** For everyone who is not the owner, and for an owner whose link was used. */
 const closed = (got) => {
+  if (inManager()) {
+    history.replaceState(null, '', '/setup');
+    document.title = 'Setup';
+  }
   state = null; forgetGuide();
   show(h('h1', {}, 'The app’s setup'), got?.why === 'closed' && got.said && h('p', { class: 'banner info' }, got.said),
     h('p', { class: 'lead' }, 'This page can do in Recued what its owner can, so it opens only for the owner.'),
@@ -224,14 +229,15 @@ const finishSetup = async (later = false) => {
   const got = await request('/close', {});
   if (!got.ok) { refuse(got); return; }
   const { gone } = got;
+  const installed = inManager() || state?.installed;
   forgetGuide();
   show(h('h1', {}, later ? 'Setup saved' : 'The setup is closed'),
     later && h('p', {}, state.apps?.additional ? 'Open Workshop apps on this computer, continue this app and choose Resume setup.' :
       'Open setup again on this computer and choose Resume setup. Reconnect to Recued to continue.'),
-    h('p', { class: 'lead' }, gone && 'It is no longer among the devices in your Recued. ', state.installed && 'The app goes on running.'),
+    h('p', { class: 'lead' }, gone && 'It is no longer among the devices in your Recued. ', installed && 'The app goes on running.'),
     !gone && h('p', { class: 'banner warning', role: 'alert' }, icon('warn'), h('span', {}, 'Recued did not confirm that the setup is off your devices. Look there, under Settings → Devices, and revoke “Workshop setup” if it is still in the list.')),
     h('p', {}, `To open it again, run “${commands.setup}”.`),
-    state.installed && h('div', { class: 'row' }, h('a', { class: 'button main', href: '/' }, 'Open the app')));
+    installed && h('div', { class: 'row' }, h('a', { class: 'button main', href: '/' }, 'Open the app')));
 };
 const closeSetup = () => h('div', { class: 'row end' }, button('Close the setup', () => finishSetup()));
 const choose = (retry) => installGuide({
@@ -686,8 +692,8 @@ const manage = () => {
   tell(state.goes);
   show(fresh && setupSteps(4), title, h('p', { class: 'lead' }, look.name && look.name.toLowerCase() !== kit.name.toLowerCase() ? `${look.name}, with ${kit.name}` : guide ? 'Check guests in, review their photos and share private galleries.' : kit.for),
     fresh && state.by_itself?.came && h('p', { class: 'help' }, 'It runs by itself from now on, also after the computer was off. You can close the window you started it in.'),
-    state.apps && h('div', { class: 'row' }, workshopApps({ ask, reason, refuse }),
-      h('span', { class: 'help' }, kit.name + ' · Manage this app or add another.')),
+    state.apps && h('div', { class: 'row' }, button('Workshop Manager', showManager, { icon: 'back' }),
+      workshopApps({ ask, reason, refuse }), h('span', { class: 'help' }, kit.name + ' · App settings')),
     status, leftOn(), one && device(one),
     assistant.box, moved,
     guide,
@@ -726,11 +732,40 @@ const manage = () => {
         named?.on?.by === 'recued' && h('p', { class: 'help' }, 'Caddy and Recued cannot both take port 443 on this computer. For the staff’s door, use another port or another computer. Turning off the customers’ path leaves Reception as it is.')].filter(Boolean)),
       state.by_itself && startFold(fresh && state.work.setup?.start !== false)),
     closeSetup());
+  if (state.apps && destination) {
+    const view = destination;
+    destination = null;
+    if (view === 'dashboard' && state.dashboard) void assistant.dashboard();
+    if (view === 'team' && state.opening) void assistant.team();
+    if (view === 'people') reveal('People and screens');
+    if (view === 'health') reveal('Business health and backups');
+  }
   // While the app gets nothing, the page looks again, and changes only what says so. That does not keep the page open.
   void (async () => { for (let goes = state.goes; goes !== 'ok' && title.isConnected;) { await wait(3000); const next = title.isConnected ? await ask('?by_itself') : {}; if (next.ok && next.goes !== goes) { goes = next.goes; tell(goes); } if (next.why === 'closed') return; } })();
 };
 
+const inManager = () => location.pathname === '/manager';
+let destination = new URLSearchParams(location.search).get('view');
+function showManager() {
+  // Keep the setup session in this tab. A staff tab always uses its own
+  // sign-in and never receives the owner's token.
+  history.replaceState(null, '', '/manager');
+  document.title = 'Workshop Manager';
+  wear({}, plain);
+  state = null;
+  root.replaceChildren(workshopManager({ ask, asked, reason, refuse, close: () => finishSetup(),
+    setup: view => {
+      destination = view;
+      history.replaceState(null, '', '/setup');
+      document.title = 'Setup';
+      wear(look, say);
+      show(h('h1', {}, 'Opening setup…'));
+      void load();
+    },
+  }));
+}
 const load = async () => {
+  if (inManager()) return showManager();
   const got = await ask(''); if (!got.ok) { if (got.why === 'closed') closed(state === null ? got : { ...got, said: WHY.closed }); else show(h('h1', {}, 'The app’s setup'), h('p', { class: 'lead' }, reason(got)), h('div', { class: 'row' }, button('Try again', () => void load(), { kind: 'main' }))); return; }
   state = got;
   if (state.work?.running) return void watch();

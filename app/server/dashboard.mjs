@@ -81,11 +81,11 @@ async function history(folder, config, kit, at) {
 
 // Records counts every matching row before paging. Never infer a total
 // from the first page, or accept missing or truncated grouping information.
-async function groupCounts(owner, kit, source) {
+async function groupCounts(owner, kit, source, wait) {
   const { group_counts: result } = await owner.call('records.search', {
     owner: { publisher: kit.publisher, pack_slug: kit.pack.slug },
     entity: source.entity, filters: source.filters ?? {}, group_by: source.group, limit: 1,
-  });
+  }, wait);
   check(result?.complete === true && result.group_by === source.group && Array.isArray(result.groups));
   const totals = new Map();
   for (const { key, count } of result.groups) {
@@ -95,32 +95,44 @@ async function groupCounts(owner, kit, source) {
   return (...keys) => keys.reduce((n, key) => n + (totals.get(key) ?? 0), 0);
 }
 
-async function readList(source, { kit, shop, owner, at, connection }) {
+async function readList(source, { kit, shop, owner, at, connection, deadline }) {
   const { board, screen = board, label, tab, action } = source;
   const link = { screen, label, tab, action: action ?? 'Open ' + (tab ?? label) };
   if (connection !== 'ok') return { ...link, issue: 'offline' };
   if (!board && !owner) return { ...link, issue: 'connect' };
+  let timer;
   try {
+    // One slow live list must not hold up the local counts or every
+    // other app. Don't start another read once the overview is due.
+    const left = deadline - performance.now();
+    if (left <= 0) return { ...link, issue: 'unavailable' };
     const spec = board && kit.operations.sources[board];
-    const data = board ? spec.rows(await shop.readBoard(spec.read), at) : await groupCounts(owner, kit, source);
+    const wait = Number.isFinite(left) ? Math.ceil(left / 1000) : undefined;
+    const reading = board ? shop.readBoard(spec.read) : groupCounts(owner, kit, source, wait);
+    const result = wait ? await Promise.race([reading, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Live count timed out')), left);
+    })]) : await reading;
+    const data = board ? spec.rows(result, at) : result;
     const metrics = source.metrics(data).map(([name, count, suggestion, priority]) => {
       check(validCount(count));
       return { name, count, ...(count && suggestion ? { suggestion, priority } : {}) };
     });
     return { ...link, metrics };
   } catch { return { ...link, issue: 'unavailable' }; }
+  finally { clearTimeout(timer); }
 }
 
-export async function dashboard({ folder, config, kit, shop, owner, at, connection, team, health }) {
+export async function dashboard({ folder, config, kit, shop, owner, at, connection, team, health, liveMs = Infinity }) {
   const { date, zone } = days(at);
   const shifts = await history(folder, config, kit, at);
-  const lists = [];
+  const lists = [], deadline = performance.now() + liveMs;
   for (const source of kit.operations.dashboard)
-    lists.push(await readList(source, { kit, shop, owner, at, connection }));
+    lists.push(await readList(source, { kit, shop, owner, at, connection, deadline }));
   let care = null, training = null;
   try {
-    const { warnings, update } = await health();
-    care = { warnings, pending: !!update?.pending };
+    const { warnings, update, backup, recentBackup } = await health();
+    care = { warnings, pending: !!update?.pending,
+      ...(recentBackup === false && { backup: backup?.changed ? 'changed' : 'due' }) };
   } catch { /* The activity and live lists still stand on their own. */ }
   try {
     const { accounts } = team();

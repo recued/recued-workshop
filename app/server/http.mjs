@@ -36,6 +36,8 @@ export const fromOwnPage = (req) => {
 export const isThisComputer = (hostname) => ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
 /** Whether the browser asked for this computer by its own address. A website can give its name that address, and then it is the name that is asked for. */
 export const askedHere = (req) => { try { return isThisComputer(new URL(`http://${req.headers.host}`).hostname); } catch { return false; } };
+export const directlyHere = req => askedHere(req) && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
+  && !req.headers.forwarded && !req.headers['x-forwarded-for'];
 /** Whether nobody on the way can read what the page sends: it is open on this computer, or came over https. */
 export const isPrivate = (req) => { try { const { protocol, hostname } = new URL(req.headers.origin); return protocol === 'https:' || isThisComputer(hostname); } catch { return false; } };
 export const cookieOf = (req, name) => (req.headers.cookie ?? '').split(';').map((c) => c.trim()).find((c) => c.startsWith(`${name}=`))?.slice(name.length + 1);

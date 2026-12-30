@@ -12,8 +12,8 @@ const fileIn = (folder) => join(folder, 'setup.html');
 
 /** The address is a number, never `localhost`: for a name a browser may ask another address of this computer first, where somebody else's
  *  program could wait for the pass. */
-export const leavePass = (folder, port) => {
-  const pass = randomBytes(24).toString('base64url'), link = `http://127.0.0.1:${port}/setup#pass=${pass}`, file = fileIn(folder);
+export const leavePass = (folder, port, manager = false) => {
+  const pass = randomBytes(24).toString('base64url'), link = `http://127.0.0.1:${port}/${manager ? 'manager' : 'setup'}#pass=${pass}`, file = fileIn(folder);
   writePrivately(file, `<!doctype html><meta charset="utf-8"><title>Setup</title><script>location.replace(${JSON.stringify(link)});</script><p><a href="${link}">Open the setup</a></p>\n`);
   return { link, file, pass };
 };

@@ -55,7 +55,10 @@ You can run all four apps together from one Workshop installation.
 Need a break? Choose **Save and finish later**. [Resume setup](app/SETUP.md#resume-setup) on the same computer within 30 days.
 After installation, reopen Workshop anytime to [change your choices or check readiness](app/SETUP.md#setup-assistant).
 
-**Need another app?** Open **[Workshop apps](app/SETUP.md#run-several-apps-together)** on the setup computer.
+**Running your business?** Double-click **Open Workshop** again. [Workshop Manager](app/SETUP.md#workshop-manager)
+shows today’s activity, open handovers and warnings across your apps. Choose **Manage** to change an app’s settings.
+
+**Need another app?** Choose **[Add another app](app/SETUP.md#run-several-apps-together)** in Workshop Manager.
 For example, add Queue Desk at reception while the team keeps working in Customer Desk.
 Each app has its own staff sign-ins, links and backup. One launcher starts and stops them all.
 
@@ -64,8 +67,8 @@ that need it. The front desk can find the same customer when booking a visit or 
 Private contact notes stay in Customer Desk. You can also let managers see
 [linked work](app/SETUP.md#linked-work) on the contact, one app at a time.
 
-**What needs attention today?** On the setup computer, open **Setup assistant → [Owner dashboard](app/SETUP.md#owner-dashboard)**.
-Compare staff activity with yesterday, check open handovers and jump to the work that needs a follow-up.
+**Want a closer look at one app?** Choose **[Dashboard](app/SETUP.md#owner-dashboard)** under that app
+to see what needs a follow-up and open the relevant staff list.
 
 Want to use your team’s own words? Open **Setup assistant → [Business settings](app/SETUP.md#business-settings)**.
 Rename a screen, make a phone number required or choose where staff start. Review a draft before anyone sees the changes.

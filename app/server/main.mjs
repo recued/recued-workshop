@@ -2,6 +2,7 @@
  *  is the setup page and nothing else, for this computer alone.
  *
  *    npm start            starts the app, also in the place of one that runs by itself; the first time it opens the setup page
+ *    npm run manager      opens Workshop Manager, or guided setup on a new computer
  *    npm run setup        opens the setup page of an app that runs, or starts it first
  *    npm stop             ends it
  *
@@ -46,7 +47,7 @@ import { logoIn } from './yours.mjs';
 
 const PAGE = resolve(dirname(fileURLToPath(import.meta.url)), '../page');
 const SHARED = ['shell.css', 'ui.js', 'steady.js', 'words.js', 'look.js', 'format.js', 'fields.js', 'times.js', 'screens.js', 'blocks/offer.js', 'blocks/book.js', 'blocks/signup.js', 'blocks/visit.js', 'blocks/visit-report.js'];
-const GUIDES = ['apps-setup.js', 'file-review.js', 'import-setup.js', 'business-setup.js', 'dashboard-setup.js', 'team-setup.js', 'templates-setup.js', 'opening-setup.js', 'updates-setup.js', 'trouble-setup.js', 'exercise.js', 'blocks/roster.js', 'read-excel-file.min.js', 'spreadsheet.js', 'onboarding.js', 'setup-assistant.js', 'appearance.js', 'practice.js', 'practice-portrait.jpg', 'practice-wide.jpg'];
+const GUIDES = ['manager-setup.js', 'manager-setup.css', 'apps-setup.js', 'file-review.js', 'import-setup.js', 'business-setup.js', 'dashboard-setup.js', 'team-setup.js', 'templates-setup.js', 'opening-setup.js', 'updates-setup.js', 'trouble-setup.js', 'exercise.js', 'blocks/roster.js', 'read-excel-file.min.js', 'spreadsheet.js', 'onboarding.js', 'setup-assistant.js', 'appearance.js', 'practice.js', 'practice-portrait.jpg', 'practice-wide.jpg'];
 const SETUP = [...GUIDES, 'shell.css', 'ui.js', 'words.js', 'look.js', 'format.js', 'setup.html', 'setup.js', 'setup-guide.js', 'recued-setup.js', 'maintenance-setup.js', 'album-setup.js', 'icon.svg'];
 const STAFF = [...SHARED, 'my-training.js', 'training.html', 'training.js', 'operations-model.js', 'blocks/operations.js', 'blocks/shift-work.js', 'automation.js', 'blocks/automations.js', 'index.html', 'app.js', 'store.js', 'things.js', 'send.js', 'camera.js', 'pictures.js', 'share.js', 'fill.js', 'setup.html', 'setup.js', 'setup-guide.js', 'recued-setup.js', 'maintenance-setup.js', 'album-setup.js', 'sw.js', 'icon.svg', 'app.webmanifest',
   'background.js', 'staff-request.js', 'blocks/field-sync.js', 'blocks/field-draft.js',
@@ -202,7 +203,10 @@ export const run = async (args = process.argv.slice(2), given = {}) => {
     const write = makeLog(log); console.log = write; console.error = write; process.on('uncaughtExceptionMonitor', (error) => write(String(error?.stack ?? error)));
     process.once('exit', (code) => { if (code !== 0) starter.again(); }); if (args.includes('--again')) await wait(10_000); starter.came();
   }
-  const settings = { current: readConfig(file) }, first = Number(process.env.WORKSHOP_PORT) || 8790, setsUp = args.includes('--setup') || settings.current === null;
+  const settings = { current: readConfig(file) }, first = Number(process.env.WORKSHOP_PORT) || 8790;
+  const manager = args.includes('--manager') && settings.current !== null;
+  const setsUp = manager || args.includes('--setup') || settings.current === null;
+  const openPage = port => show(leavePass(folder, port, manager));
   // Somebody took the settings away, and the app with them.
   if (by_itself && settings.current === null) return;
 
@@ -224,12 +228,12 @@ export const run = async (args = process.argv.slice(2), given = {}) => {
       await ended(one); console.log(starter.isOn() ? `The app has stopped. It starts again when you sign in to this computer, or with “${commands.start}”.` : 'The app has stopped.'); return;
     }
     // It may run already. Then only its page is wanted, and never a second one beside it with the same settings.
-    if (setsUp && one !== undefined) { show(leavePass(folder, one.port)); return; }
+    if (setsUp && one !== undefined) { openPage(one.port); return; }
     if (one?.by_itself === false) { dropPass(folder); console.error(`The app runs already, in another window. “${commands.setup}” opens its page, “${commands.stop}” ends it.`); process.exitCode = 1; return; }
     if (one !== undefined) await ended(one); else dropPass(folder);
     if (settings.current !== null && starter.isOn()) {
       const { staff_listen: { port } } = settings.current; let up = await starter.start().catch((error) => { console.log(error.message); return false; }); for (let i = 0; up && !(await isOurs(settings.current)); i += 1) { await wait(100); if (i > 150) up = false; }
-      if (up) { where(settings.current); console.log(`The app runs. ${ALONE}`); if (setsUp) show(leavePass(folder, port)); else console.log(`To add people or change something: ${commands.setup}`); return; }
+      if (up) { where(settings.current); console.log(`The app runs. ${ALONE}`); if (setsUp) openPage(port); else console.log(`To add people or change something: ${commands.setup}`); return; }
       console.log(`The app did not start by itself, so it runs in this window now. If it got that far, ${log} says why.`);
     }
   }
@@ -253,7 +257,7 @@ export const run = async (args = process.argv.slice(2), given = {}) => {
   for (const out of [process.stdout, process.stderr]) out.on('error', () => undefined);
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, () => end(true));
 
-  if (settings.current === null) { await workshop.start(); show(leavePass(folder, ports.staff)); return; }
+  if (settings.current === null) { await workshop.start(); openPage(ports.staff); return; }
   const config = settings.current;
   if (config.recued === DEFAULTS.recued && installer.managed()) {
     await installer.ensureRunning().catch(() => print('Workshop could not start Recued. Start Recued and reopen the setup.'));
@@ -270,7 +274,7 @@ export const run = async (args = process.argv.slice(2), given = {}) => {
   const here = await address(), at = new URL(config.staff_url);
   if (at.protocol === 'http:' && at.hostname !== '127.0.0.1' && here !== null && here !== at.hostname) console.log(`This computer is now at ${here}, and the phones still look for it at ${at.hostname}. Run “${commands.setup}”.`);
   if (by_itself) return;
-  if (setsUp) show(leavePass(folder, app.ports.staff)); else console.log(`To add people or change something: ${commands.setup}`);
+  if (setsUp) openPage(app.ports.staff); else console.log(`To add people or change something: ${commands.setup}`);
 };
 // A launcher can reach this file through a link. Node 24.0 and 24.1 lack import.meta.main.
 if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === import.meta.filename)) {

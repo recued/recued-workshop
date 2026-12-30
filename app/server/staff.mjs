@@ -11,7 +11,7 @@ import { OPENED, TAP, untilSettled } from './door.mjs';
 import { isPaper, ofThing, papersIn } from '../page/screens.js';
 import { makeSay } from '../page/words.js';
 import { recipesOf } from './layout.mjs';
-import { Refused, bodyOf, cookieOf, fromOwnPage, isPrivate, json, jsonOf } from './http.mjs';
+import { Refused, bodyOf, cookieOf, directlyHere, fromOwnPage, isPrivate, json, jsonOf } from './http.mjs';
 import { MAX_PART, MAX_PARTS, isId, named, sendFile } from './pictures.mjs';
 import { hashOf, same } from './secrets.mjs';
 import { prepare } from '../page/blocks/register-model.js';
@@ -440,7 +440,8 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
       files.send(req, res, path, text => text.replace('__BUILD__', files.build).replace('__FILES__', JSON.stringify(shell)));
       return;
     }
-    if (files.send(req, res, path === '/' ? '/index.html' : path === '/setup' ? '/setup.html' : path)) return;
+    if (path === '/manager' && (!setup || !directlyHere(req))) throw new Refused(404, { why: 'page' });
+    if (files.send(req, res, path === '/' ? '/index.html' : ['/setup', '/manager'].includes(path) ? '/setup.html' : path)) return;
     throw new Refused(404, { why: 'page' });
   };
 };

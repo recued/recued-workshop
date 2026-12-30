@@ -44,17 +44,17 @@ const trial = (t) => {
 
 it('PowerShell opens setup with Node 24 and leaves the last install intact if npm fails', { skip: !available }, (t) => {
   const at = trial(t), first = at.run();
-  assert.equal(first.code, 0, first.said); assert.deepEqual(at.actions(), ['--setup']);
+  assert.equal(first.code, 0, first.said); assert.deepEqual(at.actions(), ['--manager']);
   const again = at.run({ FAIL_CI: 'yes' });
-  assert.notEqual(again.code, 0); assert.match(again.said, /npm could not install/); assert.deepEqual(at.actions(), ['--setup']);
+  assert.notEqual(again.code, 0); assert.match(again.said, /npm could not install/); assert.deepEqual(at.actions(), ['--manager']);
   assert.deepEqual(readdirSync(at.local), ['Recued Workshop']);
   if (windows) {
     const launcher = at.run({}, `Set-Location -LiteralPath (Join-Path $env:LOCALAPPDATA 'Recued Workshop')
       & .\\workshop.cmd stop
       if ($LASTEXITCODE) { throw 'stop' }
       Move-Item -LiteralPath $env:SHOP_BIN -Destination 'runtime'
-      foreach ($name in 'start','setup') { & .\\workshop.cmd $name; if ($LASTEXITCODE) { throw $name } }`);
-    assert.equal(launcher.code, 0, launcher.said); assert.deepEqual(at.actions(), ['--setup', '--stop', 'start', '--setup']);
+      foreach ($name in 'start','setup','manager') { & .\\workshop.cmd $name; if ($LASTEXITCODE) { throw $name } }`);
+    assert.equal(launcher.code, 0, launcher.said); assert.deepEqual(at.actions(), ['--manager', '--stop', 'start', '--setup', '--manager']);
   }
 });
 it('PowerShell rejects a changed Node.js archive before unpacking or installing it', { skip: !available }, (t) => {

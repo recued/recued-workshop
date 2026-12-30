@@ -19,7 +19,8 @@ Use [Node.js 24.x](https://nodejs.org/dist/latest-v24.x/) with npm. In the repos
 Use `npm.cmd` for other npm commands in PowerShell as well.
 To test the Windows installer with a checkout’s files, run `.\install.ps1` from the checkout.
 
-Use `npm run setup` to reopen the settings page and `npm stop` to stop the app.
+Use `npm run manager` for the owner home, `npm run setup` for the first app’s settings and `npm stop` to stop Workshop.
+Before the first install, either owner command opens the guide.
 For the Windows installer’s commands see [Start or stop Workshop](../app/SETUP.md#open-setup-again-start-or-stop).
 
 ## Tests and generated files
@@ -125,3 +126,7 @@ to the directory containing the unmodified Node.js archives. The optional photo 
   Check the contact, filter the link prefix and limit fields in the recipe before returning results.
   A page with a cursor can contain no visible results. Only a page without a cursor ends the list.
   A source's directory grant and the manager's summary grant can be withdrawn separately.
+- Workshop Manager reads each running kit’s existing dashboard. Supply live metrics in
+  `operations.dashboard` and activity labels in `operations.events`. Keep names, notes, record IDs
+  and keys out of reports. Only recorded actions and open handovers add up across apps.
+  Manager uses the local setup session. Staff links open the app’s own origin without an owner token.

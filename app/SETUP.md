@@ -325,7 +325,8 @@ records that stopped updating, or a change of computer or Wi-Fi. Checks leave yo
 
 ## Open setup again, start or stop
 
-With the desktop ZIP, double-click **Open Workshop** to start it or change settings.
+With the desktop ZIP, double-click **Open Workshop**. After you install your first app,
+this opens [Workshop Manager](#workshop-manager). Select **Manage** under the app you want.
 **Stop Workshop** takes staff and customer pages offline.
 
 For a source installation, use a terminal in the app’s folder. If you used the Windows installer, open PowerShell
@@ -337,14 +338,35 @@ Set-Location -LiteralPath "$env:LOCALAPPDATA\Recued Workshop"
 
 | You want to | Windows PowerShell | Mac or Linux |
 | --- | --- | --- |
-| Open setup | `.\workshop.cmd setup` | `npm run setup` |
+| Open Workshop Manager | `.\workshop.cmd manager` | `npm run manager` |
+| Open the first app’s setup directly | `.\workshop.cmd setup` | `npm run setup` |
 | Start the app | `.\workshop.cmd start` | `npm start` |
 | Stop the app | `.\workshop.cmd stop` | `npm stop` |
 
-**Close the setup** ends your setup session. People already signed in can keep working.
+**Close Manager** or **Close the setup** ends your setup session. People already signed in can keep working.
 Closing the browser window alone leaves the setup session active for up to 15 minutes after your last action.
 While connected, it appears as **Workshop setup** under **Settings → Devices** in Recued. If Recued could
 not confirm that the session ended, check there and revoke **Workshop setup** if it still appears.
+
+## Workshop Manager
+
+Open Workshop on the computer where you installed it. You can also choose **Workshop Manager**
+at the top of an installed app’s setup page. It works with one app or several and comes with
+Workshop. There is nothing extra to install or pair for the overview.
+
+- **Overview** compares recorded staff actions today and yesterday, using this computer’s
+  time zone. Several actions can belong to the same job. Open handovers are counted separately.
+  A **+** means the actual count may be higher. A dash means no history was available.
+- **Needs attention** points out problems and work to follow up on. Select **Current work**
+  under an app for the counts available now. Some lists overlap, so each stays with its app.
+  Select **Connect to Recued** if you want to include live counts that require owner access.
+  **Refresh** checks again. If Recued is offline you can still review local activity.
+- **Your apps** shows each app’s status and flags unfinished training or backup reminders.
+  Select **Dashboard** for details, **People** to manage access or **Health and backups**
+  to check the app and protect its data. **Manage** opens the full setup for that app.
+  If one app failed to start, fix the problem shown and choose **Retry**.
+- **Open staff app** uses the staff sign-in for that app in this browser. It never gives
+  someone owner access. Keep your Manager window private and choose **Close Manager** when done.
 
 ## Run several apps together
 
@@ -352,18 +374,19 @@ One Workshop installation can run Auto Repair, Customer Desk, Event Photos and Q
 at the same time. You can add each app once. They use the same Recued server. Adding an app
 doesn't copy your contacts or give your staff access to another app.
 
-1. On the computer running Workshop, [open setup](#open-setup-again-start-or-stop). After installing
-   your first app, select **Workshop apps** near the top of the page.
+1. After installing your first app, open [Workshop Manager](#workshop-manager) on this computer
+   and choose **Add another app**.
 2. Select **Add** for the app you want. You can practise first, choose a template or go straight
    to setup. Select **Check Recued** or enter a pairing code from the Recued server shown.
 3. Choose access for this app and review its permissions. Select **Install** when ready.
    Under **People and screens**, give each person a code for the new app. Someone who uses
    two apps can stay signed in to both in the same browser.
-4. To change apps later, choose **Workshop apps** and **Manage**. Changing setup closes the
+4. To change apps later, choose **Manage** in Workshop Manager or use **Workshop apps** in setup.
+   Switching to another app’s setup closes the
    previous setup session and expires its unused pairing code. Staff keep working.
    **Open staff app** uses the current browser's staff sign-in. **Refresh apps** checks the list again.
 
-If you choose **Save and finish later**, open **Workshop apps**, select **Continue** for that
+If you choose **Save and finish later**, open **Workshop Manager**, select **Continue** for that
 app and choose **Resume setup**. Saved choices last 30 days. If an app can't start, follow its
 message and choose **Retry**. If another program has taken its port, free that port first.
 

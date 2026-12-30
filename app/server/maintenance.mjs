@@ -232,7 +232,14 @@ export function maintenance(options) {
     return result;
   };
   const updates = makeUpdates({ ...options, folder, protection, now });
-  const list = async () => {
+  const list = async (reportOnly) => {
+    // A dashboard only needs the status of the last checked backup.
+    // Don't create or enumerate folders across apps to draw an overview.
+    if (reportOnly) {
+      const folder = await stat(root);
+      if (folder) ensure(folder.isDirectory());
+      return [];
+    }
     await mkdir(root, privateDir);
     ensure((await lstat(root)).isDirectory());
     return (await readdir(root, { withFileTypes: true })).filter((e) => e.isDirectory() && nameOf.test(e.name)).map((e) => e.name).sort().reverse();
@@ -245,7 +252,7 @@ export function maintenance(options) {
         return { due: !copy || copy.at > at || at - copy.at >= days * DAY ||
           !nameOf.test(copy.file) || !(await stat(join(root, copy.file)))?.isDirectory(), update: updates.status(config) };
       }
-      const backups = await list();
+      const backups = await list(one === null && body.action === 'health');
       if (body.action === 'reminder' && kit) {
         if (!periods.includes(body.days)) deny('Choose a reminder interval.');
         record({ ...await saved(config), days: body.days });

@@ -127,9 +127,9 @@
         Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
     }
 
-    Write-Host "Workshop is in $target. Use .\workshop.cmd setup there to open the page again."
+    Write-Host "Workshop is in $target. Use .\workshop.cmd manager there to open Workshop Manager."
     # Workshop finds recued.exe on PATH or in its install folder. When Recued
     # runs elsewhere, the same page asks for its address and a pairing code.
-    & $node (Join-Path $target 'app\server\main.mjs') --setup
+    & $node (Join-Path $target 'app\server\main.mjs') --manager
     if ($LASTEXITCODE -ne 0) { throw 'Workshop did not start. Check the message above.' }
 }

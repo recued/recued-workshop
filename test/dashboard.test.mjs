@@ -63,6 +63,16 @@ it('uses full filtered group counts, ignores the page of records and reports par
   assert.doesNotMatch(JSON.stringify(got), /private/);
 });
 
+it('keeps local counts and drops a late live result when an overview reaches its time limit', { timeout: 3000 }, async () => {
+  const at = await start();
+  const board = Promise.withResolvers();
+  const report = await read('queue-desk', { folder: at.folder, liveMs: 20, shop: { readBoard: () => board.promise } });
+  board.resolve({ rows: [] });
+  assert.equal(report.lists[0].issue, 'unavailable');
+  assert.equal(report.shifts.counts.today, 0);
+  assert.equal(report.care.warnings.length, 0);
+});
+
 it('binds the report to local owner setup and the installed app, never reusing stale board counts', async () => {
   const k = kit('auto-repair'), reads = [];
   let status = 'ok';

@@ -98,6 +98,25 @@ export function makeWorkshop({ kits, file, settings, ports, first, create, log }
   const access = id => ({
     id, recued: id && settings.current.recued,
     list: () => list(id ?? original()),
+    // One clock for every app, including a refresh across midnight. Read
+    // through each running site's dashboard without opening another setup
+    // session or starting a stopped app just to count its work.
+    overview: async (at, owner) => {
+      const recued = settings.current.recued;
+      const items = list(id ?? original());
+      await Promise.all(items.map(async item => {
+        if (!item.port) return;
+        const site = siteOf(item.id), app = site.app;
+        const ready = () => site.app === app && site.settings.current?.recued === recued &&
+          site.settings.current.industry === item.id && !site.setup.busy();
+        if (!ready()) return;
+        try {
+          const report = await site.setup.report(at, owner, 6_000);
+          if (ready()) item.report = report;
+        } catch { /* A single failed report must not hide the other apps. */ }
+      }));
+      return { at, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, apps: items };
+    },
     copies: async () => {
       const missing = [], files = [];
       for (const kit of kits) {

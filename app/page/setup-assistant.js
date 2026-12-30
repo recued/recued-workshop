@@ -112,9 +112,10 @@ export const setupAssistant = ({ state, ask, asked, reason, refuse, load, reveal
   };
   box.append(h('h2', {}, 'Setup assistant'));
   const team = () => teamReadiness({ state, ask, asked, reason, refuse, reveal, load });
-  if (state.dashboard) box.append(row(action('Owner dashboard', () => ownerDashboard({
+  const dashboard = () => ownerDashboard({
     ask, asked, reason, refuse, reveal, visit, team, name: state.look?.name || state.kit.name,
-  })), help('Today’s activity, open work and suggested next steps.')));
+  });
+  if (state.dashboard) box.append(row(action('Owner dashboard', dashboard), help('Today’s activity, open work and suggested next steps.')));
   if (appearance) box.append(appearance);
   box.append(results, row(button('Your preferences', () => visit('plan'), { kind: 'quiet' }),
     !pending && button('Customize appearance', () => reveal(design), { kind: 'quiet' }),
@@ -132,7 +133,7 @@ export const setupAssistant = ({ state, ask, asked, reason, refuse, load, reveal
   }
   if (opening) box.append(opening.box);
   draw();
-  return { box, care, report: (result) => { checks = result; draw(); }, connection: (status) => {
+  return { box, care, dashboard, team, report: (result) => { checks = result; draw(); }, connection: (status) => {
     if (status !== goes) { goes = status; latest = { ...latest, goes }; checks = undefined; draw(); }
   } };
 };

@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { it } from 'node:test';
 import { DEFAULTS, readConfig, writeConfig } from '../app/server/config.mjs';
 import { readKits } from '../app/server/kits.mjs';
+import { shiftFile } from '../app/server/operations.mjs';
+import { managerTotals } from '../app/page/manager-setup.js';
 import { serveApp } from '../app/server/main.mjs';
 import { nobodyAt } from '../app/server/network.mjs';
 import { leavePass } from '../app/server/pass.mjs';
@@ -68,6 +70,10 @@ it('keeps the existing app usable when other settings are damaged or a saved por
   assert.equal((await home.open('queue-desk')).ok, false);
   assert.equal((await home.open('../config')).ok, false);
   assert.equal((await home.open('auto-repair')).ok, false);
+  const overview = await home.ask('/manager', {});
+  assert.deepEqual(overview.apps.filter(a => a.report).map(a => a.id), ['queue-desk']);
+  assert.equal(managerTotals(overview.apps).open.minimum, true);
+  assert.equal(await nobodyAt(first + 4), true);
   assert.equal((await home.ask('/apps', { action: 'open', id: 'customer-desk' }, { forwarded: 'for=192.0.2.1' })).why, 'here');
   assert.equal((await home.ask('')).installed, true);
   await new Promise(resolve => blocker.close(resolve));
@@ -106,4 +112,52 @@ it('limits a second setup to the chosen app, resumes its own choices after resta
   assert.equal((await resume.ask('')).recued.resume.plan.preset, 'full');
   assert.equal((await resume.ask('/end', { pass: leavePass(join(folder, 'apps', 'auto-repair'), port).pass })).ok, false);
   assert.equal(await nobodyAt(first), false);
+});
+
+it('reports activity from separate app folders only to local setup and leaves no data on staff links', async t => {
+  const { folder, file, first, save, start } = await fixture(t);
+  const original = readConfig(file);
+  const photos = join(folder, 'apps', 'event-photos');
+  const second = save('event-photos', first + 2, join(photos, 'config.json'));
+  const past = new Date();
+  past.setDate(past.getDate() - 1);
+  const event = (what, at = Date.now()) => ({ what, who: 'Private person', at });
+  const line = { source: 'line', events: [event('Gave a number'), event('Called next', past.valueOf())],
+    notes: [{ id: 'pending', at: Date.now(), note: 'Private handover' }], rules: [] };
+  await writeFile(shiftFile(folder, original), JSON.stringify({ 'line/': line }));
+  const album = { source: 'people', album: 'private-album', events: [event('Photo imported')], notes: [], rules: [] };
+  await writeFile(shiftFile(photos, second), JSON.stringify({ 'people/private-album': album }));
+  const home = await start();
+  assert.equal((await home.ask('/manager', {}, { 'x-setup': 'other' })).why, 'closed');
+  assert.equal((await home.ask('/manager', {}, { 'x-forwarded-for': '127.0.0.1' })).why, 'here');
+  assert.equal((await fetch(address(first) + '/manager', { headers: { forwarded: 'for=192.0.2.1' } })).status, 404);
+  assert.equal((await fetch(address(first + 1) + '/manager')).status, 404);
+  const report = await home.ask('/manager', {});
+  assert.equal(report.ok, true);
+  for (const path of [photos, folder]) await assert.rejects(access(join(path, 'backups')), { code: 'ENOENT' });
+  assert.doesNotMatch(JSON.stringify(report), /private[- ](person|handover|album)|config\.json|setup#|pass=|contract_id/i);
+  for (const config of [original, second]) assert.ok(!JSON.stringify(report).includes(config.secret));
+  assert.deepEqual(managerTotals(report.apps), { running: 2, installed: 2, counted: 2,
+    today: { value: 2, minimum: false }, yesterday: { value: 1, minimum: false },
+    open: { value: 1, minimum: false }, escalated: 0 });
+  for (const item of report.apps.filter(a => a.port)) {
+    assert.equal(item.report.at, report.at);
+    assert.ok(item.report.lists.every(l => l.issue === 'offline'));
+  }
+  const other = await api((await home.open('event-photos')).link);
+  assert.equal((await home.ask('/manager', {})).why, 'closed');
+  await writeFile(shiftFile(folder, original), '{');
+  const partial = managerTotals((await other.ask('/manager', {})).apps);
+  assert.equal(partial.counted, 1);
+  assert.deepEqual(partial.today, { value: 1, minimum: true });
+  await writeFile(shiftFile(photos, second), '{');
+  assert.equal(managerTotals((await other.ask('/manager', {})).apps).today.value, null);
+});
+
+it('keeps the lower bound for each day separate from handovers and excludes unfinished setups', () => {
+  const report = { shifts: { counts: { today: 2, yesterday: 1 }, limited: { today: false, yesterday: true },
+    handovers: { open: 3, escalated: 2 } } };
+  const apps = [{ state: 'running', port: 8790, report }, { state: 'resume' }, { state: 'available' }];
+  assert.deepEqual(managerTotals(apps), { installed: 1, running: 1, counted: 1, escalated: 2,
+    today: { value: 2, minimum: false }, yesterday: { value: 1, minimum: true }, open: { value: 3, minimum: false } });
 });

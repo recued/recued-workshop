@@ -7,6 +7,14 @@ const row = (...children) => h('div', { class: 'row' }, children);
 const status = { running: 'Running', check: 'Running · Check Recued', resume: 'Setup started',
   busy: 'Setup in progress', retry: 'Needs attention', failed: 'Could not start' };
 
+export function staffLink(item) {
+  return h('a', { class: 'button plain', href: 'http://127.0.0.1:' + item.port + '/', target: '_blank',
+    rel: 'noopener noreferrer', 'aria-label': 'Open ' + item.name + ' staff app' }, 'Open staff app');
+}
+
+export const appAction = state => state === 'available' ? 'Add' : state === 'resume' ? 'Continue' :
+  state === 'failed' || state === 'retry' ? 'Retry' : 'Manage';
+
 export function workshopApps({ ask, reason, refuse }) {
   const show = async () => {
     let opening = false;
@@ -31,8 +39,7 @@ export function workshopApps({ ask, reason, refuse }) {
       };
       const card = item => {
         const { name, state, current, first, port } = item;
-        const action = state === 'available' ? 'Add' : state === 'resume' ? 'Continue' :
-          state === 'failed' || state === 'retry' ? 'Retry' : 'Manage';
+        const action = appAction(state);
         return h('section', { class: 'app-choice' },
           h('h3', {}, name), item.business && help(item.business),
           state === 'available' ? help(item.description) :
@@ -40,8 +47,7 @@ export function workshopApps({ ask, reason, refuse }) {
           item.message && h('p', { class: 'banner warning' }, item.message),
           row(current ? button('Return to setup', () => close(), { kind: 'quiet' }) :
             state !== 'busy' && button(action + ' ' + name, () => open(item), { kind: state === 'available' ? 'plain' : 'main' }),
-          port && h('a', { class: 'button plain', href: 'http://127.0.0.1:' + port + '/', target: '_blank',
-            rel: 'noopener noreferrer', 'aria-label': 'Open ' + name + ' staff app' }, 'Open staff app')));
+          port && staffLink(item)));
       };
       const load = async () => {
         if (opening) return;

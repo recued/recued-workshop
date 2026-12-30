@@ -13,7 +13,7 @@ import { basename, dirname, join } from 'node:path';
 import QRCode from 'qrcode';
 import { maintenance } from './maintenance.mjs';
 import { DEFAULTS, configFile, saver, writeConfig } from './config.mjs';
-import { Refused, askedHere, isPrivate, isThisComputer, json, jsonOf, makeLimit } from './http.mjs';
+import { Refused, askedHere, directlyHere, isPrivate, isThisComputer, json, jsonOf, makeLimit } from './http.mjs';
 import { checkCameraFolder, pickCameraFolder } from './camera-folder.mjs';
 import { makeOnboarding } from './onboarding.mjs';
 import { canStore, photoChoices, preferences, setupProgress } from './setup-progress.mjs';
@@ -72,8 +72,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
   const inTurn = (task) => { const next = last.then(task); last = next.catch(() => undefined); return next; };
   /** Nothing cuts into an install: its keys would be left behind. */
   const free = () => { if (busy()) throw new OwnerError('busy'); };
-  const atComputer = (one, req) => one.here && askedHere(req) && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
-    && !req.headers.forwarded && !req.headers['x-forwarded-for'];
+  const atComputer = (one, req) => one.here && directlyHere(req);
 
   const kitNow = () => kits.find((kit) => kit.id === settings.current?.industry);
   const automationAccess = (kit) => {
@@ -316,6 +315,8 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
   };
   const maintain = maintenance({ settings, file, kits, now, ports, begin, attached, ownerOf, installer, get, apps,
     connected: () => ({ status: goes(), automation: shop()?.automationHealth?.() }) });
+  const readDashboard = (at, owner, liveMs) => dashboard({ folder, config: settings.current, kit: installed(), shop: shop(),
+    owner, at, liveMs, connection: goes(), team: teamTraining.view, health: () => maintain(null, { action: 'health' }) });
   const signature = (kit, setup, plan) => JSON.stringify([kit.id, setup.recued, setup.network, setup.start, plan]);
   const reconnect = () => { throw new OwnerError('said', 'Reconnect to Recued and review your choices again.'); };
   const checkStorage = () => {
@@ -335,6 +336,15 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       await leave();
       return next;
     },
+    'POST /api/setup/manager': async (one, body, _url, req) => {
+      if (!apps || !atComputer(one, req) || !kitNow()) throw new OwnerError('here');
+      // Use only the requesting owner's connection. Opening or refreshing
+      // Manager must never ask for a pairing code in the background.
+      const owner = one.owner?.open() ? one.owner : body.connect === true ? await ownerOf(one) : null;
+      const result = await apps.overview(now(), owner);
+      if (open !== one) throw new OwnerError('closed');
+      return result;
+    },
     'POST /api/setup/dashboard': async (one, body, _url, req) => {
       if (!atComputer(one, req)) throw new OwnerError('here');
       const kit = installed();
@@ -345,8 +355,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       let owner = one.owner?.open() ? one.owner : null;
       if (!owner && body.connect === true && connection === 'ok' && kit.operations.dashboard.some(s => s.entity))
         owner = await ownerOf(one);
-      const report = await dashboard({ folder, config: settings.current, kit, shop: shop(), owner, at: now(),
-        connection, team: teamTraining.view, health: () => maintain(one, { action: 'health' }) });
+      const report = await readDashboard(now(), owner);
       if (open !== one) throw new OwnerError('closed');
       return { report };
     },
@@ -733,5 +742,5 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     await Promise.race([last, new Promise((done) => { setTimeout(done, 5000).unref(); })]); await leave();
   };
   return { route, stop, faces, remote, firstDay, teamTraining, kits, toolsFor: toolsIn(kits),
-    appId: apps?.id, busy: () => !!(busy() || open?.maintaining), currentCopy: maintain.currentCopy };
+    appId: apps?.id, busy: () => !!(busy() || open?.maintaining), currentCopy: maintain.currentCopy, report: readDashboard };
 };

@@ -1,6 +1,6 @@
 {
   "name": "recued-workshop",
-  "version": "4.2.0",
+  "version": "4.3.0",
   "private": true,
   "description": "Ready-made setups of Recued, one for each industry: an app for a shop's staff and its customers, and the packs that keep the shop's records.",
   "license": "MIT",
@@ -9,6 +9,7 @@
   "scripts": {
     "setup:faces": "node industries/event-photos/install-faces.mjs",
     "preview:photos": "node industries/event-photos/preview.mjs",
+    "manager": "node app/server/main.mjs --manager",
     "setup": "node app/server/main.mjs --setup",
     "start": "node app/server/main.mjs",
     "stop": "node app/server/main.mjs --stop",

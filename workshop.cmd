@@ -8,12 +8,13 @@ if not defined runtime (
   exit /b 1
 )
 set "action="
+if /i "%~1"=="manager" set "action=--manager"
 if /i "%~1"=="setup" set "action=--setup"
 if /i "%~1"=="stop" set "action=--stop"
 if "%~1"=="" goto run
 if /i "%~1"=="start" goto run
 if defined action goto run
-echo Use workshop.cmd start, workshop.cmd setup or workshop.cmd stop. 1>&2
+echo Use workshop.cmd start, workshop.cmd manager, workshop.cmd setup or workshop.cmd stop. 1>&2
 exit /b 1
 :run
 "%runtime%" "%~dp0app\server\main.mjs" %action%

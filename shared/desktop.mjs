@@ -58,7 +58,7 @@ if (!sharp.some((file) => file.endsWith('.node')) || !vips.some((file) => file.i
 }
 if (windows) await copyFile(join(root, 'workshop.cmd'), join(output, 'workshop.cmd'));
 else await chmod(join(output, 'runtime/node'), 0o755);
-for (const [label, option] of [['Open Workshop', '--setup'], ['Stop Workshop', '--stop']]) {
+for (const [label, option] of [['Open Workshop', '--manager'], ['Stop Workshop', '--stop']]) {
   const script = windows ? [
     '@echo off', 'setlocal DisableDelayedExpansion',
     `"%~dp0Workshop files\\runtime\\node.exe" "%~dp0Workshop files\\app\\server\\main.mjs" ${option}`, 'if errorlevel 1 pause', '',
@@ -80,7 +80,8 @@ await writeFile(join(folder, 'Start here.txt'), [
   '6. Select Review installation and follow any suggested fixes. Review the permissions and select Install.',
   '7. In Setup assistant, apply your design if you want it. Select Check readiness and follow your checklist.',
   '   Open Owner dashboard on this computer to review daily activity, outstanding work and suggested next steps.',
-  '   Need a second app? Choose Workshop apps to add or manage another app on this same Recued.',
+  '   Open Workshop Manager for activity, handovers and warnings across your Workshop apps.',
+  '   Use Add another app to set up another app on this same Recued.',
   '   All apps start and stop together. Pair staff and back up each app separately.',
   '   To reuse contact details, open Shared customers in each participating app and review staff access.',
   '   In Customer Desk, choose Linked work for each app whose summaries managers should see on contacts.',
@@ -91,7 +92,7 @@ await writeFile(join(folder, 'Start here.txt'), [
   '   If you get stuck, choose Something isn’t working and select the problem you see.',
   '9. Open Updates and recovery to check for updates and make a verified Workshop backup.',
   '   Back up business records separately in Recued. Enter your recovery words only in Recued.',
-  '   Double-click Open Workshop again to resume setup or check your settings later.', '',
+  '   Double-click Open Workshop again for Workshop Manager or to finish setup.', '',
   'Auto Repair and Queue Desk can import spreadsheets. Open Staff to review access.',
   'For Event Photos, answer the three questions.',
   'Install local matching before the event to use headshots, selfies or face groups.',
