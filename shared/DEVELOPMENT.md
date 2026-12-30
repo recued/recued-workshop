@@ -157,12 +157,19 @@ to the directory containing the unmodified Node.js archives. The optional photo 
   Pass only an explicitly chosen recipient name or selected price inputs to the staff sheet.
   Keep staff answers, draft layouts and live prices out of browser storage.
 - [Issued copies](../app/server/document-register.mjs) are shared by the installation and
-  belong to the first app's encrypted backup. Only an explicit issue can persist filled answers.
+  belong to the first app's encrypted backup. Persist filled answers only on explicit
+  submission for review or issue.
   Bind each review to the server calculation, design, signed-in contract, job, app and series.
   Allocate and write in one SQLite transaction. Retry the same approval after an uncertain
   result. Reprint the resolved snapshot, never a fresh calculation. Staff history requires
   current per-design issue permission and compatible price access. A void adds a separate
   owner event. Keep its reason off staff responses. Restore with issuance paused.
+- [Document approvals](../app/server/document-approvals.mjs) keep owner requests separate
+  from issued copies. Check the current design, price version and staff access again before
+  committing the decision and number together. The customer listener resolves a random link
+  for one immutable copy in its own app. Store only the key hash. Project only printable data,
+  return only the outcome after a decision and close outstanding links and requests on restore.
+  Keep document responses separate from app-specific authorisations and accounting.
 - Keep Manager’s `/api/setup/care` on the installation computer. Read background counts from
   each app’s private journals. Only explicit checks contact Recued to inspect grants, schedules
   or backup health. Derive permissions from the kit and use the target setup’s existing grant

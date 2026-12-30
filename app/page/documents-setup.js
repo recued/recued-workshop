@@ -4,6 +4,7 @@ import { button, h, sheet } from './ui.js';
 import { blockTypes, documentDesign, financialDraft, pricingBlock, resolveDocument, takesAnswer } from './document-model.js';
 import { documentPaper, printDocument } from './document-paper.js';
 import { documentHistory } from './document-history.js';
+import { approvalRequests } from './document-requests.js';
 import { calculatePrice } from './pricing.js';
 
 const stack = (...children) => h('div', { class: 'doc-stack' }, children);
@@ -52,6 +53,7 @@ function example(view, design, rate) {
 function editor(view, submit, back, entry, source) {
   const design = structuredClone(source.design), roles = new Set(source.roles);
   const issuers = new Set(source.issuers);
+  let ownerReview = !!source.ownerReview, customerReview = !!source.customerReview;
   const root = stack(), output = stack(), alert = stack();
   const expanded = new Set(['basic']);
   let sampleId, addType = 'short';
@@ -154,16 +156,18 @@ function editor(view, submit, back, entry, source) {
       const approved = await sheet('Publish document design?', close => stack(title(valid.name),
         help('These staff can prepare and print this design.'),
         rolesFor(view, selected).map(label => h('strong', {}, label)),
-        issuers.size > 0 && stack(title('Can also issue numbered copies'),
+        issuers.size > 0 && stack(title(ownerReview ? 'Must ask the owner before issuing' : 'Can also issue numbered copies'),
           rolesFor(view, [...issuers]).map(label => h('strong', {}, label)),
-          help('These staff can permanently save documents and open their own issued copies. Review Numbering before the first issue.')),
+          customerReview && help('These staff can also create private customer review links.'),
+          help('These staff can open their own issued copies. Review Numbering before the first issue.')),
         items && help(items.pricing ? 'Current prices from ' + rates[0].profile.name : 'Staff choose from their own pricing profiles.'),
         help('These roles will replace the previous selection. Check the business details and fixed text on the sample.'),
         financialDraft(valid.kind) && help('Unissued copies are marked Draft. Issuing does not move money.'),
         row(button('Cancel', () => close(false)), button('Publish design', () => close(true), main))));
       if (!approved) return;
     }
-    await submit({ action: publish ? 'publish' : 'draft', id: entry?.id, design: valid, roles: selected, issuers: [...issuers], confirmed: publish },
+    await submit({ action: publish ? 'publish' : 'draft', id: entry?.id, design: valid, roles: selected, issuers: [...issuers],
+      ownerReview, customerReview, confirmed: publish },
       valid.name + (publish ? ' published.' : ' draft saved.'));
   }
   function render() {
@@ -198,6 +202,11 @@ function editor(view, submit, back, entry, source) {
           alert.replaceChildren();
         }), grant);
       }))),
+      title('Approvals'),
+      tick('Require owner approval before issue', ownerReview, value => { ownerReview = value; }),
+      help('Staff with Issue send a copy to Approval requests. Only the owner can assign the number.'),
+      tick('Let issuers request customer approval', customerReview, value => { customerReview = value; }),
+      help('Staff can make a private review link for their own issued copies. The owner can always manage links from Issued documents.'),
       actions());
     const sample = h('aside', { class: 'doc-stack doc-sample', 'aria-label': 'Document sample' },
       split(title('Live sample'), button('Back to sections', () => sections.scrollIntoView(), quiet)), output);
@@ -251,6 +260,7 @@ export function documentsPanel(view, submit, send) {
   const installed = new Set(view.apps.flatMap(app => app.roles.map(r => r.id)));
   function open(entry, version, copy = false) {
     const source = { design: version.design, roles: copy ? [] : version.roles.filter(r => installed.has(r)),
+      ownerReview: version.ownerReview, customerReview: !copy && version.customerReview,
       issuers: copy ? [] : version.issuers?.filter(r => installed.has(r) && version.roles.includes(r)) };
     if (copy) source.design = { ...version.design, name: version.design.name.slice(0, 54) + ' copy' };
     root.replaceChildren(editor(view, submit, show, copy ? null : entry, source));
@@ -271,7 +281,8 @@ export function documentsPanel(view, submit, send) {
     return panel(split(title(source.design.name), row(draft && chip('Draft'), live && chip('Live · v' + active),
       !live && versions.length > 0 && chip('Withdrawn'))),
     live && help([live.design.name, live.design.paper, ...rolesFor(view, live.roles)].join(' · ')),
-    live?.issuers?.length && help('Can issue · ' + rolesFor(view, live.issuers).join(', ')),
+    live?.issuers?.length && help((live.ownerReview ? 'Owner approval required · ' : 'Can issue · ') + rolesFor(view, live.issuers).join(', ')),
+    live?.customerReview && help('Issuers can create customer review links.'),
     lost?.length > 0 && warning('Pricing unavailable for ' + rolesFor(view, lost).join(', ') + '. Check Pricing rules.'),
     row(button(draft ? 'Continue draft' : 'Edit design', () => open(entry, source)),
       button('Duplicate', () => open(entry, source, true), quiet),
@@ -280,11 +291,12 @@ export function documentsPanel(view, submit, send) {
     versions.length > 0 && h('details', { class: 'doc-fold' }, h('summary', {}, 'Version history'),
       stack(help('Reuse a layout as a draft and choose who can use it again.'), versions.map((v, i) =>
         split(stack(h('strong', {}, 'v' + (i + 1) + ' · ' + v.design.name), help(rolesFor(view, v.roles).join(', '))),
-          button('Use version ' + (i + 1), () => open(entry, { ...v, roles: [], issuers: [] })))).reverse())));
+          button('Use version ' + (i + 1), () => open(entry, { ...v, roles: [], issuers: [], customerReview: false })))).reverse())));
   }
   function show() {
     root.replaceChildren(split(h('h2', {}, 'Document designer'), row(
       button('Numbering', () => numbering(view, send, submit)),
+      button('Approval requests', () => approvalRequests(send, true)),
       button('Issued documents', () => documentHistory(send, true), main))),
       view.paused ? warning('Issuing is paused after restore. Review Numbering to resume.') :
         help('Design once and share with selected staff. Choose separately who can issue and save a numbered copy.'),
@@ -295,7 +307,7 @@ export function documentsPanel(view, submit, send) {
         icon.style.setProperty('--ink', design.accent);
         return panel(icon, title(design.title),
           help(description), row(button('Use ' + design.name, () => open(null, { design, roles: [] }))));
-      })), help('Only issuing saves a permanent copy. Workshop does not collect money or send documents. Signature lines are for signing on paper.'));
+      })), help('Requests and issued copies stay in Workshop. No payment is collected or document sent automatically. Signature lines are for signing on paper.'));
     root.closest('main')?.scrollTo(0, 0);
   }
   show();

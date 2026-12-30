@@ -82,6 +82,11 @@ design. Staff can fill it in on a phone and print or save a PDF. To keep numbere
 check **Numbering** and turn on **Issue** for the people who need it. You can find an earlier
 invoice, receipt or work order in **Issued documents**.
 
+**Need approval first?** Turn on [owner review](app/SETUP.md#owner-review-before-issue)
+for a design. Staff submit a draft and the owner checks it before it gets a number.
+For [customer sign-off](app/SETUP.md#customer-sign-off), share a private link to one
+issued copy. The customer can approve, request changes or decline on a phone.
+
 **Taking a break for maintenance?** In Workshop Manager, use [Automations](app/SETUP.md#automations)
 to pause checks in the apps you choose. Open [Backups](app/SETUP.md#backups) to make and verify
 a separate copy of each selected app. Back up your business records in Recued too.

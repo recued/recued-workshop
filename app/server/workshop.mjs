@@ -104,10 +104,12 @@ export function makeWorkshop({ kits, file, settings, ports, first, create, log }
   const sharing = makeSharing({ kits, settings, siteOf, list, company });
   const care = makeCare({ kits, settings, siteOf, list });
   const pricing = makePricing({ kits, settings, list, save: saver(settings, file) });
-  const documents = makeDocuments({ settings, save: saver(settings, file), company, pricing, folder: dirname(file) });
+  const documents = makeDocuments({ settings, save: saver(settings, file), company, pricing, folder: dirname(file),
+    site: id => siteOf(id)?.settings.current });
   const access = id => ({
     documents: body => serial(() => documents.manage(body)),
     documentFor: (job, body, member) => documents.staff(id ?? original(), job, body, member),
+    documentReview: body => documents.customer(id ?? original(), body),
     id, recued: id && settings.current.recued,
     list: () => list(id ?? original()),
     pricing: body => serial(() => pricing.manage(body)),
@@ -137,7 +139,10 @@ export function makeWorkshop({ kits, file, settings, ports, first, create, log }
           if (ready()) item.report = report;
         } catch { /* A single failed report must not hide the other apps. */ }
       }));
-      return { at, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, apps: items };
+      let pendingReviews;
+      try { pendingReviews = documents.pendingReviews(); }
+      catch { pendingReviews = null; } // Keep the other apps visible if the register is unavailable.
+      return { at, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, apps: items, pendingReviews };
     },
     copies: async () => {
       const missing = [], files = [];

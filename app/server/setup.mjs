@@ -488,6 +488,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     'POST /api/setup/documents': async (one, body, _url, req) => {
       if (!apps || !atComputer(one, req) || !kitNow()) throw new OwnerError('here');
       const got = await apps.documents(body);
+      if (got.link) got.qr = await QRCode.toDataURL(got.link, { margin: 2, width: 400 });
       if (open !== one) throw new OwnerError('closed');
       return got;
     },
@@ -880,6 +881,6 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     await faces.stop();
     await Promise.race([last, new Promise((done) => { setTimeout(done, 5000).unref(); })]); await leave();
   };
-  return { route, stop, faces, remote, firstDay, teamTraining, employees, hold, changeExtra, care, documentFor: apps?.documentFor, price: apps?.price, card: apps?.card, kits, toolsFor: toolsIn(kits),
+  return { route, stop, faces, remote, firstDay, teamTraining, employees, hold, changeExtra, care, documentFor: apps?.documentFor, documentReview: apps?.documentReview, price: apps?.price, card: apps?.card, kits, toolsFor: toolsIn(kits),
     appId: apps?.id, busy: () => !!(busy() || open?.maintaining), currentCopy: maintain.currentCopy, report: readDashboard };
 };

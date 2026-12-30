@@ -28,7 +28,10 @@ pricing profile with those roles too. Open an active contact and choose **Prepar
 Only the name is copied into the form. Review it, fill in the remaining fields and choose
 **Preview document**. Print or save a PDF before closing, or choose **Review and issue** if
 the owner allows it. Find numbered copies in **Documents → My issued documents**.
-Only issuing saves a permanent Workshop copy. This leaves the contact and timeline unchanged.
+If the owner requires review, choose **Request owner approval** instead and follow the
+saved draft in **My requests**. With permission, open the issued copy and choose
+**Create review link** for [customer sign-off](../../app/SETUP.md#customer-sign-off).
+These decisions leave the contact, timeline and job approvals unchanged.
 
 ## Find someone in a large list
 

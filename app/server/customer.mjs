@@ -39,7 +39,7 @@ const local = (req) => /^(::1$|127\.|::ffff:127\.)/.test(req.socket.remoteAddres
 /** A page under Recued's path has no origin of its own in the browser. Only a proxy on this computer can say it came that way. */
 const fromPath = (req) => local(req) && req.headers.origin === 'null' && [undefined, 'cross-site'].includes(req.headers['sec-fetch-site']) && /^\/reception\/[a-z][a-z0-9-]{0,39}$/.test(req.headers['x-forwarded-prefix']);
 
-export const makeCustomer = ({ confirmDevice, operations, shop, door, pictures, scans, secrets, config, files, waiting, now = Date.now }) => {
+export const makeCustomer = ({ documentReview, confirmDevice, operations, shop, door, pictures, scans, secrets, config, files, waiting, now = Date.now }) => {
   /** What each link showed last, so its pictures need no further question to Recued. */
   const opened = new Map();
   const calls = limits(60, 600, now), pictureCalls = limits(400, 4000, now), guesses = makeLimit(60, now), changes = makeLimit(20, now, 3_600_000);
@@ -117,6 +117,19 @@ export const makeCustomer = ({ confirmDevice, operations, shop, door, pictures, 
   return async (req, res, url) => {
     const [, area, link, what, id, size] = url.pathname.split('/');
     if (req.method === 'POST' && !fromOwnPage(req) && !fromPath(req)) throw new Refused(403, { why: 'page' });
+    if (url.pathname === '/review' && documentReview) {
+      if (req.method === 'GET' || req.method === 'HEAD') {
+        res.setHeader('x-robots-tag', PRIVATE['x-robots-tag']);
+        return files.send(req, res, '/document-review.html');
+      }
+      if (req.method === 'POST') {
+        if (!may(req)) throw new Refused(429, { why: 'busy' });
+        const body = await jsonOf(req, 10000);
+        let result;
+        try { result = documentReview(body); } catch { /* No internal storage details on a customer page. */ }
+        return json(res, result ? 200 : 404, result || { ok: false, why: 'link' }, PRIVATE);
+      }
+    }
     if (url.pathname === '/confirm-device' && req.method === 'POST' && confirmDevice) {
       if (!calls(from(req), 'confirm-device')) throw new Refused(429, { why: 'busy' });
       return json(res, 200, confirmDevice(await jsonOf(req, 2048)), PRIVATE);

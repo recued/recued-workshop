@@ -4,6 +4,7 @@ import { h, button, note, sheet, working } from './ui.js';
 import { answerLimit, financialDraft } from './document-model.js';
 import { documentPaper, printDocument } from './document-paper.js';
 import { documentHistory, issuedCopy } from './document-history.js';
+import { approvalRequests } from './document-requests.js';
 import { lineInputs, newItem, priceMode } from './prices.js';
 
 const stack = (...children) => h('div', { class: 'doc-stack' }, children);
@@ -27,16 +28,17 @@ function answer(b, change, first) {
   return field(b.label, control, b.required);
 }
 
-function confirmIssue({ paper }, receipt) {
-  return sheet('Issue this document?', close => {
+function confirmIssue({ paper }, receipt, review) {
+  return sheet(review ? 'Send for approval?' : 'Issue this document?', close => {
     const amount = paper.sections.find(s => s.type === 'items')?.result;
     const customer = paper.sections.find(s => s.type === 'customer');
-    const confirm = button('Issue document', () => close(true), { kind: 'main', disabled: receipt });
+    const confirm = button(review ? 'Submit request' : 'Issue document', () => close(true), { kind: 'main', disabled: receipt });
     const paid = receipt && h('label', { class: 'row' }, h('input', { type: 'checkbox',
       onchange: e => { confirm.disabled = !e.target.checked; } }), 'I confirm the full payment has already been received.');
     return stack(h('strong', {}, [paper.title, amount && amount.currency + ' ' + amount.total].filter(Boolean).join(' · ')),
       help([customer?.value, paper.reference, paper.date].filter(Boolean).join(' · ')),
-      help('Workshop will assign the next number and keep this copy permanently. Only the owner can mark it void.'),
+      help(review ? 'Workshop will save these answers for the owner to review. A number is assigned only on approval.' :
+        'Workshop will assign the next number and keep this copy permanently. Only the owner can mark it void.'),
       help('This does not send a message or process a payment.'), paid,
       row(button('Cancel', () => close(false)), confirm));
   });
@@ -57,6 +59,7 @@ export async function openDocuments(app, { price: fromPrice, customer } = {}) {
     let template = choices[0], answers, reference, date, profile, items, turn = 0;
     const form = stack(), result = h('div', { class: 'doc-stack doc-result' });
     const mine = () => button('My issued documents', () => documentHistory(send), { kind: 'quiet' });
+    const requests = () => button('My requests', () => approvalRequests(send), { kind: 'quiet' });
     const root = stack();
     const invalidate = () => { turn++; result.replaceChildren(); };
     const error = message => result.replaceChildren(h('p', { class: 'banner warning', role: 'alert' }, message));
@@ -79,22 +82,28 @@ export async function openDocuments(app, { price: fromPrice, customer } = {}) {
           try { await printDocument(checked.paper); }
           catch { error('Print could not start. Check the logo and printer settings.'); }
         }), { kind: 'main' });
-        const issue = button('Review and issue', () => working(issue, async () => {
+        const review = template.ownerReview;
+        const issue = button(review ? 'Request owner approval' : 'Review and issue', () => working(issue, async () => {
           const receipt = template.kind === 'receipt';
-          if (!await confirmIssue(show, receipt) || current !== turn || !form.isConnected) return;
-          const approved = structuredClone({ ...request, action: 'issue', review: show.review, confirmed: true, paid: receipt });
+          if (!await confirmIssue(show, receipt, review) || current !== turn || !form.isConnected) return;
+          const approved = structuredClone({ ...request, action: review ? 'submit' : 'issue', review: show.review, confirmed: true, paid: receipt });
           const save = async () => {
-            root.replaceChildren(help('Saving the numbered copy…'));
+            root.replaceChildren(help(review ? 'Saving your request…' : 'Saving the numbered copy…'));
             const saved = await send(approved);
             if (!root.isConnected) return;
             if (!saved.ok) {
               root.replaceChildren(h('p', { class: 'banner warning', role: 'alert' },
-                saved.say || 'The reply did not arrive. Check My issued documents before starting another copy.'),
-              help('Retry uses the same review and will not create a second copy.'),
-              row(mine(), button('Retry same issue', save), button('Close form', () => close())));
+                saved.say || (review ? 'Check My requests before submitting again.' :
+                  'The reply did not arrive. Check My issued documents before starting another copy.')),
+              help('Retry uses the same review and will not create a duplicate.'),
+              row(review ? requests() : mine(), button(review ? 'Retry same request' : 'Retry same issue', save),
+                button('Close form', () => close())));
               return;
             }
-            root.replaceChildren(issuedCopy(send, saved), row(mine(), button('Done', () => close())));
+            const done = button('Done', () => close());
+            if (saved.request) root.replaceChildren(h('strong', {}, 'Request ' + saved.request.id + ' saved'),
+              help('Check My requests for the owner’s decision and any issued copy.'), row(requests(), done));
+            else root.replaceChildren(issuedCopy(send, saved), row(mine(), done));
             root.closest('dialog')?.scrollTo(0, 0);
           };
           await save();
@@ -129,7 +138,8 @@ export async function openDocuments(app, { price: fromPrice, customer } = {}) {
         items = [newItem(profile)];
         draw();
       } }, template.profiles.map(p => option(p.id, p.name, p === profile))));
-      form.replaceChildren(help(template.mayIssue ?
+      form.replaceChildren(help(template.ownerReview && template.mayIssue ?
+        'Preview first. The owner must approve your request before Workshop issues a numbered copy.' : template.mayIssue ?
         'A preview is temporary. Review and issue to assign a number and keep a permanent copy.' : financialDraft(template.kind) ?
         'Draft only. This does not issue a document or record a payment.' :
         'Print or save a copy before closing. The answers are not saved in Workshop.'),
@@ -146,7 +156,7 @@ export async function openDocuments(app, { price: fromPrice, customer } = {}) {
       build();
     } }, choices.map(t => option(t.id, t.name, t === template))));
     build();
-    root.append(...(listed.templates.some(t => t.mayIssue) ? [row(mine())] : []), select, form,
+    root.append(...(listed.templates.some(t => t.mayIssue) ? [row(mine(), requests())] : []), select, form,
       row(preview, button('Cancel', () => close())), result);
     return root;
   }, { wide: true });

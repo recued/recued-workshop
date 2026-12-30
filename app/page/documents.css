@@ -79,3 +79,17 @@
   .doc-paper :is(.paper-label, caption, thead) { break-after: avoid; }
   .doc-paper thead { display: table-header-group; }
 }
+
+.customer-review { max-width: 71rem; margin: 0 auto; padding: clamp(.7rem, 2vw, 1.55rem); overflow-wrap: anywhere; }
+.review-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .65rem; margin-bottom: 1rem; }
+.review-layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1rem; }
+.review-card { padding: 1.25rem; background: var(--color-background-primary); border: 1px solid var(--color-border-secondary); border-radius: .8rem; }
+.customer-review > .review-card { max-width: 31rem; margin: 12vh auto; }
+.review-card h2 { font-size: 1.12rem; }
+.review-card [role=alert]:empty { display: none; }
+.review-card .help { font-size: .93rem; }
+.doc-share-key { display: block; width: min(13rem, 100%); margin: auto; }
+@media (min-width: 58rem) {
+  .review-layout { grid-template-columns: minmax(0, 1.95fr) minmax(18rem, 1fr); }
+  .review-layout .review-card { position: sticky; top: 1rem; }
+}

@@ -47,7 +47,7 @@ import { logoIn } from './yours.mjs';
 
 const PAGE = resolve(dirname(fileURLToPath(import.meta.url)), '../page');
 const SHARED = ['shell.css', 'ui.js', 'steady.js', 'words.js', 'look.js', 'format.js', 'fields.js', 'times.js', 'screens.js', 'blocks/offer.js', 'blocks/book.js', 'blocks/signup.js', 'blocks/visit.js', 'blocks/visit-report.js'];
-const DOCUMENTS = ['document-model.js', 'document-paper.js', 'document-history.js', 'documents.css'];
+const DOCUMENTS = ['document-model.js', 'document-paper.js', 'document-history.js', 'document-requests.js', 'documents.css'];
 const GUIDES = ['documents-setup.js', 'pricing-setup.js', 'care-setup.js', 'sharing-setup.js', 'company-setup.js', 'manager-setup.js', 'manager-setup.css', 'apps-setup.js', 'file-review.js', 'import-setup.js', 'business-setup.js', 'dashboard-setup.js', 'team-setup.js', 'templates-setup.js', 'opening-setup.js', 'updates-setup.js', 'trouble-setup.js', 'exercise.js', 'blocks/roster.js', 'read-excel-file.min.js', 'spreadsheet.js', 'onboarding.js', 'setup-assistant.js', 'appearance.js', 'practice.js', 'practice-portrait.jpg', 'practice-wide.jpg'];
 const SETUP = [...GUIDES, ...DOCUMENTS, 'pricing.js', 'prices.js', 'shell.css', 'ui.js', 'words.js', 'look.js', 'format.js', 'setup.html', 'setup.js', 'setup-guide.js', 'recued-setup.js', 'maintenance-setup.js', 'album-setup.js', 'icon.svg'];
 const STAFF = [...SHARED, ...DOCUMENTS, 'document-staff.js', 'pricing.js', 'prices.js', 'my-training.js', 'training.html', 'training.js', 'operations-model.js', 'blocks/operations.js', 'blocks/shift-work.js', 'automation.js', 'blocks/automations.js', 'index.html', 'app.js', 'store.js', 'things.js', 'send.js', 'camera.js', 'pictures.js', 'share.js', 'fill.js', 'setup.html', 'setup.js', 'setup-guide.js', 'recued-setup.js', 'maintenance-setup.js', 'album-setup.js', 'sw.js', 'icon.svg', 'app.webmanifest',
@@ -55,7 +55,7 @@ const STAFF = [...SHARED, ...DOCUMENTS, 'document-staff.js', 'pricing.js', 'pric
   'register.css', 'register-pages.js', 'blocks/register-clock.js', 'blocks/register-visit.js', 'blocks/register-offline.js', 'blocks/register-work.js', 'blocks/register-tools.js', 'blocks/register.js', 'blocks/register-model.js', 'blocks/register-summary.js', 'blocks/register-editor.js', 'blocks/register-schedule.js', 'blocks/register-views.js', 'blocks/register-links.js', 'blocks/register-import.js', 'blocks/register-migration.js', 'blocks/register-sources.js',
   'blocks/customers.js', 'blocks/library.js', 'blocks/library-ui.js', 'blocks/directory.js',
   ...GUIDES, 'blocks/album.js', 'blocks/album-desk.js', 'blocks/collection.js', 'blocks/guest-review.js', 'blocks/board.js', 'blocks/number.js', 'blocks/page.js', 'blocks/form.js', 'blocks/checklist.js', 'blocks/lines.js', 'blocks/message.js', 'blocks/draft.js'];
-const CUSTOMER = [...SHARED, 'check.html', 'check.js', 'customer.html', 'customer.js', 'blocks/service-page.js', 'answers.js', 'icon.svg'];
+const CUSTOMER = [...SHARED, 'document-review.html', 'document-review.js', 'document-paper.js', 'documents.css', 'check.html', 'check.js', 'customer.html', 'customer.js', 'blocks/service-page.js', 'answers.js', 'icon.svg'];
 // Chromium fetches a module worker without the remote device cookie. Give it
 // a self-contained classic worker built from the same small, DOM-free modules
 // as the page. Only these named imports and top-level exports are used here.
@@ -107,7 +107,7 @@ export const startApp = async (config, { log = print, folder = dirname(configFil
   const migrations = kit?.migrations && makeMigrations({ kit, folder, config, door, shop, automations });
   const staffPage = both('staff', makeStaff({ migrations, operations, backgroundImport, automations, toolsFor, shop, door, pictures, scans, matches, secrets, config, files: withSetup(STAFF), old, sample, format: FORMAT, setup, standIns }));
   const staff = createServer(KEPT, handler(near(staffPage), log));
-  const customer = createServer(KEPT, handler(both('customer', makeCustomer({ confirmDevice: setup?.firstDay?.customer, operations, shop, door, pictures, scans, secrets, config, files: makeFiles(PAGE, CUSTOMER), waiting: join(folder, 'waiting.json') })), log));
+  const customer = createServer(KEPT, handler(both('customer', makeCustomer({ documentReview: setup?.documentReview, confirmDevice: setup?.firstDay?.customer, operations, shop, door, pictures, scans, secrets, config, files: makeFiles(PAGE, CUSTOMER), waiting: join(folder, 'waiting.json') })), log));
   const ports = { staff: await listen(staff, config.staff_listen) };
   try { ports.customer = await listen(customer, config.customer_listen); } catch (error) { await end(staff); throw error; }
   await shop.start();

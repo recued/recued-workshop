@@ -544,10 +544,11 @@ unavailable to that role. Work orders and reports can be used without prices.
    the device’s PDF option and save a copy somewhere private. Keep Workshop connected until
    printing begins. If the design, prices or permissions have changed, reopen **Documents**.
 
-**Until you issue a copy**, answers are temporary. Print or save a PDF before closing the
-form. Refreshing or having the phone discard the page loses unissued entries. A preview
-does not use a number. Invoices, receipts and designs with issuing enabled print as **Draft**
-until issued. Upgrading keeps existing designs and leaves issuing off.
+**Previews are temporary.** Closing or refreshing the form loses the answers unless you
+submit a request or issue a copy. Neither previewing nor submitting uses a number.
+Invoices, receipts and designs with issuing enabled print as **Draft** until issued.
+Upgrading keeps existing designs, issuing permissions, numbers and copies. Both new
+approval options start off.
 
 #### Issue a numbered document
 
@@ -571,6 +572,50 @@ until issued. Upgrading keeps existing designs and leaves issuing off.
 Workshop keeps a copy on the installation computer. Issuing here does not charge a card,
 send an email, post to accounting software or update a job or contact. Existing app billing
 tools are separate. Choose one place to issue each bill to avoid creating two invoices.
+
+#### Owner review before issue
+
+1. In **Workshop Manager → Documents**, edit a design. Select the staff roles allowed
+   to submit, enable **Issue** for them and choose **Require owner approval before issue**.
+   Review and publish. This applies to everyone issuing that design across your apps.
+2. Staff preview the form, choose **Request owner approval** and **Submit request**.
+   For a receipt they still confirm full payment first. Workshop saves the draft on the
+   installation computer. After an interruption, check **Documents → My requests**.
+   Staff can cancel a pending request there. **Retry same request** avoids a duplicate.
+3. On the installation computer, open **Workshop Manager → Documents → Approval requests**
+   or choose **Review requests** on the refreshed overview. Open the request and check the
+   complete draft, including any prices. **Approve and issue** assigns the next number.
+   **Decline request** leaves a reason for the staff member. Confirm your decision.
+4. Staff can reopen the numbered copy from **My requests**. If the owner declines, or the
+   design, pricing or staff access has changed, prepare a new request. Declines and
+   cancellations stay in the history without taking a number.
+
+#### Customer sign-off
+
+Customer review is a separate choice, available with or without owner review. A customer
+sees one **issued** copy. Set up and test [the customer address](#an-address-for-your-customers)
+for the app where the document was issued.
+
+1. The owner can open **Documents → Issued documents**. To let staff share their own copies
+   too, publish the design with **Let issuers request customer approval** enabled. Staff
+   can then use **Documents → My issued documents** in the original app.
+2. Open the number, check all printed details, then choose **Create review link**.
+   Choose 1, 3, 7, 14 or 30 days. **Create link** shows a QR code and a link to copy now.
+   Workshop sends nothing. Share it privately. **Anyone with the link can read the
+   document and respond once.** The name is typed by the customer. Workshop does not
+   verify their identity or capture a handwritten signature.
+3. The customer can save a PDF before replying, enter their name and choose **Approve**,
+   **Request changes** or **Decline**. Requesting changes requires a message. After
+   **Confirm response**, reopening the link shows the outcome only, until expiry.
+4. Choose **Refresh response** on the copy or filter **Issued documents** by response.
+   Workshop keeps the answer, name, message and time separately from the printed copy.
+   A response leaves the original document, payments, jobs and customer records unchanged.
+   For revisions, issue a new copy with the previous number in **Reference**.
+
+While waiting, choose **Replace link** if you lost it, or **Revoke link** to stop access.
+Changing staff permissions or withdrawing the design leaves existing links open.
+Revoke them separately. Voiding a document closes access through its link. A saved PDF
+stays with its recipient.
 
 #### Find, reprint or void a copy
 
@@ -1135,11 +1180,13 @@ offers.example.com {
    links where needed. Retire old unattended permissions in Recued. Review automation history, enable access
    and restart only the rules and folder watches you still need. Run just one Workshop for this business.
 
-The first app’s encrypted backup includes the issued documents file and its numbering settings.
-After restoring a register, issuing pauses. Check **Documents → Issued documents** against the
+The first app’s encrypted backup includes issued documents, numbering, approval requests and
+customer responses. Restoring closes pending requests and links in the restored copy and
+pauses issuing. Check **Documents → Issued documents** against the
 latest copies from your previous computer. Keep any later documents from that computer.
 In **Numbering**, advance each next number past the last one you used, then confirm. A backup
-can only restore copies it contains. Keep the old installation stopped.
+can only restore copies and decisions it contains. Keep the old installation stopped.
+Reconcile later decisions before submitting new requests or replacing links.
 
 The encrypted folder includes Workshop settings, staff references, local work, saved media and local
 photo matching data. Protect these copies and apply your retention policy to them when removing photos.

@@ -10,7 +10,7 @@ import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import { DEFAULTS, writePrivately } from './config.mjs';
 import { documentBook } from './documents.mjs';
-import { registerFile, verifyRegister } from './document-register.mjs';
+import { registerFile, retireReviews, verifyRegister } from './document-register.mjs';
 import { pricingBook } from './pricing.mjs';
 import { companyOf } from './company.mjs';
 import { workshop, makeUpdates } from './updates.mjs';
@@ -221,7 +221,10 @@ async function restore({ file, folder, settings, root, kits, ports, begin, now =
   try {
     const { config, files } = await inspect(root, body.file, body.password, kits, target, preview.fingerprint);
     // Numbers might have been issued on the original computer after this copy.
-    if (config.documentRegister) config.documentRegister.paused = true;
+    if (config.documentRegister) {
+      config.documentRegister.paused = true;
+      retireReviews(target, config, now());
+    }
     const pictures = join(target, 'pictures');
     await mkdir(pictures, privateDir);
     const active = { ...DEFAULTS, ...config, pictures, staff_url: 'http://127.0.0.1:' + ports.staff,

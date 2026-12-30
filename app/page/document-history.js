@@ -1,6 +1,6 @@
 /** Owners can see all issued copies. The same view on a phone is limited
  * by the server to the signed-in person's current app and grants. */
-import { button, h, sheet, working } from './ui.js';
+import { button, copyText, h, note, sheet, working } from './ui.js';
 import { documentPaper, printDocument } from './document-paper.js';
 
 const stack = (...items) => h('div', { class: 'doc-stack' }, items);
@@ -12,6 +12,37 @@ const when = ms => new Date(ms).toLocaleString();
 const words = s => s.replaceAll('-', ' ').replace(/\b[a-z]/g, c => c.toUpperCase());
 const metadata = entry => [entry.title, entry.amount, entry.customer, entry.reference].filter(Boolean).join(' · ');
 const missed = reply => warning(reply.say || 'Reconnect and check your document access.');
+const responses = { waiting: 'Awaiting customer', accepted: 'Customer approved', changes: 'Changes requested',
+  declined: 'Customer declined', expired: 'Link expired', revoked: 'Link revoked' };
+
+function confirmLink(entry, revoke) {
+  const replace = entry.reply?.state === 'waiting';
+  return sheet(revoke ? 'Revoke this link?' : 'Request customer approval', close => {
+    const duration = h('select', { 'aria-label': 'Link expires after' }, [1, 3, 7, 14, 30].map(n =>
+      h('option', { value: n, selected: n === 7 }, n + (n === 1 ? ' day' : ' days'))));
+    return stack(h('strong', {}, entry.number + ' · ' + metadata(entry)),
+      replace && warning('The current link will stop working immediately.'),
+      !revoke && help('Anyone with the link can read this copy and respond once. Check the details before sharing it privately. No message is sent.'),
+      !revoke && h('label', { class: 'field' }, 'Link expires after', duration),
+      row(button('Cancel', () => close()), button(revoke ? 'Confirm revocation' : 'Create link',
+        () => close({ days: Number(duration.value) }), main)));
+  });
+}
+
+function showLink({ entry, link, qr }) {
+  return sheet('Private review link', close => {
+    const address = h('input', { type: 'text', readonly: true, 'aria-label': 'Review link', value: link });
+    const copy = button('Copy link', async () => {
+      if (await copyText(link)) note('Link copied.');
+      else { address.select(); note('Copy the selected address.'); }
+    }, main);
+    return stack(h('strong', {}, entry.number + ' · ' + metadata(entry)),
+      help('Share only with the intended customer. Anyone with the link can respond until ' + when(entry.reply.expires) + '.'),
+      qr && h('img', { class: 'doc-share-key', alt: 'Scan to review this document', src: qr }), address,
+      help('Copy it now. After closing, you can replace the link or revoke it.'),
+      row(copy, button('Done', () => close())));
+  });
+}
 
 function voidReason(entry) {
   return sheet('Void ' + entry.number + '?', close => {
@@ -27,9 +58,40 @@ function voidReason(entry) {
 
 export function issuedCopy(send, initial, owner = false, changed = () => {}) {
   const root = stack();
-  function display({ entry, paper }, notice) {
+  function display({ entry, paper, canInvite, hasAddress }, notice) {
     const copy = { action: 'copy', entry: entry.id };
     const alert = h('div');
+    const reply = entry.reply;
+    const waiting = reply?.state === 'waiting';
+    const canShare = canInvite && (!reply || waiting || ['expired', 'revoked'].includes(reply.state));
+    const refresh = button('Refresh response', () => working(refresh, async () => {
+      const next = await send(copy);
+      if (!refresh.isConnected) return;
+      if (!next.ok) { root.replaceChildren(missed(next)); return; }
+      display(next);
+      changed();
+    }));
+    const linkAction = revoke => {
+      const control = button(revoke ? 'Revoke link' : waiting ? 'Replace link' : 'Create review link', () => working(control, async () => {
+        const choice = await confirmLink(entry, revoke);
+        if (!choice || !control.isConnected) return;
+        const next = await send({ ...copy, action: revoke ? 'revokeLink' : 'invite', previous: reply?.id,
+          number: entry.number, ...choice, confirmed: true });
+        if (!control.isConnected) return;
+        if (!next.ok) { alert.replaceChildren(missed(next)); return; }
+        display(next);
+        changed();
+        if (next.link) await showLink(next);
+      }));
+      return control;
+    };
+    const customer = (reply || canShare) && stack(
+      row(h('strong', {}, 'Customer review'), reply && h('span', { class: 'chip' }, responses[reply.state])),
+      reply && help('Link created by ' + reply.sender + ' · ' + when(reply.created) +
+        (reply.ended ? ' · ' + (reply.respondent || 'Closed') + ' · ' + when(reply.ended) : ' · Expires ' + when(reply.expires))),
+      reply?.message && h('p', {}, reply.message),
+      canShare && !hasAddress && help('Set up this app’s customer address before creating a private link.'),
+      (canShare || waiting) && row(canShare && hasAddress && linkAction(false), canShare && waiting && linkAction(true), refresh));
     const print = button('Print or save PDF', () => working(print, async () => {
       const next = await send(copy);
       if (!root.isConnected) return;
@@ -56,9 +118,9 @@ export function issuedCopy(send, initial, owner = false, changed = () => {}) {
         owner && !paper.voided && cancel),
       help('Issued ' + when(entry.at) + ' by ' + entry.name + ' · ' + words(entry.app) + ' · ' + words(entry.job)),
       help([entry.design + ' v' + entry.version, entry.pricing && entry.pricing + ' v' + entry.priceVersion,
-        entry.paid && 'Payment confirmed by staff'].filter(Boolean).join(' · ')),
+        entry.paid && 'Payment confirmed by staff', entry.approved && 'Owner approved request ' + entry.approved].filter(Boolean).join(' · ')),
       paper.voided && warning('Voided ' + when(entry.voided) + (entry.reason ? ' · ' + entry.reason : '')),
-      notice && warning(notice), alert, h('div', { class: 'paper-preview' }, documentPaper(paper)),
+      notice && warning(notice), alert, customer, h('div', { class: 'paper-preview' }, documentPaper(paper)),
     ].filter(Boolean));
   }
   display(initial);
@@ -70,7 +132,8 @@ export function documentHistory(send, owner = false) {
     const search = h('input', { type: 'search', 'aria-label': 'Search issued documents', maxlength: 120,
       placeholder: 'Number, name, date or reference' });
     const status = h('select', { 'aria-label': 'Document status' },
-      h('option', { value: '' }, 'All statuses'), h('option', { value: 'issued' }, 'Issued'), h('option', { value: 'void' }, 'Void'));
+      h('option', { value: '' }, 'All statuses'), h('option', { value: 'issued' }, 'Issued'), h('option', { value: 'void' }, 'Void'),
+      Object.entries(responses).map(([value, label]) => h('option', { value }, label)));
     const list = stack(), more = row(), alert = h('div');
     let version = 0, criteria;
     const item = entry => {
@@ -82,7 +145,8 @@ export function documentHistory(send, owner = false) {
           row(button('Back to list', () => done()))), { wide: true });
       }));
       return h('div', { class: 'doc-history-item' }, h('div', {},
-        row(h('strong', {}, metadata(entry)), entry.voided != null && h('span', { class: 'chip' }, 'Void')),
+        row(h('strong', {}, metadata(entry)), entry.voided != null && h('span', { class: 'chip' }, 'Void'),
+          entry.response && h('span', { class: 'chip' }, responses[entry.response])),
         help([when(entry.at), owner && entry.name, words(entry.app)].filter(Boolean).join(' · '))), open);
     };
     async function load(before) {

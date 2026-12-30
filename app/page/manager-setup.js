@@ -6,6 +6,7 @@ import { companyPanel, pairing } from './company-setup.js';
 import { sharingPanel } from './sharing-setup.js';
 import { automationsPanel, backupsPanel } from './care-setup.js';
 import { documentsPanel } from './documents-setup.js';
+import { approvalRequests } from './document-requests.js';
 import { pricingPanel } from './pricing-setup.js';
 
 const help = (...parts) => h('p', { class: 'help' }, parts);
@@ -120,7 +121,7 @@ function appCard(item, open) {
       item.port && row(report && go('Dashboard', 'dashboard'), go('People', 'people'), go('Health and backups', 'health'))));
 }
 
-function snapshot({ apps, at, zone }, open, connect) {
+function snapshot({ apps, at, zone, pendingReviews }, open, connect, review) {
   const yours = apps.filter(a => a.state !== 'available');
   const available = apps.filter(a => a.state === 'available');
   const more = h('section', { class: 'wm-stack', tabindex: '-1' }, h('h2', {}, 'Add another app'),
@@ -135,6 +136,10 @@ function snapshot({ apps, at, zone }, open, connect) {
     split(h('div', {}, h('h2', {}, 'Overview'), help('Checked ' + when)),
       available.length > 0 && button('Add another app', () => { more.focus(); more.scrollIntoView({ block: 'start' }); }, { icon: 'plus' })),
     totals(yours),
+    (pendingReviews > 0 || pendingReviews === null) && h('div', { class: 'wm-connect wm-split' },
+      h('strong', {}, pendingReviews === null ? 'Could not check document requests.' :
+        pendingReviews + (pendingReviews === 1 ? ' document needs your approval' : ' documents need your approval')),
+      button('Review requests', review)),
     pending.length > 0 && h('div', { class: 'wm-connect wm-split' },
       h('div', {}, h('strong', {}, 'More live counts available'), help('Connect as the Recued owner to check ' +
         pending.map(a => a.name).join(', ') + '.')), button('Connect to Recued', connect)),
@@ -294,7 +299,10 @@ export function workshopManager({ ask, asked, reason, refuse, close, setup }) {
     return run('Checking your business…', () => ask('/company', { action: 'read' }), got => company(got, name, id));
   };
   const load = (connect = false) => run('Checking your apps…', () => (connect ? asked : ask)('/manager', { connect }),
-    got => show('overview', undefined, ...snapshot(got, open, () => load(true))));
+    got => show('overview', undefined, ...snapshot(got, open, () => load(true), async () => {
+      await approvalRequests(choice => ask('/documents', choice), true);
+      if (tab === 'overview') load();
+    })));
   queueMicrotask(() => load());
   return home;
 }

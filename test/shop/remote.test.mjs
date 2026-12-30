@@ -16,6 +16,7 @@ import { readConfig } from '../../app/server/config.mjs';
 import { BOARD, makeRecued } from '../helpers/app.mjs';
 import { makeCertificate } from '../helpers/named.mjs';
 import { RECUED } from '../helpers/recued.mjs';
+import { reception } from '../helpers/reception.mjs';
 import { KIT, endAll, keyOf, start } from '../helpers/setup.mjs';
 
 const source = join(RECUED, 'packages/server-tls/src/staff-program.ts');
@@ -65,13 +66,14 @@ it('pairs a named employee’s phones, uses the same staff app after restart and
     const documents = makeDocuments({ settings: at.settings, folder: at.folder, pricing, company: { profile: () => null },
       save: value => Object.assign(at.settings.current, value) });
     at.setup.documentFor = (job, body, member) => documents.staff(KIT.id, job, body, member);
+    at.setup.documentReview = body => documents.customer(KIT.id, body);
     const published = pricing.manage({ action: 'publish', version: pricing.manage({ action: 'read' }).version, confirmed: true,
       roles: [KIT.id + '/mechanic'], profile: { name: 'Field service', currency: 'EUR', mode: 'added',
         categories: [{ id: 'work', name: 'Work' }], taxes: [{ id: 'sales', name: 'Tax', rate: '10' }], rules: [] } });
     const library = documents.manage({ action: 'read' });
     const design = library.starters.find(d => d.design.kind === 'invoice').design;
     const live = documents.manage({ action: 'publish', version: library.version, design, confirmed: true,
-      roles: [KIT.id + '/mechanic'], issuers: [KIT.id + '/mechanic'] });
+      roles: [KIT.id + '/mechanic'], issuers: [KIT.id + '/mechanic'], customerReview: true });
     const launch = () => startApp(at.settings.current, { folder: at.folder, door: recued.door, setup: at.setup, standIns: at.standIns });
     Object.assign(at.settings.current, { board_key: BOARD, staff_listen: { host: '127.0.0.1', port: 0 }, customer_listen: { host: '127.0.0.1', port: 0 } });
     app = await launch();
@@ -178,6 +180,48 @@ it('pairs a named employee’s phones, uses the same staff app after restart and
     await phone.getByRole('button', { name: 'Open INV-000001' }).click();
     const reopened = phone.getByRole('dialog', { name: 'Issued document', exact: true });
     await reopened.getByRole('article').getByText('TEST-01').waitFor();
+    const publicSide = await reception(app.ports.customer);
+    try {
+      at.settings.current.customer_url = publicSide.url;
+      await reopened.getByRole('button', { name: 'Refresh response' }).click();
+      await reopened.getByRole('button', { name: 'Create review link' }).click();
+      await phone.getByRole('button', { name: 'Create link' }).click();
+      const share = phone.getByRole('dialog', { name: 'Private review link' });
+      const link = await share.getByLabel('Review link', { exact: true }).inputValue();
+      assert.ok(link.startsWith(publicSide.url + '/review#'));
+      await share.getByRole('img').waitFor();
+      await share.getByRole('button', { name: 'Done' }).click();
+      const customer = await open(360);
+      await customer.goto(link);
+      const other = await open(390);
+      await other.goto(link);
+      await other.getByLabel('Your name').fill('Lee');
+      await other.getByRole('button', { name: 'Approve', exact: true }).click();
+      await other.getByRole('button', { name: 'Confirm response' }).waitFor();
+      const copy = customer.getByRole('article');
+      await copy.getByText('13.75').waitFor();
+      assert.match(await copy.innerText(), /Cedar <b>Works<\/b>/);
+      assert.equal(await customer.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      await customer.getByLabel('Your name').fill('Sam');
+      await customer.getByRole('button', { name: 'Request changes' }).click();
+      await customer.getByRole('alert').filter({ hasText: 'Describe the changes you need.' }).waitFor();
+      await customer.getByLabel('Message').fill('Please change the address.');
+      await customer.getByRole('button', { name: 'Request changes' }).click();
+      await customer.getByRole('button', { name: 'Confirm response' }).click();
+      await customer.getByRole('heading', { name: 'Changes requested' }).waitFor();
+      await other.getByRole('button', { name: 'Confirm response' }).click();
+      await other.getByRole('heading', { name: 'Changes requested' }).waitFor();
+      await other.getByText(/Someone already answered/).waitFor();
+      await customer.reload();
+      await customer.getByRole('heading', { name: 'Changes requested' }).waitFor();
+      assert.doesNotMatch(await customer.locator('body').innerText(), /13\.75|Sam|Please change/);
+      await reopened.getByRole('button', { name: 'Refresh response' }).click();
+      await reopened.getByText('Please change the address.').waitFor();
+      assert.doesNotMatch(await reopened.getByRole('article').innerText(), /Sam|Please change/);
+    } finally {
+      at.settings.current.customer_url = '';
+      await publicSide.stop();
+    }
     documents.manage({ action: 'void', entry: 1, number: 'INV-000001', reason: 'Owner only', confirmed: true });
     await reopened.getByRole('button', { name: 'Print or save PDF' }).click();
     await reopened.getByRole('article').getByText('VOID', { exact: true }).waitFor();

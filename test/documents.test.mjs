@@ -235,3 +235,154 @@ it('requires a received payment for a receipt, preserves the original prices, an
   assert.equal(send(request).ok, false);
   assert.deepEqual(change(request).paper, issued.paper);
 });
+
+it('keeps a request private until one owner decision, with no numbers spent on cancellation or decline', t => {
+  const { settings, staff, change, reopen } = setup(t);
+  settings.current.people = [{ ...alex, job: 'desk' }];
+  const send = body => staff('sales', 'desk', body, alex);
+  const id = change({ ...grant, ownerReview: true }).templates[0].id;
+  const form = { id, number: 1, ...data };
+  const attempt = requested(send, form);
+  assert.equal(send(attempt).ok, false);
+  const submit = { ...attempt, action: 'submit' };
+  const first = send(submit);
+  assert.equal(first.request.state, 'pending');
+  assert.deepEqual(reopen().staff('sales', 'desk', submit, alex), first);
+  const open = { action: 'reviewOpen', request: first.request.id };
+  assert.equal(staff('sales', 'desk', open, pat).ok, false);
+  assert.equal(staff('service', 'desk', open, alex).ok, false);
+  const checked = change(open);
+  assert.equal(checked.paper.draft, true);
+  const approve = { ...open, action: 'reviewDecide', state: 'issued', proof: checked.proof, confirmed: true };
+  assert.equal(send(approve).ok, false);
+  assert.throws(() => change({ ...approve, proof: 'wrong' }));
+  assert.equal(send({ ...approve, action: 'reviewCancel' }).request.state, 'cancelled');
+  assert.throws(() => change(approve));
+
+  const another = () => send({ ...requested(send, form), action: 'submit' }).request.id;
+  const second = another();
+  const decline = { ...approve, request: second, proof: change({ ...open, request: second }).proof, state: 'declined' };
+  assert.throws(() => change(decline));
+  change({ ...decline, message: 'Adjust dates' });
+  assert.equal(send({ ...open, request: second }).request.message, 'Adjust dates');
+  assert.equal(change({ action: 'history' }).rows.length, 0);
+  const third = another();
+  assert.deepEqual(change({ action: 'reviewList', state: 'pending' }).rows.map(r => r.id), [third]);
+  const issue = { ...approve, request: third, proof: change({ ...open, request: third }).proof };
+  const done = change(issue);
+  assert.equal(done.request.number, 'WO-000001');
+  assert.deepEqual(reopen().manage(issue), done);
+  assert.equal(send({ ...issue, action: 'reviewCancel' }).ok, false);
+  assert.equal(send({ action: 'copy', entry: done.request.issued }).entry.approved, third);
+  assert.equal(change({ action: 'history' }).rows.length, 1);
+});
+
+it('revalidates the submitter, design and prices when the owner actually issues the saved copy', t => {
+  const { staff, settings, change, price } = setup(t);
+  const send = body => staff('sales', 'desk', body, alex);
+  const profile = { name: 'Rate', currency: 'EUR', mode: 'added', categories: [{ id: 'a', name: 'General' }], taxes: [], rules: [] };
+  const rate = price({ action: 'publish', profile, roles: team }).profiles[0];
+  const version = { ...grant, design: starter('invoice'), ownerReview: true };
+  const id = change(version).templates[0].id;
+  const form = { id, ...data, number: 1, pricing: { id: rate.id, number: 1 }, items: [{ price: '50', category: 'a' }] };
+  const decision = () => {
+    const { request } = send({ ...requested(send, form), action: 'submit' });
+    const { proof, outdated } = change({ action: 'reviewOpen', request: request.id });
+    assert.equal(outdated, false);
+    return { action: 'reviewDecide', request: request.id, proof, state: 'issued' };
+  };
+  const people = [{ ...alex, job: 'desk' }];
+  settings.current.people = people;
+  const first = decision();
+  settings.current.people = [{ ...pat, job: 'desk' }];
+  assert.throws(() => change(first), /changed/);
+  settings.current.people = people;
+  price({ action: 'publish', profile, id: rate.id, roles: team });
+  assert.throws(() => change(first), /changed/);
+  form.pricing.number++;
+  const second = decision();
+  change({ ...version, id });
+  assert.throws(() => change(second), /changed/);
+  assert.equal(change({ action: 'reviewOpen', request: second.request }).outdated, true);
+  assert.equal(change({ action: 'history' }).rows.length, 0);
+});
+
+it('limits a review link to one issued copy and one final answer, with private names and messages', t => {
+  const { settings, change, staff, price, reopen } = setup(t);
+  const send = body => staff('sales', 'desk', body, alex);
+  const profile = { name: 'Internal prices', currency: 'EUR', mode: 'added',
+    categories: [{ id: 'internal', name: 'Internal category' }], taxes: [], rules: [] };
+  const rate = price({ action: 'publish', profile, roles: team }).profiles[0];
+  const id = change({ ...grant, design: starter('invoice'), customerReview: true }).templates[0].id;
+  const { entry } = send(requested(send, { id, ...data, number: 1, pricing: { id: rate.id, number: 1 },
+    items: [{ name: 'Visit', price: '50', category: 'internal' }] }));
+  const make = { action: 'invite', entry: entry.id, number: entry.number, confirmed: true, days: 7 };
+  assert.equal(send(make).ok, false);
+  const url = 'https://shop.example/reception/sales';
+  settings.current.customer_url = url;
+  assert.equal(staff('service', 'desk', make, alex).ok, false);
+  const invite = send(make);
+  assert.ok(invite.link.startsWith(url + '/review#'));
+  assert.equal(send(make).ok, false);
+  const open = { action: 'open', token: invite.link.split('#')[1] };
+  const { customer } = reopen();
+  assert.equal(customer('service', open), undefined);
+  settings.current.customer_url = 'https://elsewhere.example';
+  assert.equal(customer('sales', open), undefined);
+  settings.current.customer_url = url;
+  const shown = customer('sales', open);
+  assert.equal(shown.paper.documentNumber, entry.number);
+  assert.doesNotMatch(JSON.stringify(shown), /internal|Alex|contract_id|sender/i);
+  assert.doesNotMatch(JSON.stringify(change({ action: 'copy', entry: entry.id })), new RegExp(open.token));
+  const answer = { ...open, action: 'respond', proof: shown.proof, number: entry.number, state: 'accepted',
+    confirmed: true, name: 'Taylor', message: 'See you Monday' };
+  assert.equal(customer('sales', { ...answer, proof: 'stale' }), undefined);
+  assert.equal(customer('sales', { ...answer, number: 'INV-000002' }), undefined);
+  assert.equal(customer('sales', { ...answer, confirmed: false }), undefined);
+  assert.throws(() => customer('sales', { ...answer, message: '', state: 'changes' }));
+  const receipt = customer('sales', answer);
+  assert.equal(receipt.state, 'accepted');
+  for (const state of ['accepted', 'declined']) {
+    const late = reopen().customer('sales', { ...answer, state, name: 'Other' });
+    assert.deepEqual(late, { ...receipt, alreadyAnswered: true });
+  }
+  assert.deepEqual(customer('sales', open), receipt);
+  assert.doesNotMatch(JSON.stringify(receipt), /Taylor|See you|paper|proof/);
+  const copy = send({ action: 'copy', entry: entry.id });
+  assert.equal(copy.entry.reply.respondent, 'Taylor');
+  assert.equal(copy.entry.reply.message, answer.message);
+  assert.doesNotMatch(JSON.stringify(copy.paper), /Taylor|See you/);
+  assert.equal(change({ action: 'history', status: 'accepted' }).rows[0].response, 'accepted');
+  assert.throws(() => change({ ...make, previous: invite.entry.reply.id }));
+});
+
+it('invalidates earlier links on replacement, revocation, expiry and void, even for a customer with a page open', t => {
+  const { staff, settings, change, advance, reopen } = setup(t);
+  settings.current.customer_url = 'https://shop.example';
+  const send = body => staff('sales', 'desk', body, alex);
+  const id = change(grant).templates[0].id;
+  const { entry } = send(requested(send, { id, number: 1, ...data }));
+  const invite = { action: 'invite', entry: entry.id, number: entry.number, days: 1 };
+  assert.equal(send({ ...invite, confirmed: true }).ok, false);
+  const user = body => reopen().customer('sales', body);
+  const link = previous => {
+    const result = change({ ...invite, previous });
+    const token = result.link.split('#')[1];
+    return { id: result.entry.reply.id, token, proof: user({ action: 'open', token }).proof };
+  };
+  const old = link(), current = link(old.id);
+  const reply = { ...old, action: 'respond', confirmed: true, name: 'Jamie', state: 'declined', number: entry.number };
+  assert.equal(user(reply), undefined);
+  assert.throws(() => change({ ...invite, previous: old.id, action: 'revokeLink' }));
+  change({ ...invite, previous: current.id, action: 'revokeLink' });
+  assert.equal(user({ ...reply, ...current }), undefined);
+  const next = link(current.id);
+  advance(86400000);
+  assert.equal(user({ ...reply, ...next }), undefined);
+  assert.equal(change({ action: 'history', status: 'expired' }).rows.length, 1);
+  const last = link(next.id);
+  change({ ...invite, action: 'void', reason: 'Replaced' });
+  assert.equal(user({ ...reply, ...last }), undefined);
+  assert.equal(user({ action: 'open', token: last.token }), undefined);
+  assert.throws(() => change({ ...invite, previous: last.id }));
+});

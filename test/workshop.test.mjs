@@ -492,6 +492,7 @@ it('reports private background activity as counts and checks Recued schedules wi
 
 it('keeps document controls local and restores immutable copies with issuing paused until numbering is checked', async t => {
   const { start, file, folder, save, first, stop, documentFor } = await fixture(t);
+  writeConfig({ ...readConfig(file), customer_url: address(first + 1) }, file);
   const other = join(folder, 'apps', 'auto-repair', 'config.json');
   save('auto-repair', first + 2, other);
   await mkdir(readConfig(file).pictures, { recursive: true });
@@ -521,6 +522,15 @@ it('keeps document controls local and restores immutable copies with issuing pau
   };
   const original = create();
   assert.equal(original.entry.number, 'Q-000001');
+  const share = await page.ask('/documents', { action: 'invite', entry: 1, number: 'Q-000001', days: 7, confirmed: true });
+  assert.ok(share.link?.startsWith(address(first + 1) + '/review#'));
+  const next = await page.ask('/documents', { action: 'publish', version: published.version, ownerReview: true,
+    design: designs.starters.find(d => d.design.kind === 'order').design, roles, issuers: roles, confirmed: true });
+  const act = body => documentFor('front-desk', body, { name: 'Sam', contract_id: 'sample' });
+  const order = { id: next.templates[1].id, number: 1, date: '2026-12-31', answers: { customer: 'Anne', work: 'Review' } };
+  const { review } = act({ action: 'preview', ...order });
+  assert.equal(act({ action: 'submit', ...order, review, confirmed: true }).request.state, 'pending');
+  assert.equal((await page.ask('/manager', {})).pendingReviews, 1);
   const app = 'queue-desk', password = 'workshop test password';
   const state = async () => reportOf(await careOf(page, 'backups', { check: true }), app);
   const backup = await careOf(page, 'backup', { app, version: (await state()).version, password, confirmed: true });
@@ -528,7 +538,7 @@ it('keeps document controls local and restores immutable copies with issuing pau
   assert.ok((await state()).current);
   assert.equal(create().entry.number, 'Q-000002');
   assert.equal((await state()).current, false);
-  const cancelled = await page.ask('/documents', { action: 'withdraw', id: published.templates[0].id, version: published.version, confirmed: true });
+  const cancelled = await page.ask('/documents', { action: 'withdraw', id: published.templates[0].id, version: next.version, confirmed: true });
   assert.equal(cancelled.templates[0].active, 0);
   assert.equal((await state()).current, false);
   const withdraw = await page.ask('/pricing', { action: 'withdraw', id: view.profiles[0].id, version: view.version, confirmed: true });
@@ -546,6 +556,10 @@ it('keeps document controls local and restores immutable copies with issuing pau
   assert.equal(archive.numbers().paused, true);
   assert.equal(archive.history({ action: 'history' }).rows.length, 1);
   assert.deepEqual(archive.history({ action: 'copy', entry: 1 }).paper, original.paper);
+  assert.equal(archive.history({ action: 'copy', entry: 1 }).entry.reply.state, 'revoked');
+  assert.equal(archive.reviews({ action: 'reviewList' }).rows[0].state, 'cancelled');
+  assert.equal((await page.ask('/documents', { action: 'copy', entry: 1 })).entry.reply.state, 'waiting');
+  assert.equal((await page.ask('/documents', { action: 'reviewList' })).rows[0].state, 'pending');
   await stop();
   const after = await start();
   const reopened = await after.ask('/pricing', read);

@@ -246,7 +246,9 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
       const remote = req.workshopStaff?.id;
       const who = setup?.documentFor && setup.teamTraining.eligible(me, remote) && setup.firstDay.identify(me, remote);
       if (!who?.member || !setup.documentFor(who.job.id)) throw new Refused(403, { why: 'role' });
-      json(res, 200, setup.documentFor(who.job.id, body, who.member));
+      const result = setup.documentFor(who.job.id, body, who.member);
+      if (result.link) result.qr = await QRCode.toDataURL(result.link, { margin: 2, width: 400 });
+      json(res, 200, result);
     },
     'POST /api/pricing': async (req, res) => {
       const body = await jsonOf(req, 64000);
