@@ -36,6 +36,17 @@ customer approval and a sample payment in Customer Desk. **Sample manager** show
 - Closing or reloading discards the session. Use fictional information. No real messages,
   invoices, public links or payments are created. Nothing touches your own records.
 
+### Ready to use your own details?
+
+Choose **Start my business** in the sample, or **Start my own business** on the welcome page.
+Pick **Just me**, **My team** or **Customize everything**. Both quick starts stay on this
+computer. You decide who gets access later. Have a file of existing records? Choose
+**Bring my existing data** for an app that supports it. You can preview the file after setup.
+
+In the standalone demo, **Save demo style** downloads the app choice, name and colour only.
+Use **Open demo style** on Workshop’s welcome page. You can leave the name and colour
+unchecked or review them again after installation. Sample records never come along.
+
 ## Try any app before setup
 
 **You can try every app without installing Recued.** Workshop uses examples. Nothing you do in practice is saved or sent.

@@ -3,7 +3,7 @@
 import { button, group, h, icon, working } from './ui.js';
 import { appearanceFields, lookPreview } from './appearance.js';
 import { connectRecued } from './recued-setup.js';
-import { sampleBusiness } from './sample-setup.js';
+import { welcome } from './start-setup.js';
 import { practice, rehearse } from './practice.js';
 import { practiceResults } from './results-setup.js';
 import { businessFields } from './onboarding.js';
@@ -37,7 +37,7 @@ const primary = (title, action) => button(title, action, { kind: 'main' });
 export const installGuide = ({ state, apps, show, fold, maintenance, ask, poll, codeForm, reason, refuse, review, install, retry, finishLater }) => {
   const { kits } = state, savedDraft = read();
   const draft = kits.some((k) => k.id === savedDraft.id) ? savedDraft : {};
-  let resume = state.recued.resume;
+  let resume = state.recued.resume, express = false;
   let kit = kits.find((k) => k.id === (retry?.kit ?? draft.id ?? resume?.kit)) ?? kits[0];
   const previous = retry?.setup;
   const savedHere = resume?.kit === kit.id ? resume : undefined;
@@ -82,6 +82,7 @@ export const installGuide = ({ state, apps, show, fold, maintenance, ask, poll, 
     heading.focus({ preventScroll: true });
   };
   const first = () => {
+    express = false;
     clearTimeout(timer);
     const actions = h('div', { class: 'part' });
     const draw = () => {
@@ -90,7 +91,7 @@ export const installGuide = ({ state, apps, show, fold, maintenance, ask, poll, 
         const item = await chooseTemplate({ kit, plan, list: checklist, design: { ...kit.design, ...appearance },
           ask: poll, reason, refuse });
         if (!item) return;
-        if (resume && resume.kit !== kit.id && !confirm('Replace the saved setup choices for the other app with this template?')) return;
+        if (resume && resume.kit !== kit.id && !window.confirm('Replace the saved setup choices for the other app with this template?')) return;
         plan = planOf(kit, item.plan);
         checklist = { name: item.name, tasks: item.tasks };
         if (item.style) appearance = { name: appearance?.name ?? kit.design.name, ...item.style };
@@ -135,17 +136,26 @@ export const installGuide = ({ state, apps, show, fold, maintenance, ask, poll, 
         resume.checklist && help('Template · ', resume.checklist.name),
         help('Your choices are saved here. Reconnect to Recued and review access before installing.'),
         row(primary('Resume setup', restore), button('Forget saved choices', discard))),
-      !apps && h('section', { class: 'plan' }, h('h2', {}, 'New to Workshop?'),
-        help('Explore all five apps with fictional records. Switch roles, edit work and reset as often as you like. No connection needed.'),
-        row(primary('Explore a sample business', () => sampleBusiness(undefined, choice => {
-          kit = kits.find(k => k.id === choice.id) ?? kit;
-          plan = planOf(kit, { preset: choice.preset }); appearance = checklist = undefined;
-          phones = false; connect();
-        })))),
+      !apps && welcome({ kits, current: () => kit, render, first, choose: next => {
+        if (resume && !window.confirm('Replace your saved setup choices with this new plan?')) return;
+        kit = next.kit; plan = planOf(kit, next.plan); phones = start = false;
+        appearance = next.appearance; checklist = next.checklist; express = next.express;
+        connect();
+      } }),
       apps ? help(kit.for) : group('Available apps', h('div', { class: 'kits' }, cards)), actions, maintenance());
   };
   const connect = () => connectRecued({ state, name: kit.name, render, first, preferences, ask, poll, codeForm, reason, refuse, fold, checkpoint });
   const preferences = () => {
+    if (express) {
+      render(2, 'Start with ' + kit.name, 'Connected to your Recued. Check your starting choices.',
+        h('section', { class: 'plan' }, h('h2', {}, summary(kit, plan).join(' · ')),
+          help('This computer only. Start manually. Staff sign-ins and optional features need separate approval.'),
+          appearance && lookPreview(kit.design, appearance), appearance && help('Review your appearance again before applying it.')),
+        templateSummary(kit, checklist),
+        row(button('Back', connect), button('Change preferences', () => { express = false; preferences(); }),
+          primary('Review installation', confirm), later()), savedNote);
+      return;
+    }
     const update = (value) => { plan = value; remember(); };
     const custom = h('div', { class: 'slot' });
     const design = () => {

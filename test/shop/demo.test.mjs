@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -30,6 +30,10 @@ for (const engine of ['chromium', 'webkit']) it('opens the portable demo offline
   await page.getByText('Sample <actor>', { exact: true }).waitFor();
   await press('Start my business');
   await fits(page, 'Download steps', 'dialog *');
+  const saved = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Save demo style' }).click();
+  const fileData = readFileSync(await (await saved).path(), 'utf8');
+  assert.deepEqual(JSON.parse(fileData), { format: 'workshop-style-1', app: 'customer-desk', name: 'Maple Home Services', accent: '#176456' });
   await press('Keep exploring');
   await page.reload();
   await press('Contacts');

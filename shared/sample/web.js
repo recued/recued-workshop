@@ -2,6 +2,7 @@ import { h } from '../../app/page/ui.js';
 import { day, move } from '../../app/page/blocks/register-clock.js';
 import { calculatePrice } from '../../app/page/pricing.js';
 import { explore } from './studio.js';
+import { styleCard } from './choices.js';
 import { examples } from './model.js';
 
 const host = document.querySelector('#demo');
@@ -9,6 +10,7 @@ const pictures = Array.from(document.querySelectorAll('#photos img'), image => i
 const start = choice => {
   const app = examples.find(e => e.id === choice.id);
   const panel = h('dialog', { class: 'lab-host lab-next', 'aria-label': 'Start my business' });
+  const url = URL.createObjectURL(new Blob([styleCard(choice)], { type: 'application/json' }));
   panel.append(h('div', { class: 'lab lab-card' }, h('h2', {}, 'Start with ' + app.title),
     h('p', {}, 'Your real business starts empty. The practice records stay in this tab.'),
     h('ol', {}, h('li', {}, 'Download Workshop on a Windows or Mac computer.'),
@@ -16,9 +18,11 @@ const start = choice => {
       h('li', {}, 'Choose ' + app.title + ' and follow the setup guide. It checks whether you need Recued.')),
     h('a', { class: 'lab-download', href: 'https://github.com/recued/recued-workshop/releases/latest',
       target: '_blank', rel: 'noopener noreferrer' }, 'Find Workshop downloads'),
+    h('p', {}, 'Optional · Save just the app choice, display name and colour. In Workshop choose Open demo style to preview them.'),
+    h('a', { class: 'lab-download', href: url, download: 'workshop-style.json' }, 'Save demo style'),
     h('button', { onclick: () => panel.close() }, 'Keep exploring')));
   document.body.append(panel);
-  panel.addEventListener('close', () => panel.remove(), { once: true });
+  panel.addEventListener('close', () => { URL.revokeObjectURL(url); panel.remove(); }, { once: true });
   panel.showModal();
 };
 

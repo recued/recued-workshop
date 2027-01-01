@@ -55,6 +55,22 @@ for ten minutes. Keep it private. If it expires, [open setup again](#open-setup-
 **Just looking around?** Choose any app and [try its practice session](../README.md#try-any-app-before-setup)
 without connecting to Recued. **Set up my own business** takes you to the connection step. Practice records stay out of your business.
 
+### Choose a starting point
+
+**Start my own business** gives you a short route to setup. **Just me** uses the
+app’s first preset. **My team** suggests a team preset and adds a device and training
+task. Both start manually on this computer. **Change preferences** and **Customize everything**
+open the full choices. Review the app and permissions before you install. Your first-day
+tasks are reminders. They grant no access.
+
+**Bring my existing data** lists apps with a file import. It adds a preview to your
+first-day tasks. Choose your actual file in **Bring your data** after installation.
+
+**Explore a sample business** opens temporary fictional records. Choose **Start my business**
+there to continue with the same app, or use **Open demo style** with a small
+`workshop-style.json` from the offline demo. Check the box to keep a proposed display name
+and colour. Choose **Apply appearance** after installation to use them.
+
 ### Install an app
 
 **Using Marketing Desk?** Start with [Try a morning review](../industries/marketing-desk/README.md#try-a-morning-review).

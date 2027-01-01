@@ -1,15 +1,20 @@
 /** Fictional records only. Each open tab owns a fresh set. There is deliberately
  * no storage adapter, credentials, transport, live identifier or import of owner state. */
 export const examples = [
-  { id: 'customer-desk', title: 'Customer Desk', name: 'Maple Home Services', goal: 'Organize calls and service visits',
+  { id: 'customer-desk', task: 'Open a contact and log your first conversation. Set a reminder if you promised to call back.',
+    title: 'Customer Desk', name: 'Maple Home Services', goal: 'Organize calls and service visits',
     hint: '50 customers · 120 logs · 15 jobs', color: '#176456', preset: 'service', roles: ['Manager', 'Office', 'Technician', 'Customer'] },
-  { id: 'auto-repair', title: 'Auto Repair', name: 'Westside Garage', goal: 'Run a repair shop',
+  { id: 'auto-repair', task: 'Add a vehicle and check the next booking from the front desk.',
+    title: 'Auto Repair', name: 'Westside Garage', goal: 'Run a repair shop',
     hint: '20 vehicles · Bookings and approvals', color: '#305787', preset: 'full', roles: ['Manager', 'Front desk', 'Mechanic', 'Driver'] },
-  { id: 'event-photos', title: 'Event Photos', name: 'Summer Wedding', goal: 'Review photos and share private galleries',
+  { id: 'event-photos', task: 'Confirm permission for one guest and check their gallery before releasing any photos.',
+    title: 'Event Photos', name: 'Summer Wedding', goal: 'Review photos and share private galleries',
     hint: '12 guests · Two practice photos', color: '#85476c', roles: ['Manager', 'Photographer', 'Guest'] },
-  { id: 'queue-desk', title: 'Queue Desk', name: 'Community Service Centre', goal: 'Manage a waiting line',
+  { id: 'queue-desk', task: 'Check a counter and the wall display before taking the first ticket.',
+    title: 'Queue Desk', name: 'Community Service Centre', goal: 'Manage a waiting line',
     hint: '3 counters · A working wall screen', color: '#684893', preset: 'multiple', roles: ['Manager', 'Reception', 'Wall screen', 'Visitor'] },
-  { id: 'marketing-desk', title: 'Marketing Desk', name: 'Local Business Growth', goal: 'Find and follow up with prospects',
+  { id: 'marketing-desk', task: 'Ask the owner to share one campaign for review. Open an original source before deciding.',
+    title: 'Marketing Desk', name: 'Local Business Growth', goal: 'Find and follow up with prospects',
     hint: '3 campaigns · 30 companies', color: '#875023', preset: 'review', roles: ['Manager', 'Reviewer', 'Reader'] },
 ];
 const first = ['Morgan', 'Sam', 'Robin', 'Asha', 'Noah', 'Alexis', 'Blair', 'Riley', 'Lee', 'Casey'];
