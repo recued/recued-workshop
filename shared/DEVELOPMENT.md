@@ -57,7 +57,8 @@ to a separately paired Customer Desk manager. It checks the state after each app
 - `node --test test/shop/prospects.test.mjs` runs separate staff browsers in one Workshop.
   It uses a fictional sample service and real Customer Desk recipes on a disposable Recued.
   It exercises withdrawal of access, the manager inbox, switching linked accounts,
-  a replacement sample, a follow-up assigned to staff and corrected evidence.
+  a replacement sample, a follow-up assigned to staff, corrected evidence and a quotation
+  through customer approval, invoicing, a partial payment and a linked receipt.
 
 ### Customer Desk scale checks
 
@@ -231,6 +232,14 @@ to the directory containing the unmodified Node.js archives. The optional photo 
   the link even after a void. Copy revision answers by field ID and type, then recalculate.
   For invoices, read the approved customer and full calculation from the sealed copy.
   Apply current staff permissions to linked numbers, including on retries.
+- Prospect preparation refreshes the signed-in manager’s complete office read and checks both
+  the CRM activity and customer revisions. Bind the original discovery to the preview, request and issued summary. Inherit
+  the link from a sealed source. Never match on a name or accept a link from the browser.
+- [Invoice payments](../app/server/document-payments.mjs) use the same register and write
+  transaction as numbering. Keep the original paper immutable. Sum unreversed confirmations
+  in minor units. The invoice design controls staff recording, while a separate receipt
+  design controls issuing. A pending or issued receipt reserves one payment. Check the
+  reservation on retries and approval. Block payment writes on restore until numbering resumes.
 - Keep Manager’s `/api/setup/care` on the installation computer. Read background counts from
   each app’s private journals. Only explicit checks contact Recued to inspect grants, schedules
   or backup health. Derive permissions from the kit and use the target setup’s existing grant

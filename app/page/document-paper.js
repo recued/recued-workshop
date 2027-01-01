@@ -9,6 +9,12 @@ function table({ label, result }) {
   const included = mode === 'included';
   const line = (label, amount, strong = false) => h('div', { class: strong ? 'paper-total' : 'paper-sum' },
     h('span', {}, label), h('span', {}, amount));
+  if (result.payment) {
+    const { number, received, method } = result.payment;
+    return h('section', { class: 'paper-items' }, caption('Payment for ' + number),
+      h('div', { class: 'paper-totals' }, line('Received', received), line('Method', method),
+        line('Amount received · ' + currency, total, true)));
+  }
   return h('section', { class: 'paper-items' },
     h('table', {}, h('caption', {}, label + ' · ' + currency + (included ? ' · Tax included' : ' · Before tax')),
       h('thead', {}, h('tr', {}, ['Description', 'Qty', 'Unit price', 'Amount'].map(t => h('th', { scope: 'col' }, t)))),
@@ -34,7 +40,8 @@ function section(block) {
 
 export function documentPaper(doc, sample = false) {
   const { brand, title, accent, style, font, paper, reference, date, sections, draft, footer } = doc;
-  const mark = [sample && 'Sample', draft && 'Draft', doc.voided ? 'VOID' : doc.paid && 'Paid in full'].filter(Boolean).join(' · ');
+  const mark = [sample && 'Sample', draft && 'Draft', doc.voided ? 'VOID' : doc.paid &&
+    (sections.some(s => s.result?.payment) ? 'Payment received' : 'Paid in full')].filter(Boolean).join(' · ');
   const el = h('article', { class: 'doc-paper paper-' + style + ' paper-' + font + ' paper-' + paper,
     'aria-label': title + (mark ? ' · ' + mark : '') },
   h('div', { class: 'paper-heading' },

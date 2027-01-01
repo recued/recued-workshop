@@ -166,7 +166,7 @@ export function register(ctx) {
       if (openProspects) return;
       const controller = openProspects = new AbortController();
       try {
-        await prospects(body => app.post('/api/prospects', body), false, id, handoff, controller.signal);
+        await prospects(body => app.post('/api/prospects', body), false, id, handoff, controller.signal, app);
       } finally { openProspects = null; }
       if (!stopped && !controller.signal.aborted) await d.load();
     };

@@ -20,6 +20,9 @@ export const takesAnswer = type => !['items', 'note', 'signature'].includes(type
 export const answerLimit = type => type === 'long' ? 3000 : type === 'customer' ? 500 : 160;
 export const pricingBlock = design => design.blocks.find(b => b.type === 'items');
 export const financialDraft = kind => ['invoice', 'receipt'].includes(kind);
+export const paymentMethods = ['Bank transfer', 'Cash', 'Card', 'Cheque', 'Other'];
+export const dueField = design => design?.kind === 'invoice' &&
+  design.blocks.find(b => b.type === 'date' && b.id === (design.dueField ?? 'due'));
 
 export function documentDesign(input) {
   check(input && Array.isArray(input.blocks) && input.blocks.length <= 32, 'Use up to 32 sections.');
@@ -56,7 +59,10 @@ export function documentDesign(input) {
   });
   const kind = choice(input.kind, ['proposal', 'invoice', 'receipt', 'order', 'report', 'custom']);
   check(priced || !financialDraft(kind), 'Include priced items on this financial layout.');
+  if (kind === 'invoice' && input.dueField !== undefined)
+    check(input.dueField === '' || dueField(input), 'Choose a date field for the payment deadline.');
   return { kind, name: text(input.name, 60, true), title: text(input.title, 80, true),
+    ...(kind === 'invoice' && input.dueField !== undefined && { dueField: input.dueField }),
     brand: { name: text(brand.name, 80), phone: text(brand.phone, 50), email: text(brand.email, 254),
       address: text(brand.address, 240), logo },
     accent, style: choice(input.style, ['classic', 'band', 'simple']), paper: choice(input.paper, ['A4', 'Letter']),

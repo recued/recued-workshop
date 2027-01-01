@@ -66,7 +66,7 @@ export default {
     recipe: 'receive-prospects', localOnly: true, jobs: ['manager'], name: 'Prospects from Marketing Desk',
     needs: 'Managers can review kept companies in a 24-hour inbox or by private code. They must confirm each handoff. Office staff can read saved activities and follow-ups. This grants no campaign access and sends no messages.',
   }],
-  prospects: { role: 'manager', permission: 'receive-prospects', screen: 'office',
+  prospects: { prepare: 'Prepare quotation', role: 'manager', permission: 'receive-prospects', screen: 'office',
     read: 'read-customer-desk', create: 'add-desk-contact', add: 'add-desk-entry', edit: 'edit-desk-entry' },
   name: 'Customer Desk', pack: 'customer-desk', pathWord: 'customers',
   for: 'A personal contact log, a sales office or a team that schedules and completes jobs at customer sites.',

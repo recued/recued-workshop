@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -531,14 +532,24 @@ it('keeps document controls local and restores immutable copies with issuing pau
   const { review } = act({ action: 'preview', ...order });
   assert.equal(act({ action: 'submit', ...order, review, confirmed: true }).request.state, 'pending');
   assert.equal((await page.ask('/manager', {})).pendingReviews, 1);
+  const invoicing = await page.ask('/documents', { action: 'publish', version: next.version, confirmed: true,
+    design: designs.starters.find(d => d.design.kind === 'invoice').design, roles, issuers: roles, recordPayments: true });
+  const bill = { id: invoicing.templates[2].id, number: 1, date: '2026-12-31', answers: { customer: 'Anne' },
+    items: [{ price: '20', category: 'main' }], pricing: { id: view.profiles[0].id, number: 1 } };
+  const issued = act({ action: 'issue', ...bill, review: act({ action: 'preview', ...bill }).review, confirmed: true });
+  const deposit = { action: 'recordPayment', entry: issued.entry.id, number: issued.entry.number, paymentVersion: issued.account.version,
+    amount: '2.32', received: issued.account.today, method: 'Cash', tap: randomUUID(), confirmed: true };
+  const partial = await page.ask('/documents', deposit);
+  assert.equal(partial.account.balance, '17.68');
   const app = 'queue-desk', password = 'workshop test password';
   const state = async () => reportOf(await careOf(page, 'backups', { check: true }), app);
   const backup = await careOf(page, 'backup', { app, version: (await state()).version, password, confirmed: true });
   assert.ok(backup.ok, backup.say);
   assert.ok((await state()).current);
-  assert.equal(create().entry.number, 'Q-000002');
+  assert.equal(act({ ...deposit, paymentVersion: partial.account.version, tap: randomUUID() }).account.balance, '15.36');
   assert.equal((await state()).current, false);
-  const cancelled = await page.ask('/documents', { action: 'withdraw', id: published.templates[0].id, version: next.version, confirmed: true });
+  assert.equal(create().entry.number, 'Q-000002');
+  const cancelled = await page.ask('/documents', { action: 'withdraw', id: published.templates[0].id, version: invoicing.version, confirmed: true });
   assert.equal(cancelled.templates[0].active, 0);
   assert.equal((await state()).current, false);
   const withdraw = await page.ask('/pricing', { action: 'withdraw', id: view.profiles[0].id, version: view.version, confirmed: true });
@@ -554,7 +565,12 @@ it('keeps document controls local and restores immutable copies with issuing pau
   assert.equal(readConfig(restored.location).documents[0].active, 1);
   const archive = makeRegister({ settings: { current: readConfig(restored.location) }, folder: dirname(restored.location) });
   assert.equal(archive.numbers().paused, true);
-  assert.equal(archive.history({ action: 'history' }).rows.length, 1);
+  assert.equal(archive.history({ action: 'history' }).rows.length, 2);
+  const account = archive.history({ action: 'copy', entry: deposit.entry }).account;
+  assert.equal(account.balance, '17.68');
+  assert.equal(account.canRecord, false);
+  assert.equal(account.payments[0].prepare, undefined);
+  assert.throws(() => archive.history({ ...deposit, tap: randomUUID(), paymentVersion: account.version }), /numbering/);
   assert.deepEqual(archive.history({ action: 'copy', entry: 1 }).paper, original.paper);
   assert.equal(archive.history({ action: 'copy', entry: 1 }).entry.reply.state, 'revoked');
   assert.equal(archive.reviews({ action: 'reviewList' }).rows[0].state, 'cancelled');
@@ -565,7 +581,7 @@ it('keeps document controls local and restores immutable copies with issuing pau
   const reopened = await after.ask('/pricing', read);
   assert.equal(reopened.profiles[0].withdrawn, 1);
   assert.equal((await after.ask('/documents', read)).templates[0].active, 0);
-  assert.equal((await after.ask('/documents', { action: 'history' })).rows.length, 2);
+  assert.equal((await after.ask('/documents', { action: 'history' })).rows.length, 3);
   assert.equal((await after.ask('/documents', { action: 'numbers' })).paused, false);
 });
 

@@ -565,8 +565,8 @@ unavailable to that role. Work orders and reports can be used without prices.
 **Previews are temporary.** Closing or refreshing the form loses the answers unless you
 submit a request or issue a copy. Neither previewing nor submitting uses a number.
 Invoices, receipts and designs with issuing enabled print as **Draft** until issued.
-Upgrading keeps existing designs, issuing permissions, numbers and copies. Both new
-approval options start off.
+Upgrading keeps existing designs, issuing permissions, numbers and copies. Staff payment
+recording and the two approval options start off on new designs.
 
 #### Issue a numbered document
 
@@ -581,7 +581,7 @@ approval options start off.
 3. On the staff phone, preview the filled form. Check the date, customer, totals and terms.
    A reference can be a job number or an earlier document number. It is separate from
    the number Workshop assigns. Choose **Review and issue**, then **Issue document**.
-   For a receipt, confirm you already received the full amount. Keep the phone connected.
+   For a standalone receipt, confirm you received the full amount shown. Keep the phone connected.
 4. Look for the assigned number. You can now print or save a PDF and close the form.
    If you lose the reply, check **Documents → My issued documents** before starting again.
    **Retry same issue** uses the same review. A review expires after 15 minutes.
@@ -597,7 +597,7 @@ tools are separate. Choose one place to issue each bill to avoid creating two in
    to submit, enable **Issue** for them and choose **Require owner approval before issue**.
    Review and publish. This applies to everyone issuing that design across your apps.
 2. Staff preview the form, choose **Request owner approval** and **Submit request**.
-   For a receipt they still confirm full payment first. Workshop saves the draft on the
+   For a receipt they confirm the amount shown was received. Workshop saves the draft on the
    installation computer. After an interruption, check **Documents → My requests**.
    Staff can cancel a pending request there. **Retry same request** avoids a duplicate.
 3. On the installation computer, open **Workshop Manager → Documents → Approval requests**
@@ -666,6 +666,49 @@ invoice does not make the quotation available to invoice a second time.
 **Replacing an invoice or receipt** always requires the owner to confirm **Replace and void**
 with the old number. Workshop marks the old copy void only when it issues the replacement.
 The old number and customer reply stay in history. Payments and accounting records are unchanged.
+
+#### Record a payment and issue a receipt
+
+Open **Workshop Manager → Documents → Issued documents**. The owner can record money
+received against a numbered invoice in any app. To let staff do this on their own invoices,
+edit the invoice design, select **Let issuers record payments**, review and publish.
+This applies to all issuers of that design, including their earlier invoices. Staff need
+their existing **Issue** and pricing permissions. Only the owner can reverse a payment.
+
+- In the invoice design, choose **Due date field**. The starter uses **Due date**.
+  With **No deadline** or an empty date the invoice cannot become overdue. A balance
+  becomes overdue the day after the due date in the business time zone.
+- Find invoices with **Outstanding invoices**, **Part paid**, **Overdue invoices** or
+  **Paid in full**. Staff have the same filters under **Documents → My issued documents**.
+  Only payments recorded against that invoice count. Check older invoices against your
+  own records after upgrading. Earlier standalone receipts, planned deposits and holdbacks
+  do not count as money received.
+- Open the invoice and choose **Record payment**. Enter the amount in the invoice currency,
+  date and method. Use **Use full balance** only if the customer paid the whole remainder.
+  An optional internal reference is visible to people with access to this invoice. Keep
+  card and bank details out. Confirm only money already received elsewhere.
+- Check **Received** and **Outstanding**. If the connection drops, reopen the invoice and
+  **Refresh balance** before entering anything again. The printed invoice stays as issued.
+
+![A partial payment and the outstanding amount on a phone](guide/invoice-payment.png)
+
+Choose **Prepare receipt** beside a confirmed payment. Publish a receipt layout with
+one customer field and the same pricing access as the invoice. Use one customer field
+on the invoice too. The original app and role need **Issue** for both layouts. Preview the
+customer, invoice number, payment date, method and exact amount. Taxes and fees were
+already included in the invoice. The internal reference stays off the receipt. Any extra
+fields you fill in on the receipt itself are printed.
+
+Issue the receipt or request owner approval. One payment can have one active receipt.
+A pending request reserves it until approval, cancellation or decline. Print the numbered
+copy or save a PDF. To fix a receipt, the owner can void it and prepare another from the
+same payment. Voiding a receipt leaves the payment in place.
+
+**Made a mistake recording a payment?** First cancel or decline a pending receipt request
+or void the issued receipt. In Manager, open the invoice, choose **Reverse payment** and
+enter the reason. Both entries stay in history. Record the correct payment if needed.
+An invoice with confirmed payments cannot be voided or replaced. Reversals correct the
+register only. Workshop does not charge, refund, send reminders or update an accounting service.
 
 #### Find, reprint or void a copy
 
@@ -1231,13 +1274,13 @@ offers.example.com {
    links where needed. Retire old unattended permissions in Recued. Review automation history, enable access
    and restart only the rules and folder watches you still need. Run just one Workshop for this business.
 
-The first app’s encrypted backup includes issued documents, numbering, approval requests and
-customer responses. Restoring closes pending requests and links in the restored copy and
-pauses issuing. Check **Documents → Issued documents** against the
+The first app’s encrypted backup includes issued documents, payments, reversals,
+numbering, approval requests and customer responses. Restoring closes pending requests and links in the restored copy and
+pauses issuing and payment changes. Check **Documents → Issued documents** against the
 latest copies from your previous computer. Keep any later documents from that computer.
 In **Numbering**, advance each next number past the last one you used, then confirm. A backup
 can only restore copies and decisions it contains. Keep the old installation stopped.
-Reconcile later decisions before submitting new requests or replacing links.
+Reconcile later payments and decisions before submitting new requests or replacing links.
 
 The encrypted folder includes Workshop settings, staff references, local work, saved media and local
 photo matching data. Protect these copies and apply your retention policy to them when removing photos.
@@ -1267,7 +1310,7 @@ The settings file is `~/.recued-workshop/config.json` unless you chose another l
 Keep it private. Replacing its `secret` signs out every phone and invalidates existing customer links.
 
 Keep the private `issued-*.sqlite` file beside the original settings. It contains customer details
-and issued copies. Use Workshop backups to move it. Recued's backup alone does not include it.
+and issued copies, payment references and corrections. Use Workshop backups to move it. Recued's backup alone does not include it.
 
 Back up the private `shifts-*.json` files with these settings. They hold assignments, staff notes,
 custom values, alerts, read positions and activity. Event Photos also keeps its folder selection and

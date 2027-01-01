@@ -156,7 +156,7 @@ export function makeWorkshop({ kits, file, settings, ports, first, create, log }
     exchange,
     results: (body, owner) => results.manage(body, owner),
     documents: body => serial(() => documents.manage(body)),
-    documentFor: (job, body, member) => documents.staff(id ?? original(), job, body, member),
+    documentFor: (job, body, member, context) => documents.staff(id ?? original(), job, body, member, context),
     documentReview: body => documents.customer(id ?? original(), body),
     id, recued: id && settings.current.recued,
     list: () => list(id ?? original()),

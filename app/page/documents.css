@@ -46,6 +46,9 @@
 .doc-stack { display: grid; gap: .9rem; grid-template-columns: minmax(0, 1fr); min-width: 0; overflow-wrap: anywhere; }
 .doc-stack :is(input, textarea, select, .field) { max-width: 100%; min-width: 0; }
 .doc-stack textarea { min-height: 5rem; resize: vertical; }
+.doc-balance { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .55rem; font-variant-numeric: tabular-nums; }
+.doc-payment { display: grid; gap: .5rem; padding-block-start: .8rem; border-top: 1px solid var(--color-border-secondary); }
+.doc-late { color: var(--color-text-danger); font-weight: 600; }
 .doc-stack .button { white-space: normal; }
 .doc-result { scroll-margin-block-start: 4.5rem; }
 .doc-message { white-space: pre-wrap; border-inline-start: .24rem solid var(--color-border-secondary); padding-inline-start: .8rem; margin: 0; }

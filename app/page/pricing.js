@@ -18,12 +18,12 @@ const rows = (items, max) => {
 };
 const pow = digits => 10n ** BigInt(digits);
 const round = (n, d) => (n + d / 2n) / d;
-const fixed = (n, digits) => {
+export const fixed = (n, digits) => {
   if (n < 0n) return '-' + fixed(-n, digits);
   const s = String(n).padStart(digits + 1, '0');
   return digits ? s.slice(0, -digits) + '.' + s.slice(-digits) : s;
 };
-const decimal = (s, digits, label) => {
+export const decimal = (s, digits, label) => {
   // Accept decimal commas on phone keyboards, but never read 1,000 as 1.
   if (typeof s === 'string' && /^\d{1,12},\d{1,2}$/.test(s)) s = s.replace(',', '.');
   check(typeof s === 'string' && /^\d{1,12}(\.\d{1,6})?$/.test(s) && (s.split('.')[1]?.length ?? 0) <= digits,

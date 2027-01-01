@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
+import { documentStarters } from '../../shared/document-starters.mjs';
 import { makeDevice, fits } from '../helpers/browser.mjs';
 import { startFloor } from '../helpers/shop.mjs';
 import { kits } from '../helpers/setup.mjs';
@@ -56,7 +57,7 @@ it('authorizes each app separately and records one prospect across samples with 
   const current = writeConfig({ ...config, industry: marketing.id, board_key: 'screens',
     people: [person('Kim', 'reviewer', 'issuer')], extras: ['companies-reviewer'] }, file);
   const manager = floor.people.Manager;
-  writeConfig({ ...config, industry: crm.id, board_key: floor.people.Board.key,
+  writeConfig({ ...config, industry: crm.id, customer_url: 'https://sales.example', board_key: floor.people.Board.key,
     people: [person('Taylor', 'manager', manager.contract_id)] }, join(root, 'apps', crm.id, 'config.json'));
   const office = makeDevice({ size: 'desk' }), mobile = makeDevice(), owner = makeDevice({ size: 'desk' });
   const workshop = makeWorkshop({ kits: [marketing, crm], file, settings: { current }, ports: { staff: 0, customer: 0 },
@@ -66,7 +67,7 @@ it('authorizes each app separately and records one prospect across samples with 
       const setup = makeSetup({ ...options, standIns, pictures: join(folder, 'pictures'), shop: () => site.app?.shop,
         local: 'fixture', askCode: async () => ({ code: 'fixture', url: floor.recued }),
         pair: async () => ({ id: 'fixture', call: floor.owner, open: () => true, leave: async () => true }) });
-      const site = { settings, file, setup, standIns,
+      const site = { settings, file, setup, standIns, apps: options.apps,
         get ports() { return site.app?.ports ?? options.ports; },
         async start() { site.app = await startApp(settings.current, { folder, setup, standIns, ...(id === marketing.id && { door }) }); },
         async stop() { await setup.stop(); await site.app?.stop(); } };
@@ -112,6 +113,15 @@ it('authorizes each app separately and records one prospect across samples with 
   assert.equal(await sender.getByRole('button', { name: /Hand off|Review keep|Review dismiss/ }).count(), 0);
   book.access = 'decide';
   await click(sender, 'Refresh');
+  const apps = sites.get(marketing.id).apps;
+  const roles = ['customer-desk/manager'];
+  await apps.pricing({ action: 'publish', roles, confirmed: true, version: (await apps.pricing({ action: 'read' })).version,
+    profile: { name: 'Services', currency: 'EUR', mode: 'added', categories: [{ id: 'item', name: 'Training' }],
+      taxes: [{ name: 'VAT', id: 'vat', rate: '20' }], rules: [] } });
+  for (const { design } of documentStarters.filter(s => ['proposal', 'invoice', 'receipt'].includes(s.design.kind))) {
+    await apps.documents({ action: 'publish', design, roles, issuers: roles, confirmed: true, customerReview: true,
+      recordPayments: true, version: (await apps.documents({ action: 'read' })).version });
+  }
   const receiver = await open(office, crm.id, manager.key);
   const offer = async () => {
     await click(sender, 'Hand off · Birch Lane');
@@ -170,6 +180,7 @@ it('authorizes each app separately and records one prospect across samples with 
   await receiver.getByLabel('Reason for correction').fill('In person');
   await click(receiver, 'Save evidence');
   await receiver.getByText('History updated.').waitFor();
+  await sale(receiver, apps, sites.get(crm.id).setup);
   await click(receiver, 'All prospects');
   await receiver.getByText(/Discovery 1 · Conversation 1 · Trial 0 · Conversion 0/).waitFor();
   await receiver.locator('.au-lane[aria-label="Conversation"] .au-prospect').getByText('Overdue follow-up').waitFor();
@@ -234,5 +245,91 @@ it('authorizes each app separately and records one prospect across samples with 
   home.once('dialog', dialog => dialog.accept());
   await click(home, 'Turn off reporting');
   await home.getByText('Reporting off', { exact: true }).waitFor();
+  await correctPayment(home);
   assert.deepEqual([...mobile.problems, ...office.problems, ...owner.problems], []);
 });
+
+async function sale(page, apps, setup) {
+  const active = page.locator('dialog[open]').last();
+  const issue = async receipt => {
+    await click(active, 'Preview document');
+    await click(active, 'Review and issue');
+    if (receipt) await active.getByLabel('I confirm this payment was received.').check();
+    await click(active, 'Issue document');
+    await active.getByRole('button', { name: 'Done' }).waitFor();
+  };
+  await click(page, 'Prepare quotation');
+  assert.equal(await active.getByLabel('Prepared for', { exact: true }).inputValue(), 'Birch Lane');
+  await active.getByLabel('Description').fill('Training');
+  await active.getByLabel('Unit price').fill('100');
+  await issue();
+  await click(active, 'Done');
+
+  const [quote] = (await apps.documents({ action: 'history' })).rows;
+  const invitation = await apps.documents({ action: 'invite', entry: quote.id, number: quote.number, confirmed: true, days: 7 });
+  const token = invitation.link.split('#')[1], review = setup.documentReview({ action: 'open', token });
+  assert.doesNotMatch(JSON.stringify(review), /Requirements meeting|prospect|Sample agencies|Taylor/);
+  assert.equal(setup.documentReview({ action: 'respond', token, proof: review.proof, number: quote.number,
+    confirmed: true, name: 'Sam', state: 'accepted' }).state, 'accepted');
+  await click(page, 'Linked documents');
+  await active.locator('.doc-history-item').getByText('Customer approved').waitFor();
+  await click(active, 'Open Q-000001');
+  await click(active, 'Prepare invoice');
+  const date = active.getByLabel('Document date', { exact: true });
+  const today = Date.parse(await date.inputValue());
+  const daysAgo = days => new Date(today - days * 86400000).toISOString().slice(0, 10);
+  await date.fill(daysAgo(10));
+  await active.getByLabel('Due date', { exact: true }).fill(daysAgo(3));
+  await issue();
+  await click(active, 'Record payment');
+  await active.getByLabel('Amount received').fill('25.40');
+  await active.getByLabel('Payment method').selectOption({ label: 'Cash' });
+  await active.getByLabel('Internal reference').fill('Private ref');
+  await active.getByLabel('I confirm this money was received.').check();
+  await fits(page, 'Record payment', 'dialog[open]:last-of-type .doc-stack *');
+  await click(active, 'Confirm payment');
+  await active.getByText('EUR 94.60').waitFor();
+  await fits(page, 'Part-paid invoice', 'dialog[open]:last-of-type .doc-source *');
+  await click(active, 'Prepare receipt');
+  await issue(true);
+  const paper = await active.locator('.doc-paper').innerText();
+  assert.match(paper, /25\.40/);
+  assert.doesNotMatch(paper, /Paid in full|Private ref|120\.00|94\.60/i);
+  await click(active, 'Done');
+  await active.getByRole('button', { name: 'View R-000001' }).waitFor();
+  await click(active, 'Done');
+  await click(active, 'Back to list');
+  await active.getByLabel('Document status').selectOption('overdue');
+  await active.getByText(/EUR 94.60 outstanding.*Overdue/).waitFor();
+  assert.equal(await active.getByRole('button', { name: /^Open / }).count(), 1);
+  await active.getByLabel('Document status').selectOption('');
+  await active.getByRole('button', { name: 'Open R-000001' }).waitFor();
+  await click(active, 'Close list');
+}
+
+async function correctPayment(home) {
+  await click(home, 'Documents');
+  const invoice = home.locator('.wm-apps section').filter({ has: home.getByRole('heading', { name: 'Invoice', exact: true }) });
+  await click(invoice, 'Edit design');
+  assert.equal(await home.getByLabel('Due date field').inputValue(), 'due');
+  assert.ok(await home.getByLabel('Let issuers record payments').isChecked());
+  await click(home, 'Cancel');
+  await click(home, 'Issued documents');
+  const active = home.locator('dialog[open]').last();
+  await click(active, 'Open INV-000001');
+  await click(active, 'View R-000001');
+  await click(active, 'Void document');
+  await active.getByLabel('Reason for voiding').fill('Wrong invoice');
+  await click(active, 'Confirm void');
+  await active.getByText(/Voided .*Wrong invoice/).waitFor();
+  await click(active, 'View INV-000001');
+  await click(active, 'Reverse payment');
+  await active.getByLabel('Reason for reversal').fill('Wrong invoice');
+  await active.getByLabel('I checked this correction.').check();
+  await click(active, 'Confirm reversal');
+  await active.getByText('Reversed', { exact: true }).waitFor();
+  await active.getByText('EUR 0.00', { exact: true }).waitFor();
+  await click(active, 'Back to list');
+  await active.getByText(/EUR 120.00 outstanding/).waitFor();
+  await click(active, 'Close list');
+}

@@ -1,6 +1,7 @@
 /** Owners can see all issued copies. The same view on a phone is limited
  * by the server to the signed-in person's current app and grants. */
 import { button, copyText, h, note, sheet, working } from './ui.js';
+import { balanceLine, paymentPanel } from './document-payments.js';
 import { documentPaper, printDocument } from './document-paper.js';
 
 const stack = (...items) => h('div', { class: 'doc-stack' }, items);
@@ -60,7 +61,7 @@ function voidReason(entry) {
 
 export function issuedCopy(send, initial, owner = false, changed = () => {}) {
   const root = stack();
-  function display({ entry, paper, canInvite, hasAddress, follow, next }, notice) {
+  function display({ entry, paper, canInvite, hasAddress, follow, next, account }, notice) {
     const copy = { action: 'copy', entry: entry.id };
     const alert = h('div');
     const reply = entry.reply;
@@ -74,15 +75,18 @@ export function issuedCopy(send, initial, owner = false, changed = () => {}) {
       changed();
     };
     const refresh = button('Refresh response', () => working(refresh, reload));
-    const prepare = follow && button(follow.step === 'invoice' ? 'Prepare invoice' : 'Prepare revision',
-      () => working(prepare, async () => {
-        const options = await send({ action: 'follow', source: follow });
-        if (!prepare.isConnected) return;
+    const prepare = source => {
+      const label = source.step === 'receipt' ? 'Prepare receipt' : source.step === 'invoice' ? 'Prepare invoice' : 'Prepare revision';
+      const action = button(label, () => working(action, async () => {
+        const options = await send({ action: 'follow', source });
+        if (!action.isConnected) return;
         if (!options.ok) { alert.replaceChildren(missed(options)); return; }
         const { documentForm } = await import('./document-staff.js');
         await documentForm(send, options, { owner });
         if (root.isConnected) await reload();
       }), main);
+      return action;
+    };
     const related = (label, id) => {
       const show = button(label, () => working(show, async () => {
         const linked = await send({ action: 'copy', entry: id });
@@ -115,7 +119,7 @@ export function issuedCopy(send, initial, owner = false, changed = () => {}) {
       canShare && !hasAddress && help('Set up this app’s customer address before creating a private link.'),
       next && help(progress(next, reply.state)),
       (canShare || waiting || follow || next) && row(canShare && hasAddress && linkAction(false),
-        canShare && waiting && linkAction(true), prepare, next?.entry && related('View ' + next.number, next.entry), refresh));
+        canShare && waiting && linkAction(true), follow && prepare(follow), next?.entry && related('View ' + next.number, next.entry), refresh));
     const print = button('Print or save PDF', () => working(print, async () => {
       const next = await send(copy);
       if (!root.isConnected) return;
@@ -139,27 +143,34 @@ export function issuedCopy(send, initial, owner = false, changed = () => {}) {
     }), { kind: 'quiet' });
     root.replaceChildren(...[
       row(h('strong', {}, entry.number), h('span', { class: 'chip' }, paper.voided ? 'Void' : 'Issued'), print,
-        owner && !paper.voided && (!next || next.voided) && cancel),
+        owner && !paper.voided && !account?.payments.some(p => p.reversed == null) && (!next || next.voided) && cancel),
       help('Issued ' + when(entry.at) + ' by ' + entry.name + ' · ' + words(entry.app) + (entry.byOwner ? '' : ' · ' + words(entry.job))),
       help([entry.design + ' v' + entry.version, entry.pricing && entry.pricing + ' v' + entry.priceVersion,
         entry.paid && 'Payment confirmed', entry.approved && 'Owner approved request ' + entry.approved].filter(Boolean).join(' · ')),
-      entry.source && row(help(entry.source.step === 'invoice' ? 'Invoice from approved document' : 'Revision of earlier document'),
+      entry.source && row(help(entry.source.step === 'receipt' ? 'Payment for invoice' : entry.source.step === 'invoice' ? 'Invoice from approved document' : 'Revision of earlier document'),
         related('View ' + entry.source.number, entry.source.entry)),
       paper.voided && warning('Voided ' + when(entry.voided) + (entry.reason ? ' · ' + entry.reason : '')),
-      notice && warning(notice), alert, customer, h('div', { class: 'paper-preview' }, documentPaper(paper)),
+      notice && warning(notice), alert,
+      account && !paper.voided && paymentPanel(entry, account, { send, related, prepare, reload,
+        saved: result => { display(result); changed(); } }),
+      account?.payments.some(p => p.reversed == null) && reply?.state === 'changes' &&
+        help('Check the customer request with the owner. An invoice with confirmed payments cannot be replaced.'),
+      customer, h('div', { class: 'paper-preview' }, documentPaper(paper)),
     ].filter(Boolean));
   }
   display(initial);
   return root;
 }
 
-export function documentHistory(send, owner = false) {
-  return sheet(owner ? 'Issued documents' : 'My issued documents', close => {
+export function documentHistory(send, owner = false, prospect) {
+  return sheet(prospect ? 'Linked documents · ' + prospect : owner ? 'Issued documents' : 'My issued documents', close => {
     const search = h('input', { type: 'search', 'aria-label': 'Search issued documents', maxlength: 120,
       placeholder: 'Number, name, date or reference' });
     const status = h('select', { 'aria-label': 'Document status' },
       h('option', { value: '' }, 'All statuses'), h('option', { value: 'issued' }, 'Issued'), h('option', { value: 'void' }, 'Void'),
       h('option', { value: 'revise' }, 'Needs revision'), h('option', { value: 'bill' }, 'Ready to invoice'),
+      h('option', { value: 'outstanding' }, 'Outstanding invoices'), h('option', { value: 'partial' }, 'Part paid'),
+      h('option', { value: 'overdue' }, 'Overdue invoices'), h('option', { value: 'settled' }, 'Paid in full'),
       Object.entries(responses).map(([value, label]) => h('option', { value }, label)));
     const list = stack(), more = row(), alert = h('div');
     let version = 0, criteria;
@@ -174,6 +185,7 @@ export function documentHistory(send, owner = false) {
       return h('div', { class: 'doc-history-item' }, h('div', {},
         row(h('strong', {}, metadata(entry)), entry.voided != null && h('span', { class: 'chip' }, 'Void'),
           entry.response && h('span', { class: 'chip' }, responses[entry.response])),
+        entry.account && h('p', { class: entry.account.overdue ? 'doc-late' : 'help' }, balanceLine(entry.account)),
         help([when(entry.at), owner && entry.name, words(entry.app), entry.next && progress(entry.next, entry.response)].filter(Boolean).join(' · '))), open);
     };
     async function load(before) {

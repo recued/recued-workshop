@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { it } from 'node:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -586,4 +587,203 @@ it('requires owner confirmation to replace a bill, voids only with the replaceme
   const direct = requested(change, followForm(change, other.follow));
   change({ action: 'void', entry: other.entry.id, number: other.entry.number, reason: 'Cancelled' });
   assert.throws(() => change(direct));
+});
+
+const paymentFor = ({ entry, account }, amount = '20,01') => ({
+  action: 'recordPayment', entry: entry.id, number: entry.number, paymentVersion: account.version,
+  received: account.today, amount, method: 'Bank transfer', reference: 'Internal deposit ref', confirmed: true, tap: randomUUID(),
+});
+
+it('reconciles exact partial payments by business day, retries once and keeps owner-only reversals across restart', t => {
+  const { send, change, advance, reopen, staff, invoice, form } = documentsForCustomer(t);
+  const bill = send(requested(send, { ...form, id: invoice, answers: { customer: 'Jamie', due: '2026-12-30' } }));
+  assert.equal(bill.account.today, '2026-12-30');
+  assert.equal(bill.account.overdue, false);
+  const record = paymentFor(bill);
+  assert.equal(send(record).ok, false);
+  const design = starter('invoice');
+  change({ ...grant, design, id: invoice, recordPayments: true });
+  for (const bad of [{ confirmed: false }, { amount: '120.01' }, { amount: '0' }, { amount: '5.009' }, { amount: '2e1' },
+    { received: '2026-12-31' }, { received: '2026-02-29' }, { method: 'unknown' }, { number: 'INV-000002' }])
+    assert.equal(send({ ...record, ...bad }).ok, false);
+  assert.equal(staff('sales', 'desk', record, pat).ok, false);
+  assert.equal(staff('service', 'desk', record, alex).ok, false);
+  const partial = send(record);
+  assert.equal(partial.account.balance, '99.99');
+  assert.equal(partial.account.state, 'partial');
+  assert.equal(send({ ...record, amount: '2' }).ok, false);
+  assert.equal(send({ ...record, tap: randomUUID() }).ok, false);
+  assert.equal(reopen().staff('sales', 'desk', record, alex).account.payments.length, 1);
+  assert.equal(send({ action: 'history', status: 'overdue' }).rows.length, 0);
+  advance(30 * 60000);
+  const overdue = send({ action: 'history', status: 'overdue' }).rows;
+  assert.deepEqual(overdue.map(row => row.account.balance), ['99.99']);
+  assert.equal(send({ action: 'history', status: 'partial' }).rows.length, 1);
+  const last = paymentFor(partial, '99.99');
+  change({ ...grant, design, id: invoice });
+  assert.equal(send(last).ok, false);
+  const settled = change(last);
+  assert.equal(settled.account.canRecord, false);
+  assert.equal(settled.account.state, 'settled');
+  assert.equal(settled.account.paid, '120.00');
+  assert.equal(settled.account.overdue, false);
+  assert.equal(send({ action: 'history', status: 'outstanding' }).rows.length, 0);
+  assert.equal(send({ action: 'history', status: 'settled' }).rows.length, 1);
+  const reverse = { ...last, action: 'reversePayment', payment: settled.account.payments[0].id,
+    paymentVersion: settled.account.version, reason: 'Incorrect allocation' };
+  assert.equal(send(reverse).ok, false);
+  assert.throws(() => change({ ...reverse, reason: '' }));
+  assert.throws(() => change({ ...reverse, action: 'void' }), /Reverse/);
+  assert.equal(change(reverse).account.overdue, true);
+  assert.throws(() => change(reverse));
+  const refreshed = send({ action: 'copy', entry: record.entry });
+  assert.equal(refreshed.account.paid, '20.01');
+  assert.ok(refreshed.account.payments[0].reversed);
+  assert.doesNotMatch(JSON.stringify(refreshed), /Incorrect allocation/);
+  assert.equal(change(last).account.payments[0].reason, reverse.reason);
+  assert.deepEqual(bill.paper, refreshed.paper);
+});
+
+it('issues one receipt per active payment, preserves its exact value and blocks stale replacement and reversal', t => {
+  const { send, issue, respond, change, newRate, reopen } = documentsForCustomer(t);
+  change({ ...grant, design: starter('receipt') });
+  const bill = send(requested(send, followForm(send, respond(issue(), 'accepted').follow)));
+  const revise = respond(bill, 'changes').follow;
+  const pending = requested(send, followForm(send, revise));
+  const part = change(paymentFor(bill));
+  const [payment] = part.account.payments;
+  assert.equal(send({ ...pending, action: 'submit' }).ok, false);
+  assert.equal(send({ action: 'copy', entry: bill.entry.id }).follow, undefined);
+  const draft = followForm(send, payment.prepare);
+  const first = { ...requested(send, draft), paid: true }, second = { ...requested(send, draft), paid: true };
+  newRate('15');
+  assert.equal(send({ ...first, items: [] }).ok, false);
+  assert.equal(send({ ...first, answers: { customer: 'Pat' } }).ok, false);
+  assert.equal(send({ ...first, paid: false }).ok, false);
+  const receipt = send(first);
+  assert.equal(receipt.entry.amount, 'EUR 20.01');
+  assert.equal(receipt.entry.priceVersion, 1);
+  assert.equal(receipt.paper.reference, bill.entry.number);
+  assert.deepEqual(receipt.paper.sections.find(s => s.type === 'items').result, { currency: 'EUR', total: '20.01',
+    payment: { number: bill.entry.number, received: part.account.today, method: payment.method } });
+  assert.doesNotMatch(JSON.stringify(receipt.paper), /Internal deposit ref|Private reply/);
+  assert.equal(reopen().staff('sales', 'desk', first, alex).entry.number, receipt.entry.number);
+  assert.equal(send(second).ok, false);
+  const reverse = { action: 'reversePayment', number: bill.entry.number, entry: bill.entry.id, reason: 'Wrong account',
+    paymentVersion: part.account.version, payment: payment.id };
+  assert.throws(() => change(reverse));
+  change({ action: 'void', entry: receipt.entry.id, number: receipt.entry.number, reason: 'Correcting payment' });
+  assert.equal(send(second).ok, false);
+  const copy = send({ action: 'copy', entry: bill.entry.id });
+  assert.equal(copy.account.balance, '99.99');
+  const retry = requested(send, followForm(send, copy.account.payments[0].prepare));
+  assert.equal(change(reverse).account.balance, '120.00');
+  assert.equal(send({ ...retry, paid: true }).ok, false);
+});
+
+it('reserves the receipt only for its own instalment and rechecks access when the owner approves', t => {
+  const { send, change, issue, respond, newRate } = documentsForCustomer(t);
+  const id = change({ ...grant, design: starter('receipt'), ownerReview: true }).templates.at(-1).id;
+  const bill = send(requested(send, followForm(send, respond(issue(), 'accepted').follow)));
+  const part = change(paymentFor(bill, '40'));
+  const submit = payment => ({ ...requested(send, followForm(send, payment.prepare)), action: 'submit', paid: true });
+  const first = submit(part.account.payments[0]);
+  const request = send(first).request.id;
+  assert.equal(send(first).request.id, request);
+  const full = change(paymentFor(part, '80'));
+  const [b, a] = full.account.payments;
+  assert.equal(a.receipt.request, request);
+  assert.equal(a.prepare, undefined);
+  assert.equal(a.reverse, undefined);
+  assert.ok(b.prepare);
+  assert.throws(() => change({ ...paymentFor(full), action: 'reversePayment', payment: a.id, reason: 'Wrong day' }));
+  const decide = request => ({ action: 'reviewDecide', request, state: 'issued',
+    proof: change({ action: 'reviewOpen', request }).proof });
+  const approval = decide(request);
+  change({ ...approval, state: 'declined', message: 'Recheck' });
+  const current = () => send({ action: 'copy', entry: bill.entry.id });
+  const retry = submit(current().account.payments[1]);
+  const next = decide(send(retry).request.id);
+  newRate('15');
+  assert.equal(change(next).request.amount, 'EUR 40.00');
+  assert.equal(current().account.payments[1].receipt.number, 'R-000001');
+  const last = decide(send(submit(b)).request.id);
+  change({ action: 'withdraw', id });
+  assert.throws(() => change(last), /changed/);
+  assert.deepEqual(current().account.payments.map(p => p.receipt), [{ restricted: true }, { restricted: true }]);
+});
+
+it('binds linked documents to one prospect even when two share a name, including requests and revisions', t => {
+  const { send, staff, change, form, issue, respond } = documentsForCustomer(t);
+  const scoped = id => body => staff('sales', 'desk', body, alex, { id, customer: 'Jamie' });
+  const first = scoped('one'), second = scoped('two');
+  const list = { action: 'history' };
+  const approval = requested(first, form);
+  assert.equal(second(approval).ok, false);
+  assert.equal(send(approval).ok, false);
+  assert.equal(first({ ...approval, action: 'preview', answers: { customer: 'Jordan' } }).ok, false);
+  issue(); // Same customer, prepared outside the prospect.
+  assert.deepEqual(first({ action: 'list' }).templates.map(t => t.kind), ['proposal']);
+  const quote = first(approval);
+  const revision = respond(quote, 'changes').follow;
+  const amended = send(requested(send, followForm(send, revision)));
+  const accepted = respond(amended, 'accepted');
+  const billed = send(requested(send, followForm(send, accepted.follow)));
+  const payment = change(paymentFor(billed));
+  change({ ...grant, design: starter('receipt'), ownerReview: true });
+  const receipt = requested(send, followForm(send, payment.account.payments[0].prepare));
+  const request = send({ ...receipt, action: 'submit', paid: true }).request;
+  assert.deepEqual(first(list).rows.map(r => r.number), [billed.entry.number, amended.entry.number, quote.entry.number]);
+  assert.equal(second(list).rows.length, 0);
+  assert.deepEqual(first({ action: 'reviewList' }).rows, [request]);
+  assert.equal(second({ action: 'reviewList' }).rows.length, 0);
+  assert.equal(send(list).rows.length, 4);
+});
+
+it('reads old due dates without a migration on read and uses the selected date field before paging', t => {
+  const { invoice, change, send, form, settings, folder } = documentsForCustomer(t);
+  const original = send(requested(send, { ...form, id: invoice, answers: { customer: 'Jamie', due: '2026-10-01' } }));
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
+  const db = new DatabaseSync(join(folder, registerFile(settings.current)));
+  try {
+    // Reproduce the pre-payment register in this temporary installation.
+    db.exec("DROP TABLE receipts; DROP TABLE reversed; DROP TABLE payments; UPDATE issued SET summary=json_remove(summary,'$.due')");
+    const read = { action: 'history', status: 'overdue' };
+    assert.equal(send(read).rows[0].account.due, '2026-10-01');
+    assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE name='payments'").get(), undefined);
+    const design = starter('invoice');
+    design.blocks.push({ type: 'date', label: 'Payment deadline', id: 'deadline' });
+    assert.throws(() => change({ ...grant, design: { ...design, dueField: 'customer' }, id: invoice }));
+    change({ ...grant, design: { ...design, dueField: 'deadline' }, id: invoice });
+    for (let i = 0; i < 21; i++) {
+      const copy = send(requested(send, { ...form, id: invoice, number: 2,
+        answers: { customer: 'Jamie', due: '2026-01-01', deadline: i ? '2027-01-01' : '' } }));
+      assert.equal(copy.account.overdue, false);
+    }
+    assert.deepEqual(send(read).rows.map(r => r.number), [original.entry.number]);
+    assert.equal(send({ action: 'history', status: 'outstanding' }).more, true);
+    assert.equal(change(paymentFor(original, '120')).account.state, 'settled');
+    assert.equal(send(read).rows.length, 0);
+  } finally { db.close(); }
+});
+
+it('uses the saved currency precision and full invoice total even with a deposit and holdback', t => {
+  const { change, price, staff } = setup(t);
+  const send = body => staff('sales', 'desk', body, alex);
+  const profile = { name: 'Works', currency: 'KWD', mode: 'included', categories: [{ id: 'a', name: 'Work' }],
+    taxes: [], rules: [], deposit: '20', retention: '10' };
+  const { id } = price({ action: 'publish', profile, roles: team }).profiles[0];
+  change({ ...grant, design: starter('invoice'), recordPayments: true });
+  const bill = () => {
+    const template = send({ action: 'list' }).templates[0];
+    return send(requested(send, { id: template.id, number: template.number, date: data.date, answers: { customer: 'Jo' },
+      pricing: { id, number: template.profiles[0].number }, items: [{ name: 'Work', category: 'a', price: '10', quantity: '1' }] }));
+  };
+  const original = bill();
+  assert.equal(original.account.balance, '10.000');
+  price({ action: 'publish', id, profile: { ...profile, currency: 'JPY' }, roles: team });
+  assert.equal(send(paymentFor(original, '0.001')).account.balance, '9.999');
+  const whole = bill();
+  assert.equal(send(paymentFor(whole, '0.10')).ok, false);
+  assert.equal(send(paymentFor(whole, '3')).account.balance, '7');
 });

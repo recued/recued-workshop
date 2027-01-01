@@ -1,5 +1,6 @@
 /** Each customer decision can start one numbered follow-up. Declined or
  * cancelled requests stay in the register and allow a fresh attempt. */
+import { connectReceipt, hasMoney, receiptOriginal } from './document-payments.mjs';
 import { OwnerError } from './owner.mjs';
 import { financialDraft, takesAnswer } from '../page/document-model.js';
 
@@ -41,7 +42,7 @@ export function sourceOf(entry, kind, previous = 0) {
   const { id, number, reply, amount } = entry;
   const step = reply?.state === 'changes' ? 'revision' :
     reply?.state === 'accepted' && kind === 'proposal' && amount && entry.customer ? 'invoice' : null;
-  if (!step || entry.voided != null) return;
+  if (!step || entry.source?.step === 'receipt' || entry.voided != null) return;
   return { entry: id, number, step, reply: reply.id, previous, ...(amount && { amount }),
     ...(financialDraft(kind) && { replace: true }) };
 }
@@ -50,8 +51,10 @@ export function sourceOf(entry, kind, previous = 0) {
 // follow-up, even if the phone retries after the owner has approved it.
 export function connect(db, source, { issued, request }, time) {
   if (!source) return;
-  const { next, previous = 0 } = following(db, source.entry);
   if (db.prepare('SELECT 1 FROM voids WHERE id=?').get(source.entry)) changed();
+  if (source.step === 'receipt') return connectReceipt(db, source, { issued, request });
+  if (source.replace && hasMoney(db, source.entry)) changed();
+  const { next, previous = 0 } = following(db, source.entry);
   if (issued && request) {
     if (next?.request !== request) changed();
     db.prepare('UPDATE followups SET issued=? WHERE source=? AND request=?').run(issued, source.entry, request);
@@ -76,6 +79,12 @@ export function original(db, input, scope, approval, detail) {
   if (!row) changed();
   const { entry, paper } = detail(db, id, scope);
   const { next, previous = 0 } = following(db, id);
+  if (input.step === 'receipt') {
+    if (row.kind !== 'invoice' || next) changed();
+    const source = receiptOriginal(db, entry, input, approval);
+    return { ...row, entry, paper, source: { ...source, design: row.design } };
+  }
+  if (hasMoney(db, id)) changed();
   let source = sourceOf(entry, row.kind, previous);
   if (next && typeof approval === 'string') {
     const prior = db.prepare(`SELECT r.details AS info FROM followups f JOIN requests r ON r.id=f.request
@@ -95,18 +104,18 @@ export function checkReplacement(source, body) {
 
 export function optionsFor(original, templates, library, owner) {
   const { entry, paper, source, price } = original;
-  const invoice = source.step === 'invoice';
+  const receipt = source.step === 'receipt', fixed = receipt || source.step === 'invoice';
   const old = library.find(d => d.id === original.design)?.versions[entry.version - 1]?.design;
   const items = paper.sections.find(s => s.type === 'items')?.result;
   const customers = paper.sections.filter(s => s.type === 'customer');
   const choices = [];
   for (const t of templates) {
-    if (!t.mayIssue || (invoice ? t.kind !== 'invoice' : t.id !== original.design || t.kind !== original.kind)) continue;
+    if (!t.mayIssue || (fixed ? t.kind !== source.step : t.id !== original.design || t.kind !== original.kind)) continue;
     const rate = t.profiles?.find(p => p.id === price);
     if (items ? !rate : t.profiles) continue;
     const answers = Object.create(null), warnings = [];
     const target = t.fields.filter(f => f.type === 'customer');
-    if (invoice) {
+    if (fixed) {
       if (!items || customers.length !== 1 || target.length !== 1) continue;
       answers[target[0].id] = customers[0].value;
     } else {
@@ -125,14 +134,14 @@ export function optionsFor(original, templates, library, owner) {
       }
     }
     choices.push({ ...t, answers, warnings, ownerReview: !owner && (t.ownerReview || !!source.replace),
-      ...(rate && { profiles: [invoice ? { ...rate, name: entry.pricing, number: entry.priceVersion, currency: items.currency, mode: items.mode } : rate] }) });
+      ...(rate && { profiles: [fixed ? { ...rate, name: entry.pricing, number: entry.priceVersion, currency: items.currency, mode: items.mode } : rate] }) });
   }
   if (!choices.length) {
     const action = owner ? 'In Documents, publish' : 'Ask the owner to publish';
-    deny(invoice ? action + ' an invoice with Issue enabled for this role and access to ' + entry.pricing +
+    deny(fixed ? action + (receipt ? ' a receipt' : ' an invoice') + ' with Issue enabled for this role and access to ' + entry.pricing +
       '. Use one customer field on each design.' :
       'Check the original design, issuing access and pricing. A revision needs compatible fields, currency, tax mode and item categories.');
   }
-  const lines = items?.items.map(({ name, quantity, price, category }) => ({ name, quantity, price, category }));
-  return { templates: choices, source, message: entry.reply.message, ...(items && { items: lines }) };
+  const lines = receipt ? [] : items?.items.map(({ name, quantity, price, category }) => ({ name, quantity, price, category }));
+  return { templates: choices, source, message: entry.reply?.message, ...(items && { items: lines }) };
 }

@@ -91,7 +91,8 @@ export function reviewRequests(db, body, viewer, { now, approve, current }) {
     stale();
   }
   if (action === 'reviewList') {
-    const args = scope?.args ?? [], where = [scope?.sql ?? '1'];
+    const args = scope?.args.slice() ?? [], where = [scope?.sql ?? '1'];
+    if (viewer?.prospect) { where.push("json_extract(i.details,'$.prospect')=?"); args.push(viewer.prospect); }
     if (Number.isSafeInteger(body.before)) { where.push('i.id < ?'); args.push(body.before); }
     if (['pending', 'issued', 'declined', 'cancelled'].includes(body.state)) {
       where.push('i.state=?'); args.push(body.state);

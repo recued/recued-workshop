@@ -309,7 +309,7 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
     'POST /api/shortlist': reviews(review),
     'POST /api/companies': reviews(companies),
     'POST /api/prospects': async (req, res) => {
-      const body = await jsonOf(req, 8192);
+      const body = await jsonOf(req, 550000);
       const me = await whoIs(req, res, { newest: true, strict: true });
       if (!me) return;
       const kit = setup?.kits?.find(k => k.id === config.industry), remote = req.workshopStaff?.id;
@@ -322,7 +322,10 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
       };
       if (!tools || !setup.exchange || !authorized()) throw new Refused(403, { ok: false, why: 'role' });
       const people = () => directory().filter(p => kit.jobs.some(job => job.id === p.job && job.recipes.includes(kit.prospects.read)));
-      reply(res, await prospects({ person: me.person, by: who.member.name, contract: who.member.contract_id, people, tools, authorized }, body));
+      const read = () => complete(me.person, kit.layout, kit.prospects.read);
+      const documents = (input, context) => setup.documentFor?.(who.job.id, input, who.member, context);
+      reply(res, await prospects({ person: me.person, by: who.member.name, contract: who.member.contract_id,
+        people, tools, authorized, read, documents, prepare: kit.prospects.prepare }, body));
     },
     'POST /api/documents': async (req, res) => {
       const body = await jsonOf(req, 550000);

@@ -106,8 +106,8 @@ function customer(row) {
     seen: row._record.revision, inactive: !active(row) };
 }
 
-function activity(row, clients) {
-  const stored = row.data.prospect, client = clients.get(row.client);
+function activity(row, client) {
+  const stored = row.data.prospect;
   if (row.kind !== 'log' || !active(row) || !active(client) || !validTrack(stored) || row.id !== logId(stored.domain)) return;
   // The board has no use for the owner's sealed reference. Edits always
   // start from the full activity in the register, preserving the reference.
@@ -165,12 +165,27 @@ export function makeProspects(door, exchange, notify, now = Date.now) {
       }
       if (inbox && (action === 'dismiss' || action === 'release') && body.confirm === true)
         return inbox.close(code, actor, action === 'release');
-      if (!['list', 'event', 'plan', 'preview', 'accept'].includes(action)) return unavailable;
-      // The regular office reader follows every cursor and rejects partial lists.
-      const data = await door.run(person.key, tools.read, {}, OPENED);
+      if (!['list', 'documents', 'event', 'plan', 'preview', 'accept'].includes(action)) return unavailable;
+      // Refresh the same complete, per-account office read as the register.
+      // A preview must see current revisions without reloading every old activity.
+      const data = await (actor.read ? actor.read() : door.run(person.key, tools.read, {}, OPENED));
       if (data.asked) return waiting(data);
       if (!data.ok || !Array.isArray(data.answer?.clients) || !Array.isArray(data.answer?.items) || !authorized())
         return fail('Cannot verify the full customer register. Refresh and check access.');
+      if (action === 'documents') {
+        const item = data.answer.items.find(r => r.id === body.id);
+        const client = item && data.answer.clients.find(c => c.id === item.client);
+        const found = client && activity(record(item), record(client));
+        const input = body.document;
+        if (!found || found.seen !== body.seen || found.customer.id !== body.client ||
+            found.customer.seen !== body.customerSeen || !found.customer.name?.trim()) return changed;
+        if (input?.source || !['list', 'history', 'reviewList', 'preview', 'issue', 'submit'].includes(input?.action))
+          return unavailable;
+        // Keep only a stable link to this discovery. No campaign data or
+        // confidential CRM notes enter a document or a customer review link.
+        const id = hash(found.id + ':' + found.track.events[0].at);
+        return actor.documents?.(input, { id, customer: found.customer.name.trim() }) ?? unavailable;
+      }
       const clients = new Map(data.answer.clients.map(c => [c.id, record(c)]));
       const entries = data.answer.items.filter(r => r.id.startsWith('prospect-')).map(record);
       const people = actor.people?.() ?? [];
@@ -183,11 +198,11 @@ export function makeProspects(door, exchange, notify, now = Date.now) {
           .map(c => ({ name: c.name, domain: c.data.prospectDomain }));
         const requests = await inbox?.list(actor) ?? [];
         if (!authorized()) return unavailable;
-        return { ok: true, people, requests, unfinished, activities: entries.map(e => activity(e, clients)).filter(Boolean) };
+        return { ok: true, people, requests, unfinished, prepare: actor.prepare, activities: entries.map(e => activity(e, clients.get(e.client))).filter(Boolean) };
       }
       if (action === 'event' || action === 'plan') {
         const row = entries.find(e => e.id === body.id);
-        if (!row || !activity(row, clients) || row._record.revision !== body.seen) return changed;
+        if (!row || !activity(row, clients.get(row.client)) || row._record.revision !== body.seen) return changed;
         if (action === 'plan') {
           const plan = planAction(body, people);
           if (!plan) return fail('Choose a current office team member, next action and due date.');
@@ -208,7 +223,7 @@ export function makeProspects(door, exchange, notify, now = Date.now) {
       const { audience, ...company } = offer.company;
       const existing = entries.find(r => r.id === logId(company.domain));
       if (existing) {
-        const found = activity(existing, clients);
+        const found = activity(existing, clients.get(existing.client));
         offer.finish();
         return found ? { ok: true, existing: found } : fail('A previous handoff is archived or unavailable. Check the existing contact and activity.');
       }

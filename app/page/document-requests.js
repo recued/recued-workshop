@@ -33,8 +33,8 @@ function decide(state, request) {
   });
 }
 
-export function approvalRequests(send, owner = false) {
-  return sheet(owner ? 'Approval requests' : 'My requests', close => {
+export function approvalRequests(send, owner = false, prospect) {
+  return sheet(prospect ? 'Requests · ' + prospect : owner ? 'Approval requests' : 'My requests', close => {
     const list = stack(), alert = stack(), more = row();
     const filter = h('select', { 'aria-label': 'Request status', onchange: () => load() },
       h('option', { value: '' }, 'All requests'),
@@ -70,7 +70,7 @@ export function approvalRequests(send, owner = false) {
             row(h('strong', {}, 'Request ' + id), h('span', { class: 'chip' }, states[r.state]), r.number && openIssued(r)),
             help(r.name + ' · ' + label(r.app) + ' · ' + time(r.at)), h('strong', {}, description(r)),
             help([r.design + ' v' + r.version, r.pricing && r.pricing + ' v' + r.priceVersion, r.paid && 'Staff confirmed payment'].filter(Boolean).join(' · ')),
-            r.source && help([(r.source.step === 'invoice' ? 'Approved amount from ' : 'Revision of ') +
+            r.source && help([(r.source.step === 'receipt' ? 'Payment for ' : r.source.step === 'invoice' ? 'Approved amount from ' : 'Revision of ') +
               r.source.number, r.source.amount].filter(Boolean).join(' · ')),
             got.customerMessage && h('p', { class: 'doc-message' }, got.customerMessage),
             waiting && r.source?.replace && warn('Approving this revision will mark ' + r.source.number + ' void.'),

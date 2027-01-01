@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { documentStarters } from '../../shared/document-starters.mjs';
 import { hashOf } from './secrets.mjs';
 import { OwnerError } from './owner.mjs';
+import { dueField } from '../page/document-model.js';
+import { accountOf, balanceReader, balances, enablePayments, hasMoney, hasPayments, postPayment } from './document-payments.mjs';
 import { connect, enableFollowups, following, hasFollowups, original, sourceOf } from './document-followups.mjs';
 import { enableReviews, closeRestoredReviews, hasReviews, submitRequest, reviewRequests, scopeFor,
   customerAddress, linkActions, replyOf, closeLinks, changeLink, respond } from './document-approvals.mjs';
@@ -66,9 +68,10 @@ function open(folder, config, create, write, task) {
       db.prepare('INSERT INTO installation VALUES (?)').run(identity);
     }
     if (db.prepare('SELECT identity FROM installation').get()?.identity !== identity) broken();
-    // A v4.9 register remains readable without a write during startup or backup.
+    // Older registers remain readable without a write during startup or backup.
     if (write && !hasReviews(db)) enableReviews(db);
     if (write && !hasFollowups(db)) enableFollowups(db);
+    if (write && !hasPayments(db)) enablePayments(db);
     const result = task(db);
     if (write) db.exec('COMMIT');
     return result;
@@ -97,7 +100,7 @@ export function retireReviews(folder, config, at) {
   if (registerFile(config)) open(folder, config, false, true, db => closeRestoredReviews(db, at));
 }
 
-export function makeRegister({ folder, settings, save, now = Date.now, address = () => '', current }) {
+export function makeRegister({ folder, settings, save, now = Date.now, today = () => new Date(now()).toISOString().slice(0, 10), address = () => '', current }) {
   const saved = () => settings.current.documentRegister;
   const query = (write, task) => open(folder, settings.current, false, write, task);
   function ensure(series = defaults()) {
@@ -174,7 +177,16 @@ export function makeRegister({ folder, settings, save, now = Date.now, address =
         db.prepare('SELECT 1 FROM replies WHERE token_hash=?').get(hashOf(body.token)))) return;
     return query(body.action === 'respond', db => respond(db, app, url, body, now()));
   }
-  const summary = row => ({ id: row.id, ...JSON.parse(row.summary), voided: row.at });
+  function summary(row) {
+    const entry = { id: row.id, ...JSON.parse(row.summary), voided: row.at };
+    // Older invoices have the saved layout version and the resolved fields.
+    if (row.kind === 'invoice' && entry.due === undefined) {
+      const template = settings.current.documents?.find(doc => doc.id === row.design);
+      const field = dueField(template?.versions[entry.version - 1]?.design);
+      if (field) entry.due = JSON.parse(row.paper).sections.find(s => s.type === 'date' && s.label === field.label)?.value;
+    }
+    return entry;
+  }
   const from = ' FROM issued i LEFT JOIN voids v ON v.id=i.id ';
   function detail(db, id, scope) {
     const row = db.prepare('SELECT i.id,i.kind,i.design,i.summary,i.paper,l.image,v.at,v.reason' + from +
@@ -189,10 +201,13 @@ export function makeRegister({ folder, settings, save, now = Date.now, address =
     if (!scope && row.reason) entry.reason = row.reason;
     const template = settings.current.documents?.find(doc => doc.id === row.design);
     const shared = template?.versions[template.active - 1]?.customerReview;
-    const canInvite = !paper.voided && !saved().paused && (!scope || !!shared);
+    const canInvite = entry.source?.step !== 'receipt' && !paper.voided && !saved().paused && (!scope || !!shared);
     const { next, previous } = reply ? following(db, id, scope) : {};
-    const follow = !next && !saved().paused && sourceOf(entry, row.kind, previous);
-    return { entry, paper, ...(next && { next }), ...(follow && { follow }),
+    const paused = !!next || saved().paused || !!paper.voided;
+    const account = row.kind === 'invoice' && accountOf(db, entry, today(), { scope, paused,
+      record: !scope || !!template?.versions[template.active - 1]?.recordPayments });
+    const follow = !paused && (!account || !hasMoney(db, id)) && sourceOf(entry, row.kind, previous);
+    return { entry, paper, ...(account && { account }), ...(next && { next }), ...(follow && { follow }),
       ...(canInvite && { canInvite, hasAddress: !!customerAddress(address(entry.app)) }) };
   }
   function history(body, viewer) {
@@ -203,7 +218,13 @@ export function makeRegister({ folder, settings, save, now = Date.now, address =
     if (!saved()) deny('There are no issued documents yet.');
     // Staff history follows the same current app, job, design and pricing access as preparation.
     const scope = scopeFor(viewer);
-    return query(action === 'void' || linkActions.includes(action), db => {
+    const payment = action === 'recordPayment' || action === 'reversePayment';
+    return query(payment || action === 'void' || linkActions.includes(action), db => {
+      if (payment) {
+        if (saved().paused) deny('Review numbering before updating payments.');
+        postPayment(db, detail(db, entry, scope), body, viewer, now());
+        return detail(db, entry, scope);
+      }
       if (action === 'copy') return detail(db, entry, scope);
       if (linkActions.includes(action)) {
         const copy = detail(db, entry, scope);
@@ -217,6 +238,7 @@ export function makeRegister({ folder, settings, save, now = Date.now, address =
         if (!reason || reason.length > 400 || body.confirmed !== true ||
             !db.prepare('SELECT id FROM issued WHERE id=? AND number=?').get(entry, body.number))
           deny('Review the number and enter the reason for voiding this document.');
+        if (hasMoney(db, entry)) deny('Reverse the confirmed payments before voiding this invoice.');
         const { next } = following(db, entry);
         if (next?.request) deny('Decline the pending follow-up before voiding this copy.');
         if (next?.entry && !next.voided) deny('Check the linked document ' + next.number + ' and void it first.');
@@ -225,7 +247,10 @@ export function makeRegister({ folder, settings, save, now = Date.now, address =
         return detail(db, entry);
       }
       if (action !== 'history') deny('Check your access to this action.');
-      const args = scope?.args ?? [], where = [scope?.sql ?? '1'];
+      const args = scope?.args.slice() ?? [], where = [scope?.sql ?? '1'];
+      if (viewer?.prospect) { where.push("json_extract(i.summary,'$.prospect')=?"); args.push(viewer.prospect); }
+      const financial = balances.includes(body.status);
+      if (financial) where.push("i.kind='invoice'", 'v.id IS NULL');
       if (typeof body.search === 'string' && body.search.trim()) {
         where.push('instr(i.terms,?) > 0');
         args.push(body.search.trim().slice(0, 120).toLowerCase());
@@ -248,8 +273,22 @@ export function makeRegister({ folder, settings, save, now = Date.now, address =
           FROM replies r WHERE r.issued_id=i.id ORDER BY r.id DESC LIMIT 1)=?`);
         args.push(at, body.status);
       }
-      const rows = db.prepare('SELECT i.id,i.summary,v.at' + from + 'WHERE ' + where.join(' AND ') +
-        ' ORDER BY i.id DESC LIMIT 21').all(...args).map(summary);
+      const rows = [], readBalance = balanceReader(db, today());
+      // Filter before pagination, including when the first page is fully paid.
+      const listed = db.prepare("SELECT i.id,i.kind,i.design,i.summary,v.at," +
+        "CASE WHEN i.kind='invoice' AND json_type(i.summary,'$.due') IS NULL THEN i.paper END AS paper" +
+        from + 'WHERE ' + where.join(' AND ') + ' ORDER BY i.id DESC');
+      for (const raw of listed.iterate(...args)) {
+        const row = summary(raw);
+        if (raw.kind === 'invoice' && row.voided == null) {
+          const account = readBalance(row);
+          if (financial && !(body.status === 'outstanding' ? account.state !== 'settled' :
+            body.status === 'overdue' ? account.overdue : account.state === body.status)) continue;
+          row.account = account;
+        }
+        rows.push(row);
+        if (rows.length === 21) break;
+      }
       if (supported) for (const row of rows) {
         const reply = replyOf(db, row.id, at);
         if (reply) row.response = reply.state;

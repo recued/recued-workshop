@@ -1,7 +1,7 @@
 /** Local owner editor. The starter gallery, drafts, pricing choices and role
  * lists are never available from the remote staff listener. */
 import { button, h, sheet } from './ui.js';
-import { blockTypes, documentDesign, financialDraft, pricingBlock, resolveDocument, takesAnswer } from './document-model.js';
+import { blockTypes, documentDesign, dueField, financialDraft, pricingBlock, resolveDocument, takesAnswer } from './document-model.js';
 import { documentPaper, printDocument } from './document-paper.js';
 import { documentHistory } from './document-history.js';
 import { approvalRequests } from './document-requests.js';
@@ -53,7 +53,7 @@ function example(view, design, rate) {
 function editor(view, submit, back, entry, source) {
   const design = structuredClone(source.design), roles = new Set(source.roles);
   const issuers = new Set(source.issuers);
-  let ownerReview = !!source.ownerReview, customerReview = !!source.customerReview;
+  let recordPayments = !!source.recordPayments, ownerReview = !!source.ownerReview, customerReview = !!source.customerReview;
   const root = stack(), output = stack(), alert = stack();
   const expanded = new Set(['basic']);
   let sampleId, addType = 'short';
@@ -83,6 +83,10 @@ function editor(view, submit, back, entry, source) {
       oninput: e => {
         object[key] = e.target.value;
         if (key === 'label') root.querySelector('[data-heading="' + object.id + '"]').textContent = object.label || blockTypes[object.type];
+        if (key === 'label' && object.type === 'date' && design.kind === 'invoice') {
+          const option = root.querySelector('[aria-label="Due date field"] option[value="' + object.id + '"]');
+          if (option) option.textContent = object.label || blockTypes.date;
+        }
         preview();
       } }));
   const fold = (id, caption, ...children) => h('details', { class: 'doc-fold', open: expanded.has(id),
@@ -111,6 +115,7 @@ function editor(view, submit, back, entry, source) {
   function section(b, i) {
     const move = offset => {
       design.blocks.splice(i, 1);
+      if (!offset && b.id === design.dueField) design.dueField = '';
       if (offset) design.blocks.splice(i + offset, 0, b);
       render();
     };
@@ -158,6 +163,7 @@ function editor(view, submit, back, entry, source) {
         rolesFor(view, selected).map(label => h('strong', {}, label)),
         issuers.size > 0 && stack(title(ownerReview ? 'Must ask the owner before issuing' : 'Can also issue numbered copies'),
           rolesFor(view, [...issuers]).map(label => h('strong', {}, label)),
+          recordPayments && help('These staff can record payments on their own invoices.'),
           customerReview && help('These staff can also create private customer review links.'),
           help('These staff can open their own issued copies. Review Numbering before the first issue.')),
         items && help(items.pricing ? 'Current prices from ' + rates[0].profile.name : 'Staff choose from their own pricing profiles.'),
@@ -167,7 +173,7 @@ function editor(view, submit, back, entry, source) {
       if (!approved) return;
     }
     await submit({ action: publish ? 'publish' : 'draft', id: entry?.id, design: valid, roles: selected, issuers: [...issuers],
-      ownerReview, customerReview, confirmed: publish },
+      ownerReview, customerReview, recordPayments, confirmed: publish },
       valid.name + (publish ? ' published.' : ' draft saved.'));
   }
   function render() {
@@ -202,6 +208,12 @@ function editor(view, submit, back, entry, source) {
           alert.replaceChildren();
         }), grant);
       }))),
+      design.kind === 'invoice' && stack(title('Invoice payments'),
+        select('Due date field', [['', 'No deadline'], ...design.blocks.filter(b => b.type === 'date').map(b => [b.id, b.label])],
+          dueField(design)?.id || '', id => { design.dueField = id; }),
+        help('An unpaid balance becomes overdue the day after this date. Leave it blank for no deadline.'),
+        tick('Let issuers record payments', recordPayments, value => { recordPayments = value; }),
+        help('Applies to their own invoices using this design, including earlier copies. Only the owner can reverse a payment.')),
       title('Approvals'),
       tick('Require owner approval before issue', ownerReview, value => { ownerReview = value; }),
       help('Staff with Issue send a copy to Approval requests. Only the owner can assign the number.'),
@@ -260,7 +272,7 @@ export function documentsPanel(view, submit, send) {
   const installed = new Set(view.apps.flatMap(app => app.roles.map(r => r.id)));
   function open(entry, version, copy = false) {
     const source = { design: version.design, roles: copy ? [] : version.roles.filter(r => installed.has(r)),
-      ownerReview: version.ownerReview, customerReview: !copy && version.customerReview,
+      ownerReview: version.ownerReview, recordPayments: !copy && version.recordPayments, customerReview: !copy && version.customerReview,
       issuers: copy ? [] : version.issuers?.filter(r => installed.has(r) && version.roles.includes(r)) };
     if (copy) source.design = { ...version.design, name: version.design.name.slice(0, 54) + ' copy' };
     root.replaceChildren(editor(view, submit, show, copy ? null : entry, source));
@@ -282,6 +294,7 @@ export function documentsPanel(view, submit, send) {
       !live && versions.length > 0 && chip('Withdrawn'))),
     live && help([live.design.name, live.design.paper, ...rolesFor(view, live.roles)].join(' · ')),
     live?.issuers?.length && help((live.ownerReview ? 'Owner approval required · ' : 'Can issue · ') + rolesFor(view, live.issuers).join(', ')),
+    live?.recordPayments && help('Issuers can record payments on their own invoices.'),
     live?.customerReview && help('Issuers can create customer review links.'),
     lost?.length > 0 && warning('Pricing unavailable for ' + rolesFor(view, lost).join(', ') + '. Check Pricing rules.'),
     row(button(draft ? 'Continue draft' : 'Edit design', () => open(entry, source)),
@@ -291,7 +304,7 @@ export function documentsPanel(view, submit, send) {
     versions.length > 0 && h('details', { class: 'doc-fold' }, h('summary', {}, 'Version history'),
       stack(help('Reuse a layout as a draft and choose who can use it again.'), versions.map((v, i) =>
         split(stack(h('strong', {}, 'v' + (i + 1) + ' · ' + v.design.name), help(rolesFor(view, v.roles).join(', '))),
-          button('Use version ' + (i + 1), () => open(entry, { ...v, roles: [], issuers: [], customerReview: false })))).reverse())));
+          button('Use version ' + (i + 1), () => open(entry, { ...v, roles: [], issuers: [], recordPayments: false, customerReview: false })))).reverse())));
   }
   function show() {
     root.replaceChildren(split(h('h2', {}, 'Document designer'), row(

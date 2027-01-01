@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { makeExchange, offeredCompany, makeProspects, prospectRole } from '../app/server/prospects.mjs';
+import { logId, makeExchange, offeredCompany, makeProspects, prospectRole } from '../app/server/prospects.mjs';
 import { currentStage, discovery, recordEvent, validTrack } from '../app/page/blocks/prospect-model.js';
 import { readKits } from '../app/server/kits.mjs';
 
@@ -118,4 +118,26 @@ it('requires independent dated evidence for trial and conversion, and keeps corr
   assert.equal(track.events.at(-2).fact, 'Purchase order 42');
   assert.equal(track.events.at(-1).reason, 'Wrong account');
   assert.equal(validTrack(track), true);
+});
+
+it('revalidates both records before a prospect quotation and never forwards campaign data or a client-selected link', async () => {
+  const track = discovery(company, 'Rae', when);
+  const client = { id: 'existing', name: 'Rae', _record: { revision: 8 } };
+  const log = { id: logId(company.domain), kind: 'log', client: client.id, _record: { revision: 4 },
+    details: JSON.stringify({ prospect: { ...track, attribution: 'hidden' } }) };
+  const answer = { clients: [client], items: [log] };
+  const handle = makeProspects({ run: () => assert.fail('Unexpected separate read') });
+  const calls = [];
+  const actor = { person: { id: 'manager' }, tools: {}, authorized: () => true, read: async () => ({ ok: true, answer }),
+    documents(body, context) { calls.push(context); return { ok: true }; } };
+  const input = { action: 'documents', id: log.id, seen: 4, client: client.id, customerSeen: 8, document: { action: 'list' } };
+  for (const invalid of [{ seen: 3 }, { client: 'other' }, { customerSeen: 7 }, { document: { action: 'void' } },
+    { document: { action: 'issue', source: { entry: 1 } } }]) assert.equal((await handle(actor, { ...input, ...invalid })).ok, false);
+  assert.equal(calls.length, 0);
+  assert.ok((await handle(actor, { ...input, prospect: 'forged' })).ok);
+  assert.deepEqual(calls[0], { id: calls[0].id, customer: 'Rae' });
+  assert.match(calls[0].id, /^[a-f0-9]+$/);
+  client.archived = true;
+  assert.equal((await handle(actor, input)).ok, false);
+  assert.equal(calls.length, 1);
 });

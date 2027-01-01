@@ -99,6 +99,12 @@ issued copy. The customer can approve, request changes or decline on a phone.
 update a copy or **Ready to invoice** to [turn an approved quotation into an invoice](app/SETUP.md#revise-a-document-or-prepare-an-invoice).
 Workshop keeps the original and its reply, then lets you preview the new copy before issuing it.
 
+**Has a customer paid part of an invoice?** Open the invoice and choose **Record payment**.
+Workshop shows what is still due. Choose **Prepare receipt** beside the payment to
+[issue a receipt for that amount](app/SETUP.md#record-a-payment-and-issue-a-receipt).
+In Customer Desk you can [start with a prospect](industries/customer-desk/README.md#quote-a-prospect)
+and find the quotation, invoice and receipts together.
+
 **Taking a break for maintenance?** In Workshop Manager, use [Automations](app/SETUP.md#automations)
 to pause checks in the apps you choose. Open [Backups](app/SETUP.md#backups) to make and verify
 a separate copy of each selected app. Back up your business records in Recued too.

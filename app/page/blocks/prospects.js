@@ -10,9 +10,9 @@ const field = (label, control) => h('label', { class: 'field' }, h('span', { cla
 const date = ms => new Date(ms).toLocaleDateString(undefined, { timeZone: zone() });
 const title = company => h('h3', { dir: 'auto' }, company.name + ' · ' + company.domain);
 
-export function prospects(send, demo = false, openId, handoff, signal) {
+export function prospects(send, demo = false, openId, handoff, signal, app) {
   const content = stack(), message = h('div', { role: 'status' });
-  let turn = 0, stop, code = '', people = [], needsOnly = false, term = '';
+  let prepare, turn = 0, stop, code = '', people = [], needsOnly = false, term = '';
   const owner = id => people.find(p => p.id === id)?.name;
   const flags = item => {
     const plan = item.plan ?? {};
@@ -28,7 +28,12 @@ export function prospects(send, demo = false, openId, handoff, signal) {
     message.replaceChildren();
     code = '';
   };
-  const closeView = () => { release(); stop(); };
+  const closeView = () => {
+    const dialogs = [...document.querySelectorAll('dialog[open]')], index = dialogs.indexOf(content.closest('dialog'));
+    if (index >= 0) for (const dialog of dialogs.slice(index + 1).reverse()) dialog.close();
+    release();
+    stop();
+  };
   const hide = () => { if (document.hidden) closeView(); };
   const request = async (body, show) => {
     const at = ++turn;
@@ -67,6 +72,7 @@ export function prospects(send, demo = false, openId, handoff, signal) {
   const list = (info = '') => request({ action: 'list' }, result => {
     const { activities, requests = [], unfinished = [] } = result;
     people = result.people ?? [];
+    prepare = result.prepare || 'Prepare proposal';
     if (handoff) {
       code = handoff;
       handoff = undefined;
@@ -215,8 +221,17 @@ export function prospects(send, demo = false, openId, handoff, signal) {
   };
   function detail(item) {
     const { track, customer, plan: next = {} } = item;
+    const documents = async action => {
+      const at = turn;
+      const { prospectDocuments } = await import('../document-staff.js');
+      const active = () => at === turn && content.isConnected && !document.hidden;
+      if (active()) await prospectDocuments(app, send, item, action, active, prepare);
+    };
     content.replaceChildren(stack(row(title(track), button('All prospects', () => list())),
       help('Customer Desk · ' + customer.name),
+      !demo && (app?.me.documents ? row(button(prepare, () => documents('list')),
+        button('Linked documents', () => documents('history')), button('Approval requests', () => documents('reviewList'))) :
+        help('Ask the owner to share a priced proposal with Issue access in Workshop Manager.')),
       h('section', { class: 'au-company' }, h('strong', {}, next.action || 'Next action'),
         next.assignee && help(owner(next.assignee) || 'Former staff'), next.bell && help(showDate(next.bell)),
         flags(item).length > 0 && h('span', { class: 'au-flag' }, flags(item).join(' · ')),

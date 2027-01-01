@@ -36,7 +36,8 @@ function confirmIssue({ paper }, receipt, review, source) {
     const confirm = button(review ? 'Submit request' : source?.replace ? 'Replace and void ' + source.number : 'Issue document',
       () => close(true), { kind: 'main', disabled: receipt });
     const paid = receipt && h('label', { class: 'row' }, h('input', { type: 'checkbox',
-      onchange: e => { confirm.disabled = !e.target.checked; } }), 'I confirm the full payment has already been received.');
+      onchange: e => { confirm.disabled = !e.target.checked; } }), source?.step === 'receipt' ?
+        'I confirm this payment was received.' : 'I confirm the full payment has already been received.');
     return stack(h('strong', {}, [paper.title, amount && amount.currency + ' ' + amount.total].filter(Boolean).join(' · ')),
       help([customer?.value, paper.reference, paper.date].filter(Boolean).join(' · ')),
       source?.replace && h('p', { class: 'banner warning' }, review ?
@@ -63,22 +64,43 @@ export async function openDocuments(app, { price: fromPrice, customer } = {}) {
   return documentForm(send, { ...listed, templates: choices }, { fromPrice, customer });
 }
 
-export function documentForm(send, listed, { fromPrice, customer, owner = false } = {}) {
+export async function prospectDocuments(app, prospect, item, action, active, prepare) {
+  const { id, seen, customer } = item;
+  const send = async document => {
+    if (!active()) return { ok: false };
+    // Follow-ups use the link sealed on the original, even after a name change.
+    if (document.source || !['list', 'history', 'reviewList', 'preview', 'issue', 'submit'].includes(document.action))
+      return app.post('/api/documents', document);
+    const reply = await prospect({ action: 'documents', id, seen, client: customer.id, customerSeen: customer.seen, document });
+    if (!active()) return { ok: false };
+    if (reply.asked) return { ok: false, say: 'Waiting for Recued. Reopen Prospects to check approval, then review your documents.' };
+    return { ...reply, say: reply.say || reply.message };
+  };
+  if (action === 'history') return documentHistory(send, false, customer.name);
+  if (action === 'reviewList') return approvalRequests(send, false, customer.name);
+  const listed = await send({ action: 'list' });
+  if (!active()) return;
+  if (!listed.ok) return note(listed.say || 'Reconnect and check your access.', 'danger');
+  return documentForm(send, listed, { customer: listed.customer, prospect: prepare });
+}
+
+export function documentForm(send, listed, { fromPrice, customer, owner = false, prospect = false } = {}) {
   const { templates: choices, source } = listed;
-  const invoice = source?.step === 'invoice';
-  const title = source ? (invoice ? 'Prepare invoice' : 'Prepare revision') : 'Documents';
+  const invoice = source?.step === 'invoice', payment = source?.step === 'receipt', fixed = invoice || payment;
+  const title = payment ? 'Prepare receipt' : invoice ? 'Prepare invoice' : source ? 'Prepare revision' :
+    prospect || 'Documents';
   return sheet(title, close => {
     let template = choices[0], answers, reference, date, profile, items, turn = 0;
     const form = stack(), result = h('div', { class: 'doc-stack doc-result' });
-    const mine = () => button(owner ? 'Issued documents' : 'My issued documents', () => documentHistory(send, owner), { kind: 'quiet' });
-    const requests = () => button('My requests', () => approvalRequests(send), { kind: 'quiet' });
+    const mine = () => button(prospect ? 'Linked documents' : owner ? 'Issued documents' : 'My issued documents', () => documentHistory(send, owner, prospect && customer), { kind: 'quiet' });
+    const requests = () => button(prospect ? 'Approval requests' : 'My requests', () => approvalRequests(send, false, prospect && customer), { kind: 'quiet' });
     const root = stack();
     const invalidate = () => { turn++; result.replaceChildren(); };
     const error = message => result.replaceChildren(h('p', { class: 'banner warning', role: 'alert' }, message));
     const preview = button('Preview document', () => working(preview, async () => {
       invalidate();
       const request = { action: 'preview', id: template.id, number: template.number, reference, date, answers,
-        ...(source && { source }), ...(profile && { pricing: { id: profile.id, number: profile.number }, ...(!invoice && { items }) }) };
+        ...(source && { source }), ...(profile && { pricing: { id: profile.id, number: profile.number }, ...(!fixed && { items }) }) };
       const current = turn;
       const show = await send(request);
       if (current !== turn || !form.isConnected) return;
@@ -115,7 +137,8 @@ export function documentForm(send, listed, { fromPrice, customer, owner = false 
             }
             const done = button('Done', () => close());
             if (saved.request) root.replaceChildren(h('strong', {}, 'Request ' + saved.request.id + ' saved'),
-              help('Check My requests for the owner’s decision and any issued copy.'), row(requests(), done));
+              help(prospect ? 'Open Approval requests to check the owner’s decision.' :
+                'Check My requests for the owner’s decision and any issued copy.'), row(requests(), done));
             else root.replaceChildren(issuedCopy(send, saved, owner), row(source ? null : mine(), done));
             root.closest('dialog')?.scrollTo(0, 0);
           };
@@ -123,7 +146,7 @@ export function documentForm(send, listed, { fromPrice, customer, owner = false 
         }), { kind: 'main' });
         result.replaceChildren(row(show.review && issue, print, button('Edit answers', () => form.closest('dialog')?.scrollTo(0, 0))),
           ...(show.blocked ? [help(show.blocked)] : []),
-          ...(!invoice && source?.amount && profile ? [help('Previous total ' + source.amount + ' · New total ' +
+          ...(!fixed && source?.amount && profile ? [help('Previous total ' + source.amount + ' · New total ' +
             profile.currency + ' ' + show.paper.sections.find(b => b.type === 'items').result.total)] : []),
           help('Design v' + show.number + (profile ? ' · ' + profile.name + ' v' + profile.number : '') +
             ' · ' + show.paper.paper + ' · Check the page size in the print dialog.'),
@@ -143,7 +166,8 @@ export function documentForm(send, listed, { fromPrice, customer, owner = false 
         lines.replaceChildren(help(profile.currency + ' · ' + priceMode(profile.mode) + ' · Enter 12.50 or 12,50 without grouping.'),
           lineInputs(profile, items, draw, invalidate));
       };
-      if (invoice) lines.append(help('Approved items and amounts are fixed. Check the invoice terms and due date before issuing.'),
+      if (payment) lines.append(help('The receipt shows only this payment. The invoice calculation stays unchanged.'));
+      else if (invoice) lines.append(help('Approved items and amounts are fixed. Check the invoice terms and due date before issuing.'),
         ...items.map(i => row(h('strong', {}, i.name), help(i.quantity + ' × ' + i.price + ' ' + profile.currency))));
       else if (profile) draw();
       const pick = profile && field('Pricing profile', h('select', { disabled: !!fromPrice || !!source, onchange: e => {
@@ -156,9 +180,10 @@ export function documentForm(send, listed, { fromPrice, customer, owner = false 
         draw();
       } }, template.profiles.map(p => option(p.id, p.name, p === profile))));
       form.replaceChildren(...(source ? [h('section', { class: 'doc-source doc-stack' },
-        h('strong', {}, [invoice ? 'Approved' : 'Changes requested', source.number, source.amount].filter(Boolean).join(' · ')),
+        h('strong', {}, [payment ? 'Payment for' : invoice ? 'Approved' : 'Changes requested', source.number, source.amount].filter(Boolean).join(' · ')),
         listed.message && h('p', { class: 'doc-message' }, listed.message),
-        help(invoice ? 'The approved customer, items and totals are locked. Add the invoice details below.' :
+        help(payment ? source.received + ' · ' + source.method + ' · The payment and customer are fixed.' :
+          invoice ? 'The approved customer, items and totals are locked. Add the invoice details below.' :
           'The original stays on file. Share a fresh link if you need another customer decision.'),
         template.warnings.map(text => h('p', { class: 'banner warning' }, text)))] : []),
       help(template.ownerReview && template.mayIssue ?
@@ -169,7 +194,7 @@ export function documentForm(send, listed, { fromPrice, customer, owner = false 
       h('div', { class: 'price-pair' },
         field('Reference', h('input', { type: 'text', maxlength: 80, value: reference, readonly: !!source, oninput: e => { reference = e.target.value; invalidate(); } })),
         field('Document date', h('input', { type: 'date', value: date, oninput: e => { date = e.target.value; invalidate(); } }), true)),
-      ...template.fields.map(b => answer(b, value => { answers[b.id] = value; invalidate(); }, answers[b.id], invoice && b.type === 'customer')),
+      ...template.fields.map(b => answer(b, value => { answers[b.id] = value; invalidate(); }, answers[b.id], fixed && b.type === 'customer')),
       ...(profile ? [pick, lines] : []));
     };
     const select = field('Document design', h('select', { onchange: e => {
@@ -179,7 +204,8 @@ export function documentForm(send, listed, { fromPrice, customer, owner = false 
       build();
     } }, choices.map(t => option(t.id, t.name, t === template))));
     build();
-    root.append(...(!source && choices.some(t => t.mayIssue) ? [row(mine(), requests())] : []), select, form,
+    root.append(...(prospect ? [help('Linked to this prospect. Keep the customer name on the first line and add any address below it.')] : []),
+      ...(!source && choices.some(t => t.mayIssue) ? [row(mine(), requests())] : []), select, form,
       row(preview, button('Cancel', () => close())), result);
     return root;
   }, { wide: true });

@@ -69,6 +69,27 @@ The report counts each confirmed milestone independently. A pending approval, re
 comment adds no outcome. Returning companies keep their original discovery. Staff access
 to the register is unchanged.
 
+## Quote a prospect
+
+In **Workshop Manager → Documents**, give the Customer Desk Manager role **Issue** access to
+a quotation, invoice and receipt. Use one customer field on each and share the same pricing
+profile. Enable customer approval on the quotation if staff will share the review link.
+
+1. Open **Prospects**, pick the company and choose **Prepare quotation**. Check the linked
+   contact’s name and add any address below it. Preview, then issue or request owner approval.
+2. Return to **Linked documents** to check the customer’s reply. If they want changes,
+   choose **Prepare revision** and share the new copy. Once approved, choose **Prepare invoice**.
+   For a draft awaiting the owner, open **Approval requests** on the prospect.
+3. Open the invoice to [record a payment or prepare a receipt](../../app/SETUP.md#record-a-payment-and-issue-a-receipt).
+   For example, receiving €25.40 towards a €120 invoice leaves €94.60 outstanding.
+
+[See the linked quotation, part-paid invoice and receipt](../../app/guide/prospect-documents.png).
+
+Staff see their own accessible copies. The link follows this prospect through revisions,
+even when two contacts have the same name. Copies prepared outside this flow stay in
+**Documents**. The owner can find all copies in **Issued documents**. No prospect stage,
+sales record or Marketing Desk result changes when you issue a document or record a payment.
+
 ## Prepare a document for a contact
 
 In [Workshop Manager → Documents](../../app/SETUP.md#document-designer), publish a design with

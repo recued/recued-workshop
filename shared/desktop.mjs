@@ -94,6 +94,8 @@ await writeFile(join(folder, 'Start here.txt'), [
   '   To check drafts first, require owner approval and open Approval requests.',
   '   For customer sign-off, open an issued copy and create a private review link.',
   '   After a reply, filter Issued documents by Needs revision or Ready to invoice.',
+  '   Open an invoice to record money already received. Prepare a receipt beside each payment.',
+  '   In Customer Desk, choose Prepare quotation on a prospect and return to Linked documents.',
   '   In Automations, review what runs while phones are closed and pause checks for maintenance.',
   '   In Backups, choose Back up selected apps. Copy each verified folder to another drive.',
   '   Back up your business records separately in Recued.',
