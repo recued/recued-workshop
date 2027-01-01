@@ -50,3 +50,29 @@
 .au-prospect:hover { border-color: var(--accent); }
 .au-content .row .field { flex: 1 1 14rem; }
 .au-content .row { align-items: center; }
+
+.au-request {
+  display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between;
+  border-left: .25rem solid var(--accent); padding: .75rem 1rem;
+  background: color-mix(in srgb, var(--accent) 6%, var(--color-background-primary));
+}
+.au-request > .au-content { gap: .25rem; }
+.au-content .button[aria-pressed=true] {
+  border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--color-background-primary));
+}
+.au-pipeline {
+  display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); align-items: start;
+}
+.au-lane {
+  display: grid; gap: .6rem; min-width: 0; padding: .6rem; border-radius: var(--border-radius-md);
+  background: color-mix(in srgb, var(--accent) 5%, var(--color-background-primary));
+}
+.au-lane h4 { display: flex; align-items: center; justify-content: space-between; margin: .25rem; }
+.au-lane h4 span { font-size: .9rem; color: var(--color-text-secondary); }
+.au-lane .au-prospect { padding: .75rem; min-width: 0; overflow-wrap: anywhere; }
+.au-flag {
+  font-weight: 600; font-size: .85rem; padding: .3rem .5rem; border-radius: .4rem;
+  background: color-mix(in srgb, #e29f24 18%, var(--color-background-primary));
+}
+.au-content .field { min-width: 0; }
+.au-content .field > :is(input, select) { max-width: 100%; min-width: 0; }

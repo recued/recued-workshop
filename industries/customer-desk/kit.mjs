@@ -64,7 +64,7 @@ export default {
     needs: 'File imports are already included. Only turn this on to read active contacts and notes directly from a HubSpot account connected in Recued. Managers review the import first. Nothing is written to HubSpot.',
   }, ...linkedWork, {
     recipe: 'receive-prospects', localOnly: true, jobs: ['manager'], name: 'Prospects from Marketing Desk',
-    needs: 'Managers can accept one kept company by private code. They must choose or create the company and confirm a discovery log. Office staff can read the saved activity. No campaign grant, outreach or sale is created.',
+    needs: 'Managers can review kept companies in a 24-hour inbox or by private code. They must confirm each handoff. Office staff can read saved activities and follow-ups. This grants no campaign access and sends no messages.',
   }],
   prospects: { role: 'manager', permission: 'receive-prospects', screen: 'office',
     read: 'read-customer-desk', create: 'add-desk-contact', add: 'add-desk-entry', edit: 'edit-desk-entry' },

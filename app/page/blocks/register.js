@@ -160,8 +160,19 @@ export function register(ctx) {
   d.import = entry => d.full(desk => importRows(desk, entry));
   if (!field && !ctx.preview && screen.settings && ctx.can(screen.settings) && app.me.layouts.some(l => l.id === ctx.layoutId && l.migrations))
     d.importFile = () => migrate(d);
-  if (!field && !ctx.preview && app.me.layouts.some(l => l.id === ctx.layoutId && l.prospects))
-    d.prospects = id => prospects(body => app.post('/api/prospects', body), false, id).then(() => d.load());
+  let openProspects;
+  if (!field && !ctx.preview && app.me.layouts.some(l => l.id === ctx.layoutId && l.prospects)) {
+    d.prospects = async (id, handoff) => {
+      if (openProspects) return;
+      const controller = openProspects = new AbortController();
+      try {
+        await prospects(body => app.post('/api/prospects', body), false, id, handoff, controller.signal);
+      } finally { openProspects = null; }
+      if (!stopped && !controller.signal.aborted) await d.load();
+    };
+  }
+  const handoff = app.at?.screen === screen.id && app.at.prospect;
+  if (handoff) delete app.at.prospect;
   const shortcut = app.at?.screen === screen.id && app.at.customize;
   if (shortcut) delete app.at.customize;
   const overview = !field && app.at?.screen === screen.id && app.at.overview;
@@ -256,6 +267,7 @@ export function register(ctx) {
     const kind = kinds[tab];
     const main = h('div', { class: 'row rg-heading' }, heading, h('span', { class: 'rg-grow' }),
       pinned && !id && button(pinned.data.name, () => d.go(pinned.data.page), { kind: 'quiet' }),
+      d.prospects && !id && tab === 'Today' && button('Prospect inbox', () => d.prospects()),
       !id && tab === 'Contacts' && d.importFile && button('Import from a file', d.importFile),
       field ? button('Refresh', () => d.load(), { kind: 'quiet' }) : !id && button(kind ? { contact: 'Add contact', log: 'Log activity', reminder: 'Add follow-up', job: 'Add job', sale: 'Add sale' }[kind] : 'Add',
         () => kind ? edit(d, kind) : newRecord(d), { kind: 'main', icon: 'plus' }));
@@ -347,6 +359,10 @@ export function register(ctx) {
     if (phone) window.addEventListener('online', visible);
     timer = setInterval(() => { if (!reading) visible(); }, 45_000);
     await load();
+    if (!stopped && handoff && /^[a-f0-9]{32}$/.test(handoff)) {
+      if (d.prospects && d.db && !d.stale) void d.prospects(null, handoff);
+      else note('Open the prospect inbox with the linked Customer Desk manager account.', 'danger');
+    }
     // These links are only shortcuts into the manager's existing tools.
     // Pairing, live register access and the settings grant are still needed.
     if (shortcut && !stopped && d.db && !d.stale && !field && screen.settings && ctx.can(screen.settings) && app.at?.screen === screen.id) {
@@ -355,7 +371,8 @@ export function register(ctx) {
     }
   };
   void start();
-  return { el, refresh: d.refresh, leave: () => {
+  return { el, refresh: d.refresh, accessChanged: () => openProspects?.abort(), leave: () => {
+    openProspects?.abort();
     stopped = true; clearTimeout(typing); phone?.stop(); window.removeEventListener('online', visible); clearTimeout(changed); clearInterval(timer); document.removeEventListener('visibilitychange', visible);
   } };
 }

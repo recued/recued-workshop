@@ -104,21 +104,32 @@ ends the previous share. Recheck schedules after upgrading.
 
 **Try it offline.** In **Audience explorer**, select Birch Lane, choose **Review keep** and
 confirm the selection. Choose **Hand off**, **Use existing company** and **Confirm handoff**.
-Open Birch Lane in the practice register and record a conversation. The trial and conversion
-stay empty. Close practice to discard the example.
+Choose **Add practice examples** to see four companies at different stages. Open Birch Lane,
+choose **Plan follow-up**, assign Taylor and choose a date and time. Record a conversation.
+Birch Lane moves to **Conversation**. Its trial and conversion stay empty. Close practice
+to discard the example.
 
 **For a real handoff**, install Customer Desk in the same Workshop, connected to the same
 Recued. Turn on **Prospects from Marketing Desk** in Customer Desk setup. Reopen both staff
 apps. The reviewer needs **Company decisions for Reviewers** and decision access to this
 saved sample in Recued. The receiving manager needs their own Customer Desk account.
 
-1. On one **Kept** company, check its name and website. Choose **Hand off** and **Create private code**.
-2. Give the code privately to the intended manager. It lasts five minutes. The first manager
-   to open it reserves it. If access changes, the sample changes or Workshop restarts, make
-   a new code after checking the sample again.
-3. The manager [checks existing companies and confirms the handoff](../customer-desk/README.md#track-a-prospect).
-   This saves the name, domain, sample date, fit and a source link when available. The reviewer
-   gets no access to the customer register or subsequent conversations.
+On one **Kept** company, check its name and website. Choose the route that fits your team.
+
+| Who will review it? | What to choose |
+| --- | --- |
+| You, signed into both apps | **Open in Customer Desk** opens a private review. Available for the two Owner accounts or when Workshop Manager links your reviewer and manager accounts to one active employee. Both apps must be reachable on the same host. |
+| A manager working later | **Hand off → Send to manager inbox**. Managers can review the request for up to 24 hours. The first to open it reserves it. |
+| One manager you choose | **Hand off → Create private code**. Share the code privately. It expires after five minutes or when Workshop restarts. |
+
+Finish your batch decisions before handing off. A new decision changes the sample revision.
+Workshop checks the original share and revision again before opening and saving. If they
+change, review the latest sample and make a new handoff. After a Workshop restart, reopen
+**Audience explorer** with the original reviewer account to reconnect pending inbox requests.
+
+The manager [checks existing companies and confirms the handoff](../customer-desk/README.md#track-a-prospect).
+This saves the name, domain, sample date, fit and a source link when available. The reviewer
+gets no access to the customer register or subsequent conversations.
 
 Keeping a company, generating a code and opening the preview all leave Customer Desk unchanged.
 Once accepted, the activity stays in Customer Desk even if the owner later stops sharing the sample.

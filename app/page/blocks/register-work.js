@@ -1,5 +1,6 @@
 import { finished, due, day, move, overdue, valuesOf } from './register-model.js';
 import { repeatAt, zone } from './register-clock.js';
+import { prospectAttention } from './prospect-model.js';
 
 export const waiting = ['Waiting for parts', 'Waiting for customer', 'Waiting for approval', 'Return visit'];
 export function attention(row, now = Date.now(), inZone) {
@@ -7,6 +8,8 @@ export function attention(row, now = Date.now(), inZone) {
   const why = row.requests?.length ? ['Customer reply'] : [];
   if (finished(row)) return why;
   if (overdue(row, now)) why.push('Overdue follow-up');
+  if (row.kind === 'log' && row.data?.prospect) why.push(...prospectAttention(row.data.prospect,
+    { action: row.data.action, assignee: row.assignee, bell: row.bell }, now, inZone));
   if (row.kind === 'job') {
     if (!row.assignee) why.push('Unassigned');
     if (waiting.includes(row.state)) why.push(row.state);

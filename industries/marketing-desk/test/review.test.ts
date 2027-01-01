@@ -171,6 +171,7 @@ it('keeps public and company grants separate through MCP and rechecks sharing be
     // A different delegated key must preview and confirm the transfer.
     // Approving contact creation must not silently submit the second write.
     const { makeExchange, makeProspects, offeredCompany, prospectRole } = await import(root + '/app/server/prospects.mjs');
+    const { makeInbox } = await import(root + '/app/server/prospect-inbox.mjs');
     const { readKits } = await import(root + '/app/server/kits.mjs');
     const crm = (await readKits()).find((k: { id: string }) => k.id === 'customer-desk');
     const spec = crm.prospects;
@@ -190,23 +191,36 @@ it('keeps public and company grants separate through MCP and rechecks sharing be
     } else expect(setup.ok).toBe(true);
     const tools = prospectRole(crm, { extras: [spec.permission] }, crm.jobs[0], person);
     expect(tools).toBeDefined();
-    const exchange = makeExchange(() => true);
+    const inbox = makeInbox({ identity: () => 'disposable' });
+    const exchange = makeExchange(() => true, Date.now, inbox);
     const accept = makeProspects(door, exchange, () => {});
     const offer = () => exchange.offer(async () => offeredCompany(await author.run(read), { ...company, revision: after.revision }));
-    const { code } = await offer();
-    const receive = (body: object) => accept({ tools, person, by: 'Office', authorized: () => true }, { code, ...body });
-    expect((await receive(list)).activities).toEqual([]);
+    const source = { issuer: 'fixture', read: async () => {
+      const review = await author.run(read);
+      return { ok: review.ok, company: (s: { row?: string; id: string }) => offeredCompany(review, { ...s, id: s.row ?? s.id }) };
+    } };
+    expect((await inbox.send(source, { ...company, revision: after.revision }, false)).ok).toBe(true);
+    const manager = { tools, person, by: 'Office', contract: contract_id, authorized: () => true };
+    const initial = await accept(manager, list);
+    expect(initial.activities).toEqual([]);
+    expect(initial.requests).toMatchObject([{ domain: 'birchlane.example' }]);
+    const code = initial.requests[0].id;
+    const receive = (body: object) => accept(manager, { code, ...body });
     expect(await receive({ action: 'preview' })).toMatchObject({ company: { domain: 'birchlane.example' }, matches: [] });
     expect((await receive({ action: 'accept', create: true, confirm: true })).asked).toBe(true);
     await answer(asks()[0]!, 'run_always');
     expect((await receive(status)).ok).toBe(true);
-    expect((await receive(list)).activities).toEqual([]);
+    const interrupted = await receive(list);
+    expect(interrupted.activities).toEqual([]);
+    expect(interrupted.unfinished).toMatchObject([{ domain: 'birchlane.example' }]);
+    expect(interrupted.requests[0].reserved).toBe(true);
     const { matches } = await receive({ action: 'preview' });
     expect(matches).toHaveLength(1);
     expect((await receive({ action: 'accept', client: matches[0].id, seen: matches[0].seen, confirm: true })).asked).toBe(true);
     await answer(asks()[0]!, 'run_always');
     expect((await receive(status)).ok).toBe(true);
-    const { activities } = await receive(list);
+    const { activities, requests, unfinished } = await receive(list);
+    expect([requests, unfinished]).toEqual([[], []]);
     expect(activities).toHaveLength(1);
     expect(activities[0].track.events.map((e: { stage: string }) => e.stage)).toEqual(['discovery']);
     expect((await receive({ action: 'preview', code: (await offer()).code })).existing.id).toBe(activities[0].id);

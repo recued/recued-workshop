@@ -70,6 +70,8 @@ function explore(sample, practice, preview, offer) {
       decide && !r.decision && h('input', { type: 'checkbox', checked: selected.has(r.id), 'aria-label': 'Select ' + r.name,
         onchange: () => toggle(selected, r.id) }),
       box('identity', h('strong', { dir: 'auto' }, r.name), hint(r.domain)), tag(r), hint(states[r.decision ?? 'open']),
+      decide && sample.direct && r.decision === 'keep' &&
+        button('Open in Customer Desk', () => offer(r, true), { ...primary, 'aria-label': 'Open in Customer Desk · ' + r.name }),
       decide && (sample.handoff || practice) && r.decision === 'keep' &&
         button('Hand off', () => offer(r), { 'aria-label': 'Hand off · ' + r.name }),
       button(compared.has(r.id) ? 'Comparing ✓' : 'Compare', () => toggle(compared, r.id),
@@ -147,25 +149,36 @@ export function audience(send, practice = false) {
         h('ol', {}, selection.map(c => h('li', { dir: 'auto' }, c.name + ' · ' + c.domain + ' · ' + fits[c.fit]))),
         row(button('Cancel', () => show(sample)), run)));
     };
-    const offer = company => {
+    const offer = (company, direct = false) => {
       if (practice) return practiceHandoff({ ...company, at: sample.at }, practiceRecords);
-      const confirm = button('Create private code', async () => {
+      const create = async mode => {
         const at = clear();
         refresh.disabled = true;
-        const reply = await send({ action: 'offer', id: company.id, campaign, revision: sample.revision, confirm: true });
+        tell('Checking the company and sharing permissions…');
+        const reply = await send({ action: 'offer', id: company.id, campaign, revision: sample.revision, confirm: true, mode });
         if (turn !== at) return;
-        if (!reply.ok) return start('Cannot confirm this handoff. Check the saved sample and both accounts.');
+        if (!reply.ok) return start(reply.message || 'Cannot confirm this handoff. Check the saved sample and both accounts.');
+        tell('');
         refresh.disabled = false;
+        if (mode === 'direct') {
+          location.assign(reply.link);
+          return;
+        }
+        if (mode === 'inbox') return start('Sent to the manager inbox until ' + new Date(reply.until).toLocaleString() +
+          '. The manager must confirm before a customer record changes.');
         body.append(box('confirm', h('h3', { dir: 'auto' }, company.name),
           hint('Give this private code to a Customer Desk manager. Open More → Prospects in this Workshop to review it.'),
           h('code', {}, reply.code), row(button('Copy code', () => copyText(reply.code)), button('Done', () => start())),
           hint('Expires at ' + new Date(reply.until).toLocaleTimeString() + '. No customer record has been written.')));
         expiry = setTimeout(hide, Math.max(0, reply.until - Date.now()));
-      }, primary);
+      };
+      if (direct) return create('direct');
       body.replaceChildren(box('confirm', h('h3', {}, 'Offer one company to Customer Desk?'),
         h('strong', { dir: 'auto' }, company.name + ' · ' + company.domain),
-        hint('A manager can review the name, domain, sample date, fit and source link for five minutes. Only their confirmation saves a discovery activity.'),
-        row(button('Cancel', () => show(sample)), confirm)));
+        hint('A manager can review the name, domain, sample date, fit and source link. Only their confirmation saves a discovery activity.'),
+        sample.inbox && hint('The inbox gives managers up to 24 hours while this sample stays shared and unchanged. For one manager, use a private code valid for five minutes.'),
+        row(sample.inbox && button('Send to manager inbox', () => create('inbox'), primary),
+          button('Create private code', () => create()), button('Cancel', () => show(sample)))));
     };
     body.append(explore(sample, practice, preview, offer));
     expire();

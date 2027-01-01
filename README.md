@@ -12,9 +12,10 @@ You can run several apps together from one Workshop installation.
   Start with two sample photos.
 - **[Marketing Desk](industries/marketing-desk/README.md)** lets a team compare public questions from a shared campaign.
   [Compare companies](industries/marketing-desk/README.md#compare-companies) and review a selection together.
-  A manager can [accept a kept company in Customer Desk](industries/customer-desk/README.md#track-a-prospect)
-  and track conversations, trials and conversions.
-  Try both in practice. Live public questions need Marketing & Audience Growth v5 and company samples need v6. Recued 26.12.28 lacks both.
+  [Send a kept company to the manager inbox](industries/marketing-desk/README.md#hand-off-one-company).
+  In [Customer Desk](industries/customer-desk/README.md#track-a-prospect), assign a callback
+  and see conversations, trials and conversions on the prospect board.
+  Try it in practice. Live public questions need Marketing & Audience Growth v5 and company samples need v6. Recued 26.12.28 lacks both.
 - **[Queue Desk](industries/queue-desk/README.md)** starts with one queue and one counter.
   Give someone a number in **General** and call them to **Counter 1**.
 

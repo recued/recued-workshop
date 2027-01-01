@@ -49,7 +49,7 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
   const namedMember = (me, remote) => setup.teamTraining.eligible(me, remote) && setup.firstDay.identify(me, remote);
   // Re-read with the issuing person's current key. No key or grant moves
   // into the receiving app, including across a change of account or screen.
-  const offerFrom = (kit, me, remote, selection) => async () => {
+  const offerFrom = (kit, me, remote) => async campaign => {
     const read = await shop.who(me.person.key, { newest: true, strict: true });
     if (!read.ok) return;
     const session = { ...me, person: read.person };
@@ -60,8 +60,13 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
     };
     const job = role();
     if (!job) return;
-    const sample = await companies(kit, job, read.person, { action: 'review', campaign: selection.campaign });
-    if (role()) return offeredCompany(sample, selection);
+    const sample = await companies(kit, job, read.person, { action: 'review', campaign });
+    if (!role() || !sample.ok) return;
+    return { ok: true, company(selection) {
+      const member = namedMember(session, remote)?.member;
+      if (!member || (selection.recipient && setup.exchange.inbox.direct(member, remote)?.contract !== selection.recipient)) return;
+      return offeredCompany(sample, { campaign, revision: selection.revision, id: selection.row ?? selection.id });
+    } };
   };
   const reviews = handle => async (req, res) => {
     const body = await jsonOf(req, 4096);
@@ -72,12 +77,27 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
     const who = kit?.shortlist && namedMember(me, remote);
     if (!who?.member || !who.screens.some(s => s.block === 'shortlist')) throw new Refused(403, { why: 'role' });
     const job = handle === companies ? sampleRole(kit, setup, who.job, me.person) : who.job;
+    const source = handle === companies && job && setup.exchange?.ready() && {
+      issuer: hashOf(JSON.stringify([config.secret, me.person.id, who.member.contract_id, remote])),
+      read: offerFrom(kit, me, remote), member: who.member, remote,
+    };
+    const inbox = source && setup.exchange.inbox;
+    if (inbox) inbox.connect(source.issuer, source.read);
     if (handle === companies && body?.action === 'offer') {
-      if (!job || body.confirm !== true || !setup.exchange?.ready()) throw new Refused(403, { why: 'role' });
-      return reply(res, await setup.exchange.offer(offerFrom(kit, me, remote, body)));
+      if (!source || body.confirm !== true) throw new Refused(403, { why: 'role' });
+      const selection = { campaign: body.campaign, id: body.id, revision: body.revision };
+      if (body.mode !== undefined) {
+        if (!inbox || !['inbox', 'direct'].includes(body.mode)) throw new Refused(403, { why: 'role' });
+        return reply(res, await inbox.send(source, selection, body.mode === 'direct'));
+      }
+      return reply(res, await setup.exchange.offer(async () => (await source.read(selection.campaign))?.company(selection)));
     }
     const result = await handle(kit, job, me.person, body);
-    if (handle === companies && result.ok && result.access === 'decide' && setup.exchange?.ready()) result.handoff = true;
+    if (source && result.ok && result.access === 'decide' && setup.exchange.ready()) {
+      result.handoff = true;
+      result.inbox = !!inbox;
+      result.direct = !!inbox?.direct(who.member, remote);
+    }
     reply(res, result);
   };
   const after = (req, outcome, layout, id, ran, picture, finish) => {
@@ -298,7 +318,8 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
           current.screens.some(s => s.id === kit.prospects.screen) && prospectRole(kit, config, current.job, me.person);
       };
       if (!tools || !setup.exchange || !authorized()) throw new Refused(403, { ok: false, why: 'role' });
-      reply(res, await prospects({ person: me.person, by: who.member.name, tools, authorized }, body));
+      const people = () => directory().filter(p => kit.jobs.some(job => job.id === p.job && job.recipes.includes(kit.prospects.read)));
+      reply(res, await prospects({ person: me.person, by: who.member.name, contract: who.member.contract_id, people, tools, authorized }, body));
     },
     'POST /api/documents': async (req, res) => {
       const body = await jsonOf(req, 550000);

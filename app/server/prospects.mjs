@@ -1,7 +1,7 @@
 /** Only a one-use reference passes between apps. No Customer Desk read ever
  * runs with a marketing key. The issuing app rechecks the sample on demand. */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { discovery, recordEvent, validTrack, maxEvents } from '../page/blocks/prospect-model.js';
+import { discovery, recordEvent, validTrack, maxEvents, planAction } from '../page/blocks/prospect-model.js';
 import { record, valuesOf } from '../page/blocks/register-model.js';
 import { OPENED, TAP } from './door.mjs';
 import { publicLink } from './shortlist.mjs';
@@ -15,7 +15,7 @@ const hash = domain => createHash('sha256').update(canonical(domain)).digest('he
 const logId = domain => 'prospect-' + hash(domain);
 const contactId = domain => 'company-' + hash(domain);
 
-export function makeExchange(destination, now = Date.now) {
+export function makeExchange(destination, now = Date.now, inbox) {
   const offers = new Map();
   let generation = 0;
   const remove = code => {
@@ -23,8 +23,9 @@ export function makeExchange(destination, now = Date.now) {
     offers.delete(code);
   };
   return {
+    inbox,
     ready: () => !!destination(),
-    clear() { generation++; for (const code of offers.keys()) remove(code); },
+    clear() { generation++; for (const code of offers.keys()) remove(code); inbox?.clear(); },
     async offer(check) {
       const site = destination(), started = generation;
       if (!site || !await check() || destination() !== site || generation !== started) return unavailable;
@@ -35,7 +36,12 @@ export function makeExchange(destination, now = Date.now) {
       offers.set(code, { site, check, timer, until });
       return { ok: true, code, until };
     },
-    async claim(code, key) {
+    async claim(code, key, actor) {
+      if (actor && inbox && destination() && /^[a-f0-9]{32}$/.test(code)) {
+        const claim = await inbox.claim(code, actor);
+        if (!claim || !destination()) return;
+        return reviewed(claim, claim);
+      }
       const held = offers.get(code);
       const valid = () => held && offers.get(code) === held && held.site === destination() &&
         held.until > now() && (!held.key || held.key === key);
@@ -43,16 +49,21 @@ export function makeExchange(destination, now = Date.now) {
       held.key = key;
       const company = await held.check();
       if (!company || !valid()) { remove(code); return; }
-      return { company, valid, finish: () => remove(code),
-        preview(matches, other) {
-          held.preview = { create: !matches.length, customers: new Map([...matches, ...other].filter(active).map(c => [c.id, c._record.revision])) };
-        },
-        confirmed(body) {
-          return valid() && held.preview && (body.create === true ? held.preview.create :
-            held.preview.customers.has(body.client) && held.preview.customers.get(body.client) === body.seen);
-        } };
+      return reviewed({ company, valid, finish: () => remove(code) }, held);
     },
   };
+}
+
+function reviewed({ company, valid, finish }, held) {
+  return { company, valid, finish,
+    preview(matches, other) {
+      held.preview = { company: JSON.stringify(company), create: !matches.length,
+        customers: new Map([...matches, ...other].filter(active).map(c => [c.id, c._record.revision])) };
+    },
+    confirmed(body) {
+      return valid() && held.preview?.company === JSON.stringify(company) && (body.create === true ? held.preview.create :
+        held.preview.customers.has(body.client) && held.preview.customers.get(body.client) === body.seen);
+    } };
 }
 
 export function prospectRole(kit, config, job, person) {
@@ -93,7 +104,9 @@ function customer(row) {
 function activity(row, clients) {
   const track = row.data.prospect, client = clients.get(row.client);
   if (row.kind !== 'log' || !active(row) || !active(client) || !validTrack(track) || row.id !== logId(track.domain)) return;
-  return { id: row.id, seen: row._record.revision, customer: customer(client), track };
+  const { assignee, bell } = row;
+  return { id: row.id, seen: row._record.revision, customer: customer(client), track,
+    plan: { assignee, bell, action: row.data.action, awaiting: row.data.awaiting === true } };
 }
 
 export function makeProspects(door, exchange, notify, now = Date.now) {
@@ -104,15 +117,20 @@ export function makeProspects(door, exchange, notify, now = Date.now) {
   return async function handle(actor, body) {
     const { person, tools, by, authorized } = actor;
     const key = person.id, { action, code } = body ?? {};
+    const inbox = exchange?.inbox;
     if (busy.has(key)) return fail('Another request is still running.');
-    if (pending.has(key) && action !== 'status') return { ok: false, asked: true };
+    const held = pending.get(key) ?? inbox?.pending(key);
+    if (held && action !== 'status') return { ok: false, asked: true };
     if (action === 'accept' && accepting) return fail('Another handoff is in progress. Review again in a moment.');
     if (action === 'accept') accepting = true;
     busy.add(key);
     const waiting = (result, id) => {
       if (!result.ref) return unknown;
       if (pending.size >= 200) pending.delete(pending.keys().next().value);
-      pending.set(key, { ref: result.ref, id });
+      const request = { ref: result.ref, id,
+        ...(action === 'accept' && id?.startsWith('prospect-') && code?.length === 32 && { handoff: code }) };
+      pending.set(key, request);
+      inbox?.remember(key, request);
       return { ok: false, asked: true };
     };
     const write = async (tool, args) => {
@@ -126,16 +144,20 @@ export function makeProspects(door, exchange, notify, now = Date.now) {
     try {
       if (!authorized()) return unavailable;
       if (action === 'status') {
-        if (!pending.has(key)) return unknown;
-        const { ref, id } = pending.get(key);
+        if (!held) return unknown;
+        const { ref, id } = held;
         const result = await door.follow(person.key, ref);
         if (result.asked || ['silent', 'busy'].includes(result.why)) return { ok: false, asked: true };
         pending.delete(key);
+        inbox?.remember(key);
         if (!result.ok || (id && (result.answer?.done !== true || result.answer.id !== id))) return unknown;
+        if (held.handoff) inbox?.close(held.handoff, actor, false);
         if (id) notify();
         return { ok: true, message: 'Request completed. Check the register. Review any unfinished handoff again.' };
       }
-      if (!['list', 'event', 'preview', 'accept'].includes(action)) return unavailable;
+      if (inbox && (action === 'dismiss' || action === 'release') && body.confirm === true)
+        return inbox.close(code, actor, action === 'release');
+      if (!['list', 'event', 'plan', 'preview', 'accept'].includes(action)) return unavailable;
       // The regular office reader follows every cursor and rejects partial lists.
       const data = await door.run(person.key, tools.read, {}, OPENED);
       if (data.asked) return waiting(data);
@@ -143,18 +165,37 @@ export function makeProspects(door, exchange, notify, now = Date.now) {
         return fail('Cannot verify the full customer register. Refresh and check access.');
       const clients = new Map(data.answer.clients.map(c => [c.id, record(c)]));
       const entries = data.answer.items.filter(r => r.id.startsWith('prospect-')).map(record);
-      if (action === 'list') return { ok: true, activities: entries.map(e => activity(e, clients)).filter(Boolean) };
-      if (action === 'event') {
+      const people = actor.people?.() ?? [];
+      if (action === 'list') {
+        const history = new Set(entries.map(e => e.id));
+        // A confirmed contact can predate an interrupted activity write.
+        // This is a recovery hint only. Finishing still requires a live offer.
+        const unfinished = [...clients.values()].filter(c => active(c) && typeof c.data.prospectDomain === 'string' &&
+          c.id === contactId(c.data.prospectDomain) && !history.has(logId(c.data.prospectDomain)))
+          .map(c => ({ name: c.name, domain: c.data.prospectDomain }));
+        const requests = await inbox?.list(actor) ?? [];
+        if (!authorized()) return unavailable;
+        return { ok: true, people, requests, unfinished, activities: entries.map(e => activity(e, clients)).filter(Boolean) };
+      }
+      if (action === 'event' || action === 'plan') {
         const row = entries.find(e => e.id === body.id);
         if (!row || !activity(row, clients) || row._record.revision !== body.seen) return changed;
+        if (action === 'plan') {
+          const plan = planAction(body, people);
+          if (!plan) return fail('Choose a current office team member, next action and due date.');
+          const { assignee, bell, action: next } = plan;
+          const args = valuesOf({ ...row, assignee, bell, data: { ...row.data, action: next, awaiting: false } });
+          return await write(tools.edit, { ...args, id: row.id, seen: body.seen, tap: randomUUID() });
+        }
         if (row.data.prospect.events.length >= maxEvents) return fail('History is full. Use a separate Customer Desk activity for further evidence.');
         const track = recordEvent(row.data.prospect, body, by, now());
         if (!track || (body.source && !publicLink(body.source))) return fail('Check the date, evidence and optional public HTTPS link. Corrections need a reason.');
         const args = valuesOf({ ...row, data: { ...row.data, prospect: track } });
         return await write(tools.edit, { ...args, id: row.id, seen: body.seen, tap: randomUUID() });
       }
-      const offer = await exchange.claim(code, key);
-      if (!offer || !authorized()) return unavailable;
+      const offer = await exchange.claim(code, key, actor);
+      if (!offer || !authorized()) return code?.length === 32 ?
+        fail('This handoff is unavailable. Refresh the inbox and check the reviewer’s access and saved sample.') : unavailable;
       const { company } = offer;
       const existing = entries.find(r => r.id === logId(company.domain));
       if (existing) {
@@ -179,7 +220,9 @@ export function makeProspects(door, exchange, notify, now = Date.now) {
         const saved = await write(tools.create, { ...valuesOf(client), id: client.id, tap: randomUUID() });
         if (!saved.ok) return saved;
         // Never continue a multi-step save on the strength of an earlier share.
-        if (!await exchange.claim(code, key) || !authorized()) return fail('Company saved. Sharing ended before the discovery log could be added.');
+        const refreshed = await exchange.claim(code, key, actor);
+        if (!refreshed?.confirmed(body) || !authorized())
+          return fail('Company saved. Sharing or the sample changed before the discovery log could be added.');
       } else if (!active(client) || body.seen !== client._record.revision) return changed;
       if (!offer.valid()) return unavailable;
       const track = discovery(company, by, now());

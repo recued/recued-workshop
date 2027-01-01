@@ -19,7 +19,7 @@ it('guides an owner through a checked backup, staged update and restart without 
     await see('Backup reminder saved.');
     assert.equal(replies.feeds.length, 0);
     await press('Check for updates');
-    await see('Workshop 5.1.1 is available.');
+    await see('Workshop 5.2.1 is available.');
     await see('Overdue');
     assert.equal(await page.getByRole('button', { name: /Update Recued to/ }).count(), 0);
     await press('Go to backup');

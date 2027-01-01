@@ -52,11 +52,12 @@ exercise the public review and the v6 company recipes through MCP with a fiction
 The test withdraws sharing during approval, checks a fresh decision and hands off one company
 to a separately paired Customer Desk manager. It checks the state after each approval.
 
-- `node --test test/shortlist.test.mjs test/prospects.test.mjs "industries/marketing-desk/test/*.test.mjs"`
+- `node --test test/shortlist.test.mjs test/prospects.test.mjs test/prospect-inbox.test.mjs "industries/marketing-desk/test/*.test.mjs"`
   covers the Workshop boundary, offline practice and paired staff screens in local browsers.
 - `node --test test/shop/prospects.test.mjs` runs separate staff browsers in one Workshop.
   It uses a fictional sample service and real Customer Desk recipes on a disposable Recued.
-  It exercises withdrawal of access, a replacement sample and corrected evidence.
+  It exercises withdrawal of access, the manager inbox, switching linked accounts,
+  a replacement sample, a follow-up assigned to staff and corrected evidence.
 
 ### Customer Desk scale checks
 
@@ -120,6 +121,17 @@ to the directory containing the unmodified Node.js archives. The optional photo 
   independently of the sample ID. Existing customer IDs stay intact. A discovery is an
   ordinary Customer Desk activity with up to 100 dated events in its details. It follows
   the register’s access, archive, export and backup rules. It never updates the campaign.
+- The [manager inbox](../app/server/prospect-inbox.mjs) stores sealed request and approval
+  references in `prospect-inbox.sealed` alongside the original config. Up to 100 handoffs can
+  wait for 24 hours. Private codes last five minutes in memory. Staff keys, previews and
+  company data stay out of that file. The original issuer reopens Audience explorer after
+  a restart. The manager can check pending approvals across restarts without replaying a write.
+  A direct link selects a request for a specific contract in the other staff app. That app
+  independently checks its session and removes the reference from the address.
+- The prospect board derives stages from current evidence. Its next action uses the discovery
+  activity’s ordinary `assignee`, `bell` and `details.action`. Callback times are UTC instants.
+  An optional trial end date is a civil day. The same attention rules run in the manager
+  board and the register, including server-side results on paged registers.
 - For register migrations, follow [Customer Desk](../industries/customer-desk/migration.mjs).
   Keep source headings, record links, stable IDs and loss reasons in the kit. Use `profiles`
   and `convert` to describe each source. For [vendor exports](../industries/customer-desk/vendor-profiles.mjs),

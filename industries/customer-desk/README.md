@@ -27,29 +27,41 @@ in this Workshop, the owner can turn on **Prospects from Marketing Desk** in Cus
 setup. It starts off. Reopen the staff apps after changing it. A manager can then receive
 one company at a time without access to the campaign.
 
-1. Open **More → Prospects** as a Manager. Enter the private code from the reviewer within
-   five minutes and choose **Review handoff**. Check the website, sample date and source.
+1. Open **Today → Prospect inbox** or **More → Prospects** as a Manager. Choose **Review company**
+   or enter a private code and choose **Review handoff**. Check the website, sample date and source.
+   **Release** returns a reserved request to other managers. **Remove** discards only the request.
 2. Check the suggested matches and search for an existing company or contact. Pick **Use
    existing company** when you recognise it. If there is no match, you can choose **Create
    a company**. Check your choice before **Confirm handoff**. Office staff can read the saved activity.
-3. Open the prospect or choose **Prospect history** on its discovery activity. Record a
-   **Conversation**, **Trial** or **Conversion** only when you have evidence. Give each its
+3. Open the prospect or choose **Prospect history** on its discovery activity. **Plan follow-up**
+   assigns the next action and due time to a manager or office teammate. The office reminder
+   uses your Customer Desk time zone and appears in **Today**. **Edit follow-up** lets you
+   reassign, reschedule or clear it. Recording evidence leaves the reminder in place.
+4. Record a **Conversation**, **Trial** or **Conversion** only when you have evidence. Give each its
    own date, a short explanation and an optional public HTTPS link. A conversion here records
    evidence only. Use Sales separately to record a sale.
-4. To fix a mistake, choose **Correct** or withdraw the later milestone. Give a reason.
+5. To fix a mistake, choose **Correct** or withdraw the later milestone. Give a reason.
    **History and corrections** keeps the original and the change. The counts reflect the
    current evidence for each milestone in the filtered list.
 
-![Practice history after a conversation, with the trial still open](../../app/guide/prospect-history.png)
+![Four practice prospects, including an overdue callback and a trial ending soon](../../app/guide/prospect-pipeline.png)
+
+The board puts each company under its furthest recorded milestone. The counts below include
+every recorded milestone. Search by name, domain or owner. **Needs attention** finds prospects
+missing an owner or next action, overdue reminders, pending replies and trials ending within
+seven days or already ended. Add the optional end date when you record a trial. Passing the
+date never marks it converted. [See a trial with an assigned follow-up](../../app/guide/prospect-history.png).
 
 **If a company appears again**, Workshop recognises its website domain even when Marketing
 Desk gives it a new ID. A previous handoff opens its existing history. A changed domain or
 multiple brands on one domain need a manual check. Review archived matches in the register.
 
-**If a save stops**, check Recued approvals and the register before trying again. Creating
-a new company and saving its discovery activity are separate steps. If only the company
-was saved, review the handoff again and choose that company. Ask for a new code if needed.
-Turning off the option cancels unused codes and leaves saved records in Customer Desk.
+**If a save stops**, return to the inbox and use **Check approval** when offered. A company
+and its discovery activity are saved separately. If only the company was saved, choose
+**Resume review** and select the existing company. After Workshop restarts the reviewer
+must reopen Audience explorer. Ask for a fresh handoff if access changed or the request
+expired. Turning the option off cancels outstanding handoffs. Existing records and requests
+already submitted for approval in Recued remain there.
 
 ## Prepare a document for a contact
 

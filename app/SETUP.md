@@ -324,7 +324,9 @@ records that stopped updating, or a change of computer or Wi-Fi. Checks leave yo
   Check the source and date on each question before keeping a group or passing on one find.
   To compare companies, share a saved sample separately in **Companies**. With both apps on
   the same Workshop, you can also [hand off a kept company](../industries/marketing-desk/README.md#hand-off-one-company)
-  for a Customer Desk manager to review.
+  for a Customer Desk manager to review. Turn on **Prospects from Marketing Desk** in Customer Desk
+  setup and reopen both staff apps. The manager opens **Today → Prospect inbox** to accept
+  companies and [assign follow-ups](../industries/customer-desk/README.md#track-a-prospect).
 - **[Queue Desk](../industries/queue-desk/README.md)** starts with **General** and **Counter 1**.
   Choose **Single counter**, **Multiple counters** or **Multiple services** and select **Check my setup**.
   Give someone a number and call it. You can [add more lines and counters](../industries/queue-desk/README.md#open-your-desk) later.

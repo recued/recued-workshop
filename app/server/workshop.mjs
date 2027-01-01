@@ -8,6 +8,8 @@ import { makeCare } from './care.mjs';
 import { makeDocuments } from './documents.mjs';
 import { makePricing } from './pricing.mjs';
 import { makeExchange } from './prospects.mjs';
+import { makeInbox } from './prospect-inbox.mjs';
+import { hashOf } from './secrets.mjs';
 import { makeSharing } from './sharing.mjs';
 import { makeCompany } from './company.mjs';
 import { nobodyAt } from './network.mjs';
@@ -108,11 +110,41 @@ export function makeWorkshop({ kits, file, settings, ports, first, create, log }
   const documents = makeDocuments({ settings, save: saver(settings, file), company, pricing, folder: dirname(file),
     site: id => siteOf(id)?.settings.current });
   const target = kits.find(kit => kit.prospects);
+  const source = kits.find(kit => kit.shortlist?.companies);
+  // An app switch conveys a request ID only. The destination still checks
+  // its own paired manager and the live link in the employee directory.
+  const direct = (member, remote) => {
+    const site = siteOf(target.id), crm = site?.settings.current;
+    const reviewer = siteOf(source.id)?.settings.current;
+    const current = reviewer?.people?.find(p => p.contract_id === member.contract_id);
+    if (!current || !site?.app || !crm || crm.recued !== reviewer.recued) return;
+    const employee = settings.current.company?.employees?.find(e => !e.left && e.id === current.workshopId);
+    const matches = crm.people.filter(p => p.job === target.prospects.role &&
+      (employee ? employee.id === p.workshopId : current.name === 'Owner' && p.name === 'Owner'));
+    if (matches.length !== 1 || !matches[0].contract_id) return;
+    let base;
+    if (remote) {
+      if (!site.setup.remote.state().running || !crm.remote?.word || crm.remote.hostname !== reviewer.remote?.hostname ||
+          crm.remote.public_port !== reviewer.remote.public_port) return;
+      base = '/staff/' + encodeURIComponent(crm.remote.word) + '/';
+    } else {
+      const url = new URL(crm.staff_url);
+      if (!['http:', 'https:'].includes(url.protocol) || url.hostname !== new URL(reviewer.staff_url).hostname) return;
+      url.port = site.app.ports.staff;
+      base = url.origin + '/';
+    }
+    return { contract: matches[0].contract_id, link: base + '#/' + target.layout + '/' + target.prospects.screen + '?prospect=' };
+  };
+  const inbox = target && source && makeInbox({ file: join(dirname(file), 'prospect-inbox.sealed'), direct,
+    identity: () => {
+      const config = siteOf(target.id)?.settings.current;
+      return config?.secret && hashOf(JSON.stringify(['prospect-inbox', settings.current.secret, config.secret, config.recued]));
+    } });
   const exchange = makeExchange(() => {
     const site = target && siteOf(target.id), config = site?.settings.current;
     return site?.app && config?.industry === target.id && config.recued === settings.current?.recued &&
       config.extras?.includes(target.prospects.permission) ? site.app : null;
-  });
+  }, Date.now, inbox);
   const access = id => ({
     exchange,
     documents: body => serial(() => documents.manage(body)),
