@@ -21,7 +21,8 @@ async function play(choice) {
     const v = data.view;
     if (revision !== v.revision || data.conflict) {
       revision = v.revision;
-      section.replaceChildren(element('small', v.business + ' · ' + v.role), element('h1', v.title), element('p', v.text));
+      section.replaceChildren(element('small', v.business + ' · ' + v.role), element('h1', v.title),
+        element('strong', v.choices.length ? 'Your turn' : 'Waiting for ' + v.turn + ' on the other device'), element('p', v.text));
       if (data.conflict) section.append(element('p', 'The exercise changed. Review this step again.'));
       if (v.photo) {
         const image = new Image();
@@ -29,7 +30,6 @@ async function play(choice) {
         image.src = '/portrait.jpg';
         section.append(image);
       }
-      if (!v.choices.length) section.append(element('small', 'Next turn · ' + v.turn));
       for (const { id, label } of v.choices) {
         const button = element('button', label);
         button.onclick = () => play(id);

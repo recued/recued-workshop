@@ -26,7 +26,7 @@ export function explore(host, { h, icon, tools, pictures, initial, exit, start, 
   const field = (name, input) => h('label', { class: 'lab-field' }, h('span', {}, name), input);
   const input = (value = '', opts = {}) => h('input', { type: 'text', maxlength: 80, autocomplete: 'off', value, ...opts });
   const money = (value = '250.00') => input(value, { inputmode: 'decimal', maxlength: 12 });
-  const info = (name, body, ...buttons) => h('div', { class: 'lab-info' }, h('div', {}, h('strong', {}, name), body && text(body)), row(...buttons));
+  const info = (name, body, ...buttons) => h('div', { class: 'lab-info' }, h('div', {}, h('strong', {}, name), typeof body === 'string' ? text(body) : body), row(...buttons));
   const metrics = values => h('dl', { class: 'lab-stats' }, Object.entries(values)
     .map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v))));
   const say = h('p', { class: 'lab-say', role: 'status', tabindex: '-1' });

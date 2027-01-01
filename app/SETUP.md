@@ -89,7 +89,10 @@ staff permissions or automations transfer.
 included, a discount on the original pre-tax amount and a fee on the discounted pre-tax
 amount. Try a quantity and a sample contact. **Create menu quotation** takes you into
 Customer Desk for a fictional approval, visit and invoice. Once approved, the agreed amount
-stays the same. Return to the original app to keep the menu for setup.
+stays the same. Open **Price details** on a sample quotation or invoice to review the
+agreed amounts. Return to the original app to keep the menu for setup.
+
+![Two services and an itemized sample quotation](guide/sample-menu.png)
 
 Choose **Keep this service menu for review** separately. In that app’s local Manager, open
 **Pricing rules → Review my service menu**, check the figures and choose roles. Publishing

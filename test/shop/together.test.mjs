@@ -18,7 +18,11 @@ it('runs a round on two devices before connecting to Recued and ends it on both'
   guest.setDefaultTimeout(6500);
   await guest.getByText(/Front brake pads/).first().waitFor();
   assert.equal(new URL(guest.url()).hash, '');
+  await page.getByText('Second device joined').waitFor({ timeout: 6500 });
+  assert.equal(await page.getByAltText('One-use practice code').count(), 0);
+  await guest.getByText(/Waiting for .* on the other device/).waitFor();
   await press(page, 'Show CA$280 repair');
+  await guest.getByText('Your turn').waitFor();
   await press(guest, 'Decline repair');
   await fits(guest, 'Guest handoff', 'main *');
   await press(page, 'Close without repair');

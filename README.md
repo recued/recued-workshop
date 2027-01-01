@@ -47,8 +47,8 @@ customer approval and a sample payment in Customer Desk. **Sample manager** show
   to change the customer label, service, example price in CAD, question and next step.
   Try saving a request as the manager, then approve it or complete the follow-up.
 - **Service menu** lets you try up to 12 services with durations and CAD prices. Set tax
-  included or added, a discount before tax and a fee after the discount. Choose **Review totals**
-  and create a quotation in sample Customer Desk. Approve it, assign the visit and complete
+  included or added, a discount before tax and a fee after the discount. The quotation updates as you type.
+  Choose **Review totals** and create a quotation in sample Customer Desk. Approve it, assign the visit and complete
   the job. Its invoice keeps the agreed total, even after a menu change.
   To reuse the menu, return to the business you created it in. Choose **Start my business**
   and opt in to keep the menu. After setup, use **Pricing rules → Review my service menu**.

@@ -46,3 +46,15 @@ export const breakdown = ({ quantity, minutes, result: r }) => [
   quantity + ' × CA$' + r.items[0].price, minutes + ' min', ...r.rules.map(v => v.name + ' ' + v.change),
   'Net ' + r.net, 'Tax ' + r.tax, 'Total CA$' + r.total,
 ].join(' · ');
+
+// Always render the calculated snapshot. In particular, a saved quotation
+// and its invoice never look up a price or tax rate on the current menu.
+export function receipt(h, { result: r, quantity, minutes }) {
+  const line = (label, amount) => h('div', {}, h('dt', {}, label), h('dd', {}, amount));
+  const tax = r.mode === 'included' ? 'Tax included' : 'Tax added';
+  return h('div', { class: 'lab-receipt' }, h('strong', {}, r.items[0].name + ' · ' + minutes + ' min'),
+    h('dl', {}, line(quantity + ' × CA$' + r.items[0].price, r.subtotal),
+      r.rules.map(rule => line(rule.name + ' · ' + Number(rule.percent) + '%', rule.change)),
+      line('Before tax', r.net), line(tax + ' · ' + Number(r.taxes[0]?.rate ?? 0) + '%', r.tax)),
+    h('strong', { class: 'lab-total' }, 'Total CA$' + r.total));
+}

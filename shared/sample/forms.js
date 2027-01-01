@@ -1,5 +1,5 @@
 import { blueprint, routes } from './blueprint.js';
-import { maxServices, priceService, breakdown, serviceMenu } from './menu.js';
+import { maxServices, priceService, receipt, serviceMenu } from './menu.js';
 import { trades } from './scenarios.js';
 
 export function customize(ui, app, done, cancel) {
@@ -63,49 +63,91 @@ export function editMenu(ui, app, calculate, back) {
     mode: 'added', tax: '0', discount: '0', fee: '0' };
   const mode = select([['added', 'Add tax to prices'], ['included', 'Prices include tax']], saved.mode);
   const tax = money(saved.tax), discount = money(saved.discount), fee = money(saved.fee);
-  const lines = stack(), preview = stack(), controls = [];
-  const change = () => preview.replaceChildren(hint('Review the new totals to try a quotation.'));
+  const lines = stack(), controls = [];
+  const service = select([], ''), count = input('1', { inputmode: 'numeric', maxlength: 3 });
+  const who = select(sample.book.contacts.map((p, i) => [i, p.name]), 0);
+  const result = h('div', { role: 'status', 'aria-atomic': 'true' });
+  const jump = () => {
+    result.scrollIntoView({ block: 'center' });
+    service.focus({ preventScroll: true });
+  };
+  const review = button('Review totals', jump);
+  const short = button('', jump, 'lab-short-total');
+  const read = () => serviceMenu({ services: controls.map(c => ({ name: c.name.value, price: c.price.value, minutes: c.minutes.value })),
+    mode: mode.value, tax: tax.value, discount: discount.value, fee: fee.value });
+  const create = main('Create menu quotation', () => {
+    const menu = read();
+    priceService(calculate, menu, Number(service.value), count.value);
+    sample.saveMenu(app.id, menu);
+    sample.menuOffer(app.id, Number(who.value), Number(service.value), count.value);
+    switchTo('customer-desk', 'Manager', 'Quotations', 0, 'Menu saved in ' + app.title + '. View as customer to approve the sample price.');
+  });
+  const save = button('Save menu and return', () => { sample.saveMenu(app.id, read()); back(); });
+  const notice = h('p', { class: 'lab-say error', role: 'alert' });
+  const addLine = button([ui.icon('plus'), 'Add service'], () => {
+    const entry = add({ name: '', price: '', minutes: '60' });
+    options(controls.length - 1);
+    update();
+    entry.name.focus();
+  });
+  function options(index) {
+    service.replaceChildren(...controls.map((c, i) => h('option', { value: String(i) }, c.name.value.trim() || 'Service ' + (i + 1))));
+    service.selectedIndex = index;
+    addLine.disabled = controls.length >= maxServices;
+  }
   function add(s) {
     if (controls.length >= maxServices) throw new Error('Use up to 12 services.');
     const entry = { name: input(s.name, { maxlength: 60 }), price: money(s.price),
       minutes: input(s.minutes, { inputmode: 'numeric', maxlength: 4 }) };
     controls.push(entry);
-    const line = h('section', { class: 'lab-card lab-service' },
+    entry.name.oninput = () => options(service.selectedIndex);
+    const line = h('section', { class: 'lab-service' },
       field('Service name', entry.name), field('Price in CAD', entry.price), field('Minutes', entry.minutes),
-      button('Remove service', () => {
+      button([ui.icon('trash'), h('span', {}, 'Remove service')], () => {
         if (controls.length === 1) throw new Error('Keep at least one service.');
-        controls.splice(controls.indexOf(entry), 1); line.remove(); change();
+        const selected = controls[service.selectedIndex], index = controls.indexOf(entry);
+        controls.splice(index, 1);
+        line.remove();
+        const next = Math.min(index, controls.length - 1);
+        options(selected === entry ? next : controls.indexOf(selected));
+        update();
+        controls[next].name.focus();
       }));
     lines.append(line);
+    return entry;
+  }
+  function update() {
+    let menu;
+    try {
+      menu = read();
+      save.disabled = false;
+      notice.textContent = '';
+      const quote = priceService(calculate, menu, Number(service.value), count.value);
+      result.replaceChildren(receipt(h, quote));
+      short.textContent = 'See quotation · CA$' + quote.result.total;
+      short.hidden = false;
+      create.disabled = false;
+    } catch (e) {
+      create.disabled = true;
+      short.hidden = true;
+      save.disabled = !menu;
+      if (!menu) notice.textContent = e.message;
+      result.replaceChildren(text(menu ? e.message : 'Finish your edits to see the new total.'));
+    }
   }
   saved.services.forEach(add);
-  const read = () => serviceMenu({ services: controls.map(c => ({ name: c.name.value, price: c.price.value, minutes: c.minutes.value })),
-    mode: mode.value, tax: tax.value, discount: discount.value, fee: fee.value });
-  const review = () => {
-    const menu = read();
-    const service = select(menu.services.map((s, i) => [i, s.name]), 0), count = input('1', { inputmode: 'numeric', maxlength: 3 });
-    const who = select(sample.book.contacts.map((p, i) => [i, p.name]), 0);
-    const result = h('p', { role: 'status' });
-    const show = () => {
-      try { result.textContent = breakdown(priceService(calculate, menu, Number(service.value), count.value)); }
-      catch (e) { result.textContent = e.message; }
-    };
-    count.oninput = service.onchange = show;
-    show();
-    preview.replaceChildren(card(title('Try a quotation'), row(field('Service to try', service), field('Quantity', count)), result,
-      field('Sample Customer Desk contact', who), hint('This saves your menu in practice and opens the quotation in Customer Desk. Approve it to try a job and invoice.'),
-      row(main('Create menu quotation', () => {
-        priceService(calculate, menu, Number(service.value), count.value);
-        sample.saveMenu(app.id, menu);
-        sample.menuOffer(app.id, Number(who.value), Number(service.value), count.value);
-        switchTo('customer-desk', 'Manager', 'Quotations', 0, 'Menu saved in ' + app.title + '. View as customer to approve the sample price.');
-      }), button('Save menu and return', () => { sample.saveMenu(app.id, menu); back(); }))));
-  };
-  const editor = stack(lines, row(button('Add service', () => { add({ name: '', price: '', minutes: '60' }); change(); })),
-    card(title('Pricing rules'), field('Tax treatment', mode), row(field('Tax %', tax), field('Discount %', discount), field('Fee %', fee)),
+  options(0);
+  update();
+  const editor = stack(card(row(title('Services'), addLine), lines, notice),
+    card(title('Pricing rules'), field('Tax treatment', mode),
+      h('div', { class: 'lab-percents' }, field('Tax %', tax), field('Discount %', discount), field('Fee %', fee)),
       hint('Discounts use the original price before tax. The fee uses the discounted price before tax. Tax applies to that new amount.'),
-      row(main('Review totals', review), button('Cancel', back))));
-  editor.oninput = editor.onchange = change;
-  review();
-  return stack(title('Build my service menu'), text(app.title + ' · Try your own prices and times. Use up to 12 services.'), editor, preview);
+      row(review, button('Cancel', back))), short);
+  const preview = h('section', { class: 'lab-card lab-quote' }, title('Try a quotation'),
+    h('div', { class: 'lab-quantity' }, field('Service to try', service), field('Quantity', count)), result,
+    field('Sample Customer Desk contact', who), hint('Creating a quotation saves this practice menu and opens it in Customer Desk.'),
+    create, save);
+  editor.oninput = editor.onchange = count.oninput = service.onchange = update;
+  return stack(title('Build my service menu'), text(app.title + ' · Try up to 12 services. Your sample quotation updates as you type.'),
+    h('div', { class: 'lab-menu' }, editor, preview));
 }

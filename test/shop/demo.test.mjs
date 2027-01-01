@@ -75,6 +75,18 @@ for (const engine of ['chromium', 'webkit']) it('opens the portable demo offline
   await press('Contacts');
   assert.equal(await page.getByText('Sample <actor>').count(), 0);
   await page.getByText('Customers · 50').waitFor();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.getByRole('combobox', { name: 'Sample tools' }).selectOption('menu');
+  await page.getByLabel('Price in CAD').fill('100');
+  await page.getByLabel('Tax %').fill('5');
+  await press('See quotation · CA$105.00');
+  await press('Create menu quotation');
+  await press('View as customer');
+  await page.getByText('Total CA$105.00').waitFor();
+  for (const name of ['Approve quotation', 'Return to office', 'Assign to Alex', 'View as Alex',
+    'Start job', 'Complete job', 'Return to office', 'Issue sample invoice']) await press(name);
+  await page.getByText(/CA\$105.00 .*Price details/).click();
+  await page.getByText('Total CA$105.00').waitFor();
   assert.deepEqual(requests, []);
   assert.deepEqual(device.problems, []);
 });
