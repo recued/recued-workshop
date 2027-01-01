@@ -1,3 +1,4 @@
+import { customize, requests } from './forms.js';
 import { planner } from './scenarios.js';
 import { examples, makeSample } from './model.js';
 import { service } from './service.js';
@@ -7,7 +8,7 @@ const byId = Object.fromEntries(examples.map(e => [e.id, e]));
 const views = { 'customer-desk': service, 'auto-repair': garage, 'event-photos': photos, 'queue-desk': reception, 'marketing-desk': marketing };
 
 // Only UI primitives and pure calculations enter this module. Returning from
-// the exercise can pass one display preference, never a record from the book.
+// the exercise can pass reviewed setup preferences, never a record from the book.
 export function explore(host, { h, tools, pictures, initial, exit, start }) {
   const sample = makeSample(tools);
   let app = byId[initial] ?? examples[0], role = app.roles[0], tab = '', selection = 0;
@@ -65,19 +66,11 @@ export function explore(host, { h, tools, pictures, initial, exit, start }) {
       h('span', { class: 'lab-mark' }, 'Across two apps'), h('strong', {}, 'Start with a prospect'),
       hint('Take a lead from Marketing Desk through a visit and payment in Customer Desk.'))));
   }
-  function options() {
-    const style = sample.preferences[app.id];
-    const name = input(style.name, { maxlength: 60 }), accent = input(style.accent, { type: 'color' });
-    return card(title('Make the sample yours'), text('Use a fictional name. These changes last until you close this sample or start over.'),
-      field('Business name', name), field('Brand colour', accent),
-      row(main('Apply to sample', () => { sample.settings(app.id, name.value, accent.value); show(returnTo, 'Sample appearance updated.'); }),
-        button('Cancel', () => show(returnTo))));
-  }
   function reset() {
     const all = page === 'all';
     return card(title(all ? 'Start over completely?' : 'Reset sample data?'),
       text('This replaces the practice records across all five sample businesses, including linked work. ' +
-        (all ? 'Sample names and colours also return to their defaults.' : 'Keep your sample names and colours.')),
+        (all ? 'Sample plans, names, colours and forms also return to their defaults.' : 'Keep your sample plans, names, colours and forms.')),
       text('Your real business is unaffected.'),
       row(main(all ? 'Restore all defaults' : 'Restore sample records', () => {
         sample.reset(all); switchTo(app.id, 'Manager', '', 0, 'Sample businesses restored. Dates start from today.');
@@ -111,12 +104,16 @@ export function explore(host, { h, tools, pictures, initial, exit, start }) {
         field('View as', select(app.roles.map(r => [r, r]), role, next => switchTo(app.id, next)))),
         plan && role === 'Manager' && h('details', { class: 'lab-plan' }, h('summary', {}, plan.aim),
           text(plan.hint), text('Practice team · ' + plan.teamNames.join(', ')), button('Try this task', () => go(plan.tab, plan.selection))),
+        role === 'Manager' && style.form && row(main('Try ' + style.form.name, () => show('requests')),
+          hint(style.form.service + ' · CA$' + style.form.price)),
         tabs.length > 1 && navigation(tabs), open(tab));
     }
     const content = page === 'plan' ? planner({ ...ui, cancel: () => show('choose'), launch: choice => {
       sample.personalize(choice);
       switchTo(choice.id, 'Manager', choice.tab, choice.selection, choice.hint);
-    } }) : page === 'choose' ? choose() : page === 'style' ? options() : page === 'manager' ? owner() :
+    } }) : page === 'choose' ? choose() : page === 'style' ?
+      customize(ui, app, () => show(returnTo, 'Sample appearance updated.'), () => show(returnTo)) :
+      page === 'requests' ? requests(ui, app.id, style.form, () => show('work')) : page === 'manager' ? owner() :
       page === 'work' ? work() : reset();
     say.classList.remove('error');
     say.textContent = message;
@@ -128,7 +125,7 @@ export function explore(host, { h, tools, pictures, initial, exit, start }) {
       h('div', { class: 'lab-bar' }, h('div', {}, h('strong', {}, 'Sample business'), hint('Only in this tab · Nothing sent or saved to your business')),
         row(page !== 'choose' && button('Switch business', () => show('choose')),
           !['choose', 'plan'].includes(page) && tools,
-          start && page === 'work' && main('Start my business', () => start({ id: app.id, preset: plan?.preset ?? app.preset, team: plan?.team, ...sample.preferences[app.id] })),
+          start && page === 'work' && main('Start my business', () => start({ id: app.id, preset: plan?.preset ?? app.preset, team: plan?.team, trade: plan?.trade, goal: plan?.goal, ...sample.preferences[app.id] })),
           exit && button('Exit sample', exit))),
       h('div', { class: 'lab-content' }, !['choose', 'plan'].includes(page) && h('div', { class: 'lab-row lab-actions' },
         actions.map(([label, key]) => button(label, () => show(key)))), say, content)));

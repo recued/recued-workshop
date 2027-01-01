@@ -1,5 +1,6 @@
 /** Fictional records only. Each open tab owns a fresh set. There is deliberately
  * no storage adapter, credentials, transport, live identifier or import of owner state. */
+import { blueprint } from './blueprint.js';
 import { adapt, scenario } from './scenarios.js';
 
 export const examples = [
@@ -56,7 +57,7 @@ function seed(date, total) {
     source: ['Community bulletin', 'Public project notice'][i % 2], observed: date(-(i % 5)),
     state: i % 10 === 9 ? 'Converted' : i % 10 === 8 ? 'Conversation' : i % 10 === 7 ? 'Kept' : 'Open' }));
   const bills = [{ contact: 3, title: jobs[3].title, amount: total('125'), state: 'Unpaid', due: date(-1), job: 3 }];
-  return { contacts, jobs, offers, bills, vehicles, guests, line, campaigns, companies };
+  return { requests: {}, contacts, jobs, offers, bills, vehicles, guests, line, campaigns, companies };
 }
 
 export function makeSample({ calculatePrice, day, move }, now = Date.now) {
@@ -133,9 +134,9 @@ export function makeSample({ calculatePrice, day, move }, now = Date.now) {
     check(item, 'Nobody is waiting.');
     Object.assign(item, { desk, state: 'Called' });
   }
-  function settings(id, name, accent) {
+  function settings(id, name, accent, form) {
     check(Object.hasOwn(preferences, id) && /^#[0-9a-f]{6}$/i.test(accent));
-    preferences[id] = { name: clean(name, 60), accent };
+    preferences[id] = { name: clean(name, 60), accent, ...(form && { form: blueprint(form) }) };
   }
   function summary() {
     const count = (list, state) => list.filter(r => r.state === state).length;

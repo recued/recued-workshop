@@ -62,3 +62,24 @@ it('keeps the selected trade on reset and makes a new team from valid linked rec
   assert.equal(s.plan, undefined);
   assert.equal(s.book.contacts.length, 50);
 });
+
+import { planCard, readStyle } from '../shared/sample/choices.js';
+import { asStarter } from '../shared/sample/blueprint.js';
+import { documentDesign } from '../app/page/document-model.js';
+import { preferences } from '../app/server/setup-progress.mjs';
+
+it('carries only editable form instructions and rejects invented fields and mismatched plans', () => {
+  const id = 'customer-desk', form = { term: 'Tenant', name: 'Intake', service: 'Call out', price: '75', question: 'What happened?', workflow: 'review' };
+  const file = planCard({ id, name: 'Example', accent: '#552288', trade: 'field', team: 'solo', goal: 1, form, answer: 'private' });
+  assert.doesNotMatch(file, /private/);
+  const style = readStyle(file, examples);
+  assert.equal(style.preset, 'service');
+  const design = documentDesign(asStarter(style.form).design);
+  assert.equal(design.blocks[0].label, 'Tenant');
+  assert.match(design.blocks[1].text, /75.00/);
+  const forged = JSON.parse(file);
+  forged.form.answer = 'private';
+  assert.throws(() => readStyle(JSON.stringify(forged), examples));
+  assert.throws(() => preferences({ id }, { sampleForm: forged.form }));
+  assert.throws(() => readStyle(file.replace('customer-desk', 'queue-desk'), examples));
+});

@@ -8,6 +8,7 @@ import { exampleResults } from './marketing-results.mjs';
 import { keepTraining, makeTeamTraining } from './team-training.mjs';
 import { makeTemplates } from './setup-templates.mjs';
 import { makeRemote } from './remote.mjs';
+import { asStarter } from '../../shared/sample/blueprint.js';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -510,6 +511,9 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     'POST /api/setup/documents': async (one, body, _url, req) => {
       if (!apps || !atComputer(one, req) || !kitNow()) throw new OwnerError('here');
       const got = await apps.documents(body);
+      if (open !== one) throw new OwnerError('closed');
+      if (got.starters && settings.current?.sampleForm)
+        return { ...got, starters: [...got.starters, asStarter(settings.current.sampleForm)] };
       if (got.link) got.qr = await QRCode.toDataURL(got.link, { margin: 2, width: 400 });
       if (open !== one) throw new OwnerError('closed');
       return got;
@@ -769,7 +773,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       if (kit === undefined) throw new OwnerError('industry');
       const plan = await installSettings(one, kit, setup);
       const seen = one.review;
-      if (review !== undefined || seen || plan.pendingLook || plan.setupChecklist) {
+      if (review !== undefined || seen || plan.pendingLook || plan.sampleForm || plan.setupChecklist) {
         if (!setup || !seen || seen.review !== review || seen.owner !== one.owner || !one.owner?.open() ||
             seen.until < now() || seen.key !== signature(kit, setup, plan)) reconnect();
         checkStorage();
@@ -780,6 +784,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       if (setup?.start !== false && await canStart()) steps.push('by_itself');
       one.work = { running: true, kit: id, at: 'connect', steps,
         ...(setup && { setup: { plan: plan.startPlan ?? plan.photo_setup, network: setup.network, start: setup.start, recued: one.url,
+          ...(plan.sampleForm && { sampleForm: plan.sampleForm }),
           ...(plan.setupChecklist && { checklist: plan.setupChecklist }),
           ...(plan.pendingLook && { appearance: plan.pendingLook }) } }) };
       one.running = run(one, kit, plan, seen?.packs); return {};

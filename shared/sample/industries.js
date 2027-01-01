@@ -74,7 +74,8 @@ export function garage({ title, text, info, card, stack, field, money, input, ma
         main('Book visit', () => {
           if (!name.value.trim() || !model.value.trim() || !date.value) throw new Error('Fill in the name, vehicle and day.');
           vehicles.unshift({ name: name.value.trim(), model: model.value.trim(), date: date.value, plate: 'DEMO ' + (101 + vehicles.length),
-            title: 'Inspection', amount: '95.00', state: 'Booked' });
+            title: sample.preferences['auto-repair'].form?.service ?? 'Inspection',
+            amount: sample.preferences['auto-repair'].form?.price ?? '95.00', state: 'Booked' });
           go('Workshop', 0, 'Booked. The mechanic can record the inspection now.');
         }));
     }

@@ -35,6 +35,17 @@ for (const engine of ['chromium', 'webkit']) it('opens the portable demo offline
   const fileData = readFileSync(await (await saved).path(), 'utf8');
   assert.deepEqual(JSON.parse(fileData), { format: 'workshop-style-1', app: 'customer-desk', name: 'Maple Home Services', accent: '#176456' });
   await press('Keep exploring');
+  await press('Customize');
+  await page.getByLabel('Customize a service and form').check();
+  await page.getByLabel('Form title').fill('Repair intake');
+  await press('Apply to sample');
+  await press('Start my business');
+  const extended = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Save my setup' }).click();
+  const setup = readFileSync(await (await extended).path(), 'utf8');
+  assert.equal(JSON.parse(setup).form.name, 'Repair intake');
+  assert.doesNotMatch(setup, /actor/);
+  await press('Keep exploring');
   await page.reload();
   await press('Contacts');
   assert.equal(await page.getByText('Sample <actor>').count(), 0);

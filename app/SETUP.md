@@ -71,6 +71,13 @@ there to continue with the same app, or use **Open demo style** with a small
 `workshop-style.json` from the offline demo. Check the box to keep a proposed display name
 and colour. Choose **Apply appearance** after installation to use them.
 
+If you tried **Try my business** or customized a service, **Save my setup** offers
+`workshop-plan.json` for the same file picker. Check the starting choices, then
+choose whether to keep a reusable form. Find it in **Documents → Start a design**
+from this app’s local setup. The price in CAD and next step are instructions.
+Review the design before publishing. No practice replies, automatic charges,
+staff permissions or rules transfer.
+
 ### Find the next step
 
 Open **Workshop Manager → Your first day** and select **Continue setup** beside the

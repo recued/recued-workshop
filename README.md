@@ -37,8 +37,11 @@ Or pick a ready-made business, edit its records and use **View as** to try the o
 **Start with a prospect** follows a lead from Marketing Desk through a service visit,
 customer approval and a sample payment in Customer Desk. **Sample manager** shows the results.
 
-- **Reset sample data** restores records across all five examples and keeps your names and colours.
-- **Start over completely** resets the names and colours too.
+- **Customize** lets you try your own name and colour. Turn on **Customize a service and form**
+  to change the customer label, service, example price in CAD, question and next step.
+  Try saving a request as the manager, then approve it or complete the follow-up.
+- **Reset sample data** restores records across all five examples and keeps your choices.
+- **Start over completely** resets those choices too.
 - Closing or reloading discards the session. Use fictional information. No real messages,
   invoices, public links or payments are created. Nothing touches your own records.
 
@@ -50,8 +53,10 @@ computer. You decide who gets access later. Have a file of existing records? Cho
 **Bring my existing data** for an app that supports it. You can preview the file after setup.
 
 In the standalone demo, **Save demo style** downloads the app choice, name and colour only.
-Use **Open demo style** on Workshop’s welcome page. You can leave the name and colour
-unchecked or review them again after installation. Sample records never come along.
+**Save my setup** also keeps your starting choices and reusable form if you made one.
+Use **Open demo style** on Workshop’s welcome page for either file. Choose separately
+whether to keep the proposed appearance and form. Review your form in **Documents**
+before publishing it. Sample records and answers never come along.
 
 **After setup**, use **Your first day** in Workshop Manager to pick up your next task.
 Choose **Help me** for a setting, a practice run or an explanation. Staff can use

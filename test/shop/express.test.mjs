@@ -21,7 +21,22 @@ it('makes the sample handoff optional, checks access and installs the team plan 
   await press('Add a customer');
   await page.getByLabel('Customer name').fill('Practice Stranger');
   await press('Save customer');
+  await press('Customize');
+  await page.getByLabel('Customize a service and form').check();
+  await page.getByLabel('Form title').fill('Maintenance request');
+  await page.getByLabel('Workflow').selectOption('review');
+  await press('Apply to sample');
+  await press('Try Maintenance request');
+  await page.getByLabel('Household', { exact: true }).fill('Private practice household');
+  await page.getByLabel('What do you need?', { exact: true }).fill('Private practice response');
+  await press('Save sample request');
+  await press('Approve request');
+  await see(/Private practice household · Complete/);
+  await press('Back to work');
   await press('Start my business');
+  const form = page.getByLabel(/Keep this form/);
+  assert.equal(await form.isChecked(), false);
+  await form.check();
   const style = page.getByLabel(/Keep this name/);
   assert.equal(await style.isChecked(), false);
   assert.ok(await page.getByLabel('My team').isChecked());
@@ -37,7 +52,9 @@ it('makes the sample handoff optional, checks access and installs the team plan 
   assert.deepEqual(setup.startPlan, { preset: 'service', options: [] });
   assert.equal(setup.people.length, 1);
   assert.equal(setup.staff_listen.host, '127.0.0.1');
-  assert.doesNotMatch(JSON.stringify(setup), /Practice Stranger/);
+  assert.equal(setup.sampleForm.name, 'Maintenance request');
+  assert.equal(setup.sampleForm.workflow, 'review');
+  assert.doesNotMatch(JSON.stringify(setup), /Practice Stranger|Private practice/);
 });
 
 it('refuses extra fields and drops the style when changing apps, with personal and import choices on a phone', async t => {

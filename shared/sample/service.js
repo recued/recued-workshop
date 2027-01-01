@@ -4,6 +4,7 @@ export function service(ui) {
     go, switchTo, sample, book, role, selection, refresh } = ui;
   const { contacts, offers, companies, jobs, bills } = book;
   const lead = sample.lead;
+  const form = sample.preferences['customer-desk'].form;
   const plan = sample.plan?.id === 'customer-desk' && sample.plan;
   const customer = i => contacts[i].name;
   const tabs = role === 'Technician' ? ['My visits'] : role === 'Customer' ? ['My approvals'] :
@@ -41,7 +42,7 @@ export function service(ui) {
     const person = contacts[selection], note = input('', { maxlength: 250 }), due = input(person.due || sample.date(1), { type: 'date' });
     const lead = companies.find(c => c.contact === selection);
     const linked = jobs.filter(j => j.contact === selection);
-    return stack(card(plan && badge(plan.term), info(person.name, person.phone || 'From Marketing Desk', button('All contacts', () => go('Contacts'))),
+    return stack(card((form || plan) && badge(form?.term ?? plan.term), info(person.name, person.phone || 'From Marketing Desk', button('All contacts', () => go('Contacts'))),
       lead && info('Prospect', lead.state,
         lead.state === 'Conversation' && button('Record trial', () => { sample.decide(lead, 'Trial'); refresh('Trial recorded.'); }),
         ['Conversation', 'Trial'].includes(lead.state) && button('Record conversion', () => {
@@ -58,7 +59,7 @@ export function service(ui) {
       person.activity.length ? person.activity.map(a => info(a.date, a.text)) : text('Log a conversation to start the history.'))));
   }
   function prepare(visit) {
-    const description = input(plan?.service || 'Filter change'), amount = money(plan?.price), date = input(sample.today, { type: 'date' });
+    const description = input(form?.service || plan?.service || 'Filter change'), amount = money(form?.price ?? plan?.price), date = input(sample.today, { type: 'date' });
     return card(title((visit ? 'New visit' : 'New quotation') + ' · ' + customer(selection)), field('Work description', description),
       visit ? field('Visit date', date) : field('Price in CAD', amount),
       row(visit ? main('Assign to ' + lead, () => {
