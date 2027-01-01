@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 
 const root = resolve(import.meta.dirname, '..');
 const files = new Set(['app/page/ui.js', 'app/page/look.js', 'app/page/blocks/register-clock.js', 'app/page/pricing.js',
+  'app/page/blocks/roster.js', 'shared/sample/register-columns.js', 'shared/sample/sheets.js',
   'shared/sample/forms.js', 'shared/sample/blueprint.js', 'shared/sample/scenarios.js', 'shared/sample/web.js', 'shared/sample/choices.js', 'shared/sample/studio.js', 'shared/sample/model.js', 'shared/sample/service.js', 'shared/sample/industries.js']);
 const hash = content => "'sha256-" + createHash('sha256').update(content).digest('base64') + "'";
 
@@ -24,6 +25,10 @@ function inline(name, ancestors = []) {
 }
 
 export function buildDemo() {
+  const excelRoot = new URL('.', import.meta.resolve('read-excel-file/package.json'));
+  const excel = name => readFileSync(new URL(name, excelRoot), 'utf8').replace(/\r\n/g, '\n');
+  const reader = '/*' + excel('LICENSE') + '*/\n' +
+    excel('bundle/read-excel-file.min.js').split('//# sourceMappingURL=')[0];
   const script = inline('shared/sample/web.js');
   const style = readFileSync(resolve(root, 'shared/sample/style.css'), 'utf8').replace(/\r\n/g, '\n');
   const photo = name => readFileSync(resolve(root, 'app/page/practice-' + name + '.jpg')).toString('base64');
@@ -32,7 +37,7 @@ export function buildDemo() {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${hash(script)} data:; style-src ${hash(style)}; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${hash(script)} ${hash(reader)} data:; style-src ${hash(style)}; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Try Recued Workshop · Five sample businesses</title>
 <link rel="icon" href="data:,">
@@ -42,6 +47,7 @@ export function buildDemo() {
 <header class="lab-web"><strong>Recued Workshop</strong><span>Interactive demo · No account needed</span></header>
 <main id="demo"><noscript>Enable JavaScript to try the sample businesses.</noscript></main>
 <div id="photos" hidden><img alt="" src="data:image/jpeg;base64,${photo('portrait')}"><img alt="" src="data:image/jpeg;base64,${photo('wide')}"></div>
+<script>${reader}</script>
 <script type="module">${script}</script>
 </body>
 </html>\n`;

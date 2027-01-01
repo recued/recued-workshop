@@ -4,6 +4,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { buffer } from 'node:stream/consumers';
+import { workbook } from '../../app/server/register-export.mjs';
 import { buildDemo } from '../../shared/demo.mjs';
 import { makeDevice, fits } from '../helpers/browser.mjs';
 
@@ -20,6 +22,19 @@ for (const engine of ['chromium', 'webkit']) it('opens the portable demo offline
   await page.goto(pathToFileURL(file).href);
   await page.getByText('What would you like to try?').waitFor();
   await fits(page, 'Explore offline', 'main *');
+  await press('Try my existing data');
+  const fileInput = page.locator('input[type=file]');
+  await fileInput.setInputFiles({ name: 'people.csv', mimeType: 'text/csv', buffer: Buffer.from('Name,Phone,<extra>\nHidden,829,Private') });
+  await page.getByText('2 of 3 columns matched').waitFor();
+  assert.doesNotMatch(await page.innerText('main'), /Hidden|829|Private/);
+  await fileInput.setInputFiles({ name: 'book.xlsx', mimeType: 'application/octet-stream',
+    buffer: await buffer(workbook({ Contacts: [['Full name', 'Email address'], ['Private', 'Secret']], Other: [['Hidden']] })) });
+  await page.getByText('2 of 2 columns matched').waitFor();
+  assert.match(await page.innerText('main'), /Robin Lee/);
+  assert.doesNotMatch(await page.innerText('main'), /Hidden|Private|Secret|<extra>/);
+  await press('Clear preview');
+  assert.doesNotMatch(await page.innerText('main'), /Robin Lee/);
+  await press('Back to examples');
   await page.getByRole('button', { name: /Event Photos/ }).click();
   assert.ok(await page.locator('main img').evaluateAll(images => images.length === 2 && images.every(image => image.naturalWidth > 0)));
   await page.goto(pathToFileURL(file).href + '#customer-desk');

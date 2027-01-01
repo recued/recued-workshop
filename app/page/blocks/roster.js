@@ -56,7 +56,7 @@ export const readTable = async (file) => {
   if (!file || file.size > 5_000_000) throw new Error('Choose an Excel or CSV file up to 5 MB.');
   if (/\.xlsx$/i.test(file.name)) {
     // Read the first worksheet on the organiser's device. No workbook upload.
-    await import('../read-excel-file.min.js');
+    if (!globalThis.readXlsxFile) await import('../read-excel-file.min.js');
     const rows = await globalThis.readXlsxFile(file).catch(() => null);
     if (!rows?.length) throw new Error('Could not read the workbook. Save the first sheet as CSV and try again.');
     return rows[0].data ?? rows;

@@ -1,6 +1,7 @@
 /** Solo edits stay inside the sample. Starting a separate exercise sends
  * only two menu choices to the owner-only practice endpoint. */
 import { h, button, sheet } from './ui.js';
+import { readTable } from './blocks/roster.js';
 import { day, move } from './blocks/register-clock.js';
 import { calculatePrice } from './pricing.js';
 import { explore } from '../../shared/sample/studio.js';
@@ -62,7 +63,7 @@ async function together(id, trade) {
 export function sampleBusiness(initial, start) {
   const dialog = h('dialog', { class: 'lab-host', 'aria-label': 'Sample business' });
   document.body.append(dialog);
-  const leave = explore(dialog, { h, tools: { calculatePrice, day, move }, initial, together: send && together,
+  const leave = explore(dialog, { h, tools: { readTable, calculatePrice, day, move }, initial, together: send && together,
     pictures: ['/practice-portrait.jpg', '/practice-wide.jpg'], exit: () => dialog.close(),
     start: start && (choice => { dialog.close(); start(choice); }) });
   dialog.addEventListener('close', () => { leave(); dialog.remove(); }, { once: true });

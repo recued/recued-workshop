@@ -1,4 +1,5 @@
 import { customize, requests } from './forms.js';
+import { sheetPreview } from './sheets.js';
 import { planner } from './scenarios.js';
 import { examples, makeSample } from './model.js';
 import { service } from './service.js';
@@ -10,7 +11,7 @@ const views = { 'customer-desk': service, 'auto-repair': garage, 'event-photos':
 // Only UI primitives and pure calculations enter this module. Returning from
 // the exercise can pass reviewed setup preferences, never a record from the book.
 export function explore(host, { h, tools, pictures, initial, exit, start, together }) {
-  const sample = makeSample(tools);
+  const sample = makeSample(tools), { readTable } = tools;
   let app = byId[initial] ?? examples[0], role = app.roles[0], tab = '', selection = 0;
   let page = initial && byId[initial] ? 'work' : 'choose', generation = 0;
   const text = message => h('p', { class: 'lab-copy' }, message);
@@ -58,7 +59,7 @@ export function explore(host, { h, tools, pictures, initial, exit, start, togeth
     return stack(h('h1', {}, 'What would you like to try?'), text('Choose a fictional business. Make changes freely, then reset it or switch to another app.'),
       h('section', { class: 'lab-plan lab-info' }, h('div', {}, h('strong', {}, 'Want an example that fits your day?'),
         text('Tell us what you do, how many people help and what you want to try.')),
-      main('Try my business', () => show('plan'))),
+      row(main('Try my business', () => show('plan')), button('Try my existing data', () => show('sheet')))),
       group(examples.map(item => h('button', { class: 'lab-choice', type: 'button', onclick: handle(() => switchTo(item.id)) },
         h('span', { class: 'lab-mark' }, item.title), h('strong', {}, item.goal), hint(item.name + ' · ' + item.hint))),
       h('button', { class: 'lab-choice lab-walk', type: 'button', 'aria-label': 'Start with a prospect',
@@ -108,7 +109,7 @@ export function explore(host, { h, tools, pictures, initial, exit, start, togeth
           hint(style.form.service + ' · CA$' + style.form.price)),
         tabs.length > 1 && navigation(tabs), open(tab));
     }
-    const content = page === 'plan' ? planner({ ...ui, cancel: () => show('choose'), launch: choice => {
+    const content = page === 'sheet' ? sheetPreview(ui, () => show('choose'), readTable) : page === 'plan' ? planner({ ...ui, cancel: () => show('choose'), launch: choice => {
       sample.personalize(choice);
       switchTo(choice.id, 'Manager', choice.tab, choice.selection, choice.hint);
     } }) : page === 'choose' ? choose() : page === 'style' ?
@@ -126,10 +127,10 @@ export function explore(host, { h, tools, pictures, initial, exit, start, togeth
     host.replaceChildren(h('div', { class: 'lab' },
       h('div', { class: 'lab-bar' }, h('div', {}, h('strong', {}, 'Sample business'), hint('Only in this tab · Nothing sent or saved to your business')),
         row(page !== 'choose' && button('Switch business', () => show('choose')),
-          !['choose', 'plan'].includes(page) && tools,
+          !['choose', 'plan', 'sheet'].includes(page) && tools,
           start && page === 'work' && main('Start my business', () => start({ id: app.id, preset: plan?.preset ?? app.preset, team: plan?.team, trade: plan?.trade, goal: plan?.goal, ...sample.preferences[app.id] })),
           exit && button('Exit sample', exit))),
-      h('div', { class: 'lab-content' }, !['choose', 'plan'].includes(page) && h('div', { class: 'lab-row lab-actions' },
+      h('div', { class: 'lab-content' }, !['choose', 'plan', 'sheet'].includes(page) && h('div', { class: 'lab-row lab-actions' },
         actions.map(([label, key]) => button(label, () => tool(key)))), say, content)));
     host.scrollTop = 0;
     if (!host.matches('dialog')) window.scrollTo(0, 0);

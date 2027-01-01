@@ -1,5 +1,6 @@
 import { it } from 'node:test';
 import assert from 'node:assert/strict';
+import { matchSheet, structure } from '../shared/sample/sheets.js';
 import { makeSample, examples } from '../shared/sample/model.js';
 import { calculatePrice } from '../app/page/pricing.js';
 import { day, move } from '../app/page/blocks/register-clock.js';
@@ -82,4 +83,16 @@ it('carries only editable form instructions and rejects invented fields and mism
   assert.throws(() => readStyle(JSON.stringify(forged), examples));
   assert.throws(() => preferences({ id }, { sampleForm: forged.form }));
   assert.throws(() => readStyle(file.replace('customer-desk', 'queue-desk'), examples));
+});
+
+it('retains only headings and counts and flags skipped fields, duplicate aliases and incomplete external keys', () => {
+  const sheet = structure([['First name', 'Phone', 'Cell', 'Mystery'], ['Private', '2', '5', 'Other', 'Extra']]);
+  assert.deepEqual(sheet, { labels: ['First name', 'Phone', 'Cell', 'Mystery'], count: 1, extra: true });
+  assert.deepEqual(matchSheet(sheet, 'people').columns.map(c => c.field ?? c.issue),
+    ['FirstName', 'Choose one column for Mobile', 'Choose one column for Mobile', 'Skipped']);
+  const rows = { ...structure([['Client_ID', 'Description', 'User ID', 'Source']]), count: 205 };
+  assert.deepEqual(matchSheet(rows, 'entries').problems, ['Needs SyncID or ID', 'Split this list into files of up to 200 rows for this import.']);
+  assert.deepEqual(matchSheet(structure([['registration', 'Vehicle']]), 'vehicles').problems, []);
+  assert.deepEqual(matchSheet(structure([['employee id', 'Full name']]), 'roster').problems, []);
+  assert.deepEqual(matchSheet(structure([['Name']]), 'lines').problems, ['Needs Code']);
 });

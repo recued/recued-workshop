@@ -37,6 +37,11 @@ Or pick a ready-made business, edit its records and use **View as** to try the o
 **Start with a prospect** follows a lead from Marketing Desk through a service visit,
 customer approval and a sample payment in Customer Desk. **Sample manager** shows the results.
 
+- **Try my existing data** reads a CSV, TSV or Excel (.xlsx) file on your device. Use a copy
+  with column headings in the first row. Even a headings-only file works. Choose the kind
+  of list and check what matches, what needs attention and what could be lost. The examples
+  use invented details. No upload or import takes place. Check actual values and duplicates
+  in the app's import preview before saving anything.
 - **Customize** lets you try your own name and colour. Turn on **Customize a service and form**
   to change the customer label, service, example price in CAD, question and next step.
   Try saving a request as the manager, then approve it or complete the follow-up.

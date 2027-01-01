@@ -1,4 +1,5 @@
 import { h } from '../../app/page/ui.js';
+import { readTable } from '../../app/page/blocks/roster.js';
 import { day, move } from '../../app/page/blocks/register-clock.js';
 import { calculatePrice } from '../../app/page/pricing.js';
 import { explore } from './studio.js';
@@ -30,7 +31,7 @@ const start = choice => {
 };
 
 const id = location.hash.slice(1);
-explore(host, { h, tools: { day, move, calculatePrice }, pictures, start,
+explore(host, { h, tools: { readTable, day, move, calculatePrice }, pictures, start,
   together: () => {
     const panel = h('dialog', { class: 'lab-host lab-next', 'aria-label': 'Try together' });
     panel.append(h('div', { class: 'lab lab-card' }, h('h2', {}, 'Try on two devices'),
