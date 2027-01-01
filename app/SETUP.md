@@ -451,6 +451,25 @@ Workshop. There is nothing extra to install or pair for the overview.
 
 ![Workshop Manager showing an overdue invoice and a follow-up in Customer Desk](guide/workshop-overview.png)
 
+### Weekly review
+
+In **Overview**, choose **Weekly review**. Each app with a local activity log shows
+the last seven complete calendar days on this computer and the previous seven.
+Open **Activity by type** to see what people did. Several steps can belong to the
+same job. Higher activity alone says nothing about sales or how well the team did.
+
+A new app or a shortened log may cover only part of the period. A **+** marks a
+minimum. Workshop skips the comparison when either week is incomplete. If
+an app has no activity log, you can still check the other reports.
+
+**What could slip through** shows what is open right now, including older work.
+Review overdue follow-ups, approvals, handovers and work ready to invoice.
+Use **Connect to Recued** for any missing live counts, then **Refresh**.
+You choose the next step in the original app. The review never sends anything
+or changes a record.
+
+![Weekly review with activity and open work in an example business](guide/weekly-review.png)
+
 ### Review the day
 
 | Choose | What you can check |

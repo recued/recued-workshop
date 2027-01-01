@@ -30,6 +30,7 @@ it('limits a guest to one invitation, fixed actions, an active host and no setup
   const call = args => owner.ask('/practice-room', args);
   const begin = { action: 'start', id: 'customer-desk', trade: 'field' };
   assert.equal((await app.page().ask('/practice-room', begin)).ok, false);
+  assert.equal((await owner.ask('/practice-room', begin, { forwarded: 'for=192.0.2.4' })).why, 'here');
   assert.equal((await call({ ...begin, trade: 'events' })).ended, true);
   const { room, link } = await call(begin);
   const { origin, hash } = new URL(link);
@@ -54,6 +55,14 @@ it('limits a guest to one invitation, fixed actions, an active host and no setup
   assert.equal((await post('/play', { guest, action: 'read' })).status, 403);
   assert.equal((await call({ room, action: 'read' })).ended, true);
   await assert.rejects(fetch(origin));
+  const long = await call(begin);
+  for (let n = 1; n < 30; n++) {
+    app.time += 30000;
+    assert.equal((await call({ room: long.room, action: 'read' })).joined, false);
+  }
+  app.time += 30000;
+  assert.equal((await call({ room: long.room, action: 'read' })).ended, true);
+  await assert.rejects(fetch(long.link));
   const again = await call(begin);
   await app.open();
   await assert.rejects(fetch(again.link));

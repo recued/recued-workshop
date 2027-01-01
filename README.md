@@ -72,6 +72,10 @@ before publishing it. Sample records and answers never come along.
 you get going and stops after seven days. Choose **Help me** whenever you need it. Staff can use
 **Help me** (the **?** button on phones) and **My training** for their own role.
 
+In **Workshop Manager → Overview → Weekly review**, compare the last seven full days
+with the week before. Check what still needs a reply, a decision or an invoice.
+[See an example of the weekly review](app/SETUP.md#weekly-review).
+
 ## Try any app before setup
 
 **You can try every app without installing Recued.** Workshop uses examples. Nothing you do in practice is saved or sent.

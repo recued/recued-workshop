@@ -1,6 +1,7 @@
 /** Manager-only. Keep unlike work lists separate. All decisions still
  * happen in the original app or in the current document register. */
 import { button, h } from './ui.js';
+import { weeklyReview } from './weekly-review.js';
 import { staff } from './dashboard-setup.js';
 import { appAction, staffLink } from './apps-setup.js';
 
@@ -82,7 +83,7 @@ function sales(view, visit, history, check, signal) {
   return stack(...rows);
 }
 
-const topics = ['Today’s priorities', 'Approvals', 'Customer commitments', 'Staff workload', 'Sales & marketing', 'Automations & handoffs'];
+const topics = ['Today’s priorities', 'Approvals', 'Customer commitments', 'Staff workload', 'Sales & marketing', 'Automations & handoffs', 'Weekly review'];
 
 export function overviewPanel(view, { open, visit, review, history, check, selected, select, signal }) {
   const { register, handoffs, marketing } = view;
@@ -189,6 +190,7 @@ export function overviewPanel(view, { open, visit, review, history, check, selec
       rules.length ? panel(rules) : help('No local rules reported.')),
     section('Unresolved handoffs', handoffs && help('Inbox counts include unexpired requests. The receiving app checks access again before showing details.'),
       transfers.length ? panel(transfers) : help('No handoff lists available.'))),
+    () => weeklyReview(view, { open, review, history, visit }),
   ];
   const body = h('div', { class: 'wm-stack' });
   let current;

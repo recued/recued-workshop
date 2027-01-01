@@ -630,3 +630,25 @@ it('makes independent verified backups, catches stale reviews and distinguishes 
   const missing = await read();
   assert.ok(missing.changed && !missing.recent && !missing.current);
 });
+
+it('keeps an accepted demo form local to its setup as a reusable, unpublished starter after restart', async t => {
+  const { first, start, stop, folder, save, file } = await fixture(t);
+  const sampleForm = { name: 'Intake sheet', term: 'Guest', question: 'Who should we ask?',
+    service: 'Private consultation', price: '145.00', workflow: 'review' };
+  writeConfig({ ...readConfig(file), sampleForm }, file);
+  save('auto-repair', first + 2, join(folder, 'apps', 'auto-repair', 'config.json'));
+  const page = await start(), read = { action: 'read' };
+  const designs = await page.ask('/documents', read);
+  const starter = designs.starters.find(s => s.design.name === sampleForm.name);
+  assert.equal(starter.design.blocks[0].label, 'Guest');
+  assert.match(starter.design.blocks[1].text, /Private consultation.*145\.00/);
+  assert.equal(starter.design.blocks[2].label, sampleForm.question);
+  assert.equal(designs.templates.length, 0);
+  assert.doesNotMatch(JSON.stringify(await page.ask('/manager', {})), /Private consultation|Intake sheet/);
+  const other = await api((await page.open('auto-repair')).link);
+  assert.doesNotMatch(JSON.stringify(await other.ask('/documents', read)), /Private consultation|Intake sheet/);
+  await stop();
+  const again = await (await start()).ask('/documents', read);
+  assert.deepEqual(again.starters.filter(s => s.design.name === sampleForm.name), [starter]);
+  assert.equal(again.templates.length, 0);
+});

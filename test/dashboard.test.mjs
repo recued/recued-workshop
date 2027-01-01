@@ -202,3 +202,43 @@ it('counts first-week activity by local dates since installation and retires the
   await writeFile(file, '{');
   assert.equal((await get()).week.activeDays, null);
 });
+
+it('compares two complete weeks of confirmed local actions, keeping today and private events out', async () => {
+  const at = new Date(2026, 10, 2, 12).getTime(), industry = 'queue-desk';
+  const app = await start({ config: { industry, installedAt: new Date(2026, 8, 1).getTime(), people: [] } });
+  const { folder, settings: { current: config } } = app;
+  const file = shiftFile(folder, config);
+  const event = (date, hour = 0, what = 'Gave a number') =>
+    ({ at: new Date(2026, 9, date, hour).getTime(), what, who: 'Private name', item: 'Sensitive' });
+  const log = events => writeFile(file, JSON.stringify({ 'line/': { source: 'line', notes: [], events } }));
+  const report = changes => read(industry, { folder, config, at, manager: true, connection: 'silent', ...changes });
+  assert.equal((await report()).shifts.weekly, null);
+  await log([event(18, 23), event(19), event(25, 23), event(26), event(27, 12, 'Private event'),
+    event(32), event(32, 23), event(33), event(34)]);
+  const view = await report(), { recent, previous, activity, change } = view.shifts.weekly;
+  assert.equal(view.shifts.counts.today, 1);
+  assert.deepEqual(previous.days, [1, 0, 0, 0, 0, 0, 1]);
+  assert.deepEqual(recent.days, [1, 0, 0, 0, 0, 0, 2]);
+  assert.deepEqual([previous.from, previous.to, recent.from, recent.to], ['2026-10-19', '2026-10-25', '2026-10-26', '2026-11-01']);
+  assert.deepEqual(activity, [{ name: 'Gave a number', recent: 3, previous: 2 }]);
+  assert.equal(change, 1);
+  assert.doesNotMatch(JSON.stringify(view), /Private|Sensitive/);
+  assert.equal((await report({ manager: false })).shifts.weekly, undefined);
+  // A release with no installation timestamp can still show a comparison
+  // if the saved history reaches back far enough.
+  const prior = { ...config };
+  delete prior.installedAt;
+  assert.equal((await report({ config: prior })).shifts.weekly.change, 1);
+  await log([event(32)]);
+  assert.equal((await report({ config: prior })).shifts.weekly.change, null);
+  const news = await report({ config: { ...config, installedAt: event(26, 1).at } });
+  assert.equal(news.shifts.weekly.recent.coverage, 'new');
+  assert.equal(news.shifts.weekly.change, null);
+  await log(Array(2000).fill(event(25)));
+  const capped = (await report()).shifts.weekly;
+  assert.equal(capped.recent.coverage, 'recorded');
+  assert.equal(capped.previous.coverage, 'limited');
+  assert.equal(capped.change, null);
+  await log(Array(2000).fill(event(26)));
+  assert.equal((await report()).shifts.weekly.recent.coverage, 'limited');
+});

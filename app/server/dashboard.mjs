@@ -5,6 +5,7 @@ import { today } from '../page/format.js';
 import { eventLimit, shiftFile } from './operations.mjs';
 import { isId } from './pictures.mjs';
 import { readGroup } from './record-pages.mjs';
+import { firstWeek, weeklyActivity } from './weekly.mjs';
 import { workList } from './shift-work.mjs';
 
 function days(at) {
@@ -16,19 +17,6 @@ function days(at) {
     start: start.valueOf(), previous: previous.valueOf() };
 }
 
-// Calendar days on this computer. A daylight-saving change can put the
-// same hour on successive days 23 or 25 hours apart.
-function civil(at) {
-  const d = new Date(at);
-  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
-}
-
-function firstWeek(installedAt, at) {
-  if (!Number.isSafeInteger(installedAt) || installedAt <= 0 || installedAt > at) return;
-  const day = 1 + civil(at) - civil(installedAt);
-  if (day >= 1 && day <= 7) return { day, activeDays: null };
-}
-
 const empty = () => ({ today: 0, yesterday: 0 });
 const validCount = n => Number.isSafeInteger(n) && n >= 0;
 const usable = object => object && typeof object === 'object' && !Array.isArray(object);
@@ -36,7 +24,7 @@ const check = ok => { if (!ok) throw new Error('Incomplete dashboard data'); };
 
 // Only confirmed actions from the kit's vocabulary count as business activity.
 // Handover and rule history also share the journal, including free text.
-export function shiftSummary(book, kit, at, observe, record) {
+export function shiftSummary(book, kit, at, observe, weekly) {
   const { start, previous } = days(at);
   const categories = new Map(), counts = empty(), limited = { today: false, yesterday: false };
   const handovers = { open: 0, escalated: 0, snoozed: 0, unassigned: 0, sources: [] };
@@ -54,7 +42,7 @@ export function shiftSummary(book, kit, at, observe, record) {
       check(usable(e) && validCount(e.at) && typeof e.what === 'string');
       oldest = Math.min(oldest, e.at);
       if (e.at > at || !known.has(e.what)) continue;
-      record?.(e);
+      weekly?.record(e);
       if (e.at < previous) continue;
       const day = e.at >= start ? 'today' : 'yesterday';
       const category = categories.get(e.what) ?? empty();
@@ -62,6 +50,7 @@ export function shiftSummary(book, kit, at, observe, record) {
       categories.set(e.what, category);
     }
     if (list.events.length >= eventLimit) {
+      weekly?.limited(oldest);
       if (oldest >= start) limited.today = true;
       if (oldest >= previous) limited.yesterday = true;
     }
@@ -113,16 +102,16 @@ const increment = (map, key) => map.set(key, 1 + (map.get(key) ?? 0));
 async function history(folder, config, kit, at, manager, week) {
   try {
     const raw = await readFile(shiftFile(folder, config), 'utf8').catch(error => {
-      if (error.code === 'ENOENT') return '{}';
+      if (error.code === 'ENOENT') return null;
       throw error;
     });
-    const book = JSON.parse(raw), counts = new Map();
-    const active = new Set();
+    const book = JSON.parse(raw ?? '{}'), counts = new Map();
+    const weekly = manager ? weeklyActivity(at, config.installedAt, week) : undefined;
     const shifts = shiftSummary(book, kit, at, manager ? id => increment(counts, id) : undefined,
-      week ? e => { if (e.at >= config.installedAt) active.add(civil(e.at)); } : undefined);
+      weekly);
     if (manager) {
       shifts.workload = workload(counts, config, kit);
-      if (week) week.activeDays = active.size;
+      shifts.weekly = weekly.finish(raw !== null);
     }
     return { shifts, book };
   } catch { return { shifts: null }; }

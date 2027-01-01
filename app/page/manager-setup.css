@@ -176,3 +176,15 @@
   .wm-topics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wm-topics .button { min-height: 2.75rem; padding: .25rem; font-size: .875rem; }
 }
+
+.wm-week { padding: 1rem 1.25rem; display: grid; align-content: start; gap: .65rem; min-width: 0; overflow-wrap: anywhere; }
+.wm-week-total { color: var(--accent-text); font-size: 1.35rem; }
+.wm-week-bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .5rem; font-size: .85rem; }
+.wm-week-bars > div { display: flex; flex-direction: column; align-items: center; gap: .2rem; }
+.wm-week-column { display: flex; align-items: end; width: min(65%, 3.5rem); height: 4.25rem; }
+.wm-week-column i { width: 100%; background: var(--accent-text); border-radius: .3rem .3rem 0 0; }
+.wm-week-bars span:last-child { width: 100%; text-align: center; border-top: 1px solid var(--color-border-secondary); padding-top: .25rem; }
+.wm-week-table { width: 100%; text-align: right; font-size: .9rem; border-collapse: collapse; }
+.wm-week-table :is(th,td) { padding: .5rem .2rem; border-top: 1px solid var(--color-border-secondary); }
+.wm-week-table th:first-child { text-align: left; }
+.wm-week summary { cursor: pointer; padding: .55rem 0; font-weight: 600; color: var(--accent-text); }

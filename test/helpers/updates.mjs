@@ -35,7 +35,7 @@ export const forUpdates = async (apps) => {
     get: async (url, options) => {
       if (!url.includes('api.github.com')) throw new Error('unexpected network');
       replies.feeds.push([url, options.redirect]);
-      return Response.json({ tag_name: 'v5.13.1', prerelease: false, draft: false, html_url: 'https://other.invalid', body: 'private-notes' });
+      return Response.json({ tag_name: 'v5.14.1', prerelease: false, draft: false, html_url: 'https://other.invalid', body: 'private-notes' });
     },
     more: { apps, installer: { managed: () => replies.managed, status: () => ({}), stop: async () => {} } } });
   return { at, replies };

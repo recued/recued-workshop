@@ -15,6 +15,19 @@ code free of storage, live APIs and credentials. A stricter hosting policy needs
 the document’s generated hashes and embedded data modules. Run
 `node --test test/shop/demo.test.mjs` to check Chromium and WebKit offline.
 
+Shared practice starts only from local setup. An explicit request opens a
+temporary listener for one guest on the selected private interface. Keep its
+asset list and the fixed steps in `shared/sample/together.js` separate from
+the solo book and live services. The offline HTML file can explain how to start
+but cannot host this listener. Run `node --test test/practice-room.test.mjs test/shop/together.test.mjs`
+for turn ownership, expiry and two-device coverage.
+
+The weekly Manager report uses confirmed action labels from the same validated
+local logs as the daily dashboard. The first week starts with a successful
+install. Preserve that timestamp through backup and restore. Run
+`node --test test/dashboard.test.mjs test/shop/first-week.test.mjs` for calendar
+boundaries, partial history, dismissals and refresh.
+
 ## Repository map
 
 | Folder | Contents |
