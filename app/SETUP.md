@@ -78,6 +78,22 @@ from this app’s local setup. The price in CAD and next step are instructions.
 Review the design before publishing. No practice replies, automatic charges,
 staff permissions or rules transfer.
 
+### Try together
+
+Open a sample business on the Workshop computer and choose **Try together**.
+On a small screen, look under **Sample tools**. Choose **Create practice code**
+on a trusted private Wi-Fi network. Have one person scan it, or open the practice
+link in a second tab. Take turns on the two screens. Choose **Try another round**
+to try a different outcome.
+
+The temporary page uses unencrypted HTTP on your network. Anyone with the
+unused code can take the guest role. Share only with the person beside you.
+The exercise uses fresh fictional details from the chosen business. Solo edits,
+setup access and real records stay separate. Closing the panel ends the exercise.
+A room also ends after 15 minutes or if the host stops checking in for 45 seconds.
+If a phone reloads, end practice and make a fresh code. If the devices can't reach
+each other, check your Wi-Fi or use **View as** on one screen.
+
 ### Find the next step
 
 Open **Workshop Manager → Your first day** and select **Continue setup** beside the

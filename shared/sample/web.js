@@ -31,4 +31,14 @@ const start = choice => {
 
 const id = location.hash.slice(1);
 explore(host, { h, tools: { day, move, calculatePrice }, pictures, start,
+  together: () => {
+    const panel = h('dialog', { class: 'lab-host lab-next', 'aria-label': 'Try together' });
+    panel.append(h('div', { class: 'lab lab-card' }, h('h2', {}, 'Try on two devices'),
+      h('p', {}, 'This file runs in one tab. For a shared exercise, double-click Open Workshop on your computer. No Recued connection is needed.'),
+      h('p', {}, 'Choose Explore a sample business, pick an app, then choose Try together. Scan the code on the same trusted Wi-Fi.'),
+      h('button', { onclick: () => panel.close() }, 'Keep exploring')));
+    document.body.append(panel);
+    panel.addEventListener('close', () => panel.remove(), { once: true });
+    panel.showModal();
+  },
   initial: examples.find(app => app.id === id)?.id });

@@ -1,0 +1,31 @@
+import { it } from 'node:test';
+import assert from 'node:assert/strict';
+import { start } from '../helpers/setup.mjs';
+import { fits, makeDevice } from '../helpers/browser.mjs';
+
+it('runs a round on two devices before connecting to Recued and ends it on both', async t => {
+  const at = await start({ address: async () => '127.0.0.1' });
+  const desk = makeDevice({ size: 'desk' }), phone = makeDevice({ size: 'phone', engine: 'webkit' });
+  t.after(async () => { await desk.end(); await phone.end(); await at.end(); });
+  const page = await desk.open(at.link());
+  const press = (on, name) => on.getByRole('button', { name }).first().click({ timeout: 6500 });
+  await press(page, 'Explore a sample business');
+  await press(page.getByRole('dialog', { name: 'Sample business' }), /Auto Repair/);
+  for (const name of ['Try together', 'Create practice code']) await press(page, name);
+  const url = await page.getByRole('link', { name: 'Open practice link' }).getAttribute('href', { timeout: 5000 });
+  assert.match(await page.getByAltText('One-use practice code').getAttribute('src'), /^data:image\/png/);
+  const guest = await phone.open(url);
+  guest.setDefaultTimeout(6500);
+  await guest.getByText(/Front brake pads/).first().waitFor();
+  assert.equal(new URL(guest.url()).hash, '');
+  await press(page, 'Show CA$280 repair');
+  await press(guest, 'Decline repair');
+  await fits(guest, 'Guest handoff', 'main *');
+  await press(page, 'Close without repair');
+  await guest.getByText(/No repair performed/).waitFor();
+  await press(page, 'End practice');
+  await guest.getByText('Ask for a new code').waitFor();
+  await press(page, 'Exit sample');
+  assert.equal(at.asked, 0);
+  assert.deepEqual([...desk.problems, ...phone.problems], []);
+});

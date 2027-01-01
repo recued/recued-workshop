@@ -45,6 +45,15 @@ customer approval and a sample payment in Customer Desk. **Sample manager** show
 - Closing or reloading discards the session. Use fictional information. No real messages,
   invoices, public links or payments are created. Nothing touches your own records.
 
+### Try it on two devices
+
+Double-click **Open Workshop** on your computer. Choose **Explore a sample business**,
+pick an app, then **Try together → Create practice code**. On a phone, scan the code
+on the same trusted Wi-Fi. Try approving a repair, taking a number or completing a
+visit together. **End practice** closes the connection. No Recued sign-in is needed.
+
+The standalone HTML file can only show one device at a time.
+
 ### Ready to use your own details?
 
 Choose **Start my business** in the sample, or **Start my own business** on the welcome page.

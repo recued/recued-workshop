@@ -11,6 +11,7 @@ import { forgetGuide, installGuide, setupSteps } from './setup-guide.js';
 import { appearanceFields } from './appearance.js';
 import { setupAssistant } from './setup-assistant.js';
 import { workshopApps } from './apps-setup.js';
+import { practiceChannel } from './sample-setup.js';
 import { workshopManager } from './manager-setup.js';
 
 const commands = JSON.parse(document.body.dataset.commands);
@@ -22,6 +23,7 @@ let token = null; try { token = sessionStorage.getItem(KEPT); } catch { /* then 
 const keepToken = (value) => { token = value; try { sessionStorage.setItem(KEPT, value); } catch { /* as above */ } };
 const plain = makeSay({}), ask = async (path, body, method = body === undefined ? 'GET' : 'POST') => fetch(`/api/setup${path}`, { method, headers: { ...(token ? { 'x-setup': token } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
   .then((reply) => reply.json(), () => ({ ok: false, why: 'offline' })).catch(() => ({ ok: false, why: 'app' }));
+practiceChannel(body => ask('/practice-room', body));
 /** Whether nobody on the way can read what is typed here: the page is open on the app's own computer, or came over https. */
 const isPrivate = location.protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 

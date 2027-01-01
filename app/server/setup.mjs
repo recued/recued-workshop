@@ -1,6 +1,7 @@
 /** The setup page's side of the server. The page can do in Recued what its owner can, so it opens only for them: for whoever starts this
  *  program on this computer, who is handed a pass, or, once the app is installed, for someone with a pairing code from its Recued. Recued
  *  is asked for nothing until a button needs it, and is let go of as soon as the page is closed. No key of the owner's is ever written down. */
+import { practiceRoom } from './practice-room.mjs';
 import { makeFirstDay } from './first-day.mjs';
 import { accountFor } from './company.mjs';
 import { dashboard } from './dashboard.mjs';
@@ -63,7 +64,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
   const lineTo = async (url, code) => { try { return { url, owner: await pair({ url, code }) }; } catch (error) { if (error.device) behind.push({ url, id: error.device }); throw error; } };
   const letGo = async ({ url, owner }) => { if (owner !== null && !(await owner.leave())) behind.push({ url, id: owner.id }); };
   /** A page is over: the code it showed opens nothing any more, and Recued is let go of. */
-  const over = async (was) => { if (was === null) return; hide(was); await named?.settled(); await letGo(was); };
+  const over = async (was) => { if (was === null) return; was.practice?.stop(); hide(was); await named?.settled(); await letGo(was); };
   const leave = async () => { const was = open; open = null; await over(was); if (behind.length > 0) log('Recued did not confirm that the setup is off your devices. Look there, under Settings → Devices, for “Workshop setup”.'); };
   const busy = () => open?.work?.running || installer?.status().running;
   const close = () => { if (open !== null && !busy() && !open.maintaining && !open.copying && now() - open.seen > OPEN_FOR) void leave(); };
@@ -568,6 +569,14 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       return templates.run(one, body);
     },
     'GET /api/setup/opening': (one) => ({ day: firstDay.view(one) }),
+    'POST /api/setup/practice-room': async (one, body, _url, req) => {
+      if (!atComputer(one, req)) throw new OwnerError('here');
+      if (body.action !== 'start') return one.practice?.host(body) ?? { ended: true };
+      one.practice?.stop();
+      one.practice = await practiceRoom({ host: await address(), now, id: body.id, trade: body.trade });
+      if (open !== one) { one.practice?.stop(); throw new OwnerError('closed'); }
+      return one.practice?.invitation ?? { ended: true };
+    },
     'POST /api/setup/opening': (one, body) => firstDay.owner(one, body),
     'POST /api/setup/team-readiness': async (one, { check }) => {
       if (!installed().training) throw new OwnerError('industry');

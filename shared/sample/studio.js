@@ -9,7 +9,7 @@ const views = { 'customer-desk': service, 'auto-repair': garage, 'event-photos':
 
 // Only UI primitives and pure calculations enter this module. Returning from
 // the exercise can pass reviewed setup preferences, never a record from the book.
-export function explore(host, { h, tools, pictures, initial, exit, start }) {
+export function explore(host, { h, tools, pictures, initial, exit, start, together }) {
   const sample = makeSample(tools);
   let app = byId[initial] ?? examples[0], role = app.roles[0], tab = '', selection = 0;
   let page = initial && byId[initial] ? 'work' : 'choose', generation = 0;
@@ -119,7 +119,9 @@ export function explore(host, { h, tools, pictures, initial, exit, start }) {
     say.textContent = message;
     const actions = [['Sample manager', 'manager'], ['Customize', 'style'], ['Reset sample data', 'reset'],
       ['Start over completely', 'all']];
-    const tools = select([['', 'Sample tools'], ...actions.map(([label, key]) => [key, label])], '', key => key && show(key));
+    if (together) actions.splice(2, 0, ['Try together', 'together']);
+    const tool = key => key === 'together' ? together(app.id, plan?.trade) : show(key);
+    const tools = select([['', 'Sample tools'], ...actions.map(([label, key]) => [key, label])], '', key => { tools.value = ''; if (key) tool(key); });
     tools.setAttribute('aria-label', 'Sample tools');
     host.replaceChildren(h('div', { class: 'lab' },
       h('div', { class: 'lab-bar' }, h('div', {}, h('strong', {}, 'Sample business'), hint('Only in this tab · Nothing sent or saved to your business')),
@@ -128,7 +130,7 @@ export function explore(host, { h, tools, pictures, initial, exit, start }) {
           start && page === 'work' && main('Start my business', () => start({ id: app.id, preset: plan?.preset ?? app.preset, team: plan?.team, trade: plan?.trade, goal: plan?.goal, ...sample.preferences[app.id] })),
           exit && button('Exit sample', exit))),
       h('div', { class: 'lab-content' }, !['choose', 'plan'].includes(page) && h('div', { class: 'lab-row lab-actions' },
-        actions.map(([label, key]) => button(label, () => show(key)))), say, content)));
+        actions.map(([label, key]) => button(label, () => tool(key)))), say, content)));
     host.scrollTop = 0;
     if (!host.matches('dialog')) window.scrollTo(0, 0);
     if (message) say.focus({ preventScroll: true });

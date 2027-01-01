@@ -881,3 +881,4 @@ input[type="color"] { width: 5rem; height: 2.75rem; padding: .2rem; border: 1px 
   #printed-price .help { color: #333; }
   #printed-price .price-row { break-inside: avoid; }
 }
+.practice-pair-image { width: min(100%, 16rem); height: auto; justify-self: center; }
