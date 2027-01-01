@@ -15,7 +15,7 @@ export function marketing({ title, text, hint, info, card, stack, row, metrics, 
       field('Campaign', select(campaigns.map((name, i) => [i, name]), selection, n => go('Companies', Number(n)))),
       hint('Fictional public observations. A signal alone cannot establish buying intent.')),
     card(companies.filter(c => c.campaign === selection).map(c =>
-      info(c.name + ' · ' + c.state, [c.reason, c.source, c.observed].join(' · '),
+      info(c.name + ' · ' + c.state, [c.reason, c.source, c.observed, c.reviewer].filter(Boolean).join(' · '),
         !reader && c.state === 'Open' && [
           main('Keep ' + c.name, () => update(c, 'Kept', 'Kept. You can send this example to the sample inbox.')),
           button('Pass', () => update(c, 'Passed', 'Passed in this sample.'))],
@@ -42,7 +42,8 @@ export function reception({ title, text, info, stack, card, row, button, main, m
       const last = line.at(-1);
       return stack(card(title('Take a number'), text('Latest · ' + last.number + ' · ' + last.state), main('Join the line', number)), board);
     }
-    const counter = select([1, 2, 3].map(n => [n, 'Counter ' + n]), [1, 2, 3].find(n => !called.some(t => t.desk === n)) ?? 1);
+    const desks = [1, 2, 3].slice(0, book.desks ?? 3);
+    const counter = select(desks.map(n => [n, 'Counter ' + n]), desks.find(n => !called.some(t => t.desk === n)) ?? 1);
     return stack(metrics({ Waiting: waiting.length, Called: called.length, Finished: line.length - called.length - waiting.length }),
       card(title('Reception'), row(main('Give a number', number),
         button('View wall screen', () => switchTo('queue-desk', 'Wall screen'))),
@@ -80,7 +81,7 @@ export function garage({ title, text, info, card, stack, field, money, input, ma
     return card(title('Workshop · ' + vehicles.length + ' vehicles'), vehicles.map((v, i) => {
       const amount = money(v.amount), work = input(v.title);
       const status = value => { v.state = value; refresh(v.model + ' · ' + v.state); };
-      return info(v.model + ' · ' + v.plate, [v.name, v.date, v.state].join(' · '),
+      return info(v.model + ' · ' + v.plate, [v.name, v.date, v.state, v.mechanic].filter(Boolean).join(' · '),
         v.state === 'Booked' && [field('Inspection finding', work), main('Record inspection', () => {
           if (!work.value.trim()) throw new Error('Enter what you found.');
           v.title = work.value.trim(); status('Inspected');

@@ -1,3 +1,4 @@
+import { planner } from './scenarios.js';
 import { examples, makeSample } from './model.js';
 import { service } from './service.js';
 import { reception, garage, photos, marketing } from './industries.js';
@@ -54,6 +55,9 @@ export function explore(host, { h, tools, pictures, initial, exit, start }) {
     h('button', { type: 'button', 'aria-current': name === tab ? 'page' : undefined, onclick: handle(() => go(name)) }, name)));
   function choose() {
     return stack(h('h1', {}, 'What would you like to try?'), text('Choose a fictional business. Make changes freely, then reset it or switch to another app.'),
+      h('section', { class: 'lab-plan lab-info' }, h('div', {}, h('strong', {}, 'Want an example that fits your day?'),
+        text('Tell us what you do, how many people help and what you want to try.')),
+      main('Try my business', () => show('plan'))),
       group(examples.map(item => h('button', { class: 'lab-choice', type: 'button', onclick: handle(() => switchTo(item.id)) },
         h('span', { class: 'lab-mark' }, item.title), h('strong', {}, item.goal), hint(item.name + ' · ' + item.hint))),
       h('button', { class: 'lab-choice lab-walk', type: 'button', 'aria-label': 'Start with a prospect',
@@ -96,6 +100,7 @@ export function explore(host, { h, tools, pictures, initial, exit, start }) {
     const style = sample.preferences[app.id];
     const ui = { h, title, text, hint, row, stack, group, card, info, badge, field, input, money, select, main, button, metrics,
       go, switchTo, pictures, sample, role, selection, book: sample.book, refresh: message => draw(message) };
+    const plan = sample.plan?.id === app.id && sample.plan;
     function work() {
       const { tabs, open, detail } = views[app.id](ui);
       if (!tabs.includes(tab) && !detail?.(tab)) tab = tabs[0];
@@ -104,9 +109,14 @@ export function explore(host, { h, tools, pictures, initial, exit, start }) {
       return stack(h('div', { class: 'lab-head' },
         h('div', {}, hint(app.title), h('h1', {}, mark, style.name)),
         field('View as', select(app.roles.map(r => [r, r]), role, next => switchTo(app.id, next)))),
+        plan && role === 'Manager' && h('details', { class: 'lab-plan' }, h('summary', {}, plan.aim),
+          text(plan.hint), text('Practice team · ' + plan.teamNames.join(', ')), button('Try this task', () => go(plan.tab, plan.selection))),
         tabs.length > 1 && navigation(tabs), open(tab));
     }
-    const content = page === 'choose' ? choose() : page === 'style' ? options() : page === 'manager' ? owner() :
+    const content = page === 'plan' ? planner({ ...ui, cancel: () => show('choose'), launch: choice => {
+      sample.personalize(choice);
+      switchTo(choice.id, 'Manager', choice.tab, choice.selection, choice.hint);
+    } }) : page === 'choose' ? choose() : page === 'style' ? options() : page === 'manager' ? owner() :
       page === 'work' ? work() : reset();
     say.classList.remove('error');
     say.textContent = message;
@@ -117,10 +127,10 @@ export function explore(host, { h, tools, pictures, initial, exit, start }) {
     host.replaceChildren(h('div', { class: 'lab' },
       h('div', { class: 'lab-bar' }, h('div', {}, h('strong', {}, 'Sample business'), hint('Only in this tab · Nothing sent or saved to your business')),
         row(page !== 'choose' && button('Switch business', () => show('choose')),
-          page !== 'choose' && tools,
-          start && page === 'work' && main('Start my business', () => start({ id: app.id, preset: app.preset, ...sample.preferences[app.id] })),
+          !['choose', 'plan'].includes(page) && tools,
+          start && page === 'work' && main('Start my business', () => start({ id: app.id, preset: plan?.preset ?? app.preset, team: plan?.team, ...sample.preferences[app.id] })),
           exit && button('Exit sample', exit))),
-      h('div', { class: 'lab-content' }, page !== 'choose' && h('div', { class: 'lab-row lab-actions' },
+      h('div', { class: 'lab-content' }, !['choose', 'plan'].includes(page) && h('div', { class: 'lab-row lab-actions' },
         actions.map(([label, key]) => button(label, () => show(key)))), say, content)));
     host.scrollTop = 0;
     if (!host.matches('dialog')) window.scrollTo(0, 0);

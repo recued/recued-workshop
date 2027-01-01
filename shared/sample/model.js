@@ -1,5 +1,7 @@
 /** Fictional records only. Each open tab owns a fresh set. There is deliberately
  * no storage adapter, credentials, transport, live identifier or import of owner state. */
+import { adapt, scenario } from './scenarios.js';
+
 export const examples = [
   { id: 'customer-desk', task: 'Open a contact and log your first conversation. Set a reminder if you promised to call back.',
     title: 'Customer Desk', name: 'Maple Home Services', goal: 'Organize calls and service visits',
@@ -65,12 +67,20 @@ export function makeSample({ calculatePrice, day, move }, now = Date.now) {
     check(result.total !== '0.00', 'Enter an amount above zero.');
     return result.total;
   };
-  let preferences = defaults(), today, book;
+  let preferences = defaults(), today, book, plan;
+  const lead = () => plan?.id === 'customer-desk' ? plan.teamNames[0] : 'Alex';
+  function personalize(options) {
+    plan = scenario(options);
+    preferences = defaults();
+    preferences[plan.id].name = plan.name;
+    reset();
+  }
   const date = offset => move(today, offset);
   function reset(all = false) {
-    if (all) preferences = defaults();
+    if (all) { preferences = defaults(); plan = undefined; }
     today = day(new Date(now()));
     book = seed(date, price);
+    adapt(book, plan, price);
   }
   reset();
   const addContact = (name, phone = '') => book.contacts.push({ name: clean(name, 60),
@@ -91,7 +101,7 @@ export function makeSample({ calculatePrice, day, move }, now = Date.now) {
   function job(contact, title, when, source) {
     check(book.contacts[contact] && when, 'Choose a customer and a day.');
     if (source) check(book.offers.includes(source) && source.contact === contact && source.state === 'Approved' && !source.scheduled);
-    const row = { title: clean(source?.title ?? title), contact, date: when, worker: 'Alex', state: 'Assigned',
+    const row = { title: clean(source?.title ?? title), contact, date: when, worker: lead(), state: 'Assigned',
       ...(source && { amount: source.amount }) };
     if (source) source.scheduled = true;
     book.jobs.push(row);
@@ -118,7 +128,7 @@ export function makeSample({ calculatePrice, day, move }, now = Date.now) {
     company.state = action;
   }
   function call(desk) {
-    check([1, 2, 3].includes(desk) && !book.line.some(t => t.desk === desk && t.state === 'Called'));
+    check([1, 2, 3].slice(0, book.desks ?? 3).includes(desk) && !book.line.some(t => t.desk === desk && t.state === 'Called'));
     const item = book.line.find(t => t.state === 'Waiting');
     check(item, 'Nobody is waiting.');
     Object.assign(item, { desk, state: 'Called' });
@@ -140,6 +150,6 @@ export function makeSample({ calculatePrice, day, move }, now = Date.now) {
       'Payments received': 'CA$' + cents / 100n + '.' + String(cents % 100n).padStart(2, '0'),
     };
   }
-  return { reset, settings, date, price, summary, log, offer, job, invoice, addContact, decide, call,
+  return { reset, personalize, get plan() { return plan; }, get lead() { return lead(); }, settings, date, price, summary, log, offer, job, invoice, addContact, decide, call,
     get today() { return today; }, get book() { return book; }, get preferences() { return preferences; } };
 }

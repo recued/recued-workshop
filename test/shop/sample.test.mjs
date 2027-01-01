@@ -85,3 +85,24 @@ it('lets visitors try a gallery, a busy service line and a driver decision in se
   await box.getByText(/Morgan Chen.*Complete/).first().waitFor();
   isolated();
 });
+
+it('opens a personalized task, resets its records and keeps a solo plan when moving to setup', async t => {
+  const { page, press, box, see, isolated } = await open(t);
+  await press('Try my business');
+  await box.getByLabel('What do you do?').selectOption('contacts');
+  await box.getByLabel('How many people').selectOption('solo');
+  await box.getByLabel('What should we try').selectOption('1');
+  await fits(page, 'Personal example', '.lab *');
+  await press('Build my example');
+  await see('Alder Consulting');
+  await press('Accept prospect');
+  await see('Client');
+  await press('Reset sample data');
+  await press('Restore sample records');
+  await press('Contacts');
+  await see('Customers · 8');
+  isolated();
+  await press('Start my business');
+  assert.ok(await page.getByLabel('Just me').isChecked());
+  await page.getByText('Sales Office', { exact: true }).waitFor();
+});

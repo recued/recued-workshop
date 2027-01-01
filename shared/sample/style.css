@@ -29,6 +29,9 @@ dialog.lab-host { width: min(68rem, 96vw); max-width: 100vw; margin: auto; max-h
   border: 1px solid #d9e2e7; box-shadow: 0 2px 4px #11304405; }
 .lab-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,17rem),1fr)); }
 .lab button.lab-choice { display: flex; flex-direction: column; align-items: start; text-align: left; gap: .7rem; }
+.lab .lab-plan { background: #e6f3f1; padding: 1rem 1.25rem; border: 1px solid #cde6e0; border-radius: .9rem; color: #104c47; }
+.lab .lab-plan summary { cursor: pointer; font-weight: 650; }
+.lab .lab-plan > * + * { margin-top: .5rem; }
 .lab .lab-choice:hover { background: #f5fffc; border-color: #328574; }
 .lab-choice strong { color: #153a46; font-size: 1.1rem; }
 .lab-choice small { margin-top: auto; font-weight: 400; }

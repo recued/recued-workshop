@@ -3,6 +3,8 @@ export function service(ui) {
   const { h, title, text, row, stack, card, group, info, badge, field, input, money, select, main, button, metrics,
     go, switchTo, sample, book, role, selection, refresh } = ui;
   const { contacts, offers, companies, jobs, bills } = book;
+  const lead = sample.lead;
+  const plan = sample.plan?.id === 'customer-desk' && sample.plan;
   const customer = i => contacts[i].name;
   const tabs = role === 'Technician' ? ['My visits'] : role === 'Customer' ? ['My approvals'] :
     ['Today', 'Contacts', 'Jobs', 'Quotations', 'Invoices', ...(role === 'Manager' ? ['Inbox'] : [])];
@@ -39,7 +41,7 @@ export function service(ui) {
     const person = contacts[selection], note = input('', { maxlength: 250 }), due = input(person.due || sample.date(1), { type: 'date' });
     const lead = companies.find(c => c.contact === selection);
     const linked = jobs.filter(j => j.contact === selection);
-    return stack(card(info(person.name, person.phone || 'From Marketing Desk', button('All contacts', () => go('Contacts'))),
+    return stack(card(plan && badge(plan.term), info(person.name, person.phone || 'From Marketing Desk', button('All contacts', () => go('Contacts'))),
       lead && info('Prospect', lead.state,
         lead.state === 'Conversation' && button('Record trial', () => { sample.decide(lead, 'Trial'); refresh('Trial recorded.'); }),
         ['Conversation', 'Trial'].includes(lead.state) && button('Record conversion', () => {
@@ -56,12 +58,12 @@ export function service(ui) {
       person.activity.length ? person.activity.map(a => info(a.date, a.text)) : text('Log a conversation to start the history.'))));
   }
   function prepare(visit) {
-    const description = input('Filter change'), amount = money(), date = input(sample.today, { type: 'date' });
+    const description = input(plan?.service || 'Filter change'), amount = money(plan?.price), date = input(sample.today, { type: 'date' });
     return card(title((visit ? 'New visit' : 'New quotation') + ' · ' + customer(selection)), field('Work description', description),
       visit ? field('Visit date', date) : field('Price in CAD', amount),
-      row(visit ? main('Assign to Alex', () => {
+      row(visit ? main('Assign to ' + lead, () => {
         const item = sample.job(selection, description.value, date.value);
-        go('Job', jobs.indexOf(item), 'Visit assigned. Switch to Alex to start the job.');
+        go('Job', jobs.indexOf(item), 'Visit assigned. Switch to the assigned worker to start the job.');
       }) : main('Create sample quotation', () => {
         sample.offer(selection, description.value, amount.value);
         go('Quotations', 0, 'Nothing was sent. Switch to the customer to try a decision.');
@@ -71,9 +73,9 @@ export function service(ui) {
     return card(title('Quotations'), offers.map((q, i) => info(customer(q.contact) + ' · ' + q.title,
       'CA$' + q.amount + ' · ' + (q.scheduled ? 'Visit booked' : q.state),
       q.state === 'Awaiting reply' && main('View as customer', () => switchTo('customer-desk', 'Customer', 'My approvals', i)),
-      q.state === 'Approved' && !q.scheduled && main('Assign to Alex', () => {
+      q.state === 'Approved' && !q.scheduled && main('Assign to ' + lead, () => {
         const j = sample.job(q.contact, q.title, sample.today, q);
-        go('Job', jobs.indexOf(j), 'Approved work assigned to Alex.');
+        go('Job', jobs.indexOf(j), 'Approved work assigned.');
       }),
       q.state === 'Changes requested' && button('Prepare a new offer', () => go('New quotation', q.contact)),
       openContact(q.contact))));
@@ -87,8 +89,8 @@ export function service(ui) {
       row(button('Return to office', () => switchTo('customer-desk', 'Manager', 'Quotations'))));
   }
   function visits(mine) {
-    const newest = jobs.slice().reverse().filter(j => !mine || j.worker === 'Alex');
-    return card(title(mine ? 'Alex’s visits' : 'Service jobs'), newest.map(j => info(j.title + ' · ' + customer(j.contact),
+    const newest = jobs.slice().reverse().filter(j => !mine || j.worker === lead);
+    return card(title(mine ? lead === 'You' ? 'My visits' : lead + '’s visits' : 'Service jobs'), newest.map(j => info(j.title + ' · ' + customer(j.contact),
       [j.date, j.state, j.worker || 'Unassigned'].join(' · '), button('View job', () => go('Job', jobs.indexOf(j))))));
   }
   function visit() {
@@ -106,8 +108,8 @@ export function service(ui) {
         sample.log(item.contact, note.value); item.state = 'Complete'; refresh('Job complete. The office can now issue an invoice.');
       })],
       worker && button('Return to office', () => switchTo('customer-desk', 'Manager', 'Job', selection)),
-      !worker && item.state === 'Pending' && main('Assign to Alex', () => { item.worker = 'Alex'; item.state = 'Assigned'; refresh('Alex can open this visit.'); }),
-      !worker && ['Working', 'Assigned'].includes(item.state) && main('View as Alex', () => switchTo('customer-desk', 'Technician', 'Job', selection)),
+      !worker && item.state === 'Pending' && main('Assign to ' + lead, () => { item.worker = lead; item.state = 'Assigned'; refresh('The worker can open this visit.'); }),
+      !worker && ['Working', 'Assigned'].includes(item.state) && main('View as ' + item.worker, () => switchTo('customer-desk', 'Technician', 'Job', selection)),
       !worker && item.state === 'Complete' && (billed ? button('View invoice', () => go('Invoices')) :
         [item.amount ? text('Approved price · CA$' + item.amount) : field('Invoice amount in CAD', amount),
           main('Issue sample invoice', () => { sample.invoice(item, amount.value); go('Invoices', 0, 'Sample invoice created. No real number used.'); })]),

@@ -32,7 +32,8 @@ with no account or installation. [Build the demo from source](shared/DEVELOPMENT
 ![Five sample businesses and a guided sale across two apps](app/guide/sample-businesses.png)
 
 Choose **Explore a sample business** when you open Workshop or return to Workshop Manager.
-Pick a fictional business, edit its records and use **View as** to try the other side.
+Choose **Try my business** for a fictional day tailored to your work, team size and first task.
+Or pick a ready-made business, edit its records and use **View as** to try the other side.
 **Start with a prospect** follows a lead from Marketing Desk through a service visit,
 customer approval and a sample payment in Customer Desk. **Sample manager** shows the results.
 

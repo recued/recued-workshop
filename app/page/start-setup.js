@@ -25,11 +25,12 @@ export function welcome({ kits, current, render, first, choose }) {
   const open = (style, bring = false) => {
     const available = bring ? kits.filter(kit => kit.transfer) : kits;
     let kit = available.find(item => item.id === (style?.id ?? current().id)) ?? available[0];
-    let mode = style ? 'team' : 'solo';
+    let mode = style && style.team !== 'solo' ? 'team' : 'solo';
     const details = h('div', { class: 'part' });
     const draw = () => {
       const team = mode === 'team';
-      const plan = team ? { preset: example(kit)?.preset } : {};
+      const match = style?.id === kit.id && style.team && team === (style.team !== 'solo');
+      const plan = match ? { preset: style.preset } : team ? { preset: example(kit)?.preset } : {};
       const preset = kit.intro?.presets.find(item => item.id === plan.preset) ?? kit.intro?.presets[0];
       const offer = style?.id === kit.id && { name: style.name, accent: style.accent, font: 'system', spacing: 'normal', corners: 'soft' };
       const carry = h('input', { type: 'checkbox' });

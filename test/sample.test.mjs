@@ -37,3 +37,28 @@ it('rebuilds every practice list on the current local day and never carries link
   one.reset(true);
   assert.equal(one.preferences[id].name, examples[0].name);
 });
+
+it('keeps the selected trade on reset and makes a new team from valid linked records', () => {
+  const s = makeSample(tools);
+  for (const team of ['solo', 'small', 'large']) {
+    s.personalize({ trade: 'field', team, goal: 0 });
+    assert.equal(s.book.contacts.length, s.plan.count);
+    assert.ok(s.book.jobs.every(j => s.book.contacts[j.contact] && (!j.worker || s.plan.teamNames.includes(j.worker))));
+    assert.ok(s.book.offers.every(q => s.book.contacts[q.contact]));
+    const old = s.book;
+    s.addContact('Temporary person');
+    s.reset();
+    assert.notEqual(s.book, old);
+    assert.equal(s.book.contacts.length, s.plan.count);
+    s.personalize({ trade: 'line', team, goal: 1 });
+    assert.throws(() => s.call(s.book.desks + 1));
+    s.call(1);
+  }
+  s.personalize({ trade: 'contacts', team: 'solo', goal: 1 });
+  assert.equal(s.plan.preset, 'sales');
+  assert.equal(s.summary()['Prospect inbox'], 1);
+  assert.throws(() => s.personalize({ trade: 'contacts', team: 'solo', goal: 5 }));
+  s.reset(true);
+  assert.equal(s.plan, undefined);
+  assert.equal(s.book.contacts.length, 50);
+});
