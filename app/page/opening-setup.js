@@ -1,6 +1,7 @@
 /** Setup owns this short-lived rehearsal. An invitation only tests the
  * selected address or hands over one turn to a browser with existing access. */
 import { button, copyText, h, icon, note, working } from './ui.js';
+import { launchSetup } from './launch-setup.js';
 import { exercise } from './exercise.js';
 import { troubleshoot } from './trouble-setup.js';
 
@@ -134,6 +135,9 @@ export const openingSetup = ({ state, ask, asked, reason, refuse, reveal, visit,
     if (!day.invite) void change({ action: 'invite', kind });
     else code.scrollIntoView({ block: 'nearest' });
   } });
+  const launch = launchSetup({ state, ask, reason, refuse, accounts: () => reveal('People and screens'),
+    review: () => { check.open = true; check.scrollIntoView({ block: 'center' }); } });
+  if (launch) box.append(launch);
   box.append(training, task, code, status, check, trouble.section);
   draw();
   schedule();

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, it } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { shiftFile } from '../app/server/operations.mjs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { layoutFor } from '../app/server/layout.mjs';
 import { KIT, MINUTE, endAll, kits, start } from './helpers/setup.mjs';
 
@@ -111,4 +112,34 @@ it('diagnoses a disabled permission and inactive key without creating replacemen
   assert.equal(check.result.customer, 'other');
   assert.equal(seen.length, 1);
   assert.equal(new URL(seen[0]).hostname, 'shop.example');
+});
+
+it('checks device proof, reports only relevant activity and leaves confirmation to the owner', async () => {
+  const at = await start({ shop: live }), { page } = await at.installed();
+  const act = (action, version = '') => page.ask('/launch', { action, version, confirmed: true });
+  assert.equal((await act('begin')).ok, false);
+  const { day } = await page.ask('/opening', { action: 'invite', kind: 'local' });
+  const me = { as: 'phone', contract_id: at.settings.current.people[0].contract_id,
+    person: { id: 'staff', tools: new Set(KIT.jobs[0].recipes) } };
+  assert.ok(at.setup.firstDay.staff(me, null, invitation(day), 'browser').ok);
+  const { progress } = await act('begin');
+  assert.equal(progress.stage, 'verify');
+  assert.equal(progress.signal, 'none');
+  const file = shiftFile(at.folder, at.settings.current);
+  at.time += 100;
+  const log = events => writeFileSync(file, JSON.stringify({ 'cars/': { source: 'cars', events, notes: [] } }));
+  log([{ at: at.time, what: 'Private' }, { at: progress.started, what: 'Booking made' }]);
+  assert.equal((await act('read')).progress.signal, 'none');
+  log([{ at: at.time, what: 'Booking made', who: 'Private' }]);
+  const result = await act('read');
+  assert.equal(result.progress.signal, 'seen');
+  assert.doesNotMatch(JSON.stringify(result), /Private/);
+  writeFileSync(file, '{invalid');
+  assert.equal((await act('read')).progress.signal, 'unavailable');
+  assert.equal((await act('finish')).ok, false);
+  const done = (await act('finish', progress.version)).progress;
+  assert.equal(done.stage, 'done');
+  assert.equal((await act('reset', done.version)).progress.stage, 'prepare');
+  assert.equal((await act('finish', progress.version)).ok, false);
+  assert.equal(readFileSync(file, 'utf8'), '{invalid');
 });

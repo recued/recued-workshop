@@ -58,6 +58,14 @@ customer approval and a sample payment in Customer Desk. **Sample manager** show
 - Closing or reloading discards the session. Use fictional information. No real messages,
   invoices, public links or payments are created. Nothing touches your own records.
 
+### Go live
+
+Before installing, check **What carries over** and the allowed actions. After installing,
+open **Setup assistant → Go live** on the owner computer. Run the checks, test a paired
+staff device and review roles. Do one real task in the staff app. You can close the
+guide and return later. Check the actual result before confirming it. A matching log
+entry could belong to somebody else. Resetting the guide only resets your progress.
+
 ### Try it on two devices
 
 Double-click **Open Workshop** on your computer. Choose **Explore a sample business**,

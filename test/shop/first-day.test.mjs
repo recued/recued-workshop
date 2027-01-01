@@ -59,6 +59,16 @@ it('hands an inspection to a paired browser and checks the customer door without
     await owner.getByText('Training complete').waitFor();
     await owner.getByText('Opening checklist', { exact: true }).click();
     await owner.locator('.opening-list').getByText(/Service tablet · Kim · Mechanic/).waitFor();
+    await owner.getByText(/Go live · Your first/).click();
+    await owner.getByLabel(/I checked readiness/).check();
+    await press(owner, 'Begin first task');
+    await owner.getByRole('link', { name: 'Open staff app' }).waitFor();
+    await owner.reload();
+    await owner.getByText(/Go live · Check/).click();
+    await owner.getByLabel(/I checked the result/).check();
+    await press(owner, 'Confirm first result');
+    await owner.getByText(/Confirmed by you/).waitFor();
+    await owner.getByText('Opening checklist', { exact: true }).click();
     await press(owner, 'Test customer link');
     const customer = await link(owner);
     await trainee.goto(customer);

@@ -3,6 +3,7 @@ import { menuProfile } from '../../shared/sample/menu.js';
  *  program on this computer, who is handed a pass, or, once the app is installed, for someone with a pairing code from its Recued. Recued
  *  is asked for nothing until a button needs it, and is let go of as soon as the page is closed. No key of the owner's is ever written down. */
 import { practiceRoom } from './practice-room.mjs';
+import { launchSteps } from './launch.mjs';
 import { makeFirstDay } from './first-day.mjs';
 import { accountFor } from './company.mjs';
 import { dashboard } from './dashboard.mjs';
@@ -266,6 +267,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
   const yours = makeYours({ settings, kitNow, shop, format, folder, get, save, tailscale });
   const templates = makeTemplates({ folder, kits, settings, save, now, shop });
   const firstDay = makeFirstDay({ settings, now, kitNow, shop, remote, goes, current: () => { close(); return open; } });
+  const launch = launchSteps({ folder, settings, kitNow, firstDay, goes, save, now });
   const teamTraining = makeTeamTraining({ settings, now, kitNow, save, firstDay, goes, folder });
   const onboarding = makeOnboarding({ kitNow, settings, shop, save, now, reaches: yours.reaches, goes });
   const guided = () => {
@@ -386,6 +388,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     const { people = [], staff_url, customer_url, staff_listen, customer_listen } = settings.current;
     return { ...always, ...(named?.staffNames && { remote: remote.state() }), device: shownNow(one), installed: true, moved: await movedTo(), moving: one.moving, ...(kit ? { kit: planOf(kit), goes: goes() } : {}), staff_url, customer_url, named: await named?.now(), ports: { staff: staff_listen.port, customer: customer_listen.port },
       ...(kit?.training && { opening: firstDay.view(one) }),
+      ...(kit?.training && atComputer(one, req) && { firstAction: settings.current.firstAction?.stage ?? 'prepare' }),
       ...(one.here && kit?.operations?.dashboard && { dashboard: true }),
       ...(kit?.templates && one.here && { templates: templates.active(kit) }),
       ...(settings.current.pendingLook && { pendingLook: settings.current.pendingLook }),
@@ -577,6 +580,12 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       one.practice = await practiceRoom({ host: await address(), now, id: body.id, trade: body.trade, custom: body.custom });
       if (open !== one) { one.practice?.stop(); throw new OwnerError('closed'); }
       return one.practice?.invitation ?? { ended: true };
+    },
+    'POST /api/setup/launch': async (one, body, _url, req) => {
+      if (!atComputer(one, req)) throw new OwnerError('here');
+      const result = await launch(one, body);
+      if (open !== one) throw new OwnerError('closed');
+      return result;
     },
     'POST /api/setup/opening': (one, body) => firstDay.owner(one, body),
     'POST /api/setup/team-readiness': async (one, { check }) => {

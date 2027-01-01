@@ -161,5 +161,7 @@ export const makeFirstDay = ({ settings, now, current, shop, kitNow, remote, goe
     day.results = day.results.filter((entry) => entry.kind === 'customer' || (entry.contract && entry.contract !== contract));
     if (day.invite?.contract === contract || (day.invite?.seat && !day.invite.contract)) day.invite = null;
   };
-  return { owner, view, staff, customer, forget, identify };
+  const checkedStaff = one => session(one)?.results.some(r => (r.kind === 'local' || r.kind === 'remote') &&
+    kitNow().jobs.some(job => job.id === r.job && job.as === 'phone'));
+  return { owner, view, staff, customer, forget, identify, checkedStaff };
 };
