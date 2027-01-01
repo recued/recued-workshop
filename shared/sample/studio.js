@@ -1,4 +1,4 @@
-import { storefront, journey } from './welcome.js';
+import { storefront, journey, businessIcon } from './welcome.js';
 import { customize, requests, editMenu } from './forms.js';
 import { sheetPreview } from './sheets.js';
 import { planner } from './scenarios.js';
@@ -57,8 +57,7 @@ export function explore(host, { h, icon, tools, pictures, initial, exit, start, 
   const navigation = names => h('nav', { class: 'lab-tabs', 'aria-label': 'Sample screens' }, names.map(name =>
     h('button', { type: 'button', 'aria-current': name === tab ? 'page' : undefined, onclick: handle(() => go(name)) }, name)));
   function choose() {
-    const symbols = { 'customer-desk': 'contact', 'auto-repair': 'car', 'event-photos': 'camera', 'queue-desk': 'waiting', 'marketing-desk': 'trend' };
-    const label = (name, glyph) => h('span', { class: 'lab-mark' }, icon(glyph), name);
+    const label = (name, id) => h('span', { class: 'lab-mark' }, businessIcon(id, icon), name);
     return stack(journey(h, 'Explore'),
       h('section', { class: 'lab-welcome' }, h('div', { class: 'lab-stack' },
         h('h1', {}, 'What would you like to try?'),
@@ -67,10 +66,10 @@ export function explore(host, { h, icon, tools, pictures, initial, exit, start, 
           button([icon('table'), 'Try my existing data'], () => show('sheet')))), storefront()),
       title('Or open a ready-made example'),
       group(examples.map(item => h('button', { class: 'lab-choice', type: 'button', onclick: handle(() => switchTo(item.id)) },
-        label(item.title, symbols[item.id]), h('strong', {}, item.goal), hint(item.name + ' · ' + item.hint), icon('next'))),
+        label(item.title, item.id), h('strong', {}, item.goal), hint(item.name + ' · ' + item.hint), icon('next'))),
       h('button', { class: 'lab-choice lab-walk', type: 'button', 'aria-label': 'Start with a prospect',
         onclick: handle(() => switchTo('marketing-desk', 'Reviewer', 'Companies')) },
-      label('Across two apps', 'workshop'), h('strong', {}, 'Start with a prospect'),
+      label('Across two apps'), h('strong', {}, 'Start with a prospect'),
       hint('Take a lead from Marketing Desk through a visit and payment in Customer Desk.'), icon('next'))));
   }
   function reset() {

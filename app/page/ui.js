@@ -18,7 +18,6 @@ export const h = (tag, props = {}, ...children) => {
 
 const PATHS = {
   contact: 'M12 13a4.5 4.5 0 1 0 0-9 4.5 4.5 0 1 0 0 9zM4 21a8 6 0 0 1 16 0',
-  car: 'M4 11l2.5-6h11l2.5 6M3 11h18v7H3zM6 18v2m12-2v2M6 14.5h1.5m9 0H18',
   trend: 'M3 16l6-6 4 4 8-9M15 5h6v6M3 20h18',
   workshop: 'M3 7l9-5 9 5-9 5-9-5zm0 5 9 5 9-5M3 17l9 5 9-5',
   sliders: 'M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z',

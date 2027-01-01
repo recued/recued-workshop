@@ -1,11 +1,22 @@
 // Static artwork shared by the local welcome screen and the offline demo.
 // All copy and controls live outside this decorative illustration.
+const shape = (name, props) => {
+  const tag = document.createElementNS('http://www.w3.org/2000/svg', name);
+  for (const [key, value] of Object.entries(props)) tag.setAttribute(key, value);
+  return tag;
+};
+
+export function businessIcon(id, icon) {
+  if (id === 'auto-repair') {
+    const mark = shape('svg', { class: 'icon icon-car', viewBox: '0 0 24 24', 'aria-hidden': 'true' });
+    mark.append(shape('path', { d: 'M4 11l2.5-6h11l2.5 6M3 11h18v7H3zM6 18v2m12-2v2M6 14.5h1.5m9 0H18' }));
+    return mark;
+  }
+  const symbols = { 'customer-desk': 'contact', 'event-photos': 'camera', 'queue-desk': 'waiting', 'marketing-desk': 'trend' };
+  return icon(symbols[id] ?? 'workshop');
+}
+
 export function storefront() {
-  const shape = (name, props) => {
-    const tag = document.createElementNS('http://www.w3.org/2000/svg', name);
-    for (const [key, value] of Object.entries(props)) tag.setAttribute(key, value);
-    return tag;
-  };
   const art = shape('svg', { class: 'workshop-shop', viewBox: '0 0 330 192', 'aria-hidden': 'true' });
   const box = (x, y, width, height, fill, rx = 0) => shape('rect', { x, y, width, height, fill, rx });
   const path = (d, fill) => shape('path', { d, fill });
