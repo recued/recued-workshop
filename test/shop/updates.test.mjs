@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { endAll } from '../helpers/setup.mjs';
-import { forUpdates } from '../helpers/updates.mjs';
+import { NEXT, forUpdates } from '../helpers/updates.mjs';
 import { fits, makeDevice } from '../helpers/browser.mjs';
 
 it('guides an owner through a checked backup, staged update and restart without resending the update', async () => {
@@ -19,7 +19,7 @@ it('guides an owner through a checked backup, staged update and restart without 
     await see('Backup reminder saved.');
     assert.equal(replies.feeds.length, 0);
     await press('Check for updates');
-    await see('Workshop 5.25.1 is available.');
+    await see(`Workshop ${NEXT} is available.`);
     await see('Overdue');
     assert.equal(await page.getByRole('button', { name: /Update Recued to/ }).count(), 0);
     await press('Go to backup');

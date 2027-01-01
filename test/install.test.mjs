@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { contractName, install, letRun, makeKey, newKey, turnOff } from '../app/server/install.mjs';
+import { contractName, install, letRun, makeKey, newKey, prepare, turnOff } from '../app/server/install.mjs';
 import { readKits } from '../app/server/kits.mjs';
 import { recipesOf } from '../app/server/layout.mjs';
 import { HOMES, ROOT } from '../shared/build.mjs';
@@ -137,6 +137,29 @@ describe('the install', () => {
   });
 });
 
+describe('a pack whose service has to allow something', () => {
+  const DESK = kits.find((kit) => kit.id === 'customer-desk'), HUBSPOT = DESK.extras.find((one) => one.packs?.pack.slug === 'customer-desk-hubspot'), { slug, version, name } = HUBSPOT.packs.pack;
+  const sells = (wants, more) => ({ [slug]: { version, wants, ...more } }), connections = { [slug]: { slot: 'hubspot', on: ['hubspot'] } };
+  const turnOn = (owner, agreed) => prepare(owner, DESK, HUBSPOT, undefined, agreed).then(() => 'on', ({ why, message, pack, wants }) => ({ why, message, pack, wants }));
+  const installs = (owner) => owner.calls.filter(([method]) => method === 'packs.installBySlug').length;
+  it('⛔ is not installed before the owner has read what, nor with a yes to anything else', async () => {
+    const wants = ['crm.objects.contacts.read', 'crm.objects.notes.read'], owner = makeOwner({ market: sells(wants), connections });
+    for (const agreed of [undefined, [], wants.slice(1), ['crm.objects.contacts']]) assert.deepEqual(await turnOn(owner, agreed), { why: 'allow', message: 'HubSpot', pack: name, wants }, String(agreed));
+    assert.equal(installs(owner), 0); assert.deepEqual(owner.packs, {});
+    assert.equal(await turnOn(owner, wants), 'on'); assert.equal(installs(owner), 1);
+  });
+  it('asks nothing twice, and asks again as soon as a newer one wants more', async () => {
+    const market = sells(['contacts']), owner = makeOwner({ market, connections }); await turnOn(owner, ['contacts']);
+    // Ours is installed again each time it is turned on.
+    assert.equal(await turnOn(owner), 'on'); assert.equal(installs(owner), 2);
+    market[slug] = { version, wants: ['contacts', 'deals'] }; assert.deepEqual((await turnOn(owner)).wants, ['deals'], 'only what is new'); assert.equal(installs(owner), 2);
+    assert.equal(await turnOn(owner, ['deals']), 'on');
+  });
+  it('⛔ is not installed when Recued cannot tell, and says so', async () => {
+    const owner = makeOwner({ market: sells(['contacts'], { unsure: true }), connections }), got = await turnOn(owner, ['contacts']);
+    assert.equal(got.why, 'pack'); assert.match(got.message, /HubSpot/); assert.equal(installs(owner), 0);
+  });
+});
 it('⛔ “Always” is said for what the owner agreed to just now, and a recipe they want to be asked about goes on asking', async () => {
   const owner = makeOwner(), { contract_id } = await makeKey(owner, { name: 'Ben', recipes: ['move-car', 'save-line'], publisher: 'recued-workshop' }, () => undefined), ben = owner.named('Ben'); assert.deepEqual([...ben.always], ['move-car', 'save-line']);
   // In Recued, the owner took one back.

@@ -7,7 +7,7 @@ import { OwnerError } from './owner.mjs';
 const MINUTES = 60;
 // The owner selects these contract names in another pack's sharing screen.
 export const contractName = (kit, name) => kit.shortlist ? kit.name + ' · ' + name : name;
-const refused = (why, say, pack) => { throw new OwnerError(why, say, pack); };
+const refused = (why, say, pack, wants) => { throw new OwnerError(why, say, pack, wants); };
 
 /** Recued learned to take "Always" ahead of the first run after 26.12.14. An older one does not know the call at all. */
 export const newEnough = async (owner) => {
@@ -72,16 +72,27 @@ export const resolvePacks = async (owner, { pack, brings }) => {
     const { manifest, manifest_review_hash, failure } = await owner.call('packs.resolveBySlug', { slug: one.slug }, 2 * MINUTES);
     if (manifest === null && failure.code !== 'unresolved') refused('pack', failure.message);
     if (manifest === null || older(one, manifest)) refused('unpublished', one.name);
-    byWhom(one, manifest); newer(one, manifest); seen.push({ slug: one.slug, granted_permissions: one.needs, install_scope: MAY, expected_manifest_hash: manifest_review_hash });
+    byWhom(one, manifest); newer(one, manifest);
+    seen.push({ name: one.name, signsIn: JSON.stringify(manifest).includes('"required_scopes"'), slug: one.slug, granted_permissions: one.needs, install_scope: MAY, expected_manifest_hash: manifest_review_hash });
   }
   return seen;
 };
-const putPacks = async (owner, kit, reviewed) => {
+/** What the service behind a pack has to allow, such as reading contacts in HubSpot. Recued installs the pack only with the owner's yes to exactly that, so they
+ *  read it first: `agreed` is what the page showed them. What the pack has there already, they said yes to before. */
+const consentTo = async (owner, { name, slug }, service = name, agreed = []) => {
+  const { vendor_permissions: review } = await owner.call('packs.install_preview', { slug }, 2 * MINUTES); if (review === undefined) return {};
+  if (!review.resolved) refused('pack', `What ${service} has to allow could not be checked just now. Try again in a moment.`);
+  const wants = [...new Set(review.changes.flatMap(({ required_scopes, previous_scopes = [] }) => required_scopes.filter((one) => !previous_scopes.includes(one))))];
+  if (wants.some((one) => !agreed.includes(one))) refused('allow', service, name, wants);
+  // The service itself is asked when the owner connects it in Recued, before or after this.
+  return { vendor_permission_consent: { fingerprint: review.fingerprint, reconnect_later: true } };
+};
+export const putPacks = async (owner, kit, { reviewed, service, agreed } = {}) => {
   const seen = await resolvePacks(owner, kit);
   if (reviewed && JSON.stringify(seen) !== JSON.stringify(reviewed)) {
     refused('said', 'The available packs changed. Go back and review the installation again.');
   }
-  for (const what of seen) { const { result } = await owner.call('packs.installBySlug', what, 5 * MINUTES); if (result?.ok !== true) refused('pack', result?.failure?.message); }
+  for (const { name, signsIn, ...what } of seen) { const yes = signsIn ? await consentTo(owner, { name, slug: what.slug }, service, agreed) : {}, { result } = await owner.call('packs.installBySlug', { ...what, ...yes }, 5 * MINUTES); if (result?.ok !== true) refused('pack', result?.failure?.message); }
 };
 
 /** For an extra whose recipe has Recued fetch files from this app: the connection for that, which nobody has to type in there. `at` are the addresses where it may
@@ -99,14 +110,14 @@ export const letOut = (owner) => owner.call('collection.connection.delete', { ki
 
 /** What an extra needs in Recued before anybody may use it: its packs, and the connection it works through. Which one that is, the owner says there. Only when
  *  they have exactly one, and never said that this pack may use it, is it put on the pack's list here: they have just asked for that. `here`: where Recued finds
- *  this app, and what it shows there. */
-export const prepare = async (owner, kit, { packs, connection, ask, fetches, requiresPack }, here) => {
+ *  this app, and what it shows there. `agreed`: what the owner read that the service has to allow. */
+export const prepare = async (owner, kit, { packs, connection, ask, fetches, requiresPack }, here, agreed) => {
   if (requiresPack) {
     const { slug, publisher, oldest, message } = requiresPack;
     const { installed_versions = [] } = await owner.call('packs.list');
     if (!installed_versions.some(p => p.slug === slug && p.publisher === publisher && p.version >= oldest)) refused('said', message);
   }
-  if (packs !== undefined) await putPacks(owner, packs);
+  if (packs !== undefined) await putPacks(owner, packs, { service: connection?.service, agreed });
   if (fetches !== undefined) await letIn(owner, here, fetches);
   if (connection === undefined) return;
   const { pack: pack_slug, slot: name } = connection, { slots } = await owner.call('packs.connections.list', { pack_slug }), slot = slots.find((one) => one.slot === name);
@@ -138,7 +149,7 @@ export const runAsOwner = async (owner, kit, recipe_id, config, { service, name 
 export const install = async (owner, kit, step, made, reviewed) => {
   const key = (name, recipes) => makeKey(owner, { name, recipes, publisher: kit.publisher }, made), keys = {};
   step('recued'); await newEnough(owner);
-  step('packs'); await putPacks(owner, kit, reviewed);
+  step('packs'); await putPacks(owner, kit, { reviewed });
   step('screens'); keys.screens = await key(`${kit.name}: screens`, kit.keys.screens);
   if (kit.keys.customers.length > 0) { step('customers'); keys.customers = await key(`${kit.name}: customers’ page`, kit.keys.customers); }
   step('you');

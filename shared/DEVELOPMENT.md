@@ -205,6 +205,8 @@ to the directory containing the unmodified Node.js archives. The optional photo 
   and cannot call numbers if the versions disagree. Run `npm run test:packs` to check.
 - `OLDEST_RECUED` in `shared/parts.mjs` sets the minimum version of Recued for each pack. A pack with an
   import recipe gives `RECUED_WITH_IMPORTS` as its `oldest`. Older versions refuse the installation.
+- `test/shop/packs.test.mjs` puts every pack that an app can ask for on a real Recued, the way setup does. Run it after adding
+  a pack or an add-on. A pack whose service has to allow something needs the owner’s agreement to exactly that list.
 - Keep the marketplace publisher **`recued-workshop`**. Recued stores each shop’s records under that publisher.
 - The Customer Records pack uses Customer Desk's existing `client` IDs. Add a distinct pair of
   link recipes for each new consumer, grant them through that kit's role-specific extra and

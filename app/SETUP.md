@@ -1288,7 +1288,8 @@ You can also describe your changes, copy the instructions into an AI chat and pa
 If the new layout needs more permissions, setup lists them for your approval.
 
 Optional features have their own settings. For email, choose a mailbox already set up in Recued.
-For invoices in QuickBooks or Xero, connect the relevant service in Recued first.
+For invoices in QuickBooks or Xero, choose **Turn it on** first. That puts the packs for it on your Recued,
+and the page says what to connect there. [These are the steps](../industries/auto-repair/README.md#the-invoice-in-quickbooks-or-xero).
 
 ## Starting by itself
 

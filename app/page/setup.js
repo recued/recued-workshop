@@ -53,6 +53,7 @@ const WHY = {
   level: (pack) => `The pack “${pack}” was in your Recued already, and it may only read there. In Recued, install it again with “Read + write”, then try again.`,
   pack: 'Recued did not install the pack.', app_older: 'Recued has a newer pack than this app knows. Update the app, then try again.', pack_older: (pack) => `The pack “${pack}” in your Recued is older than this app needs. Update it in Recued, then try again.`,
   not_connected: (service, pack) => `${service} is not connected in your Recued yet. Open the pack “${pack}” there, and under “Access” set up a new connection. Then press the button again.`,
+  allow: (service, pack) => `${service} has to allow something for “${pack}”. Turn it on where it is among the settings: it says there what that is.`,
   which_connection: (service, pack) => `Your Recued has more than one connection for ${service}. Open the pack “${pack}” there, choose the one for your shop under “Access”, then press the button again.`,
   account: (service, pack) => `${service} does not let your Recued in any more. Open the pack “${pack}” there, and under “Access” connect it again. Then try again.`, no_answer: (service) => `${service} did not answer, or gave no reason. Try again in a moment.`,
   other_connection: (url) => `Your Recued has a connection called “shop-app” already, and it leads to ${url}, not to this app. Delete it there under “Connections” if nothing needs it, then press the button again.`,
@@ -106,7 +107,7 @@ const ASKS = {
  *  that has its own place on the page, so the rest is not drawn anew. Somebody may have typed there. */
 const refuse = (got) => {
   const more = state !== null && got.unfinished?.length > state.unfinished.length; if (state !== null && got.unfinished) keepLeft(got);
-  if (got.why === 'closed') closed(got); else if (got.why !== 'left') note(more ? `${reason(got)} Something it had made is still on in Recued: see the top of this page.` : reason(got), 'danger');
+  if (got.why === 'closed') closed(got); else if (!['left', 'allow'].includes(got.why)) note(more ? `${reason(got)} Something it had made is still on in Recued: see the top of this page.` : reason(got), 'danger');
 };
 /** Asks the app, and for a pairing code first when it needs one: with Recued on another computer, nobody but the owner can get it. */
 const wantsCode = (got) => ['code', 'command'].includes(got?.why);
@@ -454,12 +455,18 @@ const listOf = async (i) => {
 /** What needs something else first, such as an AI or a mailbox. It is turned on for everyone with the job at once. What it has to be told is asked here as soon as
  *  it is on. `stays`: the one whose place is open when the page is drawn again, because it asks something now, or was not turned on and says what to do first. */
 let stays = null;
+/** What the service behind one of them has to allow. Recued asks for the owner's yes to that, so it is read in the form before the second press. */
+let allows = null;
 const extraForm = async ({ recipe, name, needs, packs = [], mails = [], jobs, grants, on, half }) => {
+  const allow = allows?.recipe === recipe ? allows : null; allows = null;
   const i = state.asks.findIndex((one) => one.extra === recipe), form = on && !half && i >= 0 ? await formOf(i, () => {}) : null;
-  const turn = (to) => { const press = button(to ? 'Turn it on' : 'Turn it off', async () => { const got = await does(press, '/extra', { recipe, on: to }, () => note(to ? 'Turned on' : 'Turned off', 'success')); if (got === undefined || got.why === 'closed') return; stays = !got.ok || (to && i >= 0) ? recipe : null; await load(); }, { kind: to ? 'main' : 'plain' }); return press; };
-  const press = half ? [turn(true), turn(false)] : turn(!on);
+  const turn = (to) => { const press = button(to ? 'Turn it on' : 'Turn it off', async () => { const got = await does(press, '/extra', { recipe, on: to, ...(to && allow && { agreed: allow.wants }) }, () => note(to ? 'Turned on' : 'Turned off', 'success')); if (got === undefined || got.why === 'closed') return; if (got.why === 'allow') allows = { recipe, ...got }; stays = !got.ok || (to && i >= 0) ? recipe : null; await load(); }, { kind: to ? 'main' : 'plain' }); return press; };
+  const press = half ? [turn(true), turn(false)] : [turn(!on), allow && button('Not now', () => { stays = recipe; void load(); }, { kind: 'quiet' })];
+  const toAllow = allow && h('section', { class: 'plan' }, h('h3', {}, `What ${allow.say} has to allow`),
+    h('p', {}, `“${allow.pack}” can ask ${allow.say} for what is listed here, by the names ${allow.say} uses. You allow it there, when you connect ${allow.say} in Recued. Turning this on changes nothing at ${allow.say}.`),
+    h('ul', { class: 'wants' }, allow.wants.map((one) => h('li', {}, h('code', {}, one)))));
   return h('div', { class: 'form' }, half && h('p', { class: 'banner warning' }, icon('warn'), h('span', {}, 'This stopped halfway, so some may have it and some not. Press one of the two again.')), form, h('p', {}, needs),
-    (half || !on) && packs.length > 0 && h('p', { class: 'help' }, `Turning it on puts ${packs.map((one) => `“${one}”`).join(', ')} on your Recued, ${packs.length === 1 ? 'if it is' : 'where they are'} not there yet.${mails.map((one) => ` “${one}” can also send email, once you have chosen a mailbox for it. This app does not use that.`).join('')}`), h('p', { class: 'help' }, `For everyone with the job ${jobs.map((id) => `“${jobOf(id)}”`).join(' or ')}, now and later. `, grants ? ['Normal approvals apply. ', grants.join(' · ')] : `“${name}” then runs without asking you each time.`), h('div', { class: 'row' }, press));
+    (half || !on) && packs.length > 0 && h('p', { class: 'help' }, `Turning it on puts ${packs.map((one) => `“${one}”`).join(', ')} on your Recued, ${packs.length === 1 ? 'if it is' : 'where they are'} not there yet.${mails.map((one) => ` “${one}” can also send email, once you have chosen a mailbox for it. This app does not use that.`).join('')}`), h('p', { class: 'help' }, `For everyone with the job ${jobs.map((id) => `“${jobOf(id)}”`).join(' or ')}, now and later. `, grants ? ['Normal approvals apply. ', grants.join(' · ')] : `“${name}” then runs without asking you each time.`), toAllow, h('div', { class: 'row' }, press));
 };
 
 const lookForm = () => {

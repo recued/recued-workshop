@@ -306,6 +306,15 @@ it('⛔ an address for customers: the page goes the way with whoever has no name
   await tap('Turn it off'); await says(page, 'stop working', 'dialog'); await press(page, 'Cancel', 'dialog'); assert.equal(url(), funnel.url); await tap('Turn it off'); await press(page, 'Turn it off', 'dialog'); await says(page, 'Turned off'); assert.equal(url(), '');
   await open('With Cloudflare'); assert.equal(await page.locator('.fold .fold', { hasText: 'With Cloudflare' }).locator('.command').textContent(), `http://127.0.0.1:${port}`); await fits(page, 'the way with a name at Cloudflare');
 });
+it('⛔ what a service has to allow is read in the form before anything is installed, and the second press agrees to that', async () => {
+  const wants = ['accounting.invoices', 'accounting.contacts', 'accounting.settings.read'], owner = makeOwner({ market: { ...MARKET, 'accounting-xero': { ...MARKET['accounting-xero'], wants } }, recipes: FORMS, connections: { 'accounting-xero': { slot: 'xero', on: ['xero'] } } });
+  owner.onRun = (recipe) => (recipe === 'list-xero-choices' ? { success: true, errors: [], output: { render: [{ type: 'json', data: { organisations: [], accounts: [], rates: [] } }] } } : undefined);
+  const { page } = await installed({ owner }), own = page.locator('.fold', { hasText: 'Invoices in Xero' }), list = own.locator('.wants li'); await fold(page, 'Invoices in Xero');
+  await press(page, 'Turn it on', '.fold[open]'); await own.getByRole('heading', { name: 'What Xero has to allow' }).waitFor(); assert.deepEqual(await list.allTextContents(), wants); assert.equal(owner.packs['accounting-xero'], undefined); await none(page, 'Turned on');
+  for (const width of [1280, 390]) { await page.setViewportSize({ width, height: 800 }); await fits(page, `what Xero has to allow, at ${width}`); }
+  await press(page, 'Not now', '.fold[open]'); await list.first().waitFor({ state: 'detached' }); assert.equal(owner.packs['accounting-xero'], undefined, 'nothing came of it');
+  await press(page, 'Turn it on', '.fold[open]'); await list.first().waitFor(); await press(page, 'Turn it on', '.fold[open]'); await says(page, 'Turned on'); assert.ok(owner.packs['accounting-xero']);
+});
 it('⛔ closed, it says that it is off the owner’s devices only when Recued confirmed that', async () => {
   const { at, page } = await installed(); at.owner.failOn(1, { gone: true }); await press(page, 'Close the setup'); await says(page, 'The setup is closed', 'h1'); await says(page, 'did not confirm', '.banner'); await none(page, 'no longer among the devices'); await fits(page, 'closed, and not confirmed'); at.owner.back();
   await page.goto(at.link()); await page.locator('.fold').first().waitFor(); await press(page, 'Close the setup'); await says(page, 'did not confirm', '.banner'); await page.goto(at.link()); await fold(page, 'People and screens'); await page.fill('#person-name', 'Ben'); await press(page, 'Make their code'); await says(page, 'Ben’s phone', 'h2'); await press(page, 'Close the setup'); await says(page, 'no longer among the devices', '.lead'); assert.deepEqual(at.owner.devices(), []);

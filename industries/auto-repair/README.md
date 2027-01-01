@@ -194,8 +194,8 @@ each thing the driver said yes to, and the car keeps its number. This is off unt
 - **When your tax changes,** say once more which tax code or tax rate it is there. No invoice is made before that. In the United States you need not: the app tells
   you when QuickBooks comes to something else.
 
-**To connect it,** press “Turn it on” first. That puts the packs for it on your Recued, and the page says what is missing. Then open “Accounting & Bookkeeping” for
-QuickBooks or Xero in Recued, and set up a connection under “Access”. For that you register an app of your own at [Intuit](https://developer.intuit.com) or
+**To connect it,** press “Turn it on” first. For Xero, the page then lists what Xero has to allow, and you press it once more. That puts the packs for it on your
+Recued, and the page says what is missing. Then open “Accounting & Bookkeeping” for QuickBooks or Xero in Recued, and set up a connection under “Access”. For that you register an app of your own at [Intuit](https://developer.intuit.com) or
 [Xero](https://developer.xero.com). Where Xero's connection asks for scopes, these are enough: `offline_access accounting.invoices accounting.contacts
 accounting.settings.read`. Back on the setup page, say what stands for work and for parts there, and which tax code or tax rate is yours. Where QuickBooks works out the
 sales tax by itself, the page does not ask for one. What stands for parts cannot be a product that QuickBooks counts as stock, because it would want to know how many

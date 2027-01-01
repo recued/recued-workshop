@@ -168,7 +168,8 @@ the named app or the [contact log format](#move-one-account).
 ### Optional connected account
 
 Skip this section for file imports. If the owner already has a HubSpot connection named `hubspot`
-in Recued, they can enable **Use a connected HubSpot account** in Workshop setup. Managers then see
+in Recued, they can enable **Use a connected HubSpot account** in Workshop setup. Setup first lists what
+HubSpot has to allow. Select **Turn it on** once more to agree. Managers then see
 **Connected accounts → Read from HubSpot**. If you intend to use both methods, enter the numeric
 Hub ID as the address book name on the first file import. A different name creates a separate list
 and can duplicate contacts.

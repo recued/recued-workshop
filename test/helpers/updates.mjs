@@ -1,6 +1,11 @@
 /** A disposable installation. All release and server traffic stays in this test. */
 import { start, kits } from './setup.mjs';
 import { makeOwner } from './owner.mjs';
+import app from '../../package.json' with { type: 'json' };
+
+/** The release after this one, whichever this is. */
+const [major, minor, patch] = app.version.split('.').map(Number);
+export const NEXT = `${major}.${minor}.${patch + 1}`;
 
 export const forUpdates = async (apps) => {
   const kit = kits.find((k) => k.id === 'customer-desk');
@@ -35,7 +40,7 @@ export const forUpdates = async (apps) => {
     get: async (url, options) => {
       if (!url.includes('api.github.com')) throw new Error('unexpected network');
       replies.feeds.push([url, options.redirect]);
-      return Response.json({ tag_name: 'v5.25.1', prerelease: false, draft: false, html_url: 'https://other.invalid', body: 'private-notes' });
+      return Response.json({ tag_name: 'v' + NEXT, prerelease: false, draft: false, html_url: 'https://other.invalid', body: 'private-notes' });
     },
     more: { apps, installer: { managed: () => replies.managed, status: () => ({}), stop: async () => {} } } });
   return { at, replies };

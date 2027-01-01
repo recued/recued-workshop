@@ -5,9 +5,9 @@ import { WebSocket, fetch } from 'undici';
 import { Withheld, exactly, makeWay } from './listener.mjs';
 
 /** `pack`: the name of the one in Recued that it is about, where the owner has to open it. */
-export class OwnerError extends Error { constructor(why, say, pack) { super(say ?? why); this.why = why; this.pack = pack; } }
+export class OwnerError extends Error { constructor(why, say, pack, wants) { super(say ?? why); this.why = why; this.pack = pack; this.wants = wants; } }
 /** Why, for the page to put into words, and what Recued itself said about it. */
-export const whyOf = (error) => (error instanceof OwnerError ? { why: error.why, ...(error.message !== error.why ? { say: error.message } : {}), ...(error.pack ? { pack: error.pack } : {}) } : { why: 'app' });
+export const whyOf = (error) => (error instanceof OwnerError ? { why: error.why, ...(error.message !== error.why ? { say: error.message } : {}), ...(error.pack ? { pack: error.pack } : {}), ...(error.wants ? { wants: error.wants } : {}) } : { why: 'app' });
 
 /** Recued closes a line with this when its device was taken off the owner's list. */
 const TAKEN_OFF = 4003;

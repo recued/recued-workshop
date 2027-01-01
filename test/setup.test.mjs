@@ -393,6 +393,13 @@ describe('the service the shop keeps its books in', () => {
     owner.connections[CORE].free = ['books']; assert.equal((await turn(true)).ok, true); assert.deepEqual(owner.connections[CORE].on, ['books']); assert.deepEqual(may(), [true, true, false], 'the front desk, and not the mechanic'); assert.equal((await extra()).on, true); assert.ok(owner.named('Cara').always.has(QB), 'and nothing asks the first time');
     assert.deepEqual(ran, [['list-quickbooks-choices', {}]], 'it was asked once whether it lets the shop in');
   });
+  it('⛔ what Xero has to allow comes back as a question, and only the list that was shown is a yes to it', async () => {
+    const XERO = 'make-invoice-xero', { name } = KIT.extras.find((one) => one.recipe === XERO).packs.brings.find(({ slug }) => slug === 'accounting-xero'), wants = ['accounting.invoices', 'accounting.contacts'];
+    const owner = makeOwner({ market: { ...MARKET, 'accounting-xero': { ...MARKET['accounting-xero'], wants } }, recipes: FORMS }), at = await start({ owner }), { page } = await at.installed(), before = structuredClone(owner.packs);
+    for (const agreed of [undefined, null, true, [], wants.join(' '), { 0: wants[0], 1: wants[1] }, wants.slice(1)]) assert.deepEqual(await page.ask('/extra', { recipe: XERO, on: true, agreed }), { ok: false, why: 'allow', say: 'Xero', pack: name, wants, unfinished: [] }, JSON.stringify(agreed));
+    assert.deepEqual(owner.packs, before, 'nothing is installed before the yes');
+    assert.equal((await page.ask('/extra', { recipe: XERO, on: true, agreed: wants })).why, 'not_connected', 'the packs are there then, so that the owner can connect it'); assert.ok(owner.packs['accounting-xero'] && owner.packs['auto-repair-xero']);
+  });
   it('⛔ of several connections the owner chooses, and never this app', async () => {
     for (const of of [{ free: ['one', 'two'] }, { on: ['one', 'two'] }, { on: ['gone', 'one', 'two'], off: ['gone'], free: ['three'] }]) { const { owner, turn, may } = await shop({ of }), before = structuredClone(owner.connections); assert.deepEqual([(await turn(true)).why, may(), owner.connections], ['which_connection', [false, false, false], before], JSON.stringify(of)); }
     for (const of of [{ on: ['one'], free: ['two'] }, { on: ['one', 'two'], chosen: 'two' }, { on: ['gone', 'one'], off: ['gone'], free: ['two'] }]) { const { owner, turn } = await shop({ of }), before = structuredClone(owner.connections); assert.deepEqual([(await turn(true)).ok, owner.connections], [true, before], JSON.stringify(of)); }

@@ -419,7 +419,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
   };
   /** Something the job can do from now on, or no more: for everyone who has it, and for whoever gets it later. Until it is so for everyone it is
    *  neither on nor off, and that is written down first: a stop on the way must not look like the one or the other. */
-  const changeExtra = async (owner, extra, on) => {
+  const changeExtra = async (owner, extra, on, agreed) => {
     const kit = installed();
     if (!kit.extras.includes(extra)) throw new OwnerError('industry');
     const { recipe, recipes, also = [], jobs, fetches } = extra, { publisher } = kit;
@@ -430,7 +430,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       return {};
     }
     // What it needs comes first: without that nobody gets anything, and all stays as it was.
-    if (on === true) await prepare(owner, kit, extra, hereNow());
+    if (on === true) await prepare(owner, kit, extra, hereNow(), agreed);
     save({ extras: others, halfway: [...half, recipe] });
     if (extra.requiresPack && on !== true) apps?.exchange?.clear();
     // What a job has for another reason as well, such as the owner's mail for another extra, stays when this one goes.
@@ -879,10 +879,10 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       }), 200);
       return { restarts: true };
     },
-    'POST /api/setup/extra': async (one, { recipe, on }) => {
+    'POST /api/setup/extra': async (one, { recipe, on, agreed }) => {
       const kit = installed(), extra = kit.extras.find(each => each.recipe === recipe);
       if (!extra) throw new OwnerError('other');
-      return changeExtra(await ownerOf(one), extra, on);
+      return changeExtra(await ownerOf(one), extra, on, Array.isArray(agreed) ? agreed : []);
     },
     /** Whether this computer starts the app when somebody signs in. What runs now goes on either way. */
     'POST /api/setup/by-itself': async (_one, { on }) => {

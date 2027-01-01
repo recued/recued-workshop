@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { OwnerError } from '../../app/server/owner.mjs';
 
-/** `recipes`: what `recipe.get` finds, by id. `market`: the packs its marketplace has, each with its version, who made it and the ones it brings.
+/** `recipes`: what `recipe.get` finds, by id. `market`: the packs its marketplace has, each with its version, who made it, the ones it brings and what its service has to allow (`wants`; `unsure` when that cannot be checked).
  *  `packs`: the ones that are there, each with its version, who made it and what it may do with its records.
  *  `connections`: for a pack that signs in somewhere, `on` its list, `off` those of them that were deleted, the `chosen` one, and what is `free` to be put there.
  *  `leads`: connections by name, and where each leads. `names`: those it has on the internet, as it lists them. `way`: its public `port`, whether Reception is `open` there and why it cannot be (`failure`), whether it asks
@@ -12,6 +12,11 @@ export const makeOwner = ({ recipes = new Map(), market = {}, packs = {}, record
   const contracts = new Map(), calls = [], lines = new Set(), devices = new Set(), schedules = [], dishes = []; let n = 0, paired = 0, failAt = null, goes = false, gone = false, left = 0;
   const live = (id) => { const one = contracts.get(id); if (one === undefined || one.off) throw new OwnerError('not_found', 'This contract is not there any more, or it has ended.'); return one; };
   const by = ({ publisher = 'recued-workshop' }) => publisher, printOf = (slug) => createHash('sha256').update(JSON.stringify([slug, market[slug]])).digest('hex');
+  // As a real one does: whatever a pack needs of its service is a question at every install, also when the pack is there and nothing is new.
+  const review = (slug) => {
+    const { wants, unsure } = market[slug] ?? {}, changes = wants ? [{ pack_slug: slug, required_scopes: wants, ...(packs[slug] ? { previous_scopes: packs[slug].allowed ?? [] } : { previous_scopes: [] }) }] : [];
+    return { fingerprint: createHash('sha256').update(JSON.stringify([slug, changes])).digest('hex'), resolved: !unsure, changes };
+  };
   const programs = way.programs ?? [], portNow = () => ({ reception_public: way.open === true, public_port: { port: way.port ?? 443, listening: way.open === true && way.failure === undefined, ...(way.failure ? { failure: way.failure } : {}) } });
   const exposure = () => ({ state: { resolution: { reception: { lan: way.inside === true, public: way.open === true } } } });
   const does = {
@@ -34,14 +39,18 @@ export const makeOwner = ({ recipes = new Map(), market = {}, packs = {}, record
     'chat.inbound_token.issue': ({ contract_id, label }) => { const one = live(contract_id); if (one.keys.size > 0) throw new OwnerError('bad_request', 'This contract already has a key.'); const token_id = `t${(n += 1)}`, bearer_plaintext = `key-for-${label}-number-${n}`; one.keys.set(token_id, bearer_plaintext); return { record: { token_id }, bearer_plaintext }; },
     'chat.inbound_token.delete': ({ token_id }) => { let deleted = false; for (const one of contracts.values()) deleted = one.keys.delete(token_id) || deleted; return { deleted }; },
     'packs.list': () => ({ packs: [], installed_versions: Object.entries(packs).map(([slug, one]) => ({ slug, version: one.version, publisher: by(one) })) }),
-    'packs.resolveBySlug': ({ slug }) => (market[slug] === undefined ? { manifest: null, failure: { code: 'unresolved', message: `packs.resolveBySlug: pack "${slug}" was not found on the marketplace` } } : { manifest: { slug, version: market[slug].version, publisher: by(market[slug]) }, manifest_review_hash: printOf(slug) }),
+    'packs.resolveBySlug': ({ slug }) => (market[slug] === undefined ? { manifest: null, failure: { code: 'unresolved', message: `packs.resolveBySlug: pack "${slug}" was not found on the marketplace` } } : { manifest: { slug, version: market[slug].version, publisher: by(market[slug]), ...(market[slug].wants ? { contents: [{ type: 'composition', composition: { ingredients: [{ operations: { read: { required_scopes: market[slug].wants } } }] } }] } : {}) }, manifest_review_hash: printOf(slug) }),
+    'packs.install_preview': ({ slug }) => ({ vendor_permissions: review(slug) }),
     // As a real one does: only the pack that was looked at, and one that comes along unnamed may only read.
-    'packs.installBySlug': ({ slug, install_scope, dependency_install_scopes = [], expected_manifest_hash }) => {
+    'packs.installBySlug': ({ slug, install_scope, dependency_install_scopes = [], expected_manifest_hash, vendor_permission_consent: yes }) => {
       const no = (code, message) => ({ result: { ok: false, failure: { code, message } } }), { version, brings = [] } = market[slug] ?? {}; if (version === undefined) return no('unresolved', `${slug} is not on the marketplace`);
       if (expected_manifest_hash !== undefined && expected_manifest_hash !== printOf(slug)) return no('review_stale', `pack "${slug}" changed since it was reviewed`);
+      const { changes, resolved, fingerprint } = review(slug);
+      if ((changes.length > 0 || !resolved) && yes?.fingerprint !== fingerprint) return no('review_stale', 'Vendor permissions or saved connections changed. Refresh the permission review before installing.');
+      if (changes.length > 0 && yes.reconnect_later !== true) return no('permission_denied', 'Review vendor permissions and choose whether to install and reconnect later.');
       const along = brings.filter((each) => packs[each] === undefined), wrong = dependency_install_scopes.find(({ pack_slug }) => !along.includes(pack_slug)); if (wrong !== undefined) return no('validator_rejected', `an Access choice names pack "${wrong.pack_slug}", which this install does not bring in`);
       for (const each of along) packs[each] = { version: market[each].version, publisher: by(market[each]), access: dependency_install_scopes.find(({ pack_slug }) => pack_slug === each)?.install_scope.access ?? 'read' };
-      packs[slug] = { version, publisher: by(market[slug]), access: install_scope?.access ?? 'read' }; return { result: { ok: true } };
+      packs[slug] = { version, publisher: by(market[slug]), access: install_scope?.access ?? 'read', ...(market[slug].wants ? { allowed: market[slug].wants } : {}) }; return { result: { ok: true } };
     },
     // The one a run uses is the only one that is set up, or else the one its owner chose.
     'packs.connections.list': ({ pack_slug }) => {
