@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterEach, it } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { makeRecuedInstaller } from '../app/server/recued-installer.mjs';
-import { stageRelease } from '../app/server/recued-release.mjs';
+import { MIN_SEQUENCE, stageRelease } from '../app/server/recued-release.mjs';
 import { endAll, start } from './helpers/setup.mjs';
 
 const root = (t) => {
@@ -16,7 +16,7 @@ const root = (t) => {
 };
 const version = '26.12.28', sha = (data) => createHash('sha256').update(data).digest('hex');
 // A tiny independent release signed with a throwaway test key.
-const release = ({ platform = 'windows-x64', path = 'index.html', sequence = 63, change, corrupt } = {}) => {
+const release = ({ platform = 'windows-x64', path = 'index.html', sequence = MIN_SEQUENCE, change, corrupt } = {}) => {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519'), id = Buffer.from('test-key');
   const signature = (bytes, note) => {
     const sig = sign(null, createHash('blake2b512').update(bytes).digest(), privateKey);
@@ -77,7 +77,7 @@ it('installs one signed Windows release together and starts only its own copy ag
   assert.deepEqual(calls, [['--version'], ['self-test'], ['start', '--require-enrolled']]);
   assert.equal(readFileSync(join(bin, 'lib/better_sqlite3.node'), 'utf8'), 'database');
   assert.equal(readFileSync(join(bin, 'webclient/assets/main.js'), 'utf8'), 'assets/main.js');
-  assert.equal(readFileSync(join(bin, '.release-sequence'), 'utf8'), '63\n');
+  assert.equal(readFileSync(join(bin, '.release-sequence'), 'utf8'), MIN_SEQUENCE + '\n');
   const next = setup(home);
   assert.equal(await next.installer.ensureRunning(), true);
   assert.deepEqual(next.calls, [['start', '--require-enrolled']]);
@@ -88,7 +88,7 @@ it('installs one signed Windows release together and starts only its own copy ag
 
 it('refuses stale or changed releases, a different host, mismatched signatures and unsafe bundle paths before execution', async (t) => {
   for (const options of [
-    { sequence: 62 }, { corrupt: 'manifest' }, { corrupt: 'lib-windows-x64' },
+    { sequence: MIN_SEQUENCE - 1 }, { corrupt: 'manifest' }, { corrupt: 'lib-windows-x64' },
     { change: (m) => { m.expires_at = '2026-12-28'; } },
     { change: (_, a) => { a.webclient.url = 'https://example.com/files'; } },
     { change: (_, a) => { a.webclient.sig = a['windows-x64'].sig; } },

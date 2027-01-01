@@ -1,6 +1,6 @@
 {
   "manifest_version": 2,
-  "min_recued_version": "26.12.29",
+  "min_recued_version": "27.1.1",
   "slug": "customer-desk-hubspot",
   "publisher": "recued-workshop",
   "name": "Customer Desk for HubSpot",

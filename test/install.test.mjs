@@ -1,12 +1,17 @@
 /** What one press puts in Recued: the packs, and a contract and a key for each screen and person with exactly what the page said. */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { contractName, install, letRun, makeKey, newKey, turnOff } from '../app/server/install.mjs';
 import { readKits } from '../app/server/kits.mjs';
 import { recipesOf } from '../app/server/layout.mjs';
+import { HOMES, ROOT } from '../shared/build.mjs';
 import { makeOwner } from './helpers/owner.mjs';
 
 const kits = await readKits(), REPAIR = kits.find((kit) => kit.id === 'auto-repair'), QUEUE = kits.find((kit) => kit.id === 'queue-desk');
+/** Our packs by name, each with the version its own folder has. */
+const VERSIONS = Object.fromEntries(HOMES.map((home) => JSON.parse(readFileSync(join(ROOT, home, 'pack.json'), 'utf8'))).map(({ slug, version }) => [slug, version]));
 const marketOf = (kit) => ({ ...Object.fromEntries(kit.brings.map(({ slug, version = 5, publisher }) => [slug, { version, publisher }])), [kit.pack.slug]: { version: kit.pack.version, publisher: kit.publisher, brings: kit.brings.map(({ slug }) => slug) } });
 /** `told`: the contracts it was told of, in the order they were made. */
 const run = async (kit, owner, told = []) => { const steps = []; return { keys: await install(owner, kit, (step) => steps.push(step), (id) => told.push(id)), steps, told }; };
@@ -22,6 +27,10 @@ describe('what an industry says about itself', () => {
       for (const id of [...kit.keys.screens, ...kit.keys.customers, ...kit.jobs.flatMap((job) => job.recipes)]) assert.notEqual(kit.nameOf(id), id, id);
     });
     it(`${kit.name}: every pack it brings has a name, and a maker it is known by`, () => { for (const one of [kit.pack, ...kit.brings]) { assert.ok(one.name && one.name !== one.slug, one.slug); assert.match(one.publisher ?? '', /^recued-(workshop|core)$/, one.slug); assert.ok(Array.isArray(one.needs)); } });
+    it(`${kit.name}: each of our packs that it or an extra installs is asked for at the version it has here, or Recued’s is taken for too new`, () => {
+      const ours = [kit.pack, ...kit.brings, ...kit.extras.flatMap(({ packs }) => (packs ? [packs.pack, ...packs.brings] : []))].filter((one) => one.ours);
+      assert.deepEqual(ours.map(({ slug, version }) => [slug, version]), ours.map(({ slug }) => [slug, VERSIONS[slug]]));
+    });
     it(`${kit.name}: every button of its layout can be pressed by someone, and the first job can do all the others can`, () => {
       const [first, ...others] = kit.jobs, has = new Set([...kit.keys.screens, ...kit.keys.customers, ...kit.jobs.flatMap((job) => job.recipes), ...kit.extras.flatMap((extra) => extra.recipes)]);
       assert.deepEqual([...recipesOf(kit.pack.layout)].filter((id) => !has.has(id)), []);

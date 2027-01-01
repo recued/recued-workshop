@@ -47,7 +47,7 @@ const WHY = {
   code: 'This needs a pairing code. On the computer Recued runs on, run “recued pair”.',
   code_wrong: 'Recued does not take this code. Each one works once, for 15 minutes. Run “recued pair” for a new one.',
   new: 'This Recued is new, and nobody has opened it yet. Run “recued pair”, open the link it shows, and keep the 24 words it gives you. Then come back here and press the button again.',
-  old: 'This Recued is too old for the app. Run “recued update”, then try again.',
+  old: 'This Recued is too old for the app. Update it in Recued, under Settings → Updates, then try again. If it asks twice, choose “Confirm update”, then “Update anyway (major)”.',
   unpublished: (pack) => `Recued’s marketplace does not have what this app needs of “${pack}” yet, so nothing was installed.`,
   other_pack: (pack) => `There is a pack called “${pack}” that is not from the makers of this app, so it was not used, and nothing was installed.`,
   level: (pack) => `The pack “${pack}” was in your Recued already, and it may only read there. In Recued, install it again with “Read + write”, then try again.`,

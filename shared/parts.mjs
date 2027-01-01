@@ -13,8 +13,8 @@ export const RECUED = 'recued-core';
  *  change a member of staff makes to it, once the owner has said "Always" (tried 2026-12-23). With this in the pack it says at the install
  *  that it is too old. */
 export const OLDEST_RECUED = '26.12.26';
-/** Any release after 26.12.28 can read and save a long list by itself. A pack with a recipe that has it do so (`imports`) needs one. */
-export const RECUED_WITH_IMPORTS = '26.12.29';
+/** The first Recued that reads and saves a long list by itself. A pack with a recipe that has it do so (`imports`) needs it. */
+export const RECUED_WITH_IMPORTS = '27.1.1';
 
 /** Word for word what Recued demands before it gives a recipe over a pack's records to anyone but the owner. It must be in the
  *  first step, and that step may only transform. */

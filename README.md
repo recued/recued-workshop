@@ -20,7 +20,8 @@ without an account. Switch roles, change records and reset everything when youâ€
   and see conversations, trials and conversions on the prospect board. Owners can
   [compare campaigns and costs](industries/marketing-desk/README.md#compare-marketing-results) in Workshop Manager.
   Select **Try marketing results** before installation to see the example. Live public questions
-  need Marketing & Audience Growth v5 and company samples need v6. Recued 26.12.28 lacks both.
+  need Marketing & Audience Growth v5 and company samples need v6. Both need
+  [Recued 27.1.1 or newer](app/SETUP.md#from-recued-26-to-27).
 - **[Queue Desk](industries/queue-desk/README.md)** starts with one queue and one counter.
   Give someone a number in **General** and call them to **Counter 1**.
 

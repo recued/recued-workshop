@@ -13,7 +13,7 @@ const shortlist = {
 const read = ['recipe.' + shortlist.read, 'core.work-entity.campaign.review'];
 const decide = ['recipe.' + shortlist.decide, 'core.work-entity.campaign.decide'];
 const recipes = ['set-up-shop-phone'];
-const unavailable = 'You need Marketing & Audience Growth v5 in Recued. Version 26.12.28 does not include it. Try the practice review now. When available, update Recued and install v5 in Recued first.';
+const unavailable = 'Install Marketing & Audience Growth v5 or later in Recued first. It needs Recued 27.1.1 or newer, so update Recued if yours is older. Until then, try the practice review.';
 const tasks = [
   ['owner', 'Check the campaign and daily review in Recued. Share with one named contract at a time.'],
   ['reader', 'Compare two sources for the same question. Check who asked first.'],

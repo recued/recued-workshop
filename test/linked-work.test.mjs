@@ -69,7 +69,7 @@ it('skips unrelated pages, bounds automatic reads, stops loops and drops results
 });
 
 it('requires an existing source and a verified Customer Records upgrade without approving an unrelated or older pack', async () => {
-  const packs = { 'customer-records': { version: 1 }, 'customer-desk': { version: 5 }, 'shop-app': { version: 1 } };
+  const packs = { 'customer-records': { version: 1 }, 'customer-desk': { version: kit.pack.version }, 'shop-app': { version: 1 } };
   const market = { 'customer-records': { version: 2 }, [visits.pack]: { version: 1 } };
   const resolve = () => resolvePacks(makeOwner({ market, packs }), visits.packs);
   await assert.rejects(resolve(), { why: 'said' });

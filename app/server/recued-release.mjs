@@ -12,7 +12,7 @@ import pkg from '../../package.json' with { type: 'json' };
 // of the OS code signing certificate used to distribute a desktop application.
 const RELEASE_KEY = 'RWTil936tuWhcHNYDf4Ras3oygZ3YYRo1VNcslibSfACY9e6piKLxf8v';
 const BASE = 'https://releases.recued.com';
-const MIN_SEQUENCE = 63; // The stable 26.12.28 release known to this Workshop.
+export const MIN_SEQUENCE = 64; // The stable 27.1.1 release known to this Workshop.
 const MB = 1024 * 1024;
 const requireValid = (ok) => { if (!ok) throw new Error('integrity'); };
 const decode = (text) => {

@@ -117,10 +117,11 @@ address book for every group.
 
 ### Long lists
 
-Customer Desk pack version 6 needs a Recued newer than 26.12.28. Workshop then hands Recued the approved
-contacts as one list and the history as another. Recued compares each list once more, saves it in the
-background and keeps its place through a restart. If Recued cannot save one of the records, nothing of
-that list is saved, and the message names the record and the reason.
+Customer Desk pack version 6 needs [Recued 27.1.1 or newer](../../app/SETUP.md#from-recued-26-to-27).
+Workshop then hands Recued the approved contacts as one list and the history as another. Recued
+compares each list once more, saves it in the background and keeps its place through a restart.
+If Recued cannot save one of the records, nothing of that list is saved, and the message names
+the record and the reason.
 
 A manager code made with an earlier version still works, but saves one record at a time. A long list can take
 hours that way. To change that, the owner opens the manager's contract in Recued and turns on

@@ -23,14 +23,13 @@ Close the practice window and open it again to start over.
 
 ## Connect a real campaign
 
-**Live review requires Marketing & Audience Growth v5.** Recued 26.12.28 lacks this feature.
-If v5 or the Workshop packs are unavailable, use practice until you have a compatible Recued
-build and the packs are available in its marketplace. Existing campaigns can stay in Recued.
+**Live review requires [Recued 27.1.1 or newer](../../app/SETUP.md#from-recued-26-to-27)** and Marketing & Audience Growth v5 or later.
+Use practice until you have both. Existing campaigns can stay in Recued.
 
 1. In Recued, install or update **Marketing & Audience Growth**. Pick a saved campaign with
-   daily review enabled. After a v5 upgrade, review and save **Setup** for each campaign and
-   restart any schedule you still want. **Saving Setup removes all existing shares for that
-   campaign.** Finish changes before sharing it.
+   daily review enabled. After an upgrade from v4 or earlier, review and save **Setup** for each
+   campaign and restart any schedule you still want. **Saving Setup removes all existing shares
+   for that campaign.** Finish changes before sharing it.
 2. In Workshop, choose **Set up Marketing Desk** and follow the [installation guide](../../app/SETUP.md#install-an-app).
    Workshop installs the screens and creates a **Marketing Desk · Owner** account. It leaves
    your existing campaign pack and sharing choices alone.

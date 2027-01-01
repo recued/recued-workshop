@@ -68,8 +68,8 @@ contains only part of that source. The suites use temporary copies and leave the
 ### Marketing Desk checks
 
 The Workshop screen pack uses the common layout version floor and requires
-`recued-core/marketing-audience-growth` version 5 separately. Wait for v5 on a compatible
-Recued release after 26.12.28 before publishing the companion. For an upgrade, remind owners
+`recued-core/marketing-audience-growth` version 5 separately. Recued 27.1.1 is the first release
+that has it, as version 6. For an upgrade, remind owners
 to review and save Setup, restart desired schedules and share each campaign again.
 
 Use a Recued development checkout with Marketing & Audience Growth v6 for these combined tests. Run

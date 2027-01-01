@@ -2,6 +2,7 @@
  * the two link recipes for this role's own records. Other jobs stay as-is. */
 import { directory, summary } from './definitions.mjs';
 import { PUBLISHER } from '../../shared/parts.mjs';
+import desk from '../customer-desk/pack.json' with { type: 'json' };
 
 export function customerAccess(scope, job, fields, forms, pages, guidance, note) {
   return {
@@ -12,7 +13,7 @@ export function customerAccess(scope, job, fields, forms, pages, guidance, note)
       'Managers can see linked summaries only if you turn them on separately in Customer Desk. ' + guidance,
     brings: {
       'shop-app': { name: 'Shop App', publisher: PUBLISHER },
-      'customer-desk': { name: 'Customer Desk', publisher: PUBLISHER, version: 5, ours: true, needs: ['install_bulk_pack', 'notification_send'] },
+      'customer-desk': { name: 'Customer Desk', publisher: PUBLISHER, version: desk.version, ours: true, needs: ['install_bulk_pack', 'notification_send'] },
     },
     sharing: { record: directory, peer: { app: 'customer-desk', record: summary(scope).id },
       guidance: [guidance, note].filter(Boolean).join(' ') },

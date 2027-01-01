@@ -64,7 +64,7 @@ const serverSteps = (review) => {
   return [h('strong', {}, check.current ? 'Recued ' + check.current : 'Recued'), help(status[check.status]),
     check.urgent && help('Your current version is below the supported minimum. Plan an update soon.'),
     check.migration && help('This release changes the database. Recovery may require an earlier snapshot.'),
-    check.major && help('Review this major update in Recued.'),
+    check.major && help('Update this one in Recued, under Settings → Updates. It counts as a major version, so Recued asks twice. After “Confirm update”, also choose “Update anyway (major)”.'),
     !local && help(review.additional ? 'To manage shared Recued updates, open the first app in Workshop apps.' :
       'The owner of this Recued server manages its updates.'),
     review.otherBackups && help('Finish setup or make a fresh verified backup for ' + review.otherBackups.join(', ') + '. Then check again here.'),

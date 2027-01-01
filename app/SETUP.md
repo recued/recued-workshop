@@ -199,7 +199,7 @@ installs with no known start date skip them. **Help me** stays available.
 **Using Marketing Desk?** Start with [Try a morning review](../industries/marketing-desk/README.md#try-a-morning-review).
 Live questions require Marketing & Audience Growth v5 or later in Recued.
 [Company comparisons](../industries/marketing-desk/README.md#compare-companies) require v6.
-Recued 26.12.28 lacks both. Install the compatible pack in Recued first.
+Both need Recued 27.1.1 or newer. [Update Recued](#from-recued-26-to-27) if needed, then install the pack there first.
 [Share a campaign](../industries/marketing-desk/README.md#connect-a-real-campaign) with a named account after setup.
 
 1. **App** — Choose your app and select **Set up** or try a [setup template](#setup-templates). To restore a backup instead, use
@@ -380,6 +380,18 @@ You can also open **Business health and backups** directly.
 An update started here needs a verified Workshop backup made within 24 hours that still matches the
 local files and backed-up settings. Review expires after 15 minutes. If the release, the backup or the
 files change, repeat the checks. A reminder interval longer than a day does not change this safeguard.
+
+#### From Recued 26 to 27
+
+Customer Desk, [Shared customers](#shared-customers) in the other apps and live Marketing Desk reviews
+need Recued 27.1.1 or newer. Recued 26 takes the new year in that number for a major release.
+It installs like any other update, but Recued asks twice and Workshop cannot start it for you.
+
+1. Finish steps 1 to 3 above. Keep the separate backup of your business records.
+2. In Recued, open **Settings → Updates** and choose the new version. Select **Confirm update**,
+   then **Update anyway (major)**.
+3. Using a terminal instead? Stop Recued, run `recued update apply --force` and start Recued again.
+4. In Recued, install the new versions it offers for your packs. Then run **Check readiness** in Workshop.
 
 ### Team readiness
 
@@ -1034,9 +1046,9 @@ In [Sharing](#sharing), choose **Review** under **Use the directory** for the ap
 Review which staff will get access and choose **Turn on**. You can also change the same setting
 in that app under **Make it yours** or **All settings → Shared customers**.
 Reopen the staff app if it was already open.
-Workshop installs **Customer Records** and the necessary packs on your Recued. You can start
-without setting up the Customer Desk staff app. Add Customer Desk later to edit contacts,
-manage duplicates, import files and keep a private contact history.
+Workshop installs **Customer Records** and the necessary packs on your Recued, which has to be
+[27.1.1 or newer](#from-recued-26-to-27). You can start without setting up the Customer Desk staff app.
+Add Customer Desk later to edit contacts, manage duplicates, import files and keep a private contact history.
 
 | Who gets access | Where to find it |
 |---|---|
