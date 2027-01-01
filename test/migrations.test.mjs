@@ -14,37 +14,61 @@ import { workbook } from '../app/server/register-export.mjs';
 import { importBatches } from '../app/page/blocks/register-work.js';
 
 const kit = (await readKits()).find(k => k.id === 'customer-desk');
-const { convert, prepare, profiles } = kit.migrations;
+const { convert, imports, prepare, profiles } = kit.migrations;
 const { contacts, activities } = profiles.hubspot.streams;
 const screen = kit.pack.layout.screens[0];
 const file = (name, data) => ({ name, bytes: Buffer.from(data).toString('base64') });
 const success = answer => ({ ok: true, answer });
-const page = (results, after, account = 123) => success({ account, page: { results, ...after && { paging: { next: { after } } } } });
-const contact = id => ({ id, properties: { firstname: 'Robin', custom: 'private' } });
+const contact = id => ({ id, values: { properties: { firstname: 'Robin', custom: 'private' } } });
+const note = (id, client, text = 'Hello') => ({ id, values: { properties: { hs_note_body: text, hs_timestamp: '2026-03-01T08:00:00Z' },
+  associations: { contacts: { results: [{ id: client }] } } } });
 
-function start(t, source, batches = false) {
+const reviewOf = (ref, n) => ({ review_id: 'review of ' + ref, new: n, changed: 0, same: 0, refused: 0 });
+/** Saves the first `n` of a list, as Recued does fifty at a time. */
+const saveSome = (one, n) => { one.to.push(...one.rows.slice(0, n).map(row => ({ ...row, last_tap: row.tap }))); return { phase: 'saving', saved: n }; };
+
+/** The register with a made-up Recued behind it. `source` gives the records of a list that Recued reads, alone or with the `states` it goes
+ *  through first. `lists`: whether this manager may hand in lists. */
+function start(t, source, lists = false) {
   const folder = mkdtempSync(join(tmpdir(), 'migration-'));
   t.after(() => rmSync(folder, { force: true, recursive: true }));
-  const manager = { id: 'manager', staff: { id: 'manager' }, key: 'person-key', tools: new Map([...kit.jobs[0].recipes.filter(k => batches || !Object.values(kit.migrations.batches).includes(k)), contacts, activities].map(k => [k, k])) };
+  const manager = { id: 'manager', staff: { id: 'manager' }, key: 'person-key', tools: new Map([...kit.jobs[0].recipes.filter(k => lists || !Object.values(imports).includes(k)), contacts, activities]
+    .map(name => [name, { name, fields: { list: {} } }])) };
   manager.tools.set(screen.from, { name: screen.from, fields: { register_part: {}, register_cursor: {} } });
   const live = { clients: [], items: [], who: manager.staff.id };
   const shop = { who: async () => ({ ok: true, person: manager }), refresh() {}, touched() {} };
   const config = { secret: 'sample-secret', recued: 'local', extras: source ? [contacts] : [] };
   let interrupted = false, rules = false;
-  const door = { async run(key, recipe, args) {
+  // What Recued reads or saves by itself, by its reference: the name it was begun under. `coming`: what the next list goes through.
+  const recued = new Map(), ended = [], coming = [];
+  const door = { async run(key, { name: recipe }, args) {
     assert.equal(key, manager.key);
-    if ([contacts, activities].includes(recipe)) return source(recipe, args.after);
-    if (recipe.name === screen.from) return success(live);
+    if ([contacts, activities].includes(recipe)) {
+      const ref = recipe + '/' + args.list, came = source(recipe, args.list);
+      if (came.ok === false) return came;
+      recued.set(ref, { account: '123', states: [], ...Array.isArray(came) ? { records: came } : came });
+      return success({ ref, phase: 'reading' });
+    }
+    if (recipe === screen.from) return success(live);
     if (recipe === screen.settings) {
       assert.equal(args.seen, live.preferences?._record.revision ?? 0);
       live.preferences = { ...args, _record: { revision: args.seen + 1 } };
       return success({ done: true });
     }
-    if (recipe === kit.migrations.batches.creates || recipe === kit.migrations.batches.adds) {
-      assert.ok(args.rows.length <= 25);
-      const rows = recipe === kit.migrations.batches.creates ? live.clients : live.items;
-      rows.push(...args.rows.map(row => ({ ...row, last_tap: row.tap })));
-      return success({ done: true, id: args.rows[0].id, count: args.rows.length });
+    if (recipe === imports.creates || recipe === imports.adds) {
+      assert.ok(args.rows.length <= 1000 && Buffer.byteLength(JSON.stringify(args.rows)) <= 1100000);
+      const one = recued.get(args.list) ?? { rows: [], states: coming.splice(0), to: recipe === imports.creates ? live.clients : live.items };
+      assert.ok(!one.last, 'a list that is complete takes no more');
+      one.rows.push(...args.rows); one.last = args.last; one.parts = (one.parts ?? 0) + 1;
+      recued.set(args.list, one);
+      return success({ ref: args.list, phase: args.last ? 'comparing' : 'adding' });
+    }
+    if (recipe === imports.save) {
+      const one = recued.get(args.import_id);
+      assert.equal(args.review_id, 'review of ' + args.import_id);
+      one.yes = true;
+      if (interrupted) { interrupted = false; return { ok: false, why: 'silent' }; }
+      return success({ done: true, id: args.import_id });
     }
     assert.ok([screen.creates, screen.adds].includes(recipe));
     const rows = recipe === screen.creates ? live.clients : live.items;
@@ -52,7 +76,23 @@ function start(t, source, batches = false) {
     rows.push({ ...args, last_tap: args.tap });
     if (interrupted) { interrupted = false; return { ok: false, why: 'silent' }; }
     return success({ done: true, id: args.id });
-  } };
+  }, async follow(key, ref, after) {
+    assert.equal(key, manager.key);
+    const one = recued.get(ref);
+    if (!one) return { ok: false, why: 'gone' };
+    if (after !== undefined) {
+      const from = Number(after), records = one.records.slice(from, from + 500);
+      return success({ ref, records, next: from + 500 < one.records.length ? String(from + 500) : null, account: one.account });
+    }
+    if (ended.includes(ref)) return success({ ref, phase: one.rows ? 'cancelled' : 'finished', over: true, read: 0, saved: 0, refused: 0, problems: [] });
+    const next = one.states.shift(), state = typeof next === 'function' ? await next(one) : next;
+    if (state) return success({ ref, problems: [], ...state });
+    if (one.records) return success({ ref, phase: 'kept', over: true, read: one.records.length, problems: [] });
+    if (!one.last) return success({ ref, phase: 'adding', read: one.rows.length, problems: [] });
+    if (!one.yes) return success({ ref, phase: 'review', read: one.rows.length, problems: [], review: reviewOf(ref, one.rows.length) });
+    one.to.push(...one.rows.splice(0).map(row => ({ ...row, last_tap: row.tap })));
+    return success({ ref, phase: 'finished', over: true, saved: one.to.length, refused: 0, problems: [] });
+  }, async end(key, ref) { assert.equal(key, manager.key); ended.push(ref); } };
   const open = () => makeMigrations({ kit, config, folder, shop, door, delay: async () => {}, automations: { importsEnabled: () => rules } });
   let service = open();
   const user = (action, values) => service.handle(manager, { action, ...values });
@@ -62,7 +102,8 @@ function start(t, source, batches = false) {
     assert.ok(reply.ok, reply.say);
     await service.idle(); return view();
   };
-  return { run, user, live, view, folder, manager, current: () => service, restart: async () => { await service.stop(); service = open(); },
+  const files = () => readdirSync(join(folder, readdirSync(folder).find(name => name.startsWith('migration-'))));
+  return { run, user, live, view, folder, manager, recued, ended, coming, files, current: () => service, restart: async () => { await service.stop(); service = open(); },
     interrupt() { interrupted = true; }, rules(on) { rules = on; } };
 }
 it('imports each offered file example with its history on an installation without a connected account', async t => {
@@ -89,18 +130,19 @@ it('imports each offered file example with its history on an installation withou
   }
 });
 
-it('checks all pages, handles a lost write receipt and restarts from durable source IDs without saving the staff key', async t => {
+it('takes what Recued read, handles a lost write receipt and restarts from durable source IDs without saving the staff key', async t => {
   let calls = 0;
-  const desk = start(t, (name, after) => {
+  const desk = start(t, name => {
     calls++;
     if (calls === 1) return { ok: false, why: 'busy' };
-    if (name === contacts) return after ? page([contact('002')]) : page([contact('001')], '42');
-    return page([{ id: '123', properties: { hs_note_body: 'Hello', hs_timestamp: '2026-03-01T08:00:00Z' },
-      associations: { contacts: { results: [{ id: '002' }] } } }]);
+    return name === contacts ? [contact('001'), contact('002')] : [note('123', '002')];
   });
   const initial = await desk.run('start', { source: 'hubspot', connected: true, history: true });
   assert.equal(initial.phase, 'review', initial.message);
-  assert.equal(initial.pages, 3);
+  assert.deepEqual(initial.lacking, ['Import customer contacts', 'Import customer history', 'Save an import']);
+  assert.deepEqual(initial.read, { contacts: { count: 2, done: true }, activities: { count: 1, done: true } });
+  // Recued need not keep a list that is here.
+  assert.deepEqual(desk.ended, [contacts, activities].map(name => name + '/' + initial.id));
   assert.deepEqual(initial.report.losses.tables[0].archive, ['custom']);
   const { id, review } = initial;
   assert.equal(desk.user('approve', { id, review }).ok, false);
@@ -120,67 +162,95 @@ it('checks all pages, handles a lost write receipt and restarts from durable sou
   assert.equal(resumed.saved, 1);
   const done = await desk.run('approve', { review: resumed.review, keep: true, accepted: true });
   assert.equal(done.phase, 'complete', done.message);
-  assert.equal(calls, 4);
+  assert.equal(calls, 3);
   assert.equal(done.saved, 3);
   assert.equal(desk.live.items[0].client, desk.live.clients[1].id);
   assert.equal(importBatches(prepare(desk.live)).find(b => b.type === 'Contacts').protected.length, 1);
   const zip = await Open.buffer(await buffer(desk.current().archive(desk.manager, id)));
-  assert.equal(zip.files.length, 4);
+  assert.equal(zip.files.length, 3);
   assert.match(String(await zip.files[1].buffer()), /private/);
   assert.ok(desk.user('clear', { id, confirmed: true }).ok);
   assert.equal(desk.current().archive(desk.manager, id), null);
   assert.equal(desk.live.clients.length, 2);
 });
 
-it('resumes a page after interruption, refuses a repeated cursor, an incomplete page and a change of account', async t => {
-  const replies = [page([contact('1')], '100'), { ok: false, why: 'account' }, page([contact('2')], '100'),
-    page([contact('3')], '200', 456), success({ account: 123, page: { results: [], paging: { next: {} } } }), page([contact('4')])];
-  const cursors = [];
-  const desk = start(t, (_, after) => { cursors.push(after); return replies.shift(); });
-  assert.equal((await desk.run('start', { source: 'hubspot', connected: true })).phase, 'paused');
+it('goes on with the same list after a problem, and refuses a change of account and a list that was ended in Recued', async t => {
+  const names = [], reason = 'HubSpot is connected to another account now.';
+  const answers = [{ ok: false, why: 'account' }, { records: [], states: [{ phase: 'reading', read: 1, halted: { by: 'problem', reason } }] },
+    { records: [], states: [{ phase: 'cancelled', over: true, read: 1 }] }, [contact('1')], { records: [note('9', '1')], account: '456' }, [note('9', '1')]];
+  const desk = start(t, (name, list) => { names.push(name + '/' + list); return answers.shift(); });
+  const first = await desk.run('start', { source: 'hubspot', connected: true, history: true });
+  assert.equal(first.phase, 'paused');
   await desk.restart();
-  for (const problem of [/repeated/, /account changed/, /invalid CRM cursor/]) {
+  for (const problem of [reason, /ended in Recued/, /account changed/]) {
     const response = await desk.run('resume');
-    assert.match(response.message, problem); assert.equal(response.pages, 1);
+    assert.equal(response.phase, 'paused');
+    if (typeof problem === 'string') assert.equal(response.message, problem); else assert.match(response.message, problem);
   }
+  assert.deepEqual(desk.view().read, { contacts: { count: 1, done: true }, activities: { count: 1, done: false } });
   const good = await desk.run('resume');
-  assert.equal(good.total, 2); assert.equal(good.phase, 'review');
-  assert.deepEqual(cursors, ['', '100', '100', '100', '100', '100']);
+  assert.equal(good.phase, 'review', good.message); assert.equal(good.total, 2);
+  // Under one name throughout, so Recued reads nothing twice, and the list that is here is not asked for again.
+  assert.deepEqual(names, [...Array(4).fill(contacts), ...Array(2).fill(activities)].map(name => name + '/' + first.id));
   assert.equal(desk.live.clients.length, 0);
 });
 
-it('keeps the last confirmed page across a manual pause and refuses an early end to a counted list', async t => {
-  const waiting = Promise.withResolvers(), first = Promise.withResolvers(), cursors = [];
-  const desk = start(t, async (_, after) => {
-    cursors.push(after);
-    if (!after) {
-      waiting.resolve();
-      await first.promise;
-      const reply = page([contact('1')], '42');
-      reply.answer.page.total = 3;
-      return reply;
-    }
-    return page([contact('2')]);
-  });
-  const reading = desk.run('start', { source: 'hubspot', connected: true });
-  await waiting.promise;
-  const { id } = desk.view();
-  assert.equal(desk.user('pause', { id }).ok, true);
-  first.resolve();
-  assert.equal((await reading).phase, 'paused');
-  assert.equal(desk.view().pages, 1);
-  await desk.restart();
-  const partial = await desk.run('resume');
-  assert.equal(partial.phase, 'paused');
-  assert.match(partial.message, /total and received/);
-  assert.deepEqual(cursors, ['', '42']);
-  assert.equal(desk.live.clients.length, 0);
-  assert.ok(desk.user('clear', { id, confirmed: true }).ok);
+it('says what Recued waits for, leaves it reading during a pause, and ends the list of an import that is cancelled', async t => {
+  const until = Date.now() + 3600000, seen = [];
+  const desk = start(t, () => ({ records: [contact('1'), contact('2')], states: [
+    () => ({ phase: 'reading', read: 1, waiting: { until, reason: 'HubSpot asked Recued to wait.' } }),
+    () => { seen.push(desk.view()); return { phase: 'reading', read: 1, halted: { by: 'pause' } }; },
+    () => { seen.push(desk.view()); desk.user('pause', { id: desk.view().id }); return { phase: 'reading', read: 1 }; }] }));
+  const paused = await desk.run('start', { source: 'hubspot', connected: true });
+  assert.deepEqual(seen.map(({ phase, message, until, read }) => [phase, message, until, read.contacts.count]), [
+    ['reading', 'HubSpot asked Recued to wait.', until, 1], ['reading', 'Paused in Recued. The owner can resume it on the recipe’s page.', undefined, 1]]);
+  assert.equal(paused.phase, 'paused');
+  assert.match(paused.message, /^Paused/);
+  assert.deepEqual(desk.ended, []);
+  assert.ok(desk.user('clear', { id: paused.id, confirmed: true }).ok);
+  assert.deepEqual(desk.ended, [contacts + '/' + paused.id]);
   assert.deepEqual(readdirSync(desk.folder), []);
 });
 
+it('refuses a list of more than 50,000 records, and a connection whose pack still hands over one page at a time', async t => {
+  const desk = start(t, () => ({ records: [], states: [{ phase: 'reading', read: 50000 }, { phase: 'reading', read: 50100 }] }));
+  const large = await desk.run('start', { source: 'hubspot', connected: true });
+  assert.match(large.message, /50,000 records/);
+  assert.deepEqual(desk.ended, [contacts + '/' + large.id]);
+  assert.ok(desk.user('clear', { id: large.id, confirmed: true }).ok);
+  desk.manager.tools.set(contacts, { name: contacts, fields: { after: {} } });
+  const older = desk.user('start', { source: 'hubspot', connected: true });
+  assert.equal(older.ok, false); assert.match(older.say, /Update the pack/);
+  assert.deepEqual(readdirSync(desk.folder), []);
+});
+
+it('takes up an account that an earlier version had half read: what was complete stays, and the rest is read by Recued', async t => {
+  const lists = [], desk = start(t, name => { lists.push(name); return [note('n1', '002')]; });
+  const { id } = await desk.run('start', { source: 'hubspot', connected: true });
+  // As version 3.7 kept it: whole answers of the vendor, and where the next page began.
+  const scope = JSON.stringify([kit.id, 'local', 'sample-secret']), box = makeSecrets(hashOf('migration-source/' + scope));
+  const dir = join(desk.folder, 'migration-' + hashOf(scope).slice(0, 20));
+  const seal = (file, data) => writeFileSync(join(dir, file), box.seal({ id, file, data }));
+  const answer = (results, after) => ({ account: 123, page: { results: results.map(({ id, values }) => ({ id, ...values })), ...after && { paging: { next: { after } } } } });
+  seal('page-0', { key: 'contacts', data: answer([contact('001')], '1') });
+  seal('page-1', { key: 'contacts', data: answer([contact('002')]) });
+  seal('page-2', { key: 'activities', data: answer([note('n0', '001')], '5') });
+  seal('state', { id, format: 2, at: Date.now(), actor: desk.manager.staff.id, source: 'hubspot', account: '123', connected: true, phase: 'paused', saved: 0, pages: 3, bytes: 900,
+    read: { contacts: { count: 2, cursor: '', seen: ['1'], done: true }, activities: { count: 1, cursor: '5', seen: ['5'], done: false } }, retained: false });
+  lists.length = 0;
+  await desk.restart();
+  const job = await desk.run('resume');
+  assert.equal(job.phase, 'review', job.message);
+  assert.deepEqual(lists, [activities]);
+  assert.deepEqual(job.report.counts.map(r => r.source), [2, 1]);
+  const done = await desk.run('approve', { review: job.review, accepted: true });
+  assert.equal(done.phase, 'complete', done.message);
+  assert.deepEqual(desk.live.items.map(row => row.external_id), ['n1']);
+  assert.deepEqual(desk.files().sort(), ['report', 'state']);
+});
+
 it('keeps the office available and preserves an unreadable transfer for recovery', async t => {
-  const desk = start(t, () => page([contact('1')]));
+  const desk = start(t, () => [contact('1')]);
   await desk.run('start', { source: 'hubspot', connected: true });
   const file = join(desk.folder, readdirSync(desk.folder)[0], 'state');
   writeFileSync(file, 'damaged');
@@ -229,25 +299,98 @@ it('reads XLSX and JSON with the same text identifiers and stops on duplicate ID
   assert.throws(() => convert(job, { tables: { contacts: [[...header, 'ID'], grid[1]] } }), /one column/);
 });
 
-it('stages 10,001 contacts across 101 pages and verifies linked notes in bounded writes', async t => {
-  const desk = start(t, (name, after) => {
-    if (name === activities) return page(['1', '10001'].map(id => ({
-      id: 'n' + id, properties: { hs_note_body: 'Note ' + id }, associations: { contacts: { results: [{ id }] } },
-    })));
-    const offset = Number(after);
-    return page(Array.from({ length: offset < 10000 ? 100 : 1 }, (_, j) => contact(String(offset + j + 1))),
-      offset < 10000 ? String(offset + 100) : '');
-  }, true);
+it('takes 10,001 contacts and long notes, and hands them to Recued as lists of parts it can take', async t => {
+  const desk = start(t, name => name === activities ? Array.from({ length: 900 }, (_, n) => note('n' + n, String(10001 - n), 'Long '.repeat(500)))
+    : Array.from({ length: 10001 }, (_, n) => contact(String(n + 1))), true);
   const review = await desk.run('start', { source: 'hubspot', connected: true, history: true });
-  assert.equal(review.pages, 102);
-  assert.equal(review.total, 10003);
+  assert.equal(desk.files().filter(name => name.startsWith('page-')).length, 23);
+  assert.equal(review.total, 10901);
+  assert.deepEqual(review.lacking, []);
   assert.equal(desk.live.clients.length, 0);
   const finished = await desk.run('approve', { review: review.review, accepted: true });
   assert.equal(finished.phase, 'complete', finished.message);
+  assert.equal(finished.saved, 10901);
+  assert.deepEqual([1, 2].map(n => desk.recued.get(review.id + '-' + n).parts), [11, 3]);
   assert.deepEqual(finished.report.changes, []);
   assert.equal(finished.report.counts[0].matched, 10001);
   assert.equal(new Set(desk.live.clients.map(row => row.external_id)).size, 10001);
-  assert.equal(desk.live.items[1].client, desk.live.clients[10000].id);
+  assert.equal(desk.live.items[0].client, desk.live.clients[10000].id);
+});
+
+const threePeople = { source: 'hubspot', account: 'Main', files: [file('list.csv', 'Record ID,First Name\n001,Robin\n002,Lee\n003,Kim')] };
+it('lets Recued finish a list whose approval got lost on the way, and hands nothing in twice', async t => {
+  const desk = start(t, null, true);
+  const first = await desk.run('start', threePeople);
+  desk.interrupt();
+  const lost = await desk.run('approve', { review: first.review, accepted: true });
+  assert.equal(lost.phase, 'paused'); assert.match(lost.message, /did not confirm/);
+  assert.equal(desk.live.clients.length, 0);
+  await desk.restart();
+  const list = desk.recued.get(first.id + '-1');
+  list.states.push({ phase: 'saving', done: 1, saved: 1 }, { phase: 'saving', done: 2, saved: 2 });
+  const again = await desk.run('resume');
+  assert.deepEqual([again.phase, again.saved, again.total], ['review', 3, 3], again.message);
+  assert.deepEqual([...desk.recued.keys()], [first.id + '-1']);
+  const done = await desk.run('approve', { review: again.review, accepted: true });
+  assert.equal(done.phase, 'complete', done.message);
+  assert.deepEqual(desk.live.clients.map(row => row.external_id), ['001', '002', '003']);
+});
+
+it('counts as saving while Recued goes on after a restart, and stops the list when the import is put away', async t => {
+  const desk = start(t, null, true);
+  const first = await desk.run('start', threePeople);
+  assert.equal(desk.current().saving(), false);
+  desk.interrupt();
+  await desk.run('approve', { review: first.review, accepted: true });
+  await desk.restart();
+  assert.equal(desk.view().phase, 'paused');
+  assert.equal(desk.current().saving(), true);
+  await desk.run('park');
+  assert.equal(desk.current().saving(), false);
+  assert.deepEqual(desk.ended, [first.id + '-1']);
+  const again = await desk.run('restore', { id: first.id });
+  assert.deepEqual([again.phase, again.saved, again.total], ['review', 0, 3], again.message);
+  const done = await desk.run('approve', { review: again.review, accepted: true });
+  assert.equal(done.phase, 'complete', done.message);
+  assert.equal(desk.live.clients.length, 3);
+});
+
+it('ends a list when the manager pauses, keeps what it saved, and hands in only the rest under a new name', async t => {
+  const desk = start(t, null, true);
+  const first = await desk.run('start', threePeople);
+  desk.coming.push({ phase: 'comparing' }, one => ({ phase: 'review', review: reviewOf(first.id + '-1', one.rows.length) }),
+    one => { desk.user('pause', { id: first.id }); return saveSome(one, 1); });
+  const paused = await desk.run('approve', { review: first.review, accepted: true });
+  assert.deepEqual([paused.phase, paused.saved], ['paused', 1]);
+  assert.deepEqual(desk.ended, [first.id + '-1']);
+  const rest = await desk.run('resume');
+  assert.deepEqual([rest.phase, rest.saved, rest.total], ['review', 1, 3], rest.message);
+  const done = await desk.run('approve', { review: rest.review, accepted: true });
+  assert.equal(done.phase, 'complete', done.message);
+  assert.equal(desk.live.clients.length, 3);
+  assert.deepEqual([...desk.recued.keys()], [first.id + '-1', first.id + '-2']);
+});
+
+it('names a record that Recued cannot save before anything is saved, and compares again when the register changed meanwhile', async t => {
+  const desk = start(t, null, true);
+  const first = await desk.run('start', threePeople);
+  desk.coming.push({ phase: 'review', review: { ...reviewOf(first.id + '-1', 2), refused: 1 }, problems: [{ label: 'Kim', reason: 'The name is too long.' }] });
+  const refused = await desk.run('approve', { review: first.review, accepted: true });
+  assert.deepEqual([refused.phase, refused.message], ['paused', '1 of these records cannot be saved. Kim · The name is too long.']);
+  // A rule that acts on imported records was turned on while Recued compared them.
+  const rules = await desk.run('resume');
+  desk.coming.push(() => { desk.rules(true); return { phase: 'comparing' }; });
+  assert.match((await desk.run('approve', { review: rules.review, accepted: true })).message, /^Pause rules/);
+  desk.rules(false);
+  assert.equal(desk.live.clients.length, 0);
+  const second = await desk.run('resume');
+  // Someone else saved a record of the list in that moment, so Recued asks once more instead of finishing.
+  desk.coming.push(one => ({ phase: 'review', review: reviewOf(first.id + '-3', one.rows.length) }),
+    one => { one.yes = false; return { ...saveSome(one, 2), phase: 'review', review: { ...reviewOf(first.id + '-3', 0), again: true, changed: 1 } }; });
+  const changed = await desk.run('approve', { review: second.review, accepted: true });
+  assert.equal(changed.phase, 'paused'); assert.match(changed.message, /Compare again/);
+  const last = await desk.run('resume');
+  assert.deepEqual([last.phase, last.saved, last.total], ['review', 2, 3], last.message);
 });
 
 it('requires a fresh comparison if the register changes after review', async t => {
@@ -262,13 +405,7 @@ it('requires a fresh comparison if the register changes after review', async t =
 });
 
 it('keeps a file import when the same account connects later and links new notes to the original contact', async t => {
-  const desk = start(t, (name, after) => {
-    if (name === activities) return page([{ id: '10', properties: { hs_note_body: 'Called' },
-      associations: { contacts: { results: [{ id: '10' }] } } }]);
-    if (!after) return page([contact('10')], 'MTArMQ==');
-    assert.equal(after, 'MTArMQ==');
-    return page([contact('11')]);
-  });
+  const desk = start(t, name => name === activities ? [note('10', '10', 'Called')] : [contact('10'), contact('11')]);
   const fileReview = await desk.run('start', { source: 'hubspot', account: '123',
     files: [file('Contacts.csv', 'Record ID,First Name,Archived\n10,Robin,false\n11,Archived,true')] });
   assert.equal(fileReview.report.losses.tables[0].excluded[0].id, '11');
@@ -549,7 +686,7 @@ it('requires review for Jobber matching, protects ambiguous visits and groups pr
   assert.deepEqual(desk.live.items.map(i => i.duration), [75, 30]);
   assert.ok(desk.live.items.every(i => i.client === person.id && i.kind === 'log'));
   assert.equal(desk.live.items[0].when_at, '2026-12-03T14:00:00.000Z');
-  assert.equal(desk.live.items[1].when_at, '');
+  assert.equal(desk.live.items[1].when_at, null);
   assert.match(JSON.parse(desk.live.items[1].details).notes, /2026-12-04/);
   const receipt = desk.current().archive(desk.manager, job.id, 'txt');
   assert.match(receipt, /Matched · job-32@2026-12-04 · Contact 001/);

@@ -13,6 +13,8 @@ export const RECUED = 'recued-core';
  *  change a member of staff makes to it, once the owner has said "Always" (tried 2026-12-23). With this in the pack it says at the install
  *  that it is too old. */
 export const OLDEST_RECUED = '26.12.26';
+/** Any release after 26.12.28 can read and save a long list by itself. A pack with a recipe that has it do so (`imports`) needs one. */
+export const RECUED_WITH_IMPORTS = '26.12.29';
 
 /** Word for word what Recued demands before it gives a recipe over a pack's records to anyone but the owner. It must be in the
  *  first step, and that step may only transform. */
@@ -115,8 +117,9 @@ const checked = (id, steps, prefetch) => {
   if (steps.length > 64) throw new Error(`${id}: ${steps.length} steps; a key may be given a recipe of at most 64`);
   return steps;
 };
-/** `prefetch`: reads that come before the steps. Only one of those may be `optional`: when it fails, it gives nothing, and the run goes on. */
-export const recipe = ({ id, version = 1, pack, name, description, tags, variables = {}, prefetch = [], steps, output, depends_on, requires = [], chat_exposed = true, readme, budget_ms = 30000, currency }) => ({
+/** `prefetch`: reads that come before the steps. Only one of those may be `optional`: when it fails, it gives nothing, and the run goes on.
+ *  `imports`: the list this recipe brings in. Recued runs it part by part and keeps its place, so a vendor's limit or a restart ends nothing. */
+export const recipe = ({ id, version = 1, pack, name, description, tags, variables = {}, prefetch = [], steps, output = [], imports, depends_on, requires = [], chat_exposed = true, readme, budget_ms = 30000, currency }) => ({
   recipe_id: id,
   chat_exposed,
   version,
@@ -137,7 +140,7 @@ export const recipe = ({ id, version = 1, pack, name, description, tags, variabl
   requires,
   prefetch_steps: prefetch,
   steps: checked(id, steps, prefetch),
-  output: { render: answered(output, steps) },
+  output: { render: answered(output, steps), ...(imports ? { import: imports } : {}) },
 });
 
 /** Fails the install on a server from before Records, instead of leaving half a pack. The server takes it only with
@@ -195,9 +198,9 @@ export const operation = (pack, op, description, bind = {}) => {
 };
 
 /** `service`: what a pack without records of its own calls instead, and over which connection. */
-export const pack = ({ slug, name, description, version, tags, entities, service, operations, recipes, dependencies = [], requires = [], readme }) => ({
+export const pack = ({ slug, name, description, version, oldest = OLDEST_RECUED, tags, entities, service, operations, recipes, dependencies = [], requires = [], readme }) => ({
   manifest_version: 2,
-  min_recued_version: OLDEST_RECUED,
+  min_recued_version: oldest,
   slug,
   publisher: PUBLISHER,
   name,

@@ -5,8 +5,9 @@
 Back up both systems. Open **Contacts → Import from a file** with a manager code. The same
 assistant is available under **More → Migration assistant**. File imports work with the optional
 connections switched off. Existing installations need Customer Desk pack version 4 or newer for
-background imports and version 5 for large office searches. Pause rules that include imported records
-and ask colleagues to wait before editing the same records.
+background imports and version 5 for large office searches. With [version 6](#long-lists) Recued saves
+long lists by itself. Pause rules that include imported records and ask colleagues to wait before
+editing the same records.
 
 ### Vendor files
 
@@ -99,12 +100,14 @@ an offset are UTC** if the source saved those times in UTC. Check any dates flag
    Acknowledge the changes and choose **Approve import**. Workshop checks again before saving,
    then verifies the result. Matching IDs preserve existing edits. Review any differences.
 4. You can close the browser once Workshop is reading the source. Leave Workshop and Recued running.
-   After a pause or restart, sign in as the same manager, choose **Resume and compare** and review again.
+   **Pause** stops the saving. What is saved stays. If Workshop closes in the middle, Recued still finishes
+   the list you approved. After a pause or restart, sign in as the same manager, choose
+   **Resume and compare** and review again. Workshop then offers only what is missing.
 5. Choose **Save and close** when finished. You can start another import and keep the report.
 
 Each list can contain up to 50,000 rows and 500 columns across all parts. The combined history
 can contain up to 50,000 entries. Uploads are limited to 20 MB combined,
-with up to 250 entries per archive and 50 MB expanded. Connected reads stop at 50 MB or 2,000 pages.
+with up to 250 entries per archive and 50 MB expanded. A connected list stops at 50,000 records or 50 MB.
 Workshop reads up to 1,000 records at a time from Recued. It holds the full register in memory on
 the Workshop computer. Ordinary office searches send one page to your phone. Tools such as
 **Possible duplicates**, **Import history** and a device-only contact log comparison can still read
@@ -112,10 +115,23 @@ the complete register on your device. Use a computer for those tools on a large 
 Split large files into smaller groups with each contact and its history together. Choose the same
 address book for every group.
 
+### Long lists
+
+Customer Desk pack version 6 needs a Recued newer than 26.12.28. Workshop then hands Recued the approved
+contacts as one list and the history as another. Recued compares each list once more, saves it in the
+background and keeps its place through a restart. If Recued cannot save one of the records, nothing of
+that list is saved, and the message names the record and the reason.
+
+A manager code made with an earlier version still works, but saves one record at a time. A long list can take
+hours that way. To change that, the owner opens the manager's contract in Recued and turns on
+**Import customer contacts**, **Import customer history** and **Save an import**. The first time, Recued
+may ask the owner before it saves. Codes made with this version have all three.
+
 ### Saved imports
 
 Workshop handles one background import at a time. To switch accounts before finishing, pause
-the import if needed and choose **Save for later**. Resolve any pending request in Recued first.
+the import if needed and choose **Save for later**. Recued stops saving it too. Resolve any pending
+request in Recued first.
 Only the original manager can open these files and reports in the staff app.
 
 - In **More → Migration assistant → Saved imports**, choose **Review saved import → Resume and compare**.
@@ -156,9 +172,11 @@ in Recued, they can enable **Use a connected HubSpot account** in Workshop setup
 Hub ID as the address book name on the first file import. A different name creates a separate list
 and can duplicate contacts.
 
-Read-only recipes fetch up to 100 records at a time. Workshop saves each page before requesting the
-next one. It checks the account ID and stops on an invalid or repeated cursor. It cannot tell if
-records were omitted by the provider or changed between pages. Compare counts with the original CRM.
+Customer Desk for HubSpot version 2 reads each list in Recued, 100 records at a time. If HubSpot asks to
+wait, Recued waits and goes on by itself. The page shows the reason and the time. Workshop takes
+the list once it is complete. The import stops if HubSpot is connected to another account in the meantime.
+Neither can tell if HubSpot left out records or changed them during the read. Compare counts with
+the original CRM.
 
 ## Individual spreadsheets
 

@@ -1,0 +1,379 @@
+{
+  "recipe_id": "import-desk-history",
+  "chat_exposed": false,
+  "version": 6,
+  "ttl": 0,
+  "metadata": {
+    "name": "Import customer history",
+    "description": "Use “Import customer history” in Recued. Hand in reviewed records from the migration assistant, one part of the list at a time. Nothing is saved before the manager approves the whole list. Original identifiers are kept.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/customer-desk",
+    "tags": [
+      "pack:customer-desk",
+      "shop",
+      "contacts",
+      "staff"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.customer-desk",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "rows": {
+      "type": "array",
+      "label": "Reviewed records"
+    },
+    "list": {
+      "type": "string",
+      "label": "Name of the list"
+    },
+    "last": {
+      "type": "boolean",
+      "label": "This is the last part",
+      "default": false
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Use your personal code for Customer Desk."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "large",
+      "guard": "{{config.rows.1000}} is_not_null",
+      "fail_reason": "Hand in up to 1,000 records at once."
+    },
+    {
+      "id": "invalid",
+      "transform": "filter",
+      "array": "{{config.rows}}",
+      "mode": "any",
+      "conditions": [
+        {
+          "field": "id",
+          "operator": "is_empty"
+        },
+        {
+          "field": "tap",
+          "operator": "is_empty"
+        },
+        {
+          "field": "subject",
+          "operator": "is_empty"
+        },
+        {
+          "field": "client",
+          "operator": "is_empty"
+        },
+        {
+          "field": "kind",
+          "operator": "is_empty"
+        },
+        {
+          "field": "state",
+          "operator": "is_empty"
+        },
+        {
+          "field": "external_source",
+          "operator": "is_empty"
+        },
+        {
+          "field": "external_account_id",
+          "operator": "is_empty"
+        },
+        {
+          "field": "external_id",
+          "operator": "is_empty"
+        },
+        {
+          "field": "details",
+          "operator": "is_empty"
+        }
+      ],
+      "fail_on": "{{step.invalid}} is_not_empty",
+      "fail_reason": "Review the names, links and original IDs before importing."
+    },
+    {
+      "id": "stages",
+      "transform": "map",
+      "array": "{{config.rows}}",
+      "expression": {
+        "name": "{{item.kind}} · {{item.state}}"
+      }
+    },
+    {
+      "id": "unknown",
+      "transform": "filter",
+      "array": "{{step.stages}}",
+      "mode": "any",
+      "conditions": [
+        {
+          "field": "name",
+          "operator": "not_in",
+          "value": [
+            "log · Recorded",
+            "reminder · Open",
+            "reminder · Done",
+            "job · Pending",
+            "job · Scheduled",
+            "job · Working",
+            "job · Waiting for parts",
+            "job · Waiting for customer",
+            "job · Waiting for approval",
+            "job · Return visit",
+            "job · Completed",
+            "job · Cancelled",
+            "sale · Enquiry",
+            "sale · Quoted",
+            "sale · Won",
+            "sale · Lost"
+          ]
+        }
+      ],
+      "fail_on": "{{step.unknown}} is_not_empty",
+      "fail_reason": "Choose a supported type of work and stage."
+    },
+    {
+      "id": "negative",
+      "transform": "filter",
+      "array": "{{config.rows}}",
+      "mode": "any",
+      "conditions": [
+        {
+          "field": "duration",
+          "operator": "less",
+          "value": 0
+        },
+        {
+          "field": "amount",
+          "operator": "less",
+          "value": 0
+        }
+      ],
+      "fail_on": "{{step.negative}} is_not_empty",
+      "fail_reason": "Enter a positive duration and amount."
+    },
+    {
+      "id": "customers",
+      "transform": "unique",
+      "array": "{{config.rows}}",
+      "field": "client"
+    },
+    {
+      "id": "ids",
+      "transform": "pluck",
+      "array": "{{step.customers}}",
+      "field": "client"
+    },
+    {
+      "id": "groups",
+      "transform": "chunk",
+      "array": "{{step.ids}}",
+      "size": 100
+    },
+    {
+      "id": "people_0",
+      "op": "recued-workshop.customer-desk.client.get_many",
+      "args": {
+        "ids": "{{step.groups.0}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.groups.0}} is_null",
+      "fail_on": "{{step.people_0.missing}} is_not_empty",
+      "fail_reason": "A linked contact is missing."
+    },
+    {
+      "id": "people_1",
+      "op": "recued-workshop.customer-desk.client.get_many",
+      "args": {
+        "ids": "{{step.groups.1}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.groups.1}} is_null",
+      "fail_on": "{{step.people_1.missing}} is_not_empty",
+      "fail_reason": "A linked contact is missing."
+    },
+    {
+      "id": "people_2",
+      "op": "recued-workshop.customer-desk.client.get_many",
+      "args": {
+        "ids": "{{step.groups.2}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.groups.2}} is_null",
+      "fail_on": "{{step.people_2.missing}} is_not_empty",
+      "fail_reason": "A linked contact is missing."
+    },
+    {
+      "id": "people_3",
+      "op": "recued-workshop.customer-desk.client.get_many",
+      "args": {
+        "ids": "{{step.groups.3}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.groups.3}} is_null",
+      "fail_on": "{{step.people_3.missing}} is_not_empty",
+      "fail_reason": "A linked contact is missing."
+    },
+    {
+      "id": "people_4",
+      "op": "recued-workshop.customer-desk.client.get_many",
+      "args": {
+        "ids": "{{step.groups.4}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.groups.4}} is_null",
+      "fail_on": "{{step.people_4.missing}} is_not_empty",
+      "fail_reason": "A linked contact is missing."
+    },
+    {
+      "id": "people_5",
+      "op": "recued-workshop.customer-desk.client.get_many",
+      "args": {
+        "ids": "{{step.groups.5}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.groups.5}} is_null",
+      "fail_on": "{{step.people_5.missing}} is_not_empty",
+      "fail_reason": "A linked contact is missing."
+    },
+    {
+      "id": "people_6",
+      "op": "recued-workshop.customer-desk.client.get_many",
+      "args": {
+        "ids": "{{step.groups.6}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.groups.6}} is_null",
+      "fail_on": "{{step.people_6.missing}} is_not_empty",
+      "fail_reason": "A linked contact is missing."
+    },
+    {
+      "id": "people_7",
+      "op": "recued-workshop.customer-desk.client.get_many",
+      "args": {
+        "ids": "{{step.groups.7}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.groups.7}} is_null",
+      "fail_on": "{{step.people_7.missing}} is_not_empty",
+      "fail_reason": "A linked contact is missing."
+    },
+    {
+      "id": "people_8",
+      "op": "recued-workshop.customer-desk.client.get_many",
+      "args": {
+        "ids": "{{step.groups.8}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.groups.8}} is_null",
+      "fail_on": "{{step.people_8.missing}} is_not_empty",
+      "fail_reason": "A linked contact is missing."
+    },
+    {
+      "id": "people_9",
+      "op": "recued-workshop.customer-desk.client.get_many",
+      "args": {
+        "ids": "{{step.groups.9}}"
+      },
+      "cache": "fresh",
+      "skip_when": "{{step.groups.9}} is_null",
+      "fail_on": "{{step.people_9.missing}} is_not_empty",
+      "fail_reason": "A linked contact is missing."
+    },
+    {
+      "id": "people",
+      "transform": "flatten",
+      "array": [
+        "{{step.people_0.records}}",
+        "{{step.people_1.records}}",
+        "{{step.people_2.records}}",
+        "{{step.people_3.records}}",
+        "{{step.people_4.records}}",
+        "{{step.people_5.records}}",
+        "{{step.people_6.records}}",
+        "{{step.people_7.records}}",
+        "{{step.people_8.records}}",
+        "{{step.people_9.records}}"
+      ]
+    },
+    {
+      "id": "inactive",
+      "transform": "filter",
+      "array": "{{step.people}}",
+      "mode": "any",
+      "conditions": [
+        {
+          "field": "archived",
+          "operator": "equal",
+          "value": true
+        }
+      ],
+      "fail_on": "{{step.inactive}} is_not_empty",
+      "fail_reason": "A linked contact is archived."
+    },
+    {
+      "id": "records",
+      "transform": "map",
+      "array": "{{config.rows}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "entity": "entry",
+        "values": {
+          "subject": "{{item.subject}}",
+          "client": "{{item.client}}",
+          "kind": "{{item.kind}}",
+          "state": "{{item.state}}",
+          "external_source": "{{item.external_source}}",
+          "external_account_id": "{{item.external_account_id}}",
+          "external_id": "{{item.external_id}}",
+          "details": "{{item.details}}",
+          "archived": "{{item.archived}}",
+          "when_at": "{{item.when_at}}",
+          "bell": "{{item.bell}}",
+          "duration": "{{item.duration}}",
+          "amount": "{{item.amount}}",
+          "assignee": "",
+          "last_tap": "{{item.tap}}",
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}"
+        }
+      }
+    }
+  ],
+  "output": {
+    "render": [],
+    "import": {
+      "rows": "{{step.records}}",
+      "list": "{{config.list}}",
+      "last": "{{config.last}}",
+      "save": "recued-workshop.customer-desk.client.batch"
+    }
+  }
+}

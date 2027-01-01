@@ -1,0 +1,115 @@
+{
+  "recipe_id": "save-desk-import",
+  "chat_exposed": false,
+  "version": 6,
+  "ttl": 0,
+  "metadata": {
+    "name": "Save an import",
+    "description": "Use “Save an import” in Recued. Save a list handed in by the migration assistant after the manager has approved it. Recued then finishes it by itself.",
+    "author": "recued-workshop",
+    "supported_platforms": [],
+    "recipe_bundle": "recued-workshop/customer-desk",
+    "tags": [
+      "pack:customer-desk",
+      "shop",
+      "contacts",
+      "staff"
+    ],
+    "budget_ms": 30000
+  },
+  "depends_on": [
+    "recued-workshop.customer-desk",
+    "recued-workshop.shop-app"
+  ],
+  "variables": {
+    "import_id": {
+      "type": "string",
+      "label": "Import"
+    },
+    "review_id": {
+      "type": "string",
+      "label": "Reviewed comparison"
+    }
+  },
+  "requires": [],
+  "prefetch_steps": [],
+  "steps": [
+    {
+      "id": "staff_only",
+      "transform": "template",
+      "template": "staff",
+      "fail_on": "{{context.caller.contract_id}} is_null",
+      "fail_reason": "This is for people in the shop app, each with a key of their own. Use your personal code for Customer Desk."
+    },
+    {
+      "id": "person",
+      "op": "recued-workshop.shop-app.person.get",
+      "args": {
+        "id": "{{context.caller.contract_id}}"
+      },
+      "cache": "fresh"
+    },
+    {
+      "id": "listed",
+      "guard": "{{step.person.record}} is_null",
+      "fail_reason": "This phone is not set up yet. Open the link the owner gave you, and say who uses it."
+    },
+    {
+      "id": "here",
+      "guard": "{{step.person.record.status}} not_equal here",
+      "fail_reason": "This key belongs to someone who has left the shop. Ask the owner for a new one."
+    },
+    {
+      "id": "commit",
+      "op": "recued-workshop.customer-desk.client.batch",
+      "args": {
+        "import_id": "{{config.import_id}}",
+        "review_id": "{{config.review_id}}",
+        "on_changed": "keep"
+      }
+    },
+    {
+      "id": "by",
+      "transform": "merge",
+      "sources": [
+        {
+          "changed_by": "{{step.person.record.name}}",
+          "changed_by_id": "{{step.person.record.id}}"
+        }
+      ]
+    },
+    {
+      "id": "log",
+      "op": "recued-workshop.shop-app.change.create",
+      "args": {
+        "id": "desk-import-{{config.import_id}}",
+        "values": {
+          "who": "{{step.by.changed_by}}",
+          "person_id": "{{step.by.changed_by_id}}",
+          "industry": "customer-desk",
+          "thing": "{{config.import_id}}",
+          "title": "Customer Desk",
+          "what": "Approved an import · {{step.commit.to_save}} records"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "transform": "merge",
+      "sources": [
+        {
+          "done": true,
+          "id": "{{config.import_id}}"
+        }
+      ]
+    }
+  ],
+  "output": {
+    "render": [
+      {
+        "type": "json",
+        "source": "step.answer"
+      }
+    ]
+  }
+}

@@ -1,11 +1,11 @@
 {
   "recipe_id": "import-hubspot-notes",
   "chat_exposed": false,
-  "version": 1,
+  "version": 2,
   "ttl": 0,
   "metadata": {
     "name": "Read HubSpot notes",
-    "description": "Use “Read HubSpot notes” in Recued. Read one page of notes from the connected account for a manager to review in the migration assistant. The source account stays unchanged.",
+    "description": "Use “Read HubSpot notes” in Recued. Read all notes from the connected account for a manager to review in the migration assistant. The source account stays unchanged.",
     "author": "recued-workshop",
     "supported_platforms": [],
     "recipe_bundle": "recued-workshop/customer-desk-hubspot",
@@ -21,10 +21,9 @@
     "recued-workshop.customer-desk-hubspot"
   ],
   "variables": {
-    "after": {
+    "list": {
       "type": "string",
-      "label": "Next page",
-      "default": ""
+      "label": "Transfer"
     }
   },
   "requires": [
@@ -40,52 +39,43 @@
       "fail_reason": "This is for people in the shop app, each with a key of their own. Open the migration assistant as a manager."
     },
     {
+      "id": "named",
+      "guard": "{{config.list}} is_empty",
+      "fail_reason": "Open the migration assistant to start a transfer."
+    },
+    {
       "id": "business",
       "op": "recued-workshop.customer-desk-hubspot.account.read",
       "args": {},
       "cache": "fresh"
     },
     {
-      "id": "first",
-      "op": "recued-workshop.customer-desk-hubspot.notes.page",
+      "id": "page",
+      "op": "recued-workshop.customer-desk-hubspot.notes.list",
       "args": {},
       "cache": "fresh",
-      "skip_when": "{{config.after}} is_not_empty"
+      "from": "{{context.import.position}}",
+      "pages": 5
     },
     {
-      "id": "more",
-      "op": "recued-workshop.customer-desk-hubspot.notes.page",
-      "args": {
-        "query.after": "{{config.after}}"
-      },
-      "cache": "fresh",
-      "skip_when": "{{config.after}} is_empty"
-    },
-    {
-      "id": "page",
-      "transform": "coalesce",
-      "values": [
-        "{{step.first.result}}",
-        "{{step.more.result}}"
-      ]
-    },
-    {
-      "id": "answer",
-      "transform": "merge",
-      "sources": [
-        {
-          "account": "{{step.business.result.portalId}}",
-          "page": "{{step.page}}"
+      "id": "rows",
+      "transform": "map",
+      "array": "{{step.page.result.results}}",
+      "expression": {
+        "id": "{{item.id}}",
+        "values": {
+          "properties": "{{item.properties}}",
+          "associations": "{{item.associations}}"
         }
-      ]
+      }
     }
   ],
   "output": {
-    "render": [
-      {
-        "type": "json",
-        "source": "step.answer"
-      }
-    ]
+    "render": [],
+    "import": {
+      "rows": "{{step.rows}}",
+      "next": "{{step.page.next_position}}",
+      "account": "{{step.business.result.portalId}}"
+    }
   }
 }

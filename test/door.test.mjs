@@ -60,6 +60,13 @@ describe('what a call came to', () => {
   it('done at once, and done after the owner said yes', () => { const now = outcomeOf(answers.done); assert.equal(now.ok, true); assert.equal(now.answer.done, true); const later = outcomeOf(answers.done_later); assert.equal(later.ok, true); assert.notEqual(later.answer, null); });
   it('⛔ held for the owner, and still held when asked about later: never a refusal', () => { assert.deepEqual(outcomeOf(held), { ok: false, asked: true, ref }); assert.deepEqual(outcomeOf(waiting), { ok: false, asked: true, ref }); });
   it('⛔ being done at this moment is not over either', () => { const running = structuredClone(waiting); for (const part of [running.body.result.structuredContent]) part.status = 'running'; running.body.result.content = []; assert.deepEqual(outcomeOf(running), { ok: false, asked: true, ref }); });
+  it('⛔ a long list that Recued reads or saves by itself: how far it is, or a page of it. Nobody was asked, also where it waits for this app', () => {
+    const said = (data) => outcomeOf({ status: 200, body: { result: { content: [], structuredContent: { action_ref: ref, ...data } } } });
+    const begun = said({ status: 'import', import_id: ref, phase: 'reading' }); assert.equal(begun.ok, true); assert.equal(begun.answer.ref, ref);
+    const waits = said({ status: 'awaiting_approval', terminal: false, import: { phase: 'review', review: { review_id: 'one', new: 2 } } }); assert.equal(waits.ok, true);
+    assert.deepEqual([waits.answer.phase, waits.answer.review.review_id, waits.answer.over], ['review', 'one', false]);
+    const page = said({ records: [{ id: '7', values: { name: 'Ada' } }], next: null, account: '73' }).answer; assert.deepEqual([page.records.length, page.next, page.account], [1, null, '73']);
+  });
   it('the owner said no', () => assert.deepEqual(outcomeOf(answers.denied), { ok: false, why: 'no' }));
   it('the recipe’s own reason, at once and after a yes', () => { for (const one of [answers.refused, answers.refused_later]) assert.deepEqual(outcomeOf(one), { ok: false, why: 'said', say: 'Write who the driver is: a name or a phone number.' }); });
   it('over, with nothing kept of it: the call may be made again', () => { const lost = structuredClone(answers.denied); Object.assign(lost.body.result.structuredContent, { status: 'in_doubt', result: { status: 'in_doubt', message: 'The provider side effect may have occurred.' } }); lost.body.result.content = []; assert.deepEqual(outcomeOf(lost), { ok: false, why: 'gone' }); });

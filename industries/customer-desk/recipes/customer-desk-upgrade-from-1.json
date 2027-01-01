@@ -1,6 +1,6 @@
 {
   "recipe_id": "customer-desk-upgrade-from-1",
-  "version": 3,
+  "version": 4,
   "chat_exposed": false,
   "ttl": 0,
   "metadata": {
@@ -22,7 +22,7 @@
       "args": {
         "kind": "client",
         "from_v": 1,
-        "new_v": 5
+        "new_v": 6
       }
     },
     {
@@ -31,7 +31,7 @@
       "args": {
         "kind": "entry",
         "from_v": 1,
-        "new_v": 5
+        "new_v": 6
       }
     },
     {
@@ -40,7 +40,7 @@
       "args": {
         "kind": "options",
         "from_v": 1,
-        "new_v": 5
+        "new_v": 6
       }
     },
     {
@@ -49,7 +49,7 @@
       "args": {
         "kind": "bookmark",
         "from_v": 1,
-        "new_v": 5
+        "new_v": 6
       }
     },
     {
@@ -58,7 +58,7 @@
       "args": {
         "kind": "remark",
         "from_v": 1,
-        "new_v": 5
+        "new_v": 6
       }
     },
     {
@@ -67,7 +67,7 @@
       "args": {
         "kind": "attachment",
         "from_v": 1,
-        "new_v": 5
+        "new_v": 6
       }
     },
     {
@@ -75,7 +75,7 @@
       "op": "core.records.finalize-migration",
       "args": {
         "from_v": 1,
-        "new_v": 5
+        "new_v": 6
       }
     }
   ]

@@ -94,7 +94,8 @@ export const ofService = ({ code, message = '' } = {}) => {
 /** What one call came to. `ok` with an `answer`; `asked` with a `ref`, when the owner has to say yes first; or `why` it did
  *  not happen: `out` the key is off · `off` this recipe is not turned on for it · `paused` · `silent` no answer from Recued ·
  *  `busy` · `moved` someone changed the same row in that instant · `gone` Recued no longer knows this `ref` · `said` the
- *  recipe's own reason, in `say` · `ai` its AI gave nothing that can be used · `no` the owner said no · and those of `ofService`. */
+ *  recipe's own reason, in `say` · `ai` its AI gave nothing that can be used · `no` the owner said no · and those of `ofService`.
+ *  Of a long list that Recued reads or saves by itself, an import, the `answer` is its `ref`, with how far it is or a page of its records. */
 export const outcomeOf = ({ status, body }) => {
   if (status === 401) return { ok: false, why: 'out' };
   if (status === 429) return { ok: false, why: 'busy' };
@@ -106,8 +107,12 @@ export const outcomeOf = ({ status, body }) => {
   if (body.result?.isError === true && !text.startsWith('{')) return ENDED.test(text) ? { ok: false, why: 'out' } : /not available for this contract|unknown tool/i.test(text) ? { ok: false, why: 'off' } : { ok: false, ...(ofService({ message: text }) ?? { why: 'said', say: text }) };
   let run = body.result?.structuredContent;
   if (run === undefined) try { run = JSON.parse(text); } catch { return { ok: false, why: 'said', say: text }; }
-  // The first answer says `awaiting_approval`. Asked about later, Recued says only that it is not over yet.
-  if (run.awaiting_approval === true || run.terminal === false) return { ok: false, asked: true, ref: run.action_ref };
+  // The first answer says `awaiting_approval`. Asked about later, Recued says only that it is not over yet. An import that goes on, or waits for
+  // this app to approve it, is not over either, and nobody was asked.
+  if (run.awaiting_approval === true) return { ok: false, asked: true, ref: run.action_ref };
+  if (run.status === 'import' || run.import !== undefined || run.records !== undefined)
+    return { ok: true, answer: { ref: run.action_ref, ...run.import, over: run.terminal, records: run.records, next: run.next, account: run.account } };
+  if (run.terminal === false) return { ok: false, asked: true, ref: run.action_ref };
   if (run.status === 'denied') return { ok: false, why: 'no' };
   const did = run.result ?? run;
   if (did.success === true) return { ok: true, answer: answerOf(did) };
@@ -186,7 +191,10 @@ export const makeDoor = ({ url, line = makeLine(), patience = 4, log = () => {},
       }
       return call(known);
     },
-    /** How a call that waits for the owner stands now. */
-    follow: async (key, ref) => outcomeOf(await ask(key, 'tools/call', { name: 'recued_actionStatus', arguments: { action_ref: ref } }, OPENED, 20)),
+    /** How a call that waits for the owner stands now, or an import. `after`: the records of a list that was read for this key, "" for the first
+     *  of them, and then what the page before gave as `next`. */
+    follow: async (key, ref, after) => outcomeOf(await ask(key, 'tools/call', { name: 'recued_actionStatus', arguments: { action_ref: ref, ...(after === undefined ? {} : { after, limit: 500 }) } }, after === undefined ? OPENED : OWN, 20)),
+    /** Ends an import of this key. What it saved stays. */
+    end: async (key, ref) => { await ask(key, 'tools/call', { name: 'recued_stopRecipe', arguments: { run_id: ref } }, OPENED, 20); },
   };
 };

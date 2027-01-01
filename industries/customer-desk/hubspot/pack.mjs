@@ -1,6 +1,6 @@
-/** This optional pack reads precisely one vendor page. Recued owns the
- * connection, and Workshop checkpoints the complete response before advancing. */
-import { PUBLISHER, fresh, object, pack, recipe, staffOnly } from '../../../shared/parts.mjs';
+/** This optional pack reads whole lists from HubSpot. Recued owns the connection. It reads on by itself, waits
+ * when HubSpot asks it to, and keeps what it read until Workshop has fetched it. */
+import { PUBLISHER, RECUED_WITH_IMPORTS, fresh, guard, pack, recipe, staffOnly } from '../../../shared/parts.mjs';
 
 const slug = 'customer-desk-hubspot', home = PUBLISHER + '.' + slug;
 const base = 'https://api.hubapi.com', requires = ['read_connection_hubspot'];
@@ -15,28 +15,31 @@ const properties = {
   notes: 'hs_timestamp,hs_note_body,hs_attachment_ids,hubspot_owner_id',
 };
 export const recipes = Object.entries(properties).map(([kind, fields]) => {
-  const op = kind + '.page';
+  const op = kind + '.list';
   operations.push({
     op, ingredient: service.slug, risk: 'read', approval: 'never', cache_ttl_ms: 0,
-    description: 'Read a single page of HubSpot ' + kind + ' for the manager to review before migration.',
-    args: [{ key: 'query.after', type: 'string' }], required_scopes: ['crm.objects.contacts.read'],
+    description: 'List the active HubSpot ' + kind + ' for the manager to review before migration.',
+    required_scopes: ['crm.objects.contacts.read'],
     bind: { kind: 'rest', method: 'GET', path_template: '/crm/v3/objects/' + kind,
-      static_query: { properties: fields, limit: '100', ...kind === 'notes' && { associations: 'contacts' } } },
-    pagination: { style: 'single_page' },
+      static_query: { properties: fields, ...kind === 'notes' && { associations: 'contacts' } } },
+    result_path: 'results',
+    pagination: { style: 'query_token', page_size: { placement: 'query', param: 'limit', value: 100 },
+      token_from: 'paging.next.after', token_to: { placement: 'query', param: 'after' } },
   });
   return recipe({
-    id: 'import-hubspot-' + kind, name: 'Read HubSpot ' + kind, pack: slug, chat_exposed: false,
+    id: 'import-hubspot-' + kind, version: 2, name: 'Read HubSpot ' + kind, pack: slug, chat_exposed: false,
     tags: ['shop', 'contacts', 'import'], requires,
-    description: 'Read one page of ' + kind + ' from the connected account for a manager to review in the migration assistant. The source account stays unchanged.',
-    variables: { after: { type: 'string', label: 'Next page', default: '' } },
+    description: 'Read all ' + kind + ' from the connected account for a manager to review in the migration assistant. The source account stays unchanged.',
+    variables: { list: { type: 'string', label: 'Transfer' } },
+    // Each part reads the account number again. One from another account ends the import.
     steps: [staffOnly('Open the migration assistant as a manager.'),
+      guard('named', '{{config.list}} is_empty', 'Open the migration assistant to start a transfer.'),
       fresh('business', home + '.account.read', {}),
-      fresh('first', home + '.' + op, {}, { skip_when: '{{config.after}} is_not_empty' }),
-      fresh('more', home + '.' + op, { 'query.after': '{{config.after}}' }, { skip_when: '{{config.after}} is_empty' }),
-      { id: 'page', transform: 'coalesce', values: ['{{step.first.result}}', '{{step.more.result}}'] },
-      object('answer', { account: '{{step.business.result.portalId}}', page: '{{step.page}}' })],
-    output: [{ type: 'json', source: 'step.answer' }],
+      fresh('page', home + '.' + op, {}, { from: '{{context.import.position}}', pages: 5 }),
+      { id: 'rows', transform: 'map', array: '{{step.page.result.results}}', expression: { id: '{{item.id}}',
+        values: { properties: '{{item.properties}}', associations: '{{item.associations}}' } } }],
+    imports: { rows: '{{step.rows}}', next: '{{step.page.next_position}}', account: '{{step.business.result.portalId}}' },
   });
 });
-export const manifest = pack({ slug, name: 'Customer Desk for HubSpot', version: 1, tags: ['shop', 'contacts', 'import', 'workflow'], service, operations, requires, recipes,
+export const manifest = pack({ slug, name: 'Customer Desk for HubSpot', version: 2, oldest: RECUED_WITH_IMPORTS, tags: ['shop', 'contacts', 'import', 'workflow'], service, operations, requires, recipes,
     description: 'Use Customer Desk for HubSpot in Recued to read contacts and notes for a reviewed import. A manager can check the linked records before saving them in Customer Desk.' });

@@ -50,7 +50,7 @@ export function migrationStore(folder, scope) {
     const dir = location(job.actor, job.id);
     if (state(active).id !== job.id || existsSync(dir)) missing();
     mkdirSync(shelf(job.actor), { recursive: true, mode: 0o700 });
-    if (job.phase === 'complete' && !job.retained) removeSource(job);
+    if (job.phase === 'complete' && !job.retained) removeSource();
     // A restart may have turned an in-progress checkpoint into a pause in memory.
     put(job, 'state', job);
     renameSync(active, dir);
@@ -61,14 +61,14 @@ export function migrationStore(folder, scope) {
     renameSync(dir, active);
     return job;
   }
-  const removeSource = (job, dir = active) => {
-    rmSync(join(dir, 'files'), { force: true });
-    for (let i = 0; i < job.pages; i++) rmSync(join(dir, 'page-' + i), { force: true });
+  // An interrupted transfer can leave a page that it never counted.
+  const removeSource = (dir = active) => {
+    for (const name of readdirSync(dir)) if (name === 'files' || name.startsWith('page-')) rmSync(join(dir, name), { force: true });
   };
   function forgetSource(job, dir = active) {
     if (job.phase !== 'complete') missing();
     // Keep the removal action available if cleanup is interrupted.
-    removeSource(job, dir);
+    removeSource(dir);
     job.retained = false;
     put(job, 'state', job, dir);
   }

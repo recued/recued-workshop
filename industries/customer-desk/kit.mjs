@@ -10,7 +10,7 @@ const layout = JSON.parse(readFileSync(new URL('./layout.json', import.meta.url)
 const grants = ({ id, name, block, view, ...calls }) => Object.values(calls);
 const office = grants(layout.screens[0]), field = grants(layout.screens[1]);
 const jobs = [
-  { id: 'manager', name: 'Manager', says: 'Manage contacts, jobs, sales, custom fields and the team’s work history.', recipes: ['set-up-shop-phone', ...Object.values(migrations.batches), ...new Set([...office, ...field])] },
+  { id: 'manager', name: 'Manager', says: 'Manage contacts, jobs, sales, custom fields and the team’s work history.', recipes: ['set-up-shop-phone', ...Object.values(migrations.imports), ...new Set([...office, ...field])] },
   { id: 'office', name: 'Office', says: 'Update contacts and sales, assign work, share private visit links and review customer replies.', recipes: ['set-up-shop-phone', ...office.filter((name) => !['set-desk-fields', 'read-desk-history', 'merge-desk-contacts'].includes(name))] },
   { id: 'field', name: 'Service worker', says: 'See assigned jobs, check in, add notes and files, collect signatures and finish visits offline.', recipes: ['set-up-shop-phone', ...field] },
   { id: 'wall', as: 'wall', name: 'Wall screen', says: 'Show the number of open jobs without any names or addresses.', recipes: ['count-open-desk-jobs'] },

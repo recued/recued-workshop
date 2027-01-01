@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { leftOver, outOfDate, packFiles } from '../shared/build.mjs';
-import { OLDEST_RECUED } from '../shared/parts.mjs';
+import { OLDEST_RECUED, RECUED_WITH_IMPORTS } from '../shared/parts.mjs';
 import { recipesOf } from '../app/server/layout.mjs';
 import { layouts, recipe, recipes } from './helpers/packs.mjs';
 
@@ -20,7 +20,11 @@ it('⛔ Recued gives a key no recipe of more than 64 steps, and none that repeat
   for (const { recipe_id, steps } of recipes()) if (FOR_PEOPLE.includes(recipe_id)) assert.ok(steps.length <= 64 && !steps.some((step) => step.foreach), recipe_id);
 });
 it('⛔ every pack says which Recued it needs, so an older one refuses it at the install, and no recipe asks for another', () => {
-  for (const [name, text] of packFiles()) { const one = JSON.parse(text); if (name.endsWith('/pack.json')) assert.equal(one.min_recued_version, OLDEST_RECUED, name); else assert.equal(one.metadata.min_recued_version, undefined, name); }
+  const imports = new Set(recipes().filter((one) => one.output.import).map((one) => one.recipe_id)); assert.ok(imports.size > 0);
+  for (const [name, text] of packFiles()) {
+    const one = JSON.parse(text); if (!name.endsWith('/pack.json')) { assert.equal(one.metadata.min_recued_version, undefined, name); continue; }
+    assert.equal(one.min_recued_version, one.contents.some((item) => imports.has(item.slug)) ? RECUED_WITH_IMPORTS : OLDEST_RECUED, name);
+  }
 });
 it('a pack says what it is for, in words that fit a card', () => {
   for (const [name, text] of packFiles()) { if (!name.endsWith('/pack.json')) continue; const { name: title, description } = JSON.parse(text); assert.ok(description.startsWith(`Use ${title} in Recued`) && description.length >= 80 && description.length <= 500 && !/[\r\n]/.test(description), name); }

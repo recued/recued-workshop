@@ -191,21 +191,10 @@ export function convert(job, { tables, ignored = [], parts = [] }) {
   return { data: { id: job.id, at: job.at, contacts: grid(job, contacts, false), activities: grid(job, activities, true), sites }, losses };
 }
 
-export function readPage({ account, page } = {}) {
-  check((Number.isSafeInteger(account) || typeof account === 'string') && /^[1-9]\d*$/.test(String(account)) &&
-    Array.isArray(page?.results) && page.results.length <= 100 && page.results.every(r => r && typeof r.id === 'string' && r.id && r.properties &&
-      typeof r.properties === 'object' && !r.archived), 'Incomplete CRM page. Check connection access and restart the import.');
-  check((page.total == null || Number.isSafeInteger(page.total) && page.total >= 0) && !page.errors?.length && !page.truncated,
-    'The connection returned incomplete results. Check access and retry.');
-  const next = page.paging?.next;
-  check(page.paging == null || next && page.results.length && typeof next.after === 'string' && /^[!-~]{1,512}$/.test(next.after),
-    'Missing or invalid CRM cursor. Review a file export instead.');
-  return { account: String(account), rows: page.results, total: page.total, cursor: next?.after || '' };
-}
-
 function connectedTables(pages) {
   const tables = {};
   for (const [section, rows] of Object.entries(pages)) {
+    check(rows.every(r => r.properties && typeof r.properties === 'object'), 'Incomplete CRM records. Check connection access and start again.');
     const fields = [...new Set(rows.flatMap(r => Object.keys(r.properties)))].filter(k => k !== 'hs_object_id');
     const notes = section === 'activities';
     if (notes && !rows.length) continue;
@@ -237,5 +226,6 @@ function compare(data, live, actor) {
 
 export const migrations = {
   target, compare,
-  batchRow: (row) => row.kind ? { ...row, when_at: row.when_at || null } : row,
-  batches: { creates: 'migrate-desk-contacts', adds: 'migrate-desk-history' }, profiles, convert, readPage, connectedTables, prepare, plan: migrationPlan, write: migrationJob };
+  // What Recued saves as a list, and the manager's yes to it. An empty time is no time there.
+  imports: { creates: 'import-desk-contacts', adds: 'import-desk-history', save: 'save-desk-import' },
+  importRow: (row) => row.kind ? { ...row, when_at: row.when_at || null, bell: row.bell || null } : row, profiles, convert, connectedTables, prepare, plan: migrationPlan, write: migrationJob };

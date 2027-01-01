@@ -1,7 +1,7 @@
 {
   "recipe_id": "merge-desk-contacts",
   "chat_exposed": false,
-  "version": 5,
+  "version": 6,
   "ttl": 0,
   "metadata": {
     "name": "Merge two contacts",
@@ -186,7 +186,7 @@
         "action": "update",
         "args": {
           "id": "{{item.id}}",
-          "expected_version": 5,
+          "expected_version": 6,
           "expected_revision": "{{item._record.revision}}",
           "set": {
             "client": "{{config.id}}",
@@ -207,7 +207,7 @@
             "action": "update",
             "args": {
               "id": "{{config.id}}",
-              "expected_version": 5,
+              "expected_version": 6,
               "expected_revision": "{{config.seen}}",
               "set": {
                 "name": "{{config.name}}",
@@ -226,7 +226,7 @@
             "action": "update",
             "args": {
               "id": "{{config.other}}",
-              "expected_version": 5,
+              "expected_version": 6,
               "expected_revision": "{{config.revision}}",
               "set": {
                 "archived": true,

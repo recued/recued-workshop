@@ -2,6 +2,7 @@ import { afterAll, expect, it, vi } from 'vitest';
 import { parseBulkPackManifest } from '@recued/contracts';
 import { selectRecordsMigrationRoute } from '../../records/migration.js';
 import { prepareRecordsReviewTarget } from '../../records/pack-review.js';
+import { composeImports } from '../../serve/compose-imports.js';
 import { closeComposedServers } from '../helpers/composed-server.js';
 import { shippedPack } from '../helpers/shipped-pack.js';
 import { closeShopFloors, shopFloor } from '../helpers/shop-floor.js';
@@ -15,7 +16,7 @@ it('upgrades the original register and the team version without rewriting their 
     recipe, slug: recipe.recipe_id, version: recipe.version, publisher_id: manifest.publisher,
   })) });
   if (!target) throw new Error('Expected a Records pack');
-  for (const version of [1, 2, 3, 4]) {
+  for (const version of [1, 2, 3, 4, 5]) {
     const steps = selectRecordsMigrationRoute(target.migration_plans, version, manifest.version).flatMap((plan) => plan.steps);
     expect(steps.every((step) => step.op === 'core.records.verify-migration')).toBe(true);
     expect(steps.map((step) => step.args.kind).sort()).toEqual(['attachment', 'bookmark', 'client', 'entry', 'options', ...version >= 3 ? ['portal'] : [], 'remark']);
@@ -164,22 +165,69 @@ it('continues a large register through the staff contract and keeps field work s
   expect((await office.tap('count-open-desk-jobs')).answer.number).toBe(1002);
 }, 180_000);
 
-it('creates bounded import batches, checking each linked contact and deriving the author from the manager contract', async () => {
+it('takes a reviewed list in parts, checks every linked contact, and saves it as the manager who approved it', async () => {
   const floor = await shopFloor(['shop-app', 'customer-desk'].map(shippedPack));
-  const manager = await floor.member('Manager', ['set-up-shop-phone', 'migrate-desk-contacts', 'migrate-desk-history', 'read-customer-desk']);
+  const imports = composeImports({ storage: floor.storage, execution: floor.execution, canRun: () => true, changed: () => {}, appLabel: () => undefined })!;
+  const lists = ['set-up-shop-phone', 'import-desk-contacts', 'import-desk-history', 'save-desk-import', 'read-customer-desk', 'read-desk-history', 'add-desk-contact'];
+  const manager = await floor.member('Manager', lists), second = await floor.member('Second', lists);
   await manager.tap('set-up-shop-phone', { name: 'Manager' });
-  const rows = Array.from({ length: 25 }, (_, i) => ({ id: 'client-' + i, tap: 'import-' + i, name: 'Customer ' + i, category: '', email: '', mobile: '',
+  await second.tap('set-up-shop-phone', { name: 'Second' });
+  const hand = async (recipe: string, list: string, rows: object[], last = false) => {
+    const reply = await manager.call(recipe, { rows, list, last });
+    const { status, action_ref } = JSON.parse(reply.raw);
+    return status === 'import' ? action_ref as string : reply.errors.join();
+  };
+  const state = async (ref: string) => JSON.parse((await manager.follow(ref)).raw).import;
+  const approve = async (ref: string, who = manager) => who.tap('save-desk-import', { import_id: ref, review_id: (await state(ref)).review.review_id });
+  const saved = async () => {
+    const pages: any = { clients: [], items: [] };
+    for (const name of ['clients', 'items']) for (let cursor = ''; cursor !== null;) {
+      const { answer } = await manager.tap('read-customer-desk', { register_part: name, register_cursor: cursor });
+      pages[name].push(...answer[name]);
+      cursor = answer.continuation[name] || null;
+    }
+    return pages;
+  };
+  const rows = Array.from({ length: 1250 }, (_, i) => ({ id: 'client-' + i, tap: 'import-' + i, name: 'Customer ' + i, category: '', email: '', mobile: '', archived: i === 7,
     external_source: 'vendor', external_account_id: '01', external_id: 'a' + i, changed_by: 'Other', details: '{}' }));
-  expect((await manager.tap('migrate-desk-contacts', { rows: [...rows, { ...rows[0], id: 'extra' }] })).ok).toBe(false);
-  const contacts = await manager.tap('migrate-desk-contacts', { rows });
-  expect(contacts.answer, contacts.errors.join()).toMatchObject({ done: true, count: 25, id: 'client-0' });
-  const logs = rows.slice(0, 3).map((r, i) => ({ ...r, id: 'log-' + i, client: i < 2 ? 'client-0' : 'client-1', subject: 'Note', when_at: i ? null : '2026-06-01T12:30:00Z' }));
-  expect((await manager.tap('migrate-desk-history', { rows: [...logs, { ...logs[0], id: 'extra', client: 'unknown' }] })).ok).toBe(false);
-  expect((await manager.tap('read-customer-desk')).answer.items).toEqual([]);
-  const notes = await manager.tap('migrate-desk-history', { rows: logs });
-  expect(notes.answer, notes.errors.join()).toMatchObject({ done: true, count: 3 });
-  const all = (await manager.tap('read-customer-desk')).answer;
-  expect(all.items).toHaveLength(3);
-  expect(all.clients[0].changed_by).toBe('Manager');
-  expect(all.items.find((r: any) => r.id === 'log-0')).toMatchObject({ client: 'client-0', when_at: '2026-06-01T12:30:00.000Z', kind: 'log' });
+  expect(await hand('import-desk-contacts', 'unnamed', [{ ...rows[0], name: '' }], true)).toMatch(/Review the names/);
+  expect(await hand('import-desk-contacts', 'large', rows.slice(0, 1001), true)).toMatch(/up to 1,000 records/);
+  const contacts = await hand('import-desk-contacts', 'contacts', rows.slice(0, 1000));
+  expect(await hand('import-desk-contacts', 'contacts', rows.slice(1000), true)).toBe(contacts);
+  await imports.tick();
+  expect((await state(contacts)).review).toMatchObject({ new: 1250, changed: 0, refused: 0, can_take: false });
+  expect((await saved()).clients).toEqual([]);
+  // What the register cannot take is named, with the reason, before anything is saved.
+  const long = await hand('import-desk-contacts', 'long', [{ ...rows[0], id: 'long', name: 'Robin '.repeat(1000) }, rows[1]!], true);
+  await imports.tick();
+  expect(await state(long)).toMatchObject({ review: { new: 1, refused: 1 }, problems: [{ label: expect.stringMatching(/^Robin Robin/), reason: expect.stringMatching(/name/) }] });
+  // Another manager's list is not theirs to approve, whatever they are allowed.
+  expect((await approve(contacts, second)).errors.join()).toMatch(/no such import/);
+  const yes = await approve(contacts);
+  expect(yes.answer, yes.errors.join()).toEqual({ done: true, id: contacts });
+  await imports.tick();
+  expect(await state(contacts)).toMatchObject({ phase: 'finished', saved: 1250 });
+
+  const log = (i: number, more = {}) => ({ id: 'log-' + i, tap: 'at-' + i, client: 'client-' + i, kind: 'log', state: 'Recorded', subject: 'Note ' + i, archived: false,
+    when_at: null, bell: null, duration: 0, amount: 0, external_source: 'vendor', external_account_id: '01', external_id: 'n' + i, details: '{}', ...more });
+  // Nearly a thousand different contacts, so the one that is wrong is among the last that are looked up.
+  const logs = Array.from({ length: 950 }, (_, i) => log(i < 8 ? 0 : i));
+  logs.forEach((one, i) => { one.id = 'log-' + i; one.external_id = 'n' + i; });
+  logs[1] = { ...logs[1]!, kind: 'job', state: 'Completed', when_at: '2026-06-01T12:30:00Z', bell: '2026-06-02T08:00:00Z', duration: 45, amount: 1250, archived: true } as any;
+  for (const [i, wrong, why] of [[1, { client: 'unknown' }, /linked contact is missing/], [2, { client: 'client-7' }, /linked contact is archived/],
+    [3, { state: 'Won' }, /supported type of work/], [4, { duration: -1 }, /positive duration/]] as const) {
+    expect(await hand('import-desk-history', 'wrong-' + i, [...logs, log(900, wrong)], true)).toMatch(why);
+  }
+  const history = await hand('import-desk-history', 'history', logs, true);
+  await imports.tick();
+  expect((await approve(history)).ok).toBe(true);
+  await imports.tick();
+  const all = await saved();
+  expect([all.clients.length, all.items.length]).toEqual([1250, 950]);
+  expect(new Set(all.clients.map((r: any) => r.changed_by + r.changed_by_id))).toEqual(new Set(['Manager' + manager.contract_id]));
+  expect(all.clients.find((r: any) => r.id === 'client-7')).toMatchObject({ archived: true, last_tap: 'import-7', external_id: 'a7' });
+  expect(all.items.find((r: any) => r.id === 'log-1')).toMatchObject({ client: 'client-0', kind: 'job', state: 'Completed', archived: true, duration: 45, amount: 1250, assignee: '',
+    when_at: '2026-06-01T12:30:00.000Z', bell: '2026-06-02T08:00:00.000Z', changed_by: 'Manager' });
+  expect((await manager.tap('read-desk-history')).answer.rows.map((r: any) => [r.who, r.what])).toEqual([['Manager', 'Approved an import · 950 records'], ['Manager', 'Approved an import · 1250 records']]);
+  await imports.stop();
 }, 120_000);
