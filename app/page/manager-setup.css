@@ -180,7 +180,11 @@
 .wm-week { padding: 1rem 1.25rem; display: grid; align-content: start; gap: .65rem; min-width: 0; overflow-wrap: anywhere; }
 .wm-week-total { color: var(--accent-text); font-size: 1.35rem; }
 .wm-week-bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .5rem; font-size: .85rem; }
-.wm-week-bars > div { display: flex; flex-direction: column; align-items: center; gap: .2rem; }
+.wm-week-bars > button { display: flex; flex-direction: column; justify-content: end; align-items: center; gap: .2rem;
+  min-width: 0; border: none; padding: .25rem 0; background: transparent; border-radius: var(--border-radius-sm); }
+.wm-week-bars > button:hover { background: var(--color-background-secondary); }
+.wm-week-bars > button[aria-pressed=true] { background: var(--accent-soft); }
+.wm-week .wm-compare [role=status] { margin-block: .5rem 0; }
 .wm-week-column { display: flex; align-items: end; width: min(65%, 3.5rem); height: 4.25rem; }
 .wm-week-column i { width: 100%; background: var(--accent-text); border-radius: .3rem .3rem 0 0; }
 .wm-week-bars span:last-child { width: 100%; text-align: center; border-top: 1px solid var(--color-border-secondary); padding-top: .25rem; }
@@ -192,3 +196,75 @@
 .wm-choice { margin-top: .55rem; }
 .wm-choice summary { cursor: pointer; color: var(--accent-text); font-weight: 600; }
 .wm-choice .row { padding-top: .5rem; }
+
+/* Give the owner's navigation and review distinct levels. */
+.workshop-home .wm-header { padding: 1rem 0 .35rem; border: 0; }
+.wm-header .icon-workshop { color: var(--accent-text); width: 2.1rem; height: 2.1rem; }
+.wm-header .quiet { padding-inline: .5rem; }
+.wm-tabs { border: 1px solid var(--color-border-secondary); border-radius: var(--border-radius-lg);
+  padding: .35rem; background: var(--color-background-primary); box-shadow: 0 2px 5px #11374406; }
+.wm-tabs .button { border-radius: var(--border-radius-md); padding-inline: .5rem; }
+.wm-tabs .quiet { color: var(--color-text-secondary); }
+.wm-totals { border: 0; gap: .75rem; background: transparent; }
+.wm-totals > div { background: var(--color-background-primary); border-radius: var(--border-radius-lg); }
+.wm-totals > div, .wm-totals > div + div { border: 1px solid var(--color-border-secondary); }
+.wm-totals dt { color: var(--color-text-secondary); }
+.wm-totals dd { font-size: 2rem; }
+.wm-topics { border-radius: 0; padding: 0 0 .5rem; border-bottom: 1px solid var(--color-border-secondary); }
+.wm-topics .button { padding-inline: .56rem; font-size: .9rem; }
+.wm-topics .icon { width: 1.16em; }
+.wm-topics .button[aria-pressed=true] { background: var(--accent-soft); box-shadow: none; }
+.wm-review .wm-weekly { gap: 1.15rem; }
+.wm-weekly:focus, .wm-weekly section:focus { outline-offset: .25rem; }
+.wm-week-columns { display: grid; grid-template-columns: minmax(0,1.05fr) minmax(0,1fr); gap: 1.5rem; align-items: start; }
+.wm-week-columns > section { align-content: start; }
+.wm-week-columns .switch { background: var(--color-background-primary); min-height: 2.75rem; flex: 1 1 8rem; max-width: 13rem; }
+.wm-week-columns .wm-panel { overflow-wrap: anywhere; min-width: 0; }
+.wm-weekly .wm-jump { display: none; }
+.wm-insight { display: grid; grid-template-columns: minmax(0,1fr); gap: .45rem; padding: 1.1rem; }
+.wm-insight + .wm-insight { border-top: 1px solid var(--color-border-secondary); }
+.wm-insight > .row:first-child { justify-content: space-between; }
+.wm-insight > .row:first-child strong { color: var(--color-text-secondary); font-size: .86rem; }
+.wm-insight h4 { margin: 0; font-size: 1.05rem; letter-spacing: -.015em; }
+.wm-insight .wm-choice { margin-top: 0; font-size: .89rem; }
+.wm-insight .wm-choice summary { padding: .75rem .25rem; }
+.wm-insight .wm-choice[open] { flex-basis: 100%; }
+.wm-insight .wm-choice[open] .row { padding: .5rem; border-radius: var(--border-radius-md); background: var(--color-background-secondary); }
+.wm-insight .wm-choice[open] .help { padding: .5rem; }
+.wm-insight > .row:last-child { margin-top: .25rem; }
+.wm-insight > .row:last-child > .button { border-color: var(--accent-soft); background: var(--accent-soft); color: var(--accent-text); }
+.wm-insight > .row:last-child > .button:hover { border-color: var(--accent); }
+.wm-week-change { font-size: .96rem; }
+.wm-week .wm-week-bars { gap: .15rem; }
+.wm-week .wm-week-bars b { font-size: clamp(.72rem,2.7vw,.9rem); overflow-wrap: anywhere; text-align: center; }
+.wm-week .wm-week-column { gap: .16rem; width: min(86%,3.25rem); height: 5.4rem; }
+.wm-week .wm-week-column i { flex: 1; min-width: 0; }
+.wm-week .wm-week-column i + i { background: var(--color-text-secondary); opacity: .62; }
+.wm-compare figcaption { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin: .4rem 0 .65rem;
+  font-size: .81rem; color: var(--color-text-secondary); }
+.wm-compare figcaption span::before { display: inline-block; content: ''; width: .7rem; height: .7rem;
+  margin-right: .38rem; border-radius: .2rem; background: var(--accent-text); }
+.wm-compare figcaption span + span::before { background: var(--color-text-secondary); opacity: .62; }
+@media (min-width: 43.01rem) {
+  .wm-topics { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); }
+  .wm-topics .button { padding: .55rem .15rem; display: grid; justify-items: center; align-content: start;
+    align-items: start; gap: .3rem; line-height: 1.22; min-width: 0; overflow-wrap: anywhere; }
+  .wm-topics .icon { width: 1.3rem; height: 1.3rem; }
+}
+@media (max-width: 52rem) {
+  .wm-week-columns { grid-template-columns: minmax(0,1fr); }
+  .wm-weekly .wm-jump { display: inline-flex; justify-self: start; padding-left: 0; }
+  .wm-weekly .wm-week { padding: 1rem; }
+  .wm-weekly .wm-insight { padding: .9rem; }
+  .wm-review .wm-weekly { gap: .6rem; }
+}
+@media (max-width: 43rem) {
+  .wm-tabs .button { font-size: .84rem; padding: .25rem; }
+  .workshop-home .wm-header { gap: .4rem; padding-block: .75rem 0; }
+  .wm-header > .row:last-child { margin-left: auto; gap: .2rem; }
+  .wm-header .button { font-size: .88rem; padding: .45rem .7rem; }
+  .wm-totals { gap: .5rem; }
+  .wm-topics .button { font-size: .87rem; padding: .4rem; gap: .25rem; }
+  .wm-topics .button:last-child { grid-column: 1/-1; }
+  .wm-insight > .row:last-child > .button { flex: 1 1 auto; }
+}

@@ -72,6 +72,16 @@ for (const size of ['phone', 'desk']) it('separates weekly trends from outstandi
   const area = page.getByRole('region', { name: 'Business health', exact: true });
   await area.getByText('2 recorded actions', { exact: true }).waitFor();
   await area.getByText('1 more than the previous week').waitFor();
+  const bars = area.getByRole('button', { name: /the week before/ });
+  assert.equal(await bars.count(), 7);
+  await bars.last().click();
+  await area.getByText(/1 action vs 0 on/).waitFor();
+  const filter = area.getByLabel('Filter suggestions');
+  await filter.selectOption('documents');
+  assert.doesNotMatch(await area.innerText(), /Waiting 20 minutes/);
+  await filter.selectOption('queue-desk');
+  assert.doesNotMatch(await area.innerText(), /Overdue invoices/);
+  await filter.selectOption('');
   await area.getByText('Activity by type').click();
   await area.getByText('Gave a number').waitFor();
   await area.getByText(/Overdue invoices · 2/).waitFor();
@@ -85,7 +95,8 @@ for (const size of ['phone', 'desk']) it('separates weekly trends from outstandi
   await writeFile(shiftFile(at.folder, at.settings.current), '{');
   await press('Refresh');
   await area.getByText(/Activity unavailable/).waitFor();
-  assert.doesNotMatch(await area.innerText(), /recorded actions|Overdue invoices|Waiting 20 minutes/);
+  assert.equal(await bars.count(), 0);
+  assert.doesNotMatch(await area.innerText(), /recorded actions|action vs|Overdue invoices|Waiting 20 minutes/);
   assert.equal(at.asked, 0);
 });
 
@@ -102,6 +113,7 @@ it('postpones, reopens and resolves a weekly suggestion without changing underly
   };
   await choose('Until tomorrow');
   await area.getByText('Suggestion postponed.').waitFor();
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Business health');
   await press('Refresh');
   await area.getByText('Postponed and resolved · 1').click();
   await group.getByText(/Postponed until/).click();

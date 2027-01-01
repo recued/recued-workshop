@@ -241,6 +241,8 @@ const leaveAll = (stay) => {
 };
 
 const panes = h('div', { class: 'panes' }), title = h('h1', {});
+const tabIcon = { board: 'office', form: 'write', checklist: 'list', register: 'contact', shortlist: 'trend',
+  album: 'camera', lines: 'waiting', message: 'paper', number: 'list', page: 'paper' };
 let top = h('header', {}), nav = h('nav', {});
 const put = (old, next) => { if (old.isConnected) old.replaceWith(next); return next; };
 /** How much waits for somebody on a board, on its tab. */
@@ -269,7 +271,10 @@ const draw = () => {
   const switcher = app.me.layouts.length > 1 && h('select', { class: 'switch', 'aria-label': say('choose'), onchange: (event) => app.go(event.target.value, '') }, app.me.layouts.map((l) => h('option', { value: l.id, selected: l.id === layoutId }, l.layout.name)));
   top = put(top, wall ? h('header', { class: 'top wall-top' }, logo(layout.look), h('p', { class: 'wall-name' }, layout.name), h('p', { class: 'wall-clock' }))
     : h('header', { class: 'top' }, isOne ? h('button', { type: 'button', class: 'button icon-only', 'aria-label': say('back'), onclick: () => app.back() }, icon('back')) : logo(layout.look), title, switcher, app.me.documents && button('Documents', () => app.openDocuments(), { kind: 'quiet documents-entry' }), app.me.pricing && button('Prices', () => openPrices(app), { kind: 'quiet' }), training.entry()));
-  nav = put(nav, h('nav', { class: 'tabs', hidden: wall || mine.length < 2 }, mine.map((s) => h('a', { href: hashOf(layoutId, s.id), data: { screen: s.id }, 'aria-current': s === screen || (isOne && s === home) ? 'page' : undefined }, h('span', {}, s.name), s.counts && h('span', { class: 'count', hidden: true })))));
+  nav = put(nav, h('nav', { class: 'tabs', hidden: wall || mine.length < 2 },
+    mine.map(s => h('a', { href: hashOf(layoutId, s.id), data: { screen: s.id },
+      'aria-current': s === screen || (isOne && s === home) ? 'page' : undefined },
+    icon(tabIcon[s.block] ?? 'office'), h('span', {}, s.name), s.counts && h('span', { class: 'count', hidden: true })))));
   count();
   panes.className = `panes${shown.length > 1 ? ' two' : ''}`;
   for (const pane of [...panes.children]) if (!shown.some((each) => each.pane === pane)) pane.remove();

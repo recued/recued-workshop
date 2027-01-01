@@ -1,6 +1,6 @@
 /** Local owner home. A manager refresh only reads snapshots. Switching
  * setup and opening a staff screen are separate, explicit choices. */
-import { button, h } from './ui.js';
+import { button, h, icon } from './ui.js';
 import { appAction, staffLink } from './apps-setup.js';
 import { companyPanel, pairing } from './company-setup.js';
 import { sharingPanel } from './sharing-setup.js';
@@ -131,10 +131,10 @@ export function workshopManager({ ask, asked, reason, refuse, close, setup }) {
   const content = h('div', { class: 'wm-content' }), message = h('p', { class: 'help', role: 'status' });
   let tab = 'overview', selected;
   let marketing = false, leaveResults;
-  const refresh = button('Refresh', () => visit(tab, selected)), leave = button('Close Manager', close, { kind: 'quiet' });
+  const refresh = button('Refresh', () => visit(tab, selected), { icon: 'refresh' }), leave = button('Close Manager', close, { kind: 'quiet' });
   const menu = h('nav', { class: 'row wm-tabs', 'aria-label': 'Workshop Manager' });
   const home = h('main', { class: 'workshop-home' }, h('div', { class: 'wm-shell' },
-    h('header', { class: 'wm-split' }, row(h('img', { src: '/icon.svg', alt: '', width: 40, height: 40 }),
+    h('header', { class: 'wm-split wm-header' }, row(icon('workshop'),
       h('h1', {}, 'Workshop Manager')), row(refresh, leave)), menu, message, content));
   const show = (name, id, ...items) => {
     leaveResults?.abort();
@@ -321,6 +321,12 @@ export function workshopManager({ ask, asked, reason, refuse, close, setup }) {
         decide: choice => load(false, choice), selected: topic, select: index => { topic = index; },
       }));
       leaveResults = controller;
+      if (suggestion) requestAnimationFrame(() => {
+        if (controller.signal.aborted || !home.isConnected) return;
+        const review = content.querySelector('.wm-weekly');
+        review?.focus({ preventScroll: true });
+        review?.scrollIntoView({ block: 'start' });
+      });
     });
   };
   queueMicrotask(() => load());

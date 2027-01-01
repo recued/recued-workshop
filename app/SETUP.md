@@ -489,12 +489,14 @@ Workshop. There is nothing extra to install or pair for the overview.
 - **Open staff app** uses the staff sign-in for that app in this browser. It never gives
   someone owner access. Keep your Manager window private and choose **Close Manager** when done.
 
-![Workshop Manager showing an overdue invoice and a follow-up in Customer Desk](guide/workshop-overview.png)
+![Workshop Manager showing overdue invoices and a wait in Queue Desk](guide/workshop-overview.png)
 
 ### Weekly review
 
 In **Overview**, choose **Weekly review**. Each app with a local activity log shows
 the last seven complete calendar days on this computer and the previous seven.
+Select a day in the chart to compare it with the same weekday a week earlier. On a phone, choose **See weekly
+activity** to jump to the charts.
 Open **Activity by type** to see what people did. Several steps can belong to the
 same job. Higher activity alone says nothing about sales or how well the team did.
 
@@ -503,7 +505,9 @@ minimum. Workshop skips the comparison when either week is incomplete. If
 an app has no activity log, you can still check the other reports.
 
 **What could slip through** shows what is open right now, including older work.
-Review overdue follow-ups, approvals, handovers and work ready to invoice.
+Start with **Review first** for high-priority work, then review follow-ups and
+maintenance. If several sources have suggestions, use **All sources** to focus
+on one app or the document register.
 Use **Connect to Recued** for any missing live counts, then **Refresh**.
 You choose the next step in the original app. The review never sends anything
 or changes a record.

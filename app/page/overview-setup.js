@@ -83,7 +83,10 @@ function sales(view, visit, history, check, signal) {
   return stack(...rows);
 }
 
-const topics = ['Today’s priorities', 'Approvals', 'Customer commitments', 'Staff workload', 'Sales & marketing', 'Automations & handoffs', 'Weekly review'];
+const topics = [
+  ['Today’s priorities', 'list'], ['Approvals', 'check'], ['Customer commitments', 'calendar'],
+  ['Staff workload', 'contact'], ['Sales & marketing', 'trend'], ['Automations & handoffs', 'light'], ['Weekly review', 'workshop'],
+];
 
 export function overviewPanel(view, { open, visit, review, history, check, decide, selected, select, signal }) {
   const { register, handoffs, marketing } = view;
@@ -202,7 +205,10 @@ export function overviewPanel(view, { open, visit, review, history, check, decid
     buttons.forEach((b, k) => b.setAttribute('aria-pressed', String(k === index)));
     body.replaceChildren(pages[index](current.signal));
   };
-  const buttons = topics.map((label, index) => button(label, () => show(index), { kind: 'quiet' }));
+  const buttons = topics.map(([label, glyph], index) => button(label, () => {
+    show(index);
+    if (matchMedia('(max-width: 43rem)').matches) body.scrollIntoView({ block: 'start' });
+  }, { kind: 'quiet', icon: glyph }));
   show(selected);
   return h('section', { class: 'wm-stack wm-review', 'aria-label': 'Daily review' },
     h('div', { class: 'wm-topics', role: 'group', 'aria-label': 'Review by topic' }, buttons),

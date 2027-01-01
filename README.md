@@ -102,7 +102,8 @@ you get going and stops after seven days. Choose **Help me** whenever you need i
 
 In **Workshop Manager → Overview → Weekly review**, compare the last seven full days
 with the week before. Check what still needs a reply, a decision or an invoice.
-Open the suggested task, postpone it until tomorrow or next week, or mark the
+Choose one app under **All sources** or review the entire list. Open the suggested
+task, postpone it until tomorrow or next week, or mark the
 suggestion resolved. These choices stay on this computer. The work itself stays
 in its original app.
 [See an example of the weekly review](app/SETUP.md#weekly-review).
