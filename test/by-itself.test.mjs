@@ -39,6 +39,10 @@ describe('the list a computer keeps of what it starts', () => {
     const at = computer({ platform: 'darwin', main: '/a & b/<main>.mjs', says: (line) => { if (line.includes(' bootstrap ')) at.comes(); } }); await at.starter.on(); const said = JSON.parse(execFileSync('plutil', ['-convert', 'json', '-o', '-', join(at.home, 'Library', 'LaunchAgents', 'com.recued.workshop.plist')], { encoding: 'utf8' }));
     assert.deepEqual(said, { Label: 'com.recued.workshop', ProgramArguments: ['/there/node', '/a & b/<main>.mjs', '--by-itself'], RunAtLoad: true, KeepAlive: { SuccessfulExit: false }, ProcessType: 'Interactive' });
   });
+  it('⛔ what belongs to the Mac app says so, and a Mac then calls it by the app’s name', async () => {
+    const entryOf = async (node) => { const at = computer({ platform: 'darwin', node, says: (line) => { if (line.includes(' bootstrap ')) at.comes(); } }); await at.starter.on(); return readFileSync(join(at.home, 'Library', 'LaunchAgents', 'com.recued.workshop.plist'), 'utf8'); };
+    assert.match(await entryOf('/Applications/Recued Workshop.app/Contents/MacOS/node'), /<key>AssociatedBundleIdentifiers<\/key><string>com\.recued\.workshop<\/string>/); assert.doesNotMatch(await entryOf('/there/node'), /AssociatedBundle/);
+  });
   it('⛔ a Mac that is still taking the old one off, or was told never to start it, is asked again', async () => {
     let refuses = 2; const at = computer({ platform: 'darwin', says: (line) => { if (!line.includes(' bootstrap ')) return undefined; if (refuses > 0) { refuses -= 1; return { ok: false, said: 'Bootstrap failed: 5: Input/output error' }; } at.comes(); return undefined; } });
     assert.equal(await at.starter.on(), true); assert.deepEqual(at.told.map((line) => line.split(' ')[1]), ['bootout', 'bootstrap', 'enable', 'bootstrap', 'enable', 'bootstrap']);
@@ -122,13 +126,14 @@ describe('the program', { skip: process.platform === 'win32' }, () => {
   const setUp = async (more = {}, around) => {
     const home = newHome(), folder = join(home, '.recued-workshop'); if (around) writeFileSync(join(home, 'around.json'), JSON.stringify(around)); let port; do port = 20_000 + 2 * Math.floor(Math.random() * 15_000); while (!(await isFree(port)) || !(await isFree(port + 1)));
     writeConfig({ ...DEFAULTS, recued: 'http://127.0.0.1:1', industry: 'auto-repair', board_key: 'b', page_key: 'p', people: [], pictures: join(home, 'pictures'), staff_url: `http://127.0.0.1:${port}`, staff_listen: { host: '127.0.0.1', port }, customer_listen: { host: '127.0.0.1', port: port + 1 }, ...more }, join(folder, 'config.json')); if (around) writeFileSync(join(folder, 'authority.json'), JSON.stringify(around.given));
-    const start = (...args) => { const child = spawn(process.execPath, [join(import.meta.dirname, 'helpers', 'program.mjs'), ...args], { env: { HOME: home, PATH: '/usr/bin:/bin' }, stdio: ['ignore', 'pipe', 'pipe'] }); let said = ''; for (const out of [child.stdout, child.stderr]) out.on('data', (text) => { said += text; }); const over = new Promise((done) => { child.once('exit', (code, signal) => done(code ?? signal)); }); return { over, said: () => said, end: (signal) => { child.kill(signal); return over; } }; };
+    const shown = join(home, 'shown.txt'), browser = join(home, 'browser'); mkdirSync(browser); for (const name of ['open', 'xdg-open']) writeFileSync(join(browser, name), '#!/bin/sh\necho "$1" >> "$HOME/shown.txt"\n', { mode: 0o755 });
+    const start = (...args) => { const child = spawn(process.execPath, [join(import.meta.dirname, 'helpers', 'program.mjs'), ...args], { env: { HOME: home, PATH: `${browser}:/usr/bin:/bin` }, stdio: ['ignore', 'pipe', 'pipe'] }); let said = ''; for (const out of [child.stdout, child.stderr]) out.on('data', (text) => { said += text; }); const over = new Promise((done) => { child.once('exit', (code, signal) => done(code ?? signal)); }); return { over, said: () => said, end: (signal) => { child.kill(signal); return over; } }; };
     /** Who has the door: `window`, `by itself` or nobody. */
     const who = async () => { leavePass(folder, port); const said = await fetch(`http://127.0.0.1:${port}/api/setup/here?n=${'a'.repeat(32)}`).then((reply) => reply.json(), () => undefined); return said === undefined ? 'nobody' : said.by_itself ? 'by itself' : 'window'; };
     let token; const ask = async (path, body) => (await fetch(`http://127.0.0.1:${port}/api/setup${path}`, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', origin: `http://127.0.0.1:${port}`, ...(token ? { 'x-setup': token } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })).json();
     const turn = async (on) => { token = undefined; ({ token } = await ask('/open', { pass: leavePass(folder, port).pass })); assert.deepEqual(await ask('/by-itself', { on }), { ok: true }); return (await ask('')).by_itself; };
     const window = start(); ends.push(async () => { await start('off').over; await window.end('SIGKILL'); }); await until(async () => await who() === 'window', 'the one in a window');
-    return { home, folder, port, start, who, ask, turn, window, log: () => readFileSync(join(folder, 'app.log'), 'utf8') };
+    return { home, folder, port, start, who, ask, turn, window, shown: () => (existsSync(shown) ? readFileSync(shown, 'utf8') : ''), log: () => readFileSync(join(folder, 'app.log'), 'utf8') };
   };
   it('⛔ closing its window does not end it once it starts by itself, and it writes to its file then', async () => {
     const at = await setUp(), entry = join(at.home, 'Library', 'LaunchAgents', 'com.recued.workshop.plist'); assert.deepEqual(await at.turn(true), { on: true, came: true, asks: ['background'] }); const written = statSync(entry).mtimeMs; assert.equal(await at.who(), 'window', 'there is one at a time'); assert.equal(await at.start('--by-itself').over, 0, 'so the computer does not try it again'); assert.equal(await at.window.end('SIGHUP'), 0); assert.match(at.window.said(), /The app goes on by itself\./); await until(async () => await at.who() === 'by itself', 'the one by itself'); assert.equal(statSync(entry).mtimeMs, written, 'a window that is closed has no time to write it again');
@@ -143,6 +148,21 @@ describe('the program', { skip: process.platform === 'win32' }, () => {
     const stop = at.start('--stop'); assert.equal(await stop.over, 0); assert.match(stop.said(), /It starts again when you sign in/); assert.equal(await at.who(), 'nobody'); await wait(300); assert.equal(await at.who(), 'nobody'); const none = at.start('--stop'); assert.equal(await none.over, 0); assert.match(none.said(), /does not run/);
     // From nothing, too.
     const cold = at.start('--setup'); assert.equal(await cold.over, 0); assert.match(cold.said(), /The app runs\.[\s\S]*#pass=/); assert.equal(await at.who(), 'by itself');
+  });
+  it('⛔ without a terminal its page opens for the Mac app, and for nobody else', async () => {
+    const at = await setUp(); assert.equal(await at.start('--manager').over, 0); await wait(300); assert.equal(at.shown(), ''); assert.equal(await at.start('--manager', '--app').over, 0);
+    await until(() => at.shown() !== '', 'the browser'); assert.equal(at.shown(), `${join(at.folder, 'setup.html')}\n`); assert.equal(await at.who(), 'window', 'the one that runs goes on');
+  });
+  it('⛔ whoever opens it after an update gets the new one: the one from before makes room, and a newer one does not', async () => {
+    const at = await setUp(); assert.equal(await at.window.end('SIGTERM'), 0);
+    /** One of another version at the same door. Those before 5.26 do not say which they are. */
+    const other = async (version) => {
+      let over = false; const server = createWebServer((req, res) => {
+        const url = new URL(req.url, 'http://x'); if (url.pathname === '/api/setup/end') { over = true; server.close(); res.once('finish', () => server.closeAllConnections()); } res.end(JSON.stringify(url.pathname === '/api/setup/here' ? { here: proofOf(at.folder, at.port, url.searchParams.get('n')), by_itself: false, ...(version && { version }) } : { ok: true }));
+      }); await new Promise((done) => { server.listen(at.port, '127.0.0.1', done); }); ends.push(async () => { server.closeAllConnections(); server.close(); }); return () => over;
+    };
+    const newer = await other('999.0.0'), page = at.start('--manager'); assert.equal(await page.over, 0); assert.match(page.said(), /#pass=/); assert.equal(newer(), false); await ends.pop()(); await wait(100);
+    const before = await other(), now = at.start('--manager'); try { await until(async () => before() && await at.who() === 'window' && /#pass=/.test(now.said()), 'the new one'); } finally { await now.end('SIGTERM'); }
   });
   it('⛔ turned off, it runs on until it is ended, and then as long as a window is open', async () => {
     const at = await setUp(); await at.turn(true); await at.window.end('SIGTERM'); await until(async () => await at.who() === 'by itself', 'the one by itself'); assert.deepEqual(await at.turn(false), { on: false, came: false, asks: ['background'] }); assert.equal(await at.who(), 'by itself'); assert.match((await at.ask('')).said, /app\.log$/);

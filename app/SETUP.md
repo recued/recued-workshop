@@ -4,43 +4,39 @@
 
 ## Open Workshop for the first time
 
-[Download the desktop ZIP for Windows or Mac](https://github.com/recued/recued-workshop/releases/latest)
+[Download Workshop for Windows or Mac](https://github.com/recued/recued-workshop/releases/latest)
 to skip the command-line instructions. Choose the download for your computer under **Download Workshop**.
 On Linux, use the [source folder and a terminal](#mac-and-linux).
 
-### With a desktop ZIP
+### With the Mac app
 
-1. Extract the whole **Recued Workshop** folder to a place where you can keep it. Keep the files together.
-   On Windows, right-click the ZIP in File Explorer and choose **Extract All**.
-   On a Mac, [allow the folder once](#if-your-computer-blocks-it) before you open anything in it.
-2. Open the extracted **Recued Workshop** folder.
-   - **Mac** — In Finder, double-click **Open Workshop.command**. Finder may show it as **Open Workshop**.
-     A Terminal window opens, then setup opens in your web browser. You don’t need to type anything in Terminal.
-     Keep Terminal open while you use Workshop unless setup says you can close it.
-   - **Windows** — Double-click **Open Workshop.cmd**. File Explorer may show it as **Open Workshop**.
-     A command window opens, then setup opens in your browser. You don’t need to type anything or open PowerShell.
-     Keep the command window open while you use Workshop unless setup says you can close it.
-3. In your browser, follow the [setup steps](#in-the-browser).
+1. Open the download. Drag **Recued Workshop** onto the **Applications** folder beside it.
+2. Open **Recued Workshop** from your **Applications** folder. Your Mac asks once whether to open a download. Choose **Open**.
+3. Setup opens in your web browser. Follow the [setup steps](#in-the-browser).
 
-The Windows and Mac desktop ZIPs are unsigned previews. They include Node.js 24.x and the files Workshop
-needs to open. You can install Recued from the guide. A source ZIP from GitHub has no **Open Workshop** launcher.
+Recued Workshop has no window of its own, only an icon in the Dock. Click it to open the page again.
+Keep it open while you use Workshop unless setup says you can close it. Its menu also has **Stop Workshop**.
 
-#### If your computer blocks it
+**Do you have the earlier Mac folder with Open Workshop.command?** Open the new app the same way. It takes over from
+the one that runs and keeps your settings, which were never in that folder. Delete the folder when all is well.
 
-The preview isn’t registered with Apple or Microsoft, so your computer can stop a copy that came from a browser.
-Only allow a ZIP from [Workshop’s own releases](https://github.com/recued/recued-workshop/releases/latest).
+### With the Windows ZIP
 
-**On a Mac**, do this once for each new folder. Otherwise your Mac says it could not verify **Open Workshop.command**.
+1. In File Explorer, right-click the ZIP and choose **Extract All**. Select a place where you can keep
+   the **Recued Workshop** folder, and keep the files together.
+2. Open the extracted **Recued Workshop** folder and double-click **Open Workshop.cmd**. File Explorer may show it
+   as **Open Workshop**. Windows can ask whether to run it, because the preview isn’t registered with Microsoft.
+   Choose **Run** if the ZIP is from [Workshop’s own releases](https://github.com/recued/recued-workshop/releases/latest).
+3. A command window opens, then setup opens in your browser. You don’t need to type anything or open PowerShell.
+   Keep the command window open while you use Workshop unless setup says you can close it.
+   Follow the [setup steps](#in-the-browser).
 
-1. If that message is open, choose **Done**.
-2. Open **Terminal**. You find it in **Applications → Utilities**.
-3. Type `xattr -dr com.apple.quarantine` and a space. Drag the **Recued Workshop** folder from Finder
-   into the Terminal window and press Return. No answer means it worked.
-4. Double-click **Open Workshop.command**.
+Both downloads include Node.js 24.x and the files Workshop needs to open. You can install Recued from the guide.
+A source ZIP from GitHub has none of this.
 
-This takes the download mark off that one folder. Nothing else on your Mac changes.
+#### If Windows blocks it
 
-**On Windows**, start with the ZIP itself.
+Start with the ZIP itself.
 
 1. Right-click the ZIP and choose **Properties**.
 2. On the **General** tab, select **Unblock**, then **Apply** and **OK**.
@@ -48,7 +44,7 @@ This takes the download mark off that one folder. Nothing else on your Mac chang
 
 ### Windows
 
-If you have the desktop ZIP, follow [the double-click instructions](#with-a-desktop-zip) instead.
+If you have the desktop ZIP, follow [the double-click instructions](#with-the-windows-zip) instead.
 
 **If you downloaded the source ZIP**, choose **Extract All** in File Explorer. Open the extracted folder
 containing `install.ps1`. Click the File Explorer address bar, type `powershell` and press Enter.
@@ -59,7 +55,7 @@ In the PowerShell window, run the following command under the account that will 
 ```
 
 Windows PowerShell 5.1 and PowerShell 7 are supported. If Windows blocks the script, you can use the
-[desktop ZIP](#with-a-desktop-zip) without changing your PowerShell settings.
+[desktop ZIP](#with-the-windows-zip) without changing your PowerShell settings.
 
 If you’re getting Workshop directly from GitHub, check that [the project’s main branch](https://github.com/recued/recued-workshop)
 includes `install.ps1`. The following command downloads and runs that installer from `main`.
@@ -76,7 +72,7 @@ To [open Workshop again](#open-setup-again-start-or-stop), use the installed fol
 
 ### Mac and Linux
 
-On a Mac with the desktop ZIP, use [Open Workshop.command](#with-a-desktop-zip).
+On a Mac, use the [Mac app](#with-the-mac-app).
 On Linux, use the following steps on a computer with a web browser.
 
 1. On [Workshop’s GitHub page](https://github.com/recued/recued-workshop), choose **Code → Download ZIP**.
@@ -108,7 +104,7 @@ On Linux, use the following steps on a computer with a web browser.
 **If the page doesn’t open**, copy the full link from the command window, PowerShell or terminal.
 Paste it into your browser’s address bar **on the same computer** and press Enter or Return.
 Keep the link private. It works once within 10 minutes. If it expires, double-click **Open Workshop.cmd** on Windows
-or **Open Workshop.command** on Mac again. From source, [open Workshop Manager](#open-setup-again-start-or-stop)
+again. On a Mac, click **Recued Workshop** in the Dock. From source, [open Workshop Manager](#open-setup-again-start-or-stop)
 in a second terminal to get a fresh link.
 
 **Just looking around?** Choose any app and [try its practice session](../README.md#try-any-app-before-setup)
@@ -294,7 +290,7 @@ The guide offers a fresh installation on Windows, macOS and Linux on x64 or ARM6
 computer account, an internet connection and at least 512 MB of free space. Workshop downloads the stable
 server, database library and browser app from `releases.recued.com`. It checks Recued’s release signatures,
 file hashes, version and startup test before putting the files in place. These checks cover Recued.
-The Workshop preview ZIP itself is unsigned.
+The Windows ZIP of Workshop itself is unsigned.
 
 - You can cancel during download or refresh the page to check progress. If startup fails, select **Start Recued**
   to retry with the verified copy.
@@ -387,9 +383,11 @@ You can also open **Business health and backups** directly.
    and make a separate backup of the business records in Recued. **Enter recovery words only in Recued.**
 3. Check for updates again. If a pack needs attention, review it in Recued. If the pack is newer than
    Workshop, look for a compatible Workshop release first.
-4. **For Workshop**, follow **How to update Workshop safely**. With a desktop ZIP, unpack the new copy
-   in its own folder. Stop the old Workshop before opening the new one under the same computer account.
-   Keep the old folder until your checks pass. If startup fails, stop the new copy before trying the old one.
+4. **For Workshop**, follow **How to update Workshop safely**. On a Mac, choose **Stop Workshop** in the menu of
+   Recued Workshop. Drag the new one into your Applications folder, choose **Replace** and open it.
+   With the Windows ZIP, unpack the new copy in its own folder. Stop the old Workshop before opening the new one
+   under the same computer account. Keep the old copy until your checks pass. If startup fails, stop the new copy
+   before trying the old one.
 5. **For Recued**, Workshop can start a signed update for a local copy it installed. Check the version,
    any database changes and any early rollout notice. Confirm the separate records backup and that work
    has stopped. Choose **Update Recued** and confirm the restart. Everyone using this Recued server may
@@ -533,9 +531,10 @@ records that stopped updating, or a change of computer or Wi-Fi. Checks leave yo
 
 ## Open setup again, start or stop
 
-With the desktop ZIP, double-click **Open Workshop.command** on Mac or **Open Workshop.cmd** on Windows. After you install your first app,
+Open **Recued Workshop** on a Mac, or double-click **Open Workshop.cmd** on Windows. After you install your first app,
 this opens [Workshop Manager](#workshop-manager). Select **Manage** under the app you want.
-To take staff and customer pages offline, double-click **Stop Workshop.command** on Mac or **Stop Workshop.cmd** on Windows.
+To take staff and customer pages offline, choose **Stop Workshop** in the menu of Recued Workshop on a Mac,
+or double-click **Stop Workshop.cmd** on Windows.
 
 For a source installation, use a terminal in the Workshop folder containing `package.json`.
 If the first terminal is still running Workshop, open a second one for the commands below.
@@ -1320,7 +1319,7 @@ The switch shows whether the last attempt worked. Keep the computer on while peo
 
 | Computer | What to check |
 | --- | --- |
-| Mac | Background items can appear as “Node.js Foundation” or “node”. Workshop may need permission to open its folder in Documents, Desktop or Downloads, or to find Recued on your network. |
+| Mac | The Mac app appears among the background items as **Recued Workshop**, a copy from source as “Node.js Foundation” or “node”. Workshop may need permission to open its folder in Documents, Desktop or Downloads, or to find Recued on your network. |
 | Windows | Look for **Recued Workshop** in the Startup folder. |
 | Linux | Check `systemctl --user status recued-workshop`. For a computer without an interactive sign-in, `sudo loginctl enable-linger $USER` allows the service to start at boot. Without systemd, keep the window open. |
 

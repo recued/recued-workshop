@@ -7,7 +7,7 @@ import { styleCard, planCard } from './choices.js';
 import { examples } from './model.js';
 
 const host = document.querySelector('#demo');
-const openDesktop = 'Double-click Open Workshop.cmd on Windows or Open Workshop.command on Mac.';
+const openDesktop = 'Double-click Open Workshop.cmd on Windows, or open Recued Workshop on a Mac.';
 const pictures = Array.from(document.querySelectorAll('#photos img'), image => image.src);
 const start = choice => {
   const app = examples.find(e => e.id === choice.id);
@@ -16,9 +16,9 @@ const start = choice => {
   const plan = (choice.form || choice.trade || choice.menu) && URL.createObjectURL(new Blob([planCard(choice)], { type: 'application/json' }));
   panel.append(h('div', { class: 'lab lab-card' }, h('h2', {}, 'Start with ' + app.title),
     h('p', {}, 'Your real business starts empty. The practice records stay in this tab.'),
-    h('ol', {}, h('li', {}, 'On Windows or Mac, extract the desktop ZIP and open the Recued Workshop folder. ', openDesktop),
+    h('ol', {}, h('li', {}, 'On Windows, extract the desktop ZIP and open the Recued Workshop folder. On a Mac, drag Recued Workshop into your Applications folder. ', openDesktop),
       h('li', {}, 'On Linux, follow the instructions in app/SETUP.md in the Workshop source folder.'),
-      h('li', {}, 'Keep the command window or terminal open while you finish setup in your browser.'),
+      h('li', {}, 'Keep the command window, the terminal or Recued Workshop open while you finish setup in your browser.'),
       h('li', {}, 'Choose ' + app.title + ' and follow the setup guide. It checks whether you need Recued.')),
     h('a', { class: 'lab-download', href: 'https://github.com/recued/recued-workshop/releases/latest',
       target: '_blank', rel: 'noopener noreferrer' }, 'Find Workshop downloads'),

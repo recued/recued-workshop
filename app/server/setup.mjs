@@ -30,6 +30,7 @@ import { contractName, install, letOut, letRun, makeKey, newEnough, newKey, prep
 import { addressHere } from './network.mjs';
 import { exactly } from './listener.mjs';
 import { OwnerError, pairOwner, whyOf } from './owner.mjs';
+import { workshop } from './updates.mjs';
 import { proofOf, takePass } from './pass.mjs';
 import { answering, codeFrom, findRecued } from './recued.mjs';
 import { makeSecrets, same } from './secrets.mjs';
@@ -909,7 +910,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
   const route = async (req, res, url) => {
     const name = `${req.method} ${url.pathname}`;
     // `npm run setup` asks this before it sends a browser here.
-    if (name === 'GET /api/setup/here' && end) { const here = proofOf(folder, req.socket.localPort, url.searchParams.get('n'), now); return json(res, 200, here === undefined ? {} : { here, by_itself }); }
+    if (name === 'GET /api/setup/here' && end) { const here = proofOf(folder, req.socket.localPort, url.searchParams.get('n'), now); return json(res, 200, here === undefined ? {} : { here, by_itself, version: workshop }); }
     const body = req.method === 'POST' ? await jsonOf(req, url.pathname === '/api/setup/documents' ? 1_100_000 : 600_000) : {}; let one = null;
     try {
       if (name === 'POST /api/setup/open') return await enter(req, res, body);

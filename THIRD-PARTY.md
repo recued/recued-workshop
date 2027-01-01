@@ -18,7 +18,7 @@ Workshop runs on [Node.js](https://nodejs.org) 24.x. The Windows installer uses 
 Otherwise it downloads the official [Node.js 24.24.0 Windows archive](https://nodejs.org/dist/v24.24.0/) for x64 or ARM64
 and checks its SHA-256 digest. It uses npm during installation and keeps `node.exe` with its [MIT license and third-party
 notices](https://github.com/nodejs/node/blob/v24.24.0/LICENSE) in the app's `runtime` folder.
-Desktop ZIPs include the matching official macOS or Windows runtime with its license and the production npm dependencies.
+The Windows ZIP and the Mac app include the matching official runtime with its license and the production npm dependencies.
 
 ## Optional local face matching
 

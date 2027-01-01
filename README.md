@@ -116,16 +116,18 @@ in its original app.
 1. Open Workshop on your computer.
    - **Windows** — [Download the desktop ZIP](https://github.com/recued/recued-workshop/releases/latest).
      In File Explorer, right-click it and choose **Extract All**. Open the extracted **Recued Workshop** folder
-     and double-click **Open Workshop.cmd**. You may see just **Open Workshop**. A command window opens.
-     [If Windows blocks it](app/SETUP.md#if-your-computer-blocks-it), unblock the ZIP first.
+     and double-click **Open Workshop.cmd**. You may see just **Open Workshop**. If Windows asks whether to run it,
+     choose **Run**. A command window opens.
+     [If Windows blocks it](app/SETUP.md#if-windows-blocks-it), unblock the ZIP first.
      If you have the source files instead, use the [PowerShell instructions](app/SETUP.md#windows).
-   - **Mac** — [Download the desktop ZIP](https://github.com/recued/recued-workshop/releases/latest).
-     Extract it and [allow the folder once](app/SETUP.md#if-your-computer-blocks-it).
-     Double-click **Open Workshop.command** in Finder. Terminal opens.
+   - **Mac** — [Download the Mac app](https://github.com/recued/recued-workshop/releases/latest) and open the download.
+     Drag **Recued Workshop** onto the **Applications** folder beside it. Then open it from there.
+     Your Mac asks once whether to open a download. Choose **Open**.
    - **Linux** — Follow the [Linux setup steps](app/SETUP.md#mac-and-linux) to open Workshop from the source folder.
 
    Setup opens in your browser. [If it doesn’t open](app/SETUP.md#in-the-browser), use the link in the window
-   that started Workshop. Keep that window open unless setup says you can close it.
+   that started Workshop, or click **Recued Workshop** in the Dock on a Mac. Keep that window, or that app, open
+   unless setup says you can close it.
 2. Choose an app in your browser and select its practice button. In Marketing Desk choose **Try a morning review**.
 3. Follow the example. Approve a $280 repair as the driver, assign Alex a visit, pick Sam’s photos, compare two night shift questions, or call A-1 to Counter 1 and watch the wall screen.
 4. Select **Try again** to explore another outcome or **Set up my own business** to continue with the guide.
@@ -162,7 +164,7 @@ in its original app.
 Need a break? Choose **Save and finish later**. [Resume setup](app/SETUP.md#resume-setup) on the same computer within 30 days.
 After installation, reopen Workshop anytime to [change your choices or check readiness](app/SETUP.md#setup-assistant).
 
-**Running your business?** Double-click **Open Workshop.command** on Mac or **Open Workshop.cmd** on Windows.
+**Running your business?** Open **Recued Workshop** on a Mac or double-click **Open Workshop.cmd** on Windows.
 On Linux, run `npm run manager` in the Workshop folder. [Workshop Manager](app/SETUP.md#workshop-manager)
 opens with **Today’s priorities**. See what needs approval, how work is distributed and
 which customers need a follow-up. Open an overdue invoice or the right staff list from there.

@@ -33,8 +33,10 @@ const place = (file, text) => { mkdirSync(dirname(file), { recursive: true }); w
 const taken = ({ ok, said }) => { if (!ok) throw new Error(said); };
 
 const xml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/** In the Mac app, a Mac then calls what it starts by the app's name, and not “node”. */
+export const MAC_APP = 'com.recued.workshop';
 const onMac = ({ home, uid, mark, command, run }) => {
-  const label = `com.recued.workshop${mark}`, entry = join(home, 'Library', 'LaunchAgents', `${label}.plist`), session = `gui/${uid}`;
+  const label = `${MAC_APP}${mark}`, entry = join(home, 'Library', 'LaunchAgents', `${label}.plist`), session = `gui/${uid}`;
   return {
     entry, can: async () => true,
     // One that breaks off is started again, and one that ends as it should is not. Without a type the computer would hold it back, and people wait for what it answers.
@@ -47,7 +49,8 @@ ${command.map((one) => `		<string>${xml(one)}</string>\n`).join('')}	</array>
 	<key>RunAtLoad</key><true/>
 	<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
 	<key>ProcessType</key><string>Interactive</string>
-</dict></plist>
+${command[0].includes('.app/Contents/MacOS/') ? `	<key>AssociatedBundleIdentifiers</key><string>${MAC_APP}</string>
+` : ''}</dict></plist>
 `),
     drop: async (idle) => { rmSync(entry, { force: true }); if (idle) await run('launchctl', ['bootout', `${session}/${label}`]); },
     // It reads the entry anew only once the old one is off, which takes a moment. One that somebody had turned off for good has to be allowed again first.

@@ -11,7 +11,7 @@ import { hashOf } from './secrets.mjs';
 export const workshop = pkg.version;
 const deny = (text) => { throw new OwnerError('said', text); };
 const release = (value) => typeof value === 'string' && /^\d{1,5}(?:\.\d{1,5}){2,3}$/.test(value) ? value : undefined;
-const compare = (available, current) => {
+export const compare = (available, current) => {
   const a = available.split('.').map(Number), b = current.split('.').map(Number);
   for (let i = 0; i < Math.max(a.length, b.length); i++) {
     const diff = (a[i] ?? 0) - (b[i] ?? 0);
@@ -114,7 +114,7 @@ export const makeUpdates = ({ folder, protection, now, ownerOf, installer, get =
       const others = ready && apps ? await apps.copies() : null;
       if (ready && copy.ready && !others?.missing.length) one.release = { id: randomUUID(), binding: target.binding, file: copy.file, otherFiles: others?.files,
         business: key(config), until: now() + 15 * 60_000 };
-      return { update, review: { workshop, available, desktop: commands.start === 'Open Workshop', windows: process.platform === 'win32',
+      return { update, review: { workshop, available, desktop: commands.desktop, windows: process.platform === 'win32',
         ...(apps?.id && { additional: true }), ...(others?.missing.length && { otherBackups: others.missing }),
         local, recued: target.info, backup: copy, needsBackup: !!ready && !copy.ready, confirmation: one.release?.id } };
     }

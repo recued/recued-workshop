@@ -14,7 +14,7 @@ const choices = (items) => h('ol', { class: 'care-steps' }, items.map((text) => 
 
 const workshopSteps = (review) => {
   const { available, desktop, windows } = review;
-  const extension = windows ? '.cmd' : '.command';
+  const mac = desktop === 'mac';
   const text = {
     newer: 'Workshop ' + available.latest + ' is available.',
     same: 'This is the current Workshop release.',
@@ -24,14 +24,17 @@ const workshopSteps = (review) => {
   return [help(text[available.status]),
     h('details', {}, h('summary', {}, 'How to update Workshop safely', icon('next')), choices([
       'Sync each device and pause imports. Make a fresh Workshop backup and a separate Recued backup.',
-      desktop ? 'Get the ZIP for this computer from Workshop releases. Extract it into a new folder. Keep the previous folder.' + (windows ? '' : ' Allow the new folder once. Its Start here.txt has the steps.') :
+      mac ? 'Get the download for this Mac from Workshop releases and open it. Keep the previous download.' :
+        desktop ? 'Get the ZIP for this computer from Workshop releases. Extract it into a new folder. Keep the previous folder.' :
         windows ? 'Keep a copy of your current program folder. Get the new installer from Workshop releases.' :
           'Keep a copy of the current source folder. Get the new version from the Workshop project.',
-      desktop ? `Double-click Stop Workshop${extension} in the old folder, then Open Workshop${extension} in the new one. Use the same computer account.` :
+      mac ? 'In the menu of Recued Workshop, choose Stop Workshop. Drag the new Recued Workshop into your Applications folder and choose Replace. Then open it. Use the same computer account.' :
+        desktop ? 'Double-click Stop Workshop.cmd in the old folder, then Open Workshop.cmd in the new one. Use the same computer account.' :
         windows ? 'Stop Workshop. Run the installer from outside the existing folder.' :
           'Stop Workshop. In the new source folder run npm ci --omit=dev, then npm run manager.',
       'Reopen setup and check the version and your saved settings. Test a staff device before resuming work.',
-      'If the new app will not open, stop it before reopening the previous folder. Check pack versions before using an older app.',
+      mac ? 'If the new app will not open, put the previous one back the same way. Check pack versions before using an older app.' :
+        'If the new app will not open, stop it before reopening the previous folder. Check pack versions before using an older app.',
     ]))];
 };
 

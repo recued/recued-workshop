@@ -101,20 +101,25 @@ The test measures reads on that distribution. File import limits still apply. Re
 each indexed scan to 100,000 candidates. Very uneven activity histories under a single contact
 ID prefix or more than 100,000 contacts can still exceed that limit.
 
-## Build a desktop ZIP
+## Build the desktop downloads
 
-On macOS or Linux, choose a **new** destination for each build. For example, build a Windows x64 folder with
+On macOS, choose a **new** destination for each build. Linux can build the Windows folders. For example, build a Windows x64 folder with
 
 ```sh
 npm run desktop -- win32-x64 "../Recued Workshop"
 ```
 
 Other targets are `win32-arm64`, `darwin-arm64` and `darwin-x64`. The builder verifies the Node.js archive,
-installs the target’s locked production dependencies and creates the double-click launchers.
-It also writes the standalone demo as `Try Workshop.html` next to them.
-Zip the entire folder, preserving executable permissions. macOS stops the image library in a folder that
-a browser marked as downloaded, so the Mac launcher in `shared/launcher.mjs` checks for that mark first. For repeat builds, set `WORKSHOP_BUILD_CACHE`
+installs the target’s locked production dependencies and creates what a double-click starts: `Open Workshop.cmd`
+on Windows, and `Recued Workshop.app` on a Mac. It also writes the standalone demo as `Try Workshop.html` next to them.
+Zip the whole Windows folder. For repeat builds, set `WORKSHOP_BUILD_CACHE`
 to the directory containing the unmodified Node.js archives. The optional photo scanner downloads on request.
+
+The Mac app needs Apple’s command line tools. `shared/mac/app.mjs` puts it together, and `shared/mac/main.m` is the program
+that a click starts: it runs the app with the Node.js inside and keeps it open from the Dock. An app that you build runs on your
+own Mac. **For other Macs it must be signed with a certificate from Apple and checked by Apple**, with all programs and libraries in
+it. A browser marks what it downloads, and macOS then refuses the image library of an unsigned copy, without a word in the app.
+So try a download the way it arrives, with that mark: `xattr -w com.apple.quarantine "0081;00000000;Safari;" <file>`.
 
 ## Add or change an industry
 
@@ -208,6 +213,9 @@ to the directory containing the unmodified Node.js archives. The optional photo 
   import recipe gives `RECUED_WITH_IMPORTS` as its `oldest`. Older versions refuse the installation.
 - `test/shop/packs.test.mjs` puts every pack that an app can ask for on a real Recued, the way setup does. Run it after adding
   a pack or an add-on. A pack whose service has to allow something needs the owner’s agreement to exactly that list.
+- **Run `npm test` on a real Windows as well, and walk through setup there** with the ZIP, up to **Review installation**, when something
+  changed that installs, starts or moves a program. Windows can hold a program for seconds after it ran and refuse to move its folder,
+  and Python packages keep a library for Windows apart. No stand-in shows either.
 - Keep the marketplace publisher **`recued-workshop`**. Recued stores each shop’s records under that publisher.
 - The Customer Records pack uses Customer Desk's existing `client` IDs. Add a distinct pair of
   link recipes for each new consumer, grant them through that kit's role-specific extra and

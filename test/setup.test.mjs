@@ -12,6 +12,7 @@ import { mergeLayout } from '../app/server/layout.mjs';
 import { appAt } from '../app/server/main.mjs';
 import { OwnerError } from '../app/server/owner.mjs';
 import { leavePass } from '../app/server/pass.mjs';
+import { workshop } from '../app/server/updates.mjs';
 import { makeSecrets } from '../app/server/secrets.mjs';
 import { makeNames, NAME, PRO, US } from './helpers/named.mjs';
 import { makeOwner } from './helpers/owner.mjs';
@@ -93,7 +94,7 @@ describe('who the page opens for', () => {
   it('⛔ a program that only says it is this app is not believed, nor one that passes the question on', async () => {
     const at = await start(), other = mkdtempSync(join(tmpdir(), 'shop-other-')), relay = createServer((req, res) => { void (async () => { const reply = await fetch(`http://127.0.0.1:${at.port}${req.url}`); res.end(await reply.text()); })(); }); await new Promise((done) => { relay.listen(0, '127.0.0.1', done); });
     try {
-      at.pass(); assert.deepEqual(await appAt(at.port, at.folder), { port: at.port, by_itself: false }); assert.equal(await appAt(relay.address().port, at.folder), undefined, 'passed on'); assert.equal(await appAt(1, at.folder), undefined, 'nobody there');
+      at.pass(); assert.deepEqual(await appAt(at.port, at.folder), { port: at.port, by_itself: false, version: workshop }); assert.equal(await appAt(relay.address().port, at.folder), undefined, 'passed on'); assert.equal(await appAt(1, at.folder), undefined, 'nobody there');
       leavePass(other, at.port); assert.equal(await appAt(at.port, other), undefined, 'another one’s settings'); await at.open(); assert.equal(await appAt(at.port, at.folder), undefined, 'nothing lies there');
     } finally { relay.closeAllConnections(); relay.close(); rmSync(other, { recursive: true, force: true }); }
   });

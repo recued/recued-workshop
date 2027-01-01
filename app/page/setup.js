@@ -15,6 +15,8 @@ import { practiceChannel } from './sample-setup.js';
 import { workshopManager } from './manager-setup.js';
 
 const commands = JSON.parse(document.body.dataset.commands);
+/** The Mac app is opened, anything else is run. A Mac calls a program without a window by the app it belongs to, or else by who made Node.js, or only “node”. */
+const mac = commands.desktop === 'mac', runs = `${mac ? 'open' : 'run'} “${commands.setup}”`, Runs = `${mac ? 'Open' : 'Run'} “${commands.setup}”`, its = mac ? 'in your Applications folder' : 'in its folder', self = mac ? '“Recued Workshop”' : '“node”';
 const root = document.querySelector('#app'), page = h('main', { class: 'setup' });
 /** What this window opened the setup with. It is kept for this address alone, so nothing else on the computer is ever sent it, and only until
  *  the window is closed. */
@@ -58,15 +60,15 @@ const WHY = {
   account: (service, pack) => `${service} does not let your Recued in any more. Open the pack “${pack}” there, and under “Access” connect it again. Then try again.`, no_answer: (service) => `${service} did not answer, or gave no reason. Try again in a moment.`,
   other_connection: (url) => `Your Recued has a connection called “shop-app” already, and it leads to ${url}, not to this app. Delete it there under “Connections” if nothing needs it, then press the button again.`,
   app_unreached: (url) => `Recued does not get through to this app at ${url}, so it cannot fetch the files, and nothing was turned on. If Recued runs on another computer, both have to be in the same network, and no firewall between them. Then try again.`,
-  often: 'Too many tries. Wait a minute.', address: 'This is not an address. Write it like 192.168.1.5:7717.', pass: `This link was used already, or is older than ten minutes. Run “${commands.setup}” for a new one.`,
-  here: `Until the app is installed, only its own link opens this page. Run “${commands.setup}” on the app’s computer.`, not_private: 'Somebody could read along here. Open this page on the app’s own computer, or at an address with https.',
-  closed: `The setup is closed. Nobody used it for 15 minutes, or it was opened in another window. Run “${commands.setup}” to open it again.`,
+  often: 'Too many tries. Wait a minute.', address: 'This is not an address. Write it like 192.168.1.5:7717.', pass: `This link was used already, or is older than ten minutes. ${Runs} for a new one.`,
+  here: `Until the app is installed, only its own link opens this page. ${Runs} on the app’s computer.`, not_private: 'Somebody could read along here. Open this page on the app’s own computer, or at an address with https.',
+  closed: `The setup is closed. Nobody used it for 15 minutes, or it was opened in another window. ${Runs} to open it again.`,
   busy: 'The app is being installed right now, in another window.', already: 'The app is installed already. Load this page again.', not_yet: 'The app is not installed yet. Load this page again.', industry: 'This app does not know that industry any more. Load this page again.', stopped: 'The app was stopped before it was through.',
   taken: 'Somebody has this name already. Add a letter, so people can tell them apart.', name: 'Write their name.', job: 'Choose what they do.', person: 'They are not on the list any more.',
   number: (label) => plain('not_a_number', { what: label }), not_https: 'Write the whole address. It has to start with https://', unreached: 'This computer cannot reach that address.', other_door: 'Something answers there, but it is not this door of the app. Check which port the address leads to.',
   port: (port) => `Another program on this computer has port ${port} on your network, so the app could not open there. Close that program, then try again.`,
   draft_waits: 'A draft of the layout waits. Publish it or throw it away first, under “Words, stages and lists”.', not_json: 'There is no JSON object in this. Ask the AI for the changes as one JSON object, and paste all of it.', logo: 'Choose an SVG, PNG or JPG of at most 400 KB.',
-  offline: `The app does not answer. “${commands.start}”, in its folder, starts it again.`, app: () => `Something went wrong in the app. ${saysWhat()}`, no_list: 'This computer did not let the app do that.',
+  offline: `The app does not answer. “${commands.start}”, ${its}, starts it again.`, app: () => `Something went wrong in the app. ${saysWhat()}`, no_list: 'This computer did not let the app do that.',
   no_tailscale: 'There is no Tailscale on this computer yet. Install it and sign in.', tailscale_out: 'Tailscale is on this computer, but it is turned off or nobody is signed in there. Open it, and sign in.',
   tailscale_silent: 'Tailscale does not answer on this computer. Open it, then look again.', tailscale_full: 'Tailscale has three ports for the internet, 443, 8443 and 10000, and something is on each of them. Take one off there first.',
   funnel_allow: 'Tailscale wants you to allow Funnel first, once. Do that on its page. Then press again.', funnel: 'Tailscale did not do it.',
@@ -95,12 +97,12 @@ const WHY = {
 };
 const reason = ({ why, say, pack, outside }) => { const text = WHY[why]; return typeof text === 'function' ? text(say, pack ?? outside) : why === 'said' || why === 'layout' ? say : text === undefined ? say ?? WHY.app() : say ? `${text} It says: ${say}` : text; };
 const STEPS = { connect: 'Connecting to Recued', recued: 'Checking that Recued is new enough', packs: 'Installing the packs', screens: 'Making the key for the screens', customers: 'Making the key for customers’ pages', you: 'Making your key', first: 'Preparing the first day', app: 'Starting the app', by_itself: 'Making it start by itself' };
-/** What a Mac says or asks about a program without a window. It names this one after who made Node.js, or only “node”. */
+/** What a Mac says or asks about a program without a window. */
 const ASKS = {
-  background: 'Your Mac tells you that software from “Node.js Foundation”, or “node”, can run in the background: that is this app.',
-  folder: 'It may ask whether “node” may open the folder the app is in. Allow that, or move that folder out of Documents, Desktop or Downloads.',
-  network: 'Recued is on another computer, so it may ask whether “node” may find devices on your network. Allow that: otherwise the app does not reach Recued.',
-  router: 'The app asks your router to let customers in, so it may ask whether “node” may find devices on your network. Allow that: otherwise the app does not reach the router.',
+  background: mac ? 'Your Mac tells you that “Recued Workshop” can run in the background: that is this app.' : 'Your Mac tells you that software from “Node.js Foundation”, or “node”, can run in the background: that is this app.',
+  folder: mac ? 'It may ask whether “Recued Workshop” may open the folder it is in. Allow that, or move it into your Applications folder.' : 'It may ask whether “node” may open the folder the app is in. Allow that, or move that folder out of Documents, Desktop or Downloads.',
+  network: `Recued is on another computer, so it may ask whether ${self} may find devices on your network. Allow that: otherwise the app does not reach Recued.`,
+  router: `The app asks your router to let customers in, so it may ask whether ${self} may find devices on your network. Allow that: otherwise the app does not reach the router.`,
 };
 
 /** `left`: the person closed the question for a code, and knows that nothing happened. What did not work may have left something on in Recued:
@@ -144,7 +146,7 @@ const closed = (got) => {
   state = null; forgetGuide();
   show(h('h1', {}, 'The app’s setup'), got?.why === 'closed' && got.said && h('p', { class: 'banner info' }, got.said),
     h('p', { class: 'lead' }, 'This page can do in Recued what its owner can, so it opens only for the owner.'),
-    part('On the app’s own computer', h('p', {}, 'In a terminal, in the app’s folder, run:'), h('p', { class: 'command' }, commands.setup), h('p', { class: 'help' }, 'It opens this page for you, once.')),
+    part('On the app’s own computer', commands.desktop ? h('p', {}, `Open “${commands.setup}” ${its}.`) : [h('p', {}, 'In a terminal, in the app’s folder, run:'), h('p', { class: 'command' }, commands.setup)], h('p', { class: 'help' }, 'It opens this page for you, once.')),
     got?.installed && !isPrivate && h('p', { class: 'help' }, 'From another device it opens only at an address with https. Here, somebody on the network could read along.'),
     got?.installed && isPrivate && part('Or with a code from Recued', codeForm('Open the setup', '/open', (opened) => { keepToken(opened.token); return load(); }, { where: false })),
     got?.installed && isPrivate && ownKeyFold());
@@ -242,7 +244,7 @@ const finishSetup = async (later = false) => {
       'Open setup again on this computer and choose Resume setup. Reconnect to Recued to continue.'),
     h('p', { class: 'lead' }, gone && 'It is no longer among the devices in your Recued. ', installed && 'The app goes on running.'),
     !gone && h('p', { class: 'banner warning', role: 'alert' }, icon('warn'), h('span', {}, 'Recued did not confirm that the setup is off your devices. Look there, under Settings → Devices, and revoke “Workshop setup” if it is still in the list.')),
-    h('p', {}, `To open it again, run “${commands.setup}”.`),
+    h('p', {}, `To open it again, ${runs}.`),
     installed && h('div', { class: 'row' }, h('a', { class: 'button main', href: '/' }, 'Open the app')));
 };
 const closeSetup = () => h('div', { class: 'row end' }, button('Close the setup', () => finishSetup()));
@@ -567,7 +569,7 @@ const byHand = ({ address, outside = 443, https, http }) => {
 const HANDS = ['router_silent', 'router_refuses', 'router_forever', 'router_taken', 'router_old'];
 const warned = (text, kind = 'warning') => h('p', { class: `banner ${kind}`, ...(kind === 'danger' ? { role: 'alert' } : {}) }, icon('warn'), h('span', {}, text)), inTheWay = (one, to, kind) => [warned(reason(one.why === 'router_taken' ? { ...one, outside: to?.outside } : one), kind), to && HANDS.includes(one.why) && h('p', { class: 'help' }, byHand(to))];
 /** What a computer asks when the app speaks to the router, or what it wants to be told before anybody gets in. */
-const LETS = { darwin: () => 'Your Mac may ask whether “node” may find devices on your network. Allow that: otherwise the app does not reach the router.', linux: ({ https, http }) => `If this computer has a firewall, let port ${https}${http === null ? '' : ` and port ${http}`} through.` };
+const LETS = { darwin: () => `Your Mac may ask whether ${self} may find devices on your network. Allow that: otherwise the app does not reach the router.`, linux: ({ https, http }) => `If this computer has a firewall, let port ${https}${http === null ? '' : ` and port ${http}`} through.` };
 /** All that one press does for a name, and what stands in the way of it. */
 const planned = ({ by, url, warns, to, caddy: its, system, opens, asks }, close) => h('div', { class: 'form' }, warns.flatMap((one) => inTheWay(one, to)),
   by === 'recued' && opens && warned('Reception, the part of Recued that people on the internet may see, is closed. It is opened with this, and whatever you have switched on there is open too.'),
@@ -634,7 +636,7 @@ const movedAway = () => {
   // Installed while it was on no network, it had none for phones to know.
   const before = new URL(state.staff_url).hostname, first = before === '127.0.0.1';
   const use = button(first ? 'Let phones in' : 'Use the new address', () => does(use, '/moved', {}, async ({ restarts }) => { if (!restarts || await reopened() === undefined) note('Now make everyone a new code', 'success'); await load(); }), { kind: 'main' });
-  return h('section', { class: 'part device' }, h('h2', {}, first ? 'Let phones use this network' : 'This computer has another address now'), h('p', {}, first ? `Phones can reach the app at ${state.moved} after you allow access. Traffic is unencrypted. Only use a trusted staff network.` : `The shop’s phones look for it at ${before}, and it is at ${state.moved}.`), state.moving?.why && h('p', { class: 'banner danger', role: 'alert' }, icon('warn'), h('span', {}, `${reason(state.moving)} ${state.moving.stuck ? `It could not go back to how it was either. ${state.said ? 'Start' : 'Close its window, and start'} it again with “${commands.start}”.` : 'All is as it was.'}`)), h('p', { class: 'help' }, `${first ? 'Let' : 'If this keeps happening, let'} your router always give this computer the same address. Then ${first ? 'phones always find it' : 'set it here once more, and it stays'}.`), h('div', { class: 'row' }, use));
+  return h('section', { class: 'part device' }, h('h2', {}, first ? 'Let phones use this network' : 'This computer has another address now'), h('p', {}, first ? `Phones can reach the app at ${state.moved} after you allow access. Traffic is unencrypted. Only use a trusted staff network.` : `The shop’s phones look for it at ${before}, and it is at ${state.moved}.`), state.moving?.why && h('p', { class: 'banner danger', role: 'alert' }, icon('warn'), h('span', {}, `${reason(state.moving)} ${state.moving.stuck ? `It could not go back to how it was either. ${state.said ? 'Start' : mac ? 'Quit it, and start' : 'Close its window, and start'} it again with “${commands.start}”.` : 'All is as it was.'}`)), h('p', { class: 'help' }, `${first ? 'Let' : 'If this keeps happening, let'} your router always give this computer the same address. Then ${first ? 'phones always find it' : 'set it here once more, and it stays'}.`), h('div', { class: 'row' }, use));
 };
 /** Why the app itself gets nothing from Recued. It goes on trying, and so does this page. */
 const GOES = {
@@ -650,9 +652,9 @@ const startForm = () => {
   const { on, came, asks } = state.by_itself, says = state.said ? ` What it has to say is in ${state.said}.` : '';
   const turn = (to, label, kind) => { const press = button(label, () => does(press, '/by-itself', { on: to }, async () => { stays = START; await load(); if (!to || state.by_itself.came) note(to ? 'Turned on' : 'Turned off', 'success'); }), { kind }); return press; };
   return h('div', { class: 'form' },
-    on && !came && h('p', { class: 'banner warning' }, icon('warn'), h('span', {}, `The app is to start by itself, but it did not when this was tried.${asks.length > 0 ? ' Look in System Settings, under General → Login Items & Extensions, whether “Node.js Foundation” or “node” may run in the background, and whether your Mac still asks something.' : ''} Then try again.`)),
-    h('p', {}, on ? `The app starts as soon as you sign in to this computer, also after the computer was off, and needs no window. In its folder, “${commands.stop}” ends it, and “${commands.start}” starts it again, also after an update.${says}`
-      : state.said ? `The app still runs, until “${commands.stop}” or until this computer is turned off. After that it runs as long as a window with “${commands.start}” is open.${says}` : `The app runs as long as its window is open. After the computer was off, somebody has to start it again with “${commands.start}”.`),
+    on && !came && h('p', { class: 'banner warning' }, icon('warn'), h('span', {}, `The app is to start by itself, but it did not when this was tried.${asks.length > 0 ? ' Look in System Settings, under General → Login Items & Extensions, whether ' + (mac ? '“Recued Workshop”' : '“Node.js Foundation” or “node”') + ' may run in the background, and whether your Mac still asks something.' : ''} Then try again.`)),
+    h('p', {}, on ? `The app starts as soon as you sign in to this computer, also after the computer was off, and needs no window. ${mac ? `“${commands.stop}”, in the menu of “${commands.start}”, ends it. Opening “${commands.start}”` : `In its folder, “${commands.stop}” ends it, and “${commands.start}”`} starts it again, also after an update.${says}`
+      : state.said ? `The app still runs, until “${commands.stop}” or until this computer is turned off. After that it runs as long as ${mac ? '' : 'a window with '}“${commands.start}” is open.${says}` : `The app runs as long as ${mac ? `“${commands.start}”` : 'its window'} is open. After the computer was off, somebody has to ${mac ? 'open it again' : `start it again with “${commands.start}”`}.`),
     asks.length > 0 && h('p', { class: 'help' }, asks.map((one) => ASKS[one]).join(' ')),
     h('div', { class: 'row' }, on && !came && turn(true, 'Try again', 'main'), turn(!on, on ? 'Turn it off' : 'Turn it on', on ? 'plain' : 'main')));
 };

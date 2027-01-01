@@ -8,10 +8,14 @@ import { dirname, join } from 'node:path';
 export const configFile = () => process.env.WORKSHOP_CONFIG ?? join(homedir(), '.recued-workshop', 'config.json');
 
 /** The commands belong to the computer that runs the app, even when the setup is open on a phone. */
-const desktop = existsSync(join(import.meta.dirname, '../../..', process.platform === 'win32' ? 'Open Workshop.cmd' : 'Open Workshop.command'));
-export const commands = desktop ? { start: 'Open Workshop', setup: 'Open Workshop', stop: 'Stop Workshop' } : process.platform === 'win32'
-  ? { start: '.\\workshop.cmd start', setup: '.\\workshop.cmd setup', stop: '.\\workshop.cmd stop' }
-  : { start: 'npm start', setup: 'npm run setup', stop: 'npm stop' };
+export const commandsFor = (platform, beside) => {
+  const windows = platform === 'win32', is = (path) => existsSync(join(beside, path));
+  if (platform === 'darwin' && is('../MacOS/Recued Workshop')) return { start: 'Recued Workshop', setup: 'Recued Workshop', stop: 'Stop Workshop', desktop: 'mac' };
+  if (windows && is('Open Workshop.cmd')) return { start: 'Open Workshop', setup: 'Open Workshop', stop: 'Stop Workshop', desktop: 'windows' };
+  return windows ? { start: '.\\workshop.cmd start', setup: '.\\workshop.cmd setup', stop: '.\\workshop.cmd stop' }
+    : { start: 'npm start', setup: 'npm run setup', stop: 'npm stop' };
+};
+export const commands = commandsFor(process.platform, join(import.meta.dirname, '../../..'));
 
 export const DEFAULTS = {
   recued: 'http://127.0.0.1:7717',

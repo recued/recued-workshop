@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { makeLog, makeStarter, takeGiven } from './by-itself.mjs';
 import { makeCaddy } from './caddy.mjs';
 import { DEFAULTS, commands, configFile, readConfig, saver } from './config.mjs';
+import { compare, workshop as version } from './updates.mjs';
 import { makeRecuedInstaller } from './recued-installer.mjs';
 import { makeCustomer } from './customer.mjs';
 import { makeDoor } from './door.mjs';
@@ -158,7 +159,7 @@ const freePorts = async (first) => { for (const port of portsFrom(first)) if ((a
 export const appAt = async (port, folder) => {
   for (let i = 0; i < 4; i += 1) {
     const n = randomBytes(16).toString('hex'), said = await fetch(`http://127.0.0.1:${port}/api/setup/here?n=${n}`, { redirect: 'manual', signal: AbortSignal.timeout(2500) }).then((reply) => reply.json()).catch(() => undefined);
-    if (typeof said?.here !== 'string') return undefined; if (said.here === proofOf(folder, port, n)) return { port, by_itself: said.by_itself === true };
+    if (typeof said?.here !== 'string') return undefined; if (said.here === proofOf(folder, port, n)) return { port, by_itself: said.by_itself === true, version: String(said.version ?? '0') };
   }
   return undefined;
 };
@@ -167,13 +168,13 @@ const isOurs = async ({ secret, staff_listen: { port } }) => {
   const n = randomBytes(16).toString('hex'), said = await fetch(`http://127.0.0.1:${port}/here?n=${n}`, { redirect: 'manual', signal: AbortSignal.timeout(2500) }).then((reply) => reply.json()).catch(() => undefined);
   return said?.here === makeSecrets(secret).here('staff', n);
 };
-/** Opens the page in the browser of whoever sits here, by the file with the pass. Without a terminal, nobody does. */
+/** Opens the page in the browser, by the file with the pass. */
 const openPage = (file) => {
-  if (!process.stdout.isTTY) return;
   const [command, ...args] = { darwin: ['open', file], win32: ['rundll32', 'url.dll,FileProtocolHandler', file] }[process.platform] ?? ['xdg-open', file];
   const child = spawn(command, args, { stdio: 'ignore', detached: true }); child.once('error', () => undefined); child.unref();
 };
-const show = ({ link, file }) => { openPage(file); console.log(`This page sets it up. If it does not open by itself, or shows an error, open it here, on this computer:\n\n  ${link}\n\nThe link is for you alone: it works once, for ten minutes.`); };
+/** Somebody sits here if there is a terminal, or if the Mac app started it. */
+const show = ({ link, file }, seen) => { if (seen) openPage(file); console.log(`This page sets it up. If it does not open by itself, or shows an error, open it here, on this computer:\n\n  ${link}\n\nThe link is for you alone: it works once, for ten minutes.`); };
 const ALONE = `It needs no window, so you can close this one. “${commands.stop}” ends it.`;
 
 /** One setup and one pair of doors per app. Only the original app owns
@@ -221,7 +222,7 @@ export const run = async (args = process.argv.slice(2), given = {}) => {
   const settings = { current: readConfig(file) }, first = Number(process.env.WORKSHOP_PORT) || 8790;
   const manager = args.includes('--manager') && settings.current !== null;
   const setsUp = manager || args.includes('--setup') || settings.current === null;
-  const openPage = port => show(leavePass(folder, port, manager));
+  const openPage = port => show(leavePass(folder, port, manager), process.stdout.isTTY || args.includes('--app'));
   // Somebody took the settings away, and the app with them.
   if (by_itself && settings.current === null) return;
 
@@ -242,9 +243,11 @@ export const run = async (args = process.argv.slice(2), given = {}) => {
       if (one === undefined) { dropPass(folder); console.log('The app does not run.'); return; }
       await ended(one); console.log(starter.isOn() ? `The app has stopped. It starts again when you sign in to this computer, or with “${commands.start}”.` : 'The app has stopped.'); return;
     }
-    // It may run already. Then only its page is wanted, and never a second one beside it with the same settings.
-    if (setsUp && one !== undefined) { openPage(one.port); return; }
-    if (one?.by_itself === false) { dropPass(folder); console.error(`The app runs already, in another window. “${commands.setup}” opens its page, “${commands.stop}” ends it.`); process.exitCode = 1; return; }
+    // It may run already. Then only its page is wanted, and never a second one beside it with the same settings. But one from before an update makes
+    // room for this one: whoever opens the new one wants that, and the old one may go on unseen otherwise.
+    const before = setsUp && one !== undefined && compare(one.version, version) < 0;
+    if (setsUp && one !== undefined && !before) { openPage(one.port); return; }
+    if (one?.by_itself === false && !before) { dropPass(folder); console.error(`The app runs already, in another window. “${commands.setup}” opens its page, “${commands.stop}” ends it.`); process.exitCode = 1; return; }
     if (one !== undefined) await ended(one); else dropPass(folder);
     if (settings.current !== null && starter.isOn()) {
       const { staff_listen: { port } } = settings.current; let up = await starter.start().catch((error) => { console.log(error.message); return false; }); for (let i = 0; up && !(await isOurs(settings.current)); i += 1) { await wait(100); if (i > 150) up = false; }
@@ -297,5 +300,5 @@ if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) && realp
   if (!process.versions.node.startsWith('24.') && !process.argv.includes('--stop')) {
     console.error(`Workshop needs Node.js 24.x. This computer is using ${process.version}. Switch to Node.js 24 and try again.`);
     process.exitCode = 1;
-  } else await run();
+  } else await run().catch((error) => { if (!process.argv.includes('--app')) throw error; console.error(error.message); process.exit(1); }); // The Mac app shows this to the owner.
 }
