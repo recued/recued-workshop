@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, it } from 'node:test';
@@ -138,6 +138,33 @@ it('recognizes existing Linux settings and keeps a custom database or port out o
   assert.ok(old.status().existing);
   assert.equal(old.start(), false);
   assert.equal(readFileSync(file, 'utf8'), 'existing');
+});
+
+it('⛔ waits until Windows lets go of the program that it has just tested, and says so when it never does', async (t) => {
+  const held = (times, more) => {
+    let tries = 0;
+    const move = async (from, to) => { tries += 1; if (tries <= times) throw Object.assign(new Error('held'), { code: 'EPERM' }); renameSync(from, to); };
+    return { ...setup(root(t), { move, ...more }), tries: () => tries };
+  };
+  const soon = held(3);
+  soon.installer.start();
+  assert.equal((await done(soon.installer)).step, 'ready');
+  assert.equal(soon.tries(), 4);
+  assert.ok(existsSync(join(soon.bin, 'recued.exe')));
+  // Somebody else's installation that is finished in the meantime stays.
+  const other = held(1);
+  other.installer.start();
+  while (other.tries() === 0) await wait(1);
+  mkdirSync(other.bin);
+  writeFileSync(join(other.bin, 'recued.exe'), 'theirs');
+  assert.equal((await done(other.installer)).issue, 'existing');
+  assert.equal(readFileSync(join(other.bin, 'recued.exe'), 'utf8'), 'theirs');
+  assert.deepEqual(readdirSync(join(other.bin, '..')), ['bin']);
+  // Nobody but Windows does that, so elsewhere there is nothing to wait for.
+  const mac = held(1, { platform: 'darwin', arch: 'arm64', stage: release({ platform: 'macos-arm64' }).stage, run: async () => ({ stdout: version }) });
+  mac.installer.start();
+  assert.equal((await done(mac.installer)).issue, 'place');
+  assert.equal(mac.tries(), 1);
 });
 
 it('cleans up a failed native test and retries startup without reinstalling a verified Mac copy', async (t) => {

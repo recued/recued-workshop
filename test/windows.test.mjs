@@ -21,7 +21,9 @@ const trial = (t) => {
   if (windows) copyFileSync(process.execPath, join(bin, 'node.exe')); else symlinkSync(process.execPath, join(bin, 'node.exe'));
   writeFileSync(join(bin, 'node_modules/npm/bin/npm-cli.js'), `import('node:fs').then(({existsSync}) => {
     if (process.env.FAIL_CI || !existsSync('package-lock.json') || !['ci', '--omit=dev', '--ignore-scripts'].every(arg => process.argv.includes(arg))) process.exit(2);
-  });`);
+  });
+  // Something that still has the new folder open for a moment.
+  if (process.env.HOLDS) import('node:child_process').then(({spawn}) => spawn(process.execPath, ['-e', 'setTimeout(() => {}, 1500)'], { detached: true, stdio: 'ignore' }).unref());`);
   const run = (env = {}, action = 'Get-Content -Raw -LiteralPath ./install.ps1 | Invoke-Expression') => {
     const child = spawnSync(shell, ['-NoProfile', '-NonInteractive', '-Command', `
       $ErrorActionPreference = 'Stop'
@@ -56,6 +58,10 @@ it('PowerShell opens setup with Node 24 and leaves the last install intact if np
       foreach ($name in 'start','setup','manager') { & .\\workshop.cmd $name; if ($LASTEXITCODE) { throw $name } }`);
     assert.equal(launcher.code, 0, launcher.said); assert.deepEqual(at.actions(), ['--manager', '--stop', 'start', '--setup', '--manager']);
   }
+});
+it('⛔ PowerShell waits until Windows lets go of what has just run in the new copy', { skip: !windows }, (t) => {
+  const at = trial(t), held = at.run({ HOLDS: 'yes' });
+  assert.equal(held.code, 0, held.said); assert.deepEqual(at.actions(), ['--manager']); assert.deepEqual(readdirSync(at.local), ['Recued Workshop']);
 });
 it('PowerShell rejects a changed Node.js archive before unpacking or installing it', { skip: !available }, (t) => {
   const at = trial(t), bad = at.run({ SHOP_BIN: at.local, PROCESSOR_ARCHITEW6432: 'ARM64' });

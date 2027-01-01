@@ -35,6 +35,16 @@
         [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, (Join-Path $stage $Name))
     }
 
+    # Windows can hold what has just run for a few seconds: a virus scanner does, and so does a PC
+    # with an ARM chip that translates it. Until then its folder cannot move.
+    function Move-WorkshopFolder($From, $To) {
+        for ($pause = 50; ; $pause *= 2) {
+            try { [IO.Directory]::Move($From, $To); return }
+            catch { if ($pause -gt 6400) { throw } }
+            Start-Sleep -Milliseconds $pause
+        }
+    }
+
     # Use npm from the same distribution as node.exe. Calling its JS directly
     # works with scripts disabled, even when a different npm.ps1 is on PATH.
     $npm = 'node_modules\npm\bin\npm-cli.js'
@@ -111,13 +121,13 @@
         $previous = $null
         if ($updating -and (Test-WorkshopInstall)) {
             $previous = "$target before $(Get-Date -Format yyyyMMdd-HHmmss)"
-            try { [IO.Directory]::Move($target, $previous) }
+            try { Move-WorkshopFolder $target $previous }
             catch { throw "Close Workshop with .\workshop.cmd stop, leave its folder and try again. $($_.Exception.Message)" }
         }
         try {
-            [IO.Directory]::Move($app, $target)
+            Move-WorkshopFolder $app $target
         } catch {
-            if ($previous) { [IO.Directory]::Move($previous, $target) }
+            if ($previous) { Move-WorkshopFolder $previous $target }
             throw
         }
         if ($previous) { Write-Host "The earlier copy is in $previous." }

@@ -17,6 +17,10 @@ for package in sys.argv[1:]:
     if package.endswith(".whl"):
         with zipfile.ZipFile(package) as wheel:
             wheel.extractall(site)
+        # A wheel can keep some of its files apart that belong here, too. On Windows that is a library without which nothing starts.
+        for apart in [*site.glob("*.data/platlib"), *site.glob("*.data/purelib")]:
+            shutil.copytree(apart, site, dirs_exist_ok=True)
+            shutil.rmtree(apart)
     else:
         # The models package is distributed as a source archive. Its package
         # directory already contains the trained weights and their path helpers.

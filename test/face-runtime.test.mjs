@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -41,6 +42,25 @@ it('a prebuilt install enables selfie checks and matches a camera photo without 
     assert.deepEqual(saved.matches['photo-001'], ['guest-001']);
     assert.ok(saved.regions['photo-001'].some((face) => face.people.includes('guest-001')));
   } finally { await scans.stop(); await runtime.stop(); rmSync(folder, { recursive: true, force: true }); }
+});
+
+const python = ['python3', 'python'].find((name) => spawnSync(name, ['-c', 'import runpy']).status === 0);
+it('⛔ what a package keeps apart gets to its place, too: without that library the scanner does not start on Windows', { skip: !python }, (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'scanner ')), site = join(folder, 'lib/site-packages');
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  // The installer only takes a Python of the app's own. This one says that it is that.
+  execFileSync(python, ['-I', '-S', '-c', `
+import runpy, sys, sysconfig, zipfile
+folder, script = sys.argv[1:]
+with zipfile.ZipFile(folder + '/thing.whl', 'w') as wheel:
+    for name in ('thing/__init__.py', 'thing-1.0.data/platlib/needed.dll', 'thing-1.0.data/purelib/thing/more.py'):
+        wheel.writestr(name, name)
+sys.executable = folder + ('/python.exe' if sys.platform == 'win32' else '/bin/python3')
+sysconfig.get_path = lambda kind: folder + '/lib/site-packages'
+sys.argv = [script, folder + '/thing.whl']
+runpy.run_path(script)
+`, folder, join(import.meta.dirname, '../app/server/install-models.py')]);
+  assert.deepEqual(readdirSync(site, { recursive: true }).map((path) => path.replaceAll('\\', '/')).sort(), ['needed.dll', 'thing', 'thing-1.0.data', 'thing/__init__.py', 'thing/more.py']);
 });
 
 it('a truncated or replaced download cannot activate or displace the current scanner', async () => {

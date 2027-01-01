@@ -16,6 +16,7 @@ const problem = {
   prepare: 'Workshop could not create the installation folder. Check your account’s permissions.',
   verify: 'Workshop could not unpack the download. Check your free space and folder permissions.',
   test: 'Recued did not pass its startup test. Nothing was installed. Try the installer from recued.com.',
+  place: 'Recued passed its test, but this computer did not let Workshop put it in its folder. Nothing was installed. Try again in a minute.',
   start: 'Recued is installed but did not answer. Check for a prompt on this computer and try starting it again.',
 };
 const help = (...text) => h('p', { class: 'help' }, text);

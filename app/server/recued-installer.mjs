@@ -31,11 +31,11 @@ const instance = async file => {
   } catch { return undefined; }
 };
 const fail = (reason) => { throw new Error(reason); };
-const issues = new Set(['existing', 'space', 'integrity', 'download', 'port', 'test', 'start']);
+const issues = new Set(['existing', 'space', 'integrity', 'download', 'port', 'test', 'place', 'start']);
 
 export const makeRecuedInstaller = ({
   platform = process.platform, arch = process.arch, home = homedir(), env = process.env, uid = process.getuid?.(),
-  stage = stageRelease, run = runFile, free = nobodyAt, ready = answering,
+  stage = stageRelease, run = runFile, move = rename, free = nobodyAt, ready = answering,
   find = () => findRecued({ home, env, windows: platform === 'win32' }),
 } = {}) => {
   const windows = platform === 'win32', mac = platform === 'darwin';
@@ -112,18 +112,28 @@ export const makeRecuedInstaller = ({
       if (stdout.split(/\r?\n/)[0].trim() !== version) fail('integrity');
       await execute(temp, ['self-test']);
       await writeFile(join(temp, marker), 'Workshop\n', { flag: 'wx', mode: 0o600 });
-      // Recheck after the download. Another installer may have finished first.
-      await fresh();
-      signal.throwIfAborted();
-      cancel = null;
-      await rename(temp, folder);
-      published = true;
+      for (let pause = 50; !published; pause *= 2) {
+        // Recheck after the download. Another installer may have finished first.
+        await fresh();
+        signal.throwIfAborted();
+        cancel = null;
+        try {
+          await move(temp, folder);
+          published = true;
+        } catch {
+          // A Windows with an ARM chip translates an x64 program when it runs, and holds it: its folder could not move for up to 4.3 seconds.
+          // A virus scanner can do the same on any Windows.
+          if (!windows || pause > 6400) fail('place');
+          await wait(pause);
+        }
+      }
       if (!windows) {
         // A shortcut is optional. Never replace a command or edit a shell profile.
         await mkdir(dirname(link), { recursive: true }).then(() => symlink(executable, link)).catch(() => {});
       }
     } finally {
-      if (!published) await rm(temp, { recursive: true, force: true, maxRetries: 3 });
+      // What went wrong before counts, also when something holds these files still.
+      if (!published) await rm(temp, { recursive: true, force: true, maxRetries: 9 }).catch(() => {});
     }
   };
   const ensureRunning = async () => {

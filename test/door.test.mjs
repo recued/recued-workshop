@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { describe, it } from 'node:test';
+import { Agent } from 'undici';
 import { WORDS } from '../app/page/words.js';
 import { CHANGED, OF_ONE_KEY, OPENED, OWN, TAP, limitIn, makeDoor, makeLine, outcomeOf } from '../app/server/door.mjs';
 import { makeWay } from '../app/server/listener.mjs';
@@ -86,9 +87,9 @@ describe('what a call came to', () => {
 
 describe('the connection to Recued', () => {
   /** A Recued that gives these answers, by the method it is asked with, or by what it is asked. `asked`: the methods, in order. */
-  const saying = async (said, task) => {
+  const saying = async (said, task, more) => {
     const asked = [], recued = createServer((req, res) => { let text = ''; req.on('data', (part) => { text += part; }); req.on('end', () => { const { method, params } = JSON.parse(text), { status, body, headers } = typeof said[method] === 'function' ? said[method](params) : said[method]; asked.push(method); res.writeHead(status, { 'content-type': 'application/json', ...headers }); res.end(JSON.stringify(body)); }); });
-    await new Promise((done) => { recued.listen(0, '127.0.0.1', done); }); try { return await task(makeDoor({ url: `http://127.0.0.1:${recued.address().port}` }), asked); } finally { recued.closeAllConnections(); recued.close(); }
+    await new Promise((done) => { recued.listen(0, '127.0.0.1', done); }); try { return await task(makeDoor({ url: `http://127.0.0.1:${recued.address().port}`, ...more }), asked); } finally { recued.closeAllConnections(); recued.close(); }
   };
   it('⛔ it says whose program it is: an AI app is listed other names, and this app would find no recipe by those', async () => {
     const ids = [...REPAIR_SHOP.people.Page].sort(), names = (answer) => answer.body.result.tools.map(({ name }) => name).filter((name) => name.startsWith('recued-workshop')).sort();
@@ -101,7 +102,8 @@ describe('the connection to Recued', () => {
       const tool = { name: 'p/see-cars', fields: {} }, began = performance.now(); await Promise.all(Array.from({ length: 26 }, (_, n) => door.run(`key ${n % 4}`, tool, {})));
       // The first 18 go at once. The other eight would take over four seconds at the pace of a door that does not say.
       const ms = performance.now() - began; assert.equal(asked.length, 26); assert.ok(ms > 700 && ms < 3000, `${Math.round(ms)} ms`);
-    });
+      // Without asking whose program answers: on Windows that alone can take as long for so many calls.
+    }, { way: new Agent() });
   });
   it('⛔ a key whose contract was ended is off, though its list is only empty; one with nothing turned on is not', async () => {
     assert.ok(answers.ended_list.body.result.tools.every((tool) => !tool.name.includes('/')), 'no recipes, and no word of why');
