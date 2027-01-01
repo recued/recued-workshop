@@ -70,7 +70,7 @@ entry could belong to somebody else. Resetting the guide only resets your progre
 
 ### Try it on two devices
 
-Double-click **Open Workshop** on your computer. Choose **Explore a sample business**,
+[Open Workshop on your computer](app/SETUP.md#with-a-desktop-zip). Choose **Explore a sample business**,
 pick an app, then **Try together → Create practice code**. On a phone, scan the code
 on the same trusted Wi-Fi. Try approving a repair, taking a number or completing a
 visit together. **End practice** closes the connection. No Recued sign-in is needed.
@@ -113,7 +113,10 @@ in its original app.
 **You can try every app without installing Recued.** Workshop uses examples. Nothing you do in practice is saved or sent.
 
 1. [Download Workshop for Windows or Mac](https://github.com/recued/recued-workshop/releases/latest).
-   Extract the entire ZIP and double-click **Open Workshop**. If you have the source files, follow the
+   Extract the entire ZIP and open the **Recued Workshop** folder.
+   On Mac, double-click **Open Workshop.command** in Finder. Terminal opens, then setup opens in your browser.
+   Keep Terminal open unless setup says you can close it. [If setup doesn’t open](app/SETUP.md#with-a-desktop-zip), use the link in Terminal.
+   On Windows, double-click **Open Workshop**. If you have the source files, follow the
    [Windows](app/SETUP.md#windows) or [Mac and Linux](app/SETUP.md#mac-and-linux) instructions.
 2. Choose an app in your browser and select its practice button. In Marketing Desk choose **Try a morning review**.
 3. Follow the example. Approve a $280 repair as the driver, assign Alex a visit, pick Sam’s photos, compare two night shift questions, or call A-1 to Counter 1 and watch the wall screen.
@@ -151,7 +154,7 @@ in its original app.
 Need a break? Choose **Save and finish later**. [Resume setup](app/SETUP.md#resume-setup) on the same computer within 30 days.
 After installation, reopen Workshop anytime to [change your choices or check readiness](app/SETUP.md#setup-assistant).
 
-**Running your business?** Double-click **Open Workshop** again. [Workshop Manager](app/SETUP.md#workshop-manager)
+**Running your business?** Double-click **Open Workshop.command** on Mac or **Open Workshop** on Windows. [Workshop Manager](app/SETUP.md#workshop-manager)
 opens with **Today’s priorities**. See what needs approval, how work is distributed and
 which customers need a follow-up. Open an overdue invoice or the right staff list from there.
 Choose **Sales & marketing** for money received, unpaid balances and optional campaign results.

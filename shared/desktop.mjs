@@ -67,6 +67,7 @@ for (const [label, option] of [['Open Workshop', '--manager'], ['Stop Workshop',
   await writeFile(join(folder, label + (windows ? '.cmd' : '.command')), script, { mode: 0o755 });
 }
 await writeFile(join(folder, 'Try Workshop.html'), buildDemo());
+const launcher = windows ? 'Open Workshop' : 'Open Workshop.command';
 await writeFile(join(folder, 'Start here.txt'), [
   'Recued Workshop', '',
   'Just exploring? Double-click Try Workshop.html. No account or connection needed.',
@@ -75,11 +76,21 @@ await writeFile(join(folder, 'Start here.txt'), [
   'Try my existing data checks file headings on this device. Use Service menu to practise pricing and billing.',
   'To keep only the app, display name and colour, select Start my business and Save demo style.',
   'Save my setup also keeps starting choices, a blank form and your menu. Review them with Open demo style.',
-  'To practise together, use Open Workshop, Explore a sample business and Try together on trusted Wi-Fi.',
+  'To practise together, open ' + launcher + ' and choose Explore a sample business, then Try together on trusted Wi-Fi.',
   'Only share non-sensitive sample settings. The practice connection is unencrypted.', '',
   '1. Extract the whole folder. Keep it together in a permanent location.',
-  '2. Double-click Open Workshop. Leave the window open until setup says you can close it.',
-  '3. Select Start my own business, Bring my existing data or Open demo style.',
+  ...(windows ? [
+    '2. Double-click Open Workshop. Leave the window open until setup says you can close it.',
+  ] : [
+    '2. In Finder, open the Recued Workshop folder and double-click Open Workshop.command.',
+    '   Finder may show the name as Open Workshop.',
+    '   A Terminal window opens, then setup opens in your web browser. No typing is needed.',
+    '   Keep the Terminal window open while using Workshop unless setup says you can close it.',
+    '   If setup doesn’t open, copy the full link from Terminal, paste it into your browser’s',
+    '   address bar on this Mac and press Return. Keep the link private. It works once within 10 minutes.',
+    '   If it expires, double-click Open Workshop.command again for a new link.',
+  ]),
+  '3. In your browser, select Start my own business, Bring my existing data or Open demo style.',
   '4. Choose Just me, My team or Customize everything, then Continue to Recued.',
   '   Choose Install and start Recued if offered, then Check Recued.',
   '   Already have Recued? Start it, check the address and choose Use existing Recued.',
@@ -120,7 +131,7 @@ await writeFile(join(folder, 'Start here.txt'), [
   '   If you get stuck, choose Something isn’t working and select the problem you see.',
   '9. Open Updates and recovery to check for updates and make a verified Workshop backup.',
   '   Back up business records separately in Recued. Enter your recovery words only in Recued.',
-  '   Double-click Open Workshop again for Workshop Manager or to finish setup.', '',
+  '   Double-click ' + launcher + ' again for Workshop Manager or to finish setup.', '',
   'Auto Repair and Queue Desk can import spreadsheets. Open Staff to review access.',
   'In Marketing Desk, choose Try a morning review to practise offline.',
   'In Audience explorer, hand off a kept company and choose Add practice examples to try the prospect board.',
@@ -130,8 +141,8 @@ await writeFile(join(folder, 'Start here.txt'), [
   'Install local matching before the event to use headshots, selfies or face groups.',
   'For employees, open People and choose Staff Directory. You can do this before the first event.',
   'Already have headshots? As organiser, start an event and open People Library.', '',
-  'To change settings, double-click Open Workshop again.',
-  'Stop Workshop takes all staff and guest pages offline until the app restarts. Recued stays running.', '',
+  'To change settings, double-click ' + launcher + ' again.',
+  'To take staff and guest pages offline, double-click ' + (windows ? 'Stop Workshop' : 'Stop Workshop.command') + '. Recued stays running.', '',
   'Workshop uses the MIT License. See LICENSE in Workshop files.',
   'Third-party components keep their own licenses. See THIRD-PARTY.md in the same folder.', '',
 ].join(windows ? '\r\n' : '\n'));

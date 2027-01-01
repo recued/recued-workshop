@@ -10,8 +10,16 @@ to skip the command-line instructions. Choose the download for your computer und
 ### With a desktop ZIP
 
 1. Extract the whole **Recued Workshop** folder to a place where you can keep it. Keep the files together.
-2. Double-click **Open Workshop**. Leave the window open until Workshop tells you that you can close it.
-3. Follow the [browser steps](#in-the-browser).
+2. Open the extracted **Recued Workshop** folder.
+   - **Mac** — In Finder, double-click **Open Workshop.command**. Finder may show it as **Open Workshop**.
+     A Terminal window opens, then setup opens in your web browser. You don’t need to type anything in Terminal.
+     Keep Terminal open while you use Workshop unless setup says you can close it.
+   - **Windows** — Double-click **Open Workshop**. Keep the command window open unless setup says you can close it.
+3. In your browser, follow the [setup steps](#in-the-browser).
+
+**If your browser doesn’t open on Mac**, copy the full link from Terminal into your browser’s address bar
+on this Mac and press Return. Keep the link private. It works once within 10 minutes.
+If it expires, double-click **Open Workshop.command** again for a new link.
 
 The Windows and Mac desktop ZIPs are unsigned previews. They include Node.js 24.x and the files Workshop
 needs to open. You can install Recued from the guide. A source ZIP from GitHub has no **Open Workshop** launcher.
@@ -36,7 +44,7 @@ on x64 or ARM64. It leaves other programs’ Node.js, your PATH and PowerShell�
 
 ### Mac and Linux
 
-On a Mac with the desktop ZIP, use [Open Workshop](#with-a-desktop-zip).
+On a Mac with the desktop ZIP, use [Open Workshop.command](#with-a-desktop-zip).
 
 1. On [Workshop’s GitHub page](https://github.com/recued/recued-workshop), choose **Code → Download ZIP** and extract the folder.
 2. Install [Node.js 24.x](https://nodejs.org/dist/latest-v24.x/) with npm. Workshop needs its own copy even if you have Recued.
@@ -462,9 +470,9 @@ records that stopped updating, or a change of computer or Wi-Fi. Checks leave yo
 
 ## Open setup again, start or stop
 
-With the desktop ZIP, double-click **Open Workshop**. After you install your first app,
+With the desktop ZIP, double-click **Open Workshop.command** on Mac or **Open Workshop** on Windows. After you install your first app,
 this opens [Workshop Manager](#workshop-manager). Select **Manage** under the app you want.
-**Stop Workshop** takes staff and customer pages offline.
+To take staff and customer pages offline, double-click **Stop Workshop.command** on Mac or **Stop Workshop** on Windows.
 
 For a source installation, use a terminal in the app’s folder. If you used the Windows installer, open PowerShell
 and go to the installed folder first.
