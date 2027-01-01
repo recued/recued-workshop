@@ -16,6 +16,19 @@ function days(at) {
     start: start.valueOf(), previous: previous.valueOf() };
 }
 
+// Calendar days on this computer. A daylight-saving change can put the
+// same hour on successive days 23 or 25 hours apart.
+function civil(at) {
+  const d = new Date(at);
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
+}
+
+function firstWeek(installedAt, at) {
+  if (!Number.isSafeInteger(installedAt) || installedAt <= 0 || installedAt > at) return;
+  const day = 1 + civil(at) - civil(installedAt);
+  if (day >= 1 && day <= 7) return { day, activeDays: null };
+}
+
 const empty = () => ({ today: 0, yesterday: 0 });
 const validCount = n => Number.isSafeInteger(n) && n >= 0;
 const usable = object => object && typeof object === 'object' && !Array.isArray(object);
@@ -23,7 +36,7 @@ const check = ok => { if (!ok) throw new Error('Incomplete dashboard data'); };
 
 // Only confirmed actions from the kit's vocabulary count as business activity.
 // Handover and rule history also share the journal, including free text.
-export function shiftSummary(book, kit, at, observe) {
+export function shiftSummary(book, kit, at, observe, record) {
   const { start, previous } = days(at);
   const categories = new Map(), counts = empty(), limited = { today: false, yesterday: false };
   const handovers = { open: 0, escalated: 0, snoozed: 0, unassigned: 0, sources: [] };
@@ -40,7 +53,9 @@ export function shiftSummary(book, kit, at, observe) {
     for (const e of list.events) {
       check(usable(e) && validCount(e.at) && typeof e.what === 'string');
       oldest = Math.min(oldest, e.at);
-      if (e.at < previous || e.at > at || !known.has(e.what)) continue;
+      if (e.at > at || !known.has(e.what)) continue;
+      record?.(e);
+      if (e.at < previous) continue;
       const day = e.at >= start ? 'today' : 'yesterday';
       const category = categories.get(e.what) ?? empty();
       category[day]++; counts[day]++;
@@ -95,15 +110,20 @@ function workload(counts, config, kit) {
 }
 
 const increment = (map, key) => map.set(key, 1 + (map.get(key) ?? 0));
-async function history(folder, config, kit, at, manager) {
+async function history(folder, config, kit, at, manager, week) {
   try {
     const raw = await readFile(shiftFile(folder, config), 'utf8').catch(error => {
       if (error.code === 'ENOENT') return '{}';
       throw error;
     });
     const book = JSON.parse(raw), counts = new Map();
-    const shifts = shiftSummary(book, kit, at, manager ? id => increment(counts, id) : undefined);
-    if (manager) shifts.workload = workload(counts, config, kit);
+    const active = new Set();
+    const shifts = shiftSummary(book, kit, at, manager ? id => increment(counts, id) : undefined,
+      week ? e => { if (e.at >= config.installedAt) active.add(civil(e.at)); } : undefined);
+    if (manager) {
+      shifts.workload = workload(counts, config, kit);
+      if (week) week.activeDays = active.size;
+    }
     return { shifts, book };
   } catch { return { shifts: null }; }
 }
@@ -165,7 +185,8 @@ async function readList(source, { kit, shop, owner, at, connection, deadline, ma
 
 export async function dashboard({ folder, config, kit, shop, owner, at, connection, team, health, manager, liveMs = Infinity }) {
   const { date, zone } = days(at);
-  const { shifts, book } = kit.operations ? await history(folder, config, kit, at, manager) : { shifts: null };
+  const week = manager && firstWeek(config.installedAt, at);
+  const { shifts, book } = kit.operations ? await history(folder, config, kit, at, manager, week) : { shifts: null };
   const lists = [], deadline = performance.now() + liveMs;
   const sources = [...(kit.operations?.dashboard ?? []), ...(manager ? kit.operations?.managerLists ?? [] : [])];
   for (const source of sources)
@@ -200,6 +221,6 @@ export async function dashboard({ folder, config, kit, shop, owner, at, connecti
   const list = manager && config.setupChecklist;
   const opening = Array.isArray(list?.tasks) && Array.isArray(list.done) && list.tasks.length ?
     { total: list.tasks.length, done: list.tasks.filter((_, i) => list.done.includes(i)).length } : null;
-  return { at, date, zone, connection, layout: kit.layout, lists, shifts, care, training,
+  return { at, date, zone, connection, layout: kit.layout, lists, shifts, care, training, ...(week && { week }),
     ...(manager && { tracking: !!kit.operations, automation }), ...(opening && { opening }) };
 }

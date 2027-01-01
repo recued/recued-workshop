@@ -179,3 +179,26 @@ it('withholds incomplete or changing job assignments and uses the snapshot time 
   assert.equal(changed.workload, null);
   assert.equal(changed.metrics[0].count, 3);
 });
+
+it('counts first-week activity by local dates since installation and retires the guide on day eight', async () => {
+  const installedAt = new Date(2026, 2, 7, 23, 55).valueOf(), industry = 'queue-desk';
+  const app = await start({ config: { industry, installedAt, people: [] } });
+  const { folder, settings: { current: config } } = app;
+  const file = shiftFile(folder, config);
+  const at = new Date(2026, 2, 9, 0, 4).valueOf();
+  const events = [installedAt - 1, installedAt, installedAt + 1, at, at + 1].map(time =>
+    ({ at: time, what: 'Gave a number', who: 'Private name' }));
+  events.push({ at: new Date(2026, 2, 8, 9).valueOf(), what: 'Private note' });
+  await writeFile(file, JSON.stringify({ 'line/': { source: 'line', notes: [], events } }));
+  const get = changes => read(industry, { folder, config, at, manager: true, ...changes });
+  const result = await get();
+  assert.deepEqual(result.week, { day: 3, activeDays: 2 });
+  assert.doesNotMatch(JSON.stringify(result), /Private/);
+  assert.equal((await get({ manager: false })).week, undefined);
+  assert.equal((await get({ config: { industry } })).week, undefined);
+  assert.equal((await get({ at: installedAt - 1 })).week, undefined);
+  assert.equal((await get({ at: new Date(2026, 2, 13, 23).getTime() })).week.day, 7);
+  assert.equal((await get({ at: new Date(2026, 2, 14).getTime() })).week, undefined);
+  await writeFile(file, '{');
+  assert.equal((await get()).week.activeDays, null);
+});

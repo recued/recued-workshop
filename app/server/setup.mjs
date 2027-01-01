@@ -221,7 +221,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
         mkdirSync(pictures, { recursive: true, mode: 0o700 });
         try {
           await begin(writeConfig({
-            ...DEFAULTS, ...plan, recued: one.url, industry: kit.id, board_key: screens.key, page_key: customers?.key ?? '',
+            ...DEFAULTS, ...plan, installedAt: now(), recued: one.url, industry: kit.id, board_key: screens.key, page_key: customers?.key ?? '',
             contracts: { screens: screens.contract_id, ...(customers ? { customers: customers.contract_id } : {}) },
             people: [{ name: 'Owner', job: kit.jobs[0].id, contract_id: you.contract_id, ...(kit.guide?.directory && { directory: true }) }],
             pictures, ...doorAt(network, ports.staff), customer_url: '', customer_listen: { host: '127.0.0.1', port: ports.customer },

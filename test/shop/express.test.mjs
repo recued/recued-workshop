@@ -48,6 +48,7 @@ it('makes the sample handoff optional, checks access and installs the team plan 
   await press('Install Customer Desk');
   await see(/First day with my team · 0 of 4/);
   const setup = at.settings.current;
+  assert.equal(setup.installedAt, at.time);
   assert.equal(setup.pendingLook.name, 'Maple Home Services');
   assert.deepEqual(setup.startPlan, { preset: 'service', options: [] });
   assert.equal(setup.people.length, 1);

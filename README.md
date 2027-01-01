@@ -68,7 +68,8 @@ whether to keep the proposed appearance and form. Review your form in **Document
 before publishing it. Sample records and answers never come along.
 
 **After setup**, use **Your first day** in Workshop Manager to pick up your next task.
-Choose **Help me** for a setting, a practice run or an explanation. Staff can use
+**My first week** offers a next step as you begin using the app. It fades away as
+you get going and stops after seven days. Choose **Help me** whenever you need it. Staff can use
 **Help me** (the **?** button on phones) and **My training** for their own role.
 
 ## Try any app before setup

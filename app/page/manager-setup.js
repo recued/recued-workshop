@@ -114,7 +114,7 @@ function snapshot(view, open, connect, actions) {
     split(h('div', {}, h('h2', {}, 'Overview'), help('Checked ' + when)),
       row(steps.help, button('Explore a sample business', () => sampleBusiness()),
         available.length > 0 && button('Add another app', () => { more.focus(); more.scrollIntoView({ block: 'start' }); }, { icon: 'plus' }))),
-    steps.guide, totals(yours),
+    steps.guide, steps.week, totals(yours),
     pending.length > 0 && h('div', { class: 'wm-connect wm-split' },
       h('div', {}, h('strong', {}, 'More live counts available'), help('Connect as the Recued owner to check ' +
         pending.map(a => a.name).join(', ') + '.')), button('Connect to Recued', connect)),

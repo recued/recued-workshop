@@ -19,6 +19,8 @@ it('checks local problems, verifies portable files, keeps an existing install an
   const id = '02f207ee-da78-41ce-b904-63d0666d327e';
   const company = { profile: null, employees: [{ name: 'Private employee', phone: '', email: '', number: 'PR-1', id, left: false }] };
   const config = { industry: 'sample', secret: 'x'.repeat(44), board_key: 'original-key', pictures, company, people: [{ name: 'Partner', workshopId: id }],
+    installedAt: Date.now() - 1000000,
+    sampleForm: { term: 'Client', name: 'Request', service: 'Service', price: '35.00', question: 'What do you need?', workflow: 'review' },
     marketingResults: { enabled: true, costs: [{ campaign: 'a'.repeat(24), amount: '99.00', currency: 'CAD' }] },
     automation_key: 'unattended', contracts: { automation: 'auto' }, recued: 'http://127.0.0.1:7717', camera_folder: join(root, 'missing') };
   const journal = 'shifts-' + hashOf(JSON.stringify(['sample', config.secret, config.recued])).slice(0, 24) + '.json';
@@ -41,7 +43,10 @@ it('checks local problems, verifies portable files, keeps an existing install an
   await assert.rejects(here({}, restore));
   const separate = await here(owner, restore);
   assert.equal(separate.installed, false);
-  assert.equal(JSON.parse(await readFile(separate.location)).board_key, config.board_key);
+  const restoredSettings = JSON.parse(await readFile(separate.location));
+  assert.equal(restoredSettings.board_key, config.board_key);
+  assert.equal(restoredSettings.installedAt, config.installedAt);
+  assert.deepEqual(restoredSettings.sampleForm, config.sampleForm);
   assert.equal(JSON.parse(await readFile(join(root, journal))).list.rules[0].on, 'auto');
   const destination = join(root, 'destination');
   let started;

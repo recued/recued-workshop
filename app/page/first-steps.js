@@ -22,7 +22,7 @@ function helpSheet(title, choices) {
 }
 
 // Store only a dismissal flag for this tab. Never store business details.
-export function tipSwitch(key, draw) {
+export function tipSwitch(key, draw, label = 'first-day tips') {
   const storage = 'workshop.tips.' + key;
   let hidden = false;
   try { hidden = sessionStorage.getItem(storage) === 'off'; } catch { /* use this page only */ }
@@ -35,10 +35,41 @@ export function tipSwitch(key, draw) {
     } catch { /* same */ }
     refresh();
   };
-  const refresh = () => box.replaceChildren(hidden ? button('Show first-day tips', toggle, { kind: 'quiet' }) :
-    draw(button('Hide first-day tips', toggle, { kind: 'quiet' })));
+  const refresh = () => box.replaceChildren(hidden ? button('Show ' + label, toggle, { kind: 'quiet' }) :
+    draw(button('Hide ' + label, toggle, { kind: 'quiet' })));
   refresh();
   return box;
+}
+
+// Offer a single useful next step per new app. Opening checklists have
+// their own controls, so finish those before offering week suggestions.
+export function weekTip(report) {
+  const { week, training, care, opening, shifts, tracking } = report;
+  if (!week || opening?.done < opening?.total) return;
+  if (report.connection !== 'ok') return ['Check the connection', 'Live work is unavailable. Check the app before starting the day.', 'health'];
+  if (tracking && !shifts) return ['Check local storage', 'The activity log could not be read. Check storage before continuing.', 'health'];
+  if (shifts?.handovers?.escalated) return ['Review urgent handovers', 'A colleague flagged work for attention. Check who can take it.', 'dashboard'];
+  if (training?.unfinished) return ['Practise a role', training.unfinished === 1 ?
+    'One account has practice left. Try a task before using real records.' :
+    training.unfinished + ' accounts have practice left. Help someone finish their next task.', 'team'];
+  if (week.day >= 2 && care?.backup) return ['Protect your setup', 'Check your Workshop backup and make a separate copy of your Recued records.', 'health'];
+  if (shifts?.handovers?.open) return ['Plan the next shift', 'Review open handovers and agree who will pick them up.', 'dashboard'];
+  if (week.activeDays === 0) return ['Rehearse your first task', 'No activity is visible in the local log yet. Try it once with fictional details.', 'sample'];
+  if (week.activeDays === 1 && week.day <= 3) return ['See your first activity', 'Check what the app recorded and which work is still open.', 'dashboard'];
+}
+
+function firstWeek(reports, open) {
+  const next = reports.map(app => ({ app, tip: weekTip(app.report) })).filter(item => item.tip);
+  if (!next.length) return;
+  return tipSwitch('week', hide => h('section', { class: 'wm-panel wm-stack', 'aria-label': 'First week' },
+    h('div', { class: 'wm-split' }, h('h2', {}, 'My first week'), hide),
+    next.map(({ app, tip: [label, detail, page] }) => {
+      const { day, activeDays } = app.report.week;
+      const progress = activeDays ? ' · Activity seen on ' + activeDays + (activeDays === 1 ? ' day' : ' days') : '';
+      return h('div', { class: 'wm-split' },
+        h('div', {}, h('strong', {}, app.name + ' · Day ' + day + ' of 7' + progress), hint(detail)),
+        button(label, () => page === 'sample' ? sampleBusiness(app.id) : open(app, page), { 'aria-label': label + ' · ' + app.name }));
+    })), 'first-week tips');
 }
 
 export function firstSteps(view, { open, visit, review }) {
@@ -67,7 +98,7 @@ export function firstSteps(view, { open, visit, review }) {
     ['Explore repeat work', 'Review the rules available in each app. Nothing is enabled here.', () => visit('automations')],
     !backup && ['Plan for recovery', 'Check local copies and Recued backups separately.', () => visit('backups')],
   ]));
-  return { guide, help };
+  return { guide, week: firstWeek(reports, open), help };
 }
 
 export function setupHelp({ state, list, practice, fix, readiness, people, settings, backup, bring }) {

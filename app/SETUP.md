@@ -102,6 +102,13 @@ Manager sees the counts. Task wording stays in the app’s local setup. **Hide f
 hides suggestions in this tab. **Show first-day tips** brings them back. The list closes
 out when everything is checked. You can still open it in **Setup assistant**.
 
+After that checklist, **My first week** suggests one next step per newly installed
+app. It considers the connection, training, handovers, backup status and days
+with recorded work. Click **Refresh** to check again. **Hide first-week tips**
+and **Show first-week tips** work just in this tab. The suggestions stop as you
+finish getting started, or after seven calendar days on this computer. Older
+installs with no known start date skip them. **Help me** stays available.
+
 - In Manager, **Help me** suggests relevant steps based on the current overview, such
   as checking a backup or helping someone finish training.
 - In an app’s setup, **Help me** can point to the next task, open a sample business,
