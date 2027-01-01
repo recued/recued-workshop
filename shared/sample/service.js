@@ -1,10 +1,12 @@
 /** The same fictional office serves manual entries and the linked campaign. */
+import { breakdown } from './menu.js';
+
 export function service(ui) {
   const { h, title, text, row, stack, card, group, info, badge, field, input, money, select, main, button, metrics,
     go, switchTo, sample, book, role, selection, refresh } = ui;
   const { contacts, offers, companies, jobs, bills } = book;
   const lead = sample.lead;
-  const form = sample.preferences['customer-desk'].form;
+  const { form, menu } = sample.preferences['customer-desk'];
   const plan = sample.plan?.id === 'customer-desk' && sample.plan;
   const customer = i => contacts[i].name;
   const tabs = role === 'Technician' ? ['My visits'] : role === 'Customer' ? ['My approvals'] :
@@ -61,6 +63,10 @@ export function service(ui) {
   function prepare(visit) {
     const description = input(form?.service || plan?.service || 'Filter change'), amount = money(form?.price ?? plan?.price), date = input(sample.today, { type: 'date' });
     return card(title((visit ? 'New visit' : 'New quotation') + ' · ' + customer(selection)), field('Work description', description),
+      !visit && menu && row(menu.services.map((s, i) => button('Quote ' + s.name, () => {
+        sample.menuOffer('customer-desk', selection, i);
+        go('Quotations', 0, 'Menu used for one service. Switch to the customer to review the total.');
+      }))),
       visit ? field('Visit date', date) : field('Price in CAD', amount),
       row(visit ? main('Assign to ' + lead, () => {
         const item = sample.job(selection, description.value, date.value);
@@ -72,7 +78,7 @@ export function service(ui) {
   }
   function quotations() {
     return card(title('Quotations'), offers.map((q, i) => info(customer(q.contact) + ' · ' + q.title,
-      'CA$' + q.amount + ' · ' + (q.scheduled ? 'Visit booked' : q.state),
+      (q.detail ? breakdown(q.detail) : 'CA$' + q.amount) + ' · ' + (q.scheduled ? 'Visit booked' : q.state),
       q.state === 'Awaiting reply' && main('View as customer', () => switchTo('customer-desk', 'Customer', 'My approvals', i)),
       q.state === 'Approved' && !q.scheduled && main('Assign to ' + lead, () => {
         const j = sample.job(q.contact, q.title, sample.today, q);
@@ -84,7 +90,7 @@ export function service(ui) {
   function approvals() {
     const q = offers[selection] ?? offers[0];
     const respond = state => { q.state = state; refresh('Sample reply recorded. Return to the office to see the result.'); };
-    return card(title('Your quotation · ' + customer(q.contact)), text(q.title), title('CA$' + q.amount),
+    return card(title('Your quotation · ' + customer(q.contact)), text(q.title), q.detail && text(breakdown(q.detail)), title('CA$' + q.amount),
       q.state === 'Awaiting reply' ? row(main('Approve quotation', () => respond('Approved')),
         button('Request changes', () => respond('Changes requested'))) : badge(q.state),
       row(button('Return to office', () => switchTo('customer-desk', 'Manager', 'Quotations'))));
@@ -100,6 +106,7 @@ export function service(ui) {
     const billed = bills.find(b => b.job === selection);
     const edit = !worker && !item.amount && item.state !== 'Complete';
     return card(title(item.title + ' · ' + customer(item.contact)), text(item.date + ' · ' + item.state), badge(item.worker || 'Unassigned'),
+      item.detail && text(breakdown(item.detail)),
       edit && [field('Work description', work), row(button('Save job', () => {
         if (!work.value.trim()) throw new Error('Enter a description first.');
         item.title = work.value.trim(); refresh('Job updated.');
@@ -118,7 +125,7 @@ export function service(ui) {
   }
   function invoices() {
     return card(title('Invoices'), bills.slice().reverse().map(b => info('Sample ' + (bills.indexOf(b) + 1) + ' · ' + customer(b.contact),
-      b.title + ' · CA$' + b.amount + ' · ' + (b.state === 'Paid' ? 'Paid' : 'Due ' + b.due),
+      b.title + ' · ' + (b.detail ? breakdown(b.detail) : 'CA$' + b.amount) + ' · ' + (b.state === 'Paid' ? 'Paid' : 'Due ' + b.due),
       b.state !== 'Paid' && main('Record sample payment', () => { b.state = 'Paid'; refresh('Marked paid. See the new total in Sample manager. No money moved.'); }),
       openContact(b.contact))));
   }

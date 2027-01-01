@@ -1,4 +1,5 @@
 import { blueprint, routes } from './blueprint.js';
+import { maxServices, priceService, breakdown, serviceMenu } from './menu.js';
 import { trades } from './scenarios.js';
 
 export function customize(ui, app, done, cancel) {
@@ -53,4 +54,57 @@ export function requests(ui, id, form, back) {
       [item.form.service, 'CA$' + item.form.price, item.answer].join(' · '),
       item.state !== 'Complete' && main(item.form.workflow === 'review' ? 'Approve request' : 'Complete follow-up',
         () => { item.state = 'Complete'; refresh('Practice request complete.'); }))) : text('Your first request will appear here.')));
+}
+
+export function editMenu(ui, app, calculate, back) {
+  const { h, field, stack, card, row, title, text, hint, input, money, select, sample, main, button, switchTo } = ui;
+  const style = sample.preferences[app.id], plan = style.form ?? (sample.plan?.id === app.id ? sample.plan : trades.find(t => t.id === app.id));
+  const saved = style.menu ?? { services: [{ name: plan.service, price: plan.price, minutes: '60' }],
+    mode: 'added', tax: '0', discount: '0', fee: '0' };
+  const mode = select([['added', 'Add tax to prices'], ['included', 'Prices include tax']], saved.mode);
+  const tax = money(saved.tax), discount = money(saved.discount), fee = money(saved.fee);
+  const lines = stack(), preview = stack(), controls = [];
+  const change = () => preview.replaceChildren(hint('Review the new totals to try a quotation.'));
+  function add(s) {
+    if (controls.length >= maxServices) throw new Error('Use up to 12 services.');
+    const entry = { name: input(s.name, { maxlength: 60 }), price: money(s.price),
+      minutes: input(s.minutes, { inputmode: 'numeric', maxlength: 4 }) };
+    controls.push(entry);
+    const line = card(field('Service name', entry.name), row(field('Price in CAD', entry.price), field('Minutes', entry.minutes)),
+      button('Remove service', () => {
+        if (controls.length === 1) throw new Error('Keep at least one service.');
+        controls.splice(controls.indexOf(entry), 1); line.remove(); change();
+      }));
+    lines.append(line);
+  }
+  saved.services.forEach(add);
+  const read = () => serviceMenu({ services: controls.map(c => ({ name: c.name.value, price: c.price.value, minutes: c.minutes.value })),
+    mode: mode.value, tax: tax.value, discount: discount.value, fee: fee.value });
+  const review = () => {
+    const menu = read();
+    const service = select(menu.services.map((s, i) => [i, s.name]), 0), count = input('1', { inputmode: 'numeric', maxlength: 3 });
+    const who = select(sample.book.contacts.map((p, i) => [i, p.name]), 0);
+    const result = h('p', { role: 'status' });
+    const show = () => {
+      try { result.textContent = breakdown(priceService(calculate, menu, Number(service.value), count.value)); }
+      catch (e) { result.textContent = e.message; }
+    };
+    count.oninput = service.onchange = show;
+    show();
+    preview.replaceChildren(card(title('Try a quotation'), row(field('Service to try', service), field('Quantity', count)), result,
+      field('Sample Customer Desk contact', who), hint('This saves your menu in practice and opens the quotation in Customer Desk. Approve it to try a job and invoice.'),
+      row(main('Create menu quotation', () => {
+        priceService(calculate, menu, Number(service.value), count.value);
+        sample.saveMenu(app.id, menu);
+        sample.menuOffer(app.id, Number(who.value), Number(service.value), count.value);
+        switchTo('customer-desk', 'Manager', 'Quotations', 0, 'Menu saved in ' + app.title + '. View as customer to approve the sample price.');
+      }), button('Save menu and return', () => { sample.saveMenu(app.id, menu); back(); }))));
+  };
+  const editor = stack(lines, row(button('Add service', () => { add({ name: '', price: '', minutes: '60' }); change(); })),
+    card(title('Pricing rules'), field('Tax treatment', mode), row(field('Tax %', tax), field('Discount %', discount), field('Fee %', fee)),
+      hint('Discounts use the original price before tax. The fee uses the discounted price before tax. Tax applies to that new amount.'),
+      row(main('Review totals', review), button('Cancel', back))));
+  editor.oninput = editor.onchange = change;
+  review();
+  return stack(title('Build my service menu'), text(app.title + ' · Try your own prices and times. Use up to 12 services.'), editor, preview);
 }

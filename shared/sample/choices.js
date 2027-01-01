@@ -1,6 +1,7 @@
 /** A tiny, inspectable bridge between an offline demo and local setup.
  * No access settings, records, links or arbitrary template fields. */
 import { blueprint, exact } from './blueprint.js';
+import { serviceMenu } from './menu.js';
 import { scenario } from './scenarios.js';
 
 const format = 'workshop-style-1';
@@ -9,11 +10,12 @@ export function styleCard({ id, name, accent }) {
 }
 export function readStyle(json, kits) {
   const invalid = () => { throw new Error('Choose the small Workshop style file saved from the demo. Business data is imported separately after setup.'); };
-  if (typeof json !== 'string' || json.length > 4096) invalid();
+  if (typeof json !== 'string' || json.length > 8192) invalid();
   let data;
   try { data = JSON.parse(json); } catch { invalid(); }
-  const extended = data?.format === 'workshop-plan-1';
-  if (extended ? !exact(data, ['format', 'app', 'name', 'accent', 'profile', 'form']) :
+  const menu = data?.format === 'workshop-plan-2';
+  const extended = menu || data?.format === 'workshop-plan-1';
+  if (extended ? !exact(data, ['format', 'app', 'name', 'accent', 'profile', 'form', ...(menu ? ['menu'] : [])]) :
     data?.format !== format || !exact(data, ['format', 'app', 'name', 'accent'])) invalid();
   if (
       !kits.some(kit => kit.id === data.app) || typeof data.name !== 'string' || !data.name.trim() ||
@@ -27,10 +29,11 @@ export function readStyle(json, kits) {
     Object.assign(style, data.profile, { preset: plan.preset });
   }
   if (extended && data.form !== null) style.form = blueprint(data.form);
+  if (menu) style.menu = serviceMenu(data.menu);
   return style;
 }
 
-export function planCard({ id, name, accent, form, trade, team, goal }) {
-  return JSON.stringify({ format: 'workshop-plan-1', app: id, name, accent,
+export function planCard({ id, name, accent, form, trade, team, goal, menu }) {
+  return JSON.stringify({ format: menu ? 'workshop-plan-2' : 'workshop-plan-1', ...(menu && { menu: serviceMenu(menu) }), app: id, name, accent,
     profile: trade ? { trade, team, goal } : null, form: form ? blueprint(form) : null }, null, 2);
 }

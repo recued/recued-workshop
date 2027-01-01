@@ -121,7 +121,7 @@ export function makePricing({ settings, save, kits, list, now = Date.now }) {
       if (!v?.roles.includes(app + '/' + job)) continue;
       if (!body) return true;
       const { name, currency, mode, categories } = v.profile;
-      const summary = { id: entry.id, number, name, currency, mode, categories, start: v.start };
+      const summary = { id: entry.id, number, name, currency, mode, categories, ...(v.profile.services && { services: v.profile.services }), start: v.start };
       if (body.action === 'calculate' && body.id === entry.id && body.number === number) {
         try {
           return { ok: true, summary, result: calculatePrice(v.profile, body.items) };

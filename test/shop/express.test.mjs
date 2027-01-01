@@ -33,7 +33,18 @@ it('makes the sample handoff optional, checks access and installs the team plan 
   await press('Approve request');
   await see(/Private practice household · Complete/);
   await press('Back to work');
+  await press('Service menu');
+  await page.getByLabel('Service name', { exact: true }).fill('Home care');
+  await page.getByLabel('Minutes', { exact: true }).fill('90');
+  await page.getByLabel('Price in CAD').fill('100');
+  await page.getByLabel('Tax %').fill('5');
+  await press('Review totals');
+  await see(/Total CA\$105.00/);
+  await press('Save menu and return');
   await press('Start my business');
+  const rates = page.getByLabel(/Keep this service menu/);
+  assert.equal(await rates.isChecked(), false);
+  await rates.check();
   const form = page.getByLabel(/Keep this form/);
   assert.equal(await form.isChecked(), false);
   await form.check();
@@ -53,6 +64,8 @@ it('makes the sample handoff optional, checks access and installs the team plan 
   assert.deepEqual(setup.startPlan, { preset: 'service', options: [] });
   assert.equal(setup.people.length, 1);
   assert.equal(setup.staff_listen.host, '127.0.0.1');
+  assert.deepEqual(setup.sampleMenu.services, [{ name: 'Home care', price: '100.00', minutes: '90' }]);
+  assert.equal(setup.pricing, undefined);
   assert.equal(setup.sampleForm.name, 'Maintenance request');
   assert.equal(setup.sampleForm.workflow, 'review');
   assert.doesNotMatch(JSON.stringify(setup), /Practice Stranger|Private practice/);

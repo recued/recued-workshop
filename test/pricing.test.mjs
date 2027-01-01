@@ -119,7 +119,8 @@ it('publishes on the business date, scopes access on every use and never brings 
   const { manage, staff } = makePricing({ settings, kits, list: () => kits.map(k => ({ id: k.id, port: 1 })),
     save: value => Object.assign(settings.current, value), now: () => time });
   const read = () => manage({ action: 'read' });
-  const data = { profile, roles: ['a/team'], action: 'publish', version: read().version, confirmed: true };
+  const services = [{ name: 'Installation', price: '120.00', minutes: '45' }];
+  const data = { profile: { ...profile, currency: 'CAD', services }, roles: ['a/team'], action: 'publish', version: read().version, confirmed: true };
   assert.throws(() => manage({ ...data, confirmed: false }));
   assert.throws(() => manage({ ...data, roles: ['a/wall'] }));
   const draft = manage({ ...data, action: 'draft' }), id = draft.profiles[0].id;
@@ -127,6 +128,7 @@ it('publishes on the business date, scopes access on every use and never brings 
   assert.throws(() => manage(data));
   const first = manage({ ...data, version: draft.version, id });
   assert.equal(staff('b', 'team'), false);
+  assert.deepEqual(staff('a', 'team', { action: 'list' }).profiles[0].services, services);
   const frozen = { id, number: 1, action: 'calculate', items: [item('120')], profile: { taxes: [] } };
   assert.equal(staff('a', 'team', frozen).result.tax, '20.00');
   const saved = manage({ ...data, version: first.version, id, profile: { ...profile, rules: [discount] }, start: '2026-12-31' });

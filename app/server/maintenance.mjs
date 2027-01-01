@@ -1,3 +1,4 @@
+import { serviceMenu } from '../../shared/sample/menu.js';
 /** Local setup only. One movable folder, with an authenticated index and
  * streamed, independently authenticated files. No caller supplies a path. */
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID, scrypt } from 'node:crypto';
@@ -100,7 +101,7 @@ const permitted = (name, allowed) => allowed.includes(name) ||
 const names = (config, kit) => [...journals(config, kit), 'logo.svg', 'logo.jpg', 'logo.png', 'waiting.json', 'left.json', 'pictures.txt',
   ...(config.documentRegister ? [registerFile(config)] : [])];
 const pick = (config) => Object.fromEntries(['secret', 'industry', 'recued', 'board_key', 'page_key', 'contracts', 'people', 'team',
-  'startPlan', 'photo_setup', 'setupChecklist', 'installedAt', 'sampleForm', 'extras', 'halfway', 'company', 'pricing', 'documents', 'documentRegister', 'marketingResults'].filter((key) => Object.hasOwn(config, key)).map((key) => [key, config[key]]));
+  'startPlan', 'photo_setup', 'setupChecklist', 'installedAt', 'sampleForm', 'sampleMenu', 'extras', 'halfway', 'company', 'pricing', 'documents', 'documentRegister', 'marketingResults'].filter((key) => Object.hasOwn(config, key)).map((key) => [key, config[key]]));
 const cipher = (key, iv, name, tag) => {
   const stream = (tag ? createDecipheriv : createCipheriv)('aes-256-gcm', key, iv, { authTagLength: 16 });
   stream.setAAD(Buffer.from('workshop-1/' + name));
@@ -187,6 +188,7 @@ async function inspect(root, name, password, kits, target, expected) {
       ['http:', 'https:'].includes(new URL(config.recued).protocol) && Array.isArray(files));
     // A different computer needs its own opening checks.
     if (config.installedAt !== undefined) ensure(Number.isSafeInteger(config.installedAt) && config.installedAt > 0);
+    if (config.sampleMenu !== undefined) config.sampleMenu = serviceMenu(config.sampleMenu);
     if (config.sampleForm !== undefined) config.sampleForm = blueprint(config.sampleForm);
     if (config.setupChecklist) config.setupChecklist = openingList(kit, config.setupChecklist);
     if (config.documents !== undefined) config.documents = documentBook(config.documents);

@@ -3,7 +3,7 @@
 import { button, group, h, icon, working } from './ui.js';
 import { appearanceFields, lookPreview } from './appearance.js';
 import { connectRecued } from './recued-setup.js';
-import { welcome, formSummary } from './start-setup.js';
+import { welcome, formSummary, menuSummary } from './start-setup.js';
 import { practice, rehearse } from './practice.js';
 import { practiceResults } from './results-setup.js';
 import { businessFields } from './onboarding.js';
@@ -43,6 +43,7 @@ export const installGuide = ({ state, apps, show, fold, maintenance, ask, poll, 
   const savedHere = resume?.kit === kit.id ? resume : undefined;
   let plan = planOf(kit, previous?.plan ?? draft.plan ?? savedHere?.plan);
   let appearance = previous?.appearance ?? savedHere?.appearance;
+  let sampleMenu = previous?.sampleMenu ?? savedHere?.sampleMenu;
   let sampleForm = previous?.sampleForm ?? savedHere?.sampleForm;
   let checklist = previous?.checklist ?? savedHere?.checklist;
   let phones = previous ? !!previous.network : draft.phones === true;
@@ -55,7 +56,7 @@ export const installGuide = ({ state, apps, show, fold, maintenance, ask, poll, 
   const checkpoint = () => {
     clearTimeout(timer);
     if (!state.maintenance || !stage || state.recued.installer?.running) return saving;
-    const draft = { kit: kit.id, plan: { ...plan }, appearance, checklist, sampleForm, start };
+    const draft = { kit: kit.id, plan: { ...plan }, appearance, checklist, sampleMenu, sampleForm, start };
     savedNote.textContent = 'Saving your choices…';
     saving = saving.then(async () => {
       const got = await poll('/progress', { draft });
@@ -94,7 +95,7 @@ export const installGuide = ({ state, apps, show, fold, maintenance, ask, poll, 
         if (!item) return;
         if (resume && resume.kit !== kit.id && !window.confirm('Replace the saved setup choices for the other app with this template?')) return;
         plan = planOf(kit, item.plan);
-        sampleForm = undefined;
+        sampleMenu = sampleForm = undefined;
         checklist = { name: item.name, tasks: item.tasks };
         if (item.style) appearance = { name: appearance?.name ?? kit.design.name, ...item.style };
         phones = false;
@@ -114,12 +115,12 @@ export const installGuide = ({ state, apps, show, fold, maintenance, ask, poll, 
     };
     const cards = kits.map((item) => h('label', { class: 'pick-kit' },
       h('input', { type: 'radio', name: 'kit', value: item.id, checked: item.id === kit.id, onchange: () => {
-        kit = item; plan = planOf(kit); appearance = undefined; checklist = sampleForm = undefined; remember(); draw();
+        kit = item; plan = planOf(kit); appearance = undefined; checklist = sampleMenu = sampleForm = undefined; remember(); draw();
       } }), h('span', {}, h('strong', {}, item.name), h('span', { class: 'help' }, item.for))));
     draw();
     const earlier = kits.find((k) => k.id === resume?.kit);
     const restore = () => {
-      kit = earlier; plan = planOf(kit, resume.plan); appearance = resume.appearance; checklist = resume.checklist; sampleForm = resume.sampleForm;
+      kit = earlier; plan = planOf(kit, resume.plan); appearance = resume.appearance; checklist = resume.checklist; sampleMenu = resume.sampleMenu; sampleForm = resume.sampleForm;
       start = resume.start; phones = false;
       connect();
     };
@@ -127,7 +128,7 @@ export const installGuide = ({ state, apps, show, fold, maintenance, ask, poll, 
       await saving;
       const got = await ask('/progress', { draft: null });
       if (!got.ok) { refuse(got); return; }
-      resume = undefined; appearance = undefined; checklist = sampleForm = undefined; phones = false; start = true; plan = planOf(kit); forgetGuide(); first();
+      resume = undefined; appearance = undefined; checklist = sampleMenu = sampleForm = undefined; phones = false; start = true; plan = planOf(kit); forgetGuide(); first();
     };
     render(0, apps ? 'Add ' + kit.name : 'Choose your app', apps ?
       'This app will use your existing Recued and start with Workshop. Give staff their own access after setup.' :
@@ -141,7 +142,7 @@ export const installGuide = ({ state, apps, show, fold, maintenance, ask, poll, 
       !apps && welcome({ kits, current: () => kit, render, first, choose: next => {
         if (resume && !window.confirm('Replace your saved setup choices with this new plan?')) return;
         kit = next.kit; plan = planOf(kit, next.plan); phones = start = false;
-        appearance = next.appearance; checklist = next.checklist; sampleForm = next.sampleForm; express = next.express;
+        appearance = next.appearance; checklist = next.checklist; sampleMenu = next.sampleMenu; sampleForm = next.sampleForm; express = next.express;
         connect();
       } }),
       apps ? help(kit.for) : group('Available apps', h('div', { class: 'kits' }, cards)), actions, maintenance());
@@ -153,6 +154,7 @@ export const installGuide = ({ state, apps, show, fold, maintenance, ask, poll, 
         h('section', { class: 'plan' }, h('h2', {}, summary(kit, plan).join(' · ')),
           help('This computer only. Start manually. Staff sign-ins and optional features need separate approval.'),
           appearance && lookPreview(kit.design, appearance), appearance && help('Review your appearance again before applying it.')),
+        menuSummary(sampleMenu, () => { sampleMenu = undefined; preferences(); }),
         formSummary(sampleForm, () => { sampleForm = undefined; preferences(); }), templateSummary(kit, checklist),
         row(button('Back', connect), button('Change preferences', () => { express = false; preferences(); }),
           primary('Review installation', confirm), later()), savedNote);
@@ -183,6 +185,7 @@ export const installGuide = ({ state, apps, show, fold, maintenance, ask, poll, 
       (kit.practice || kit.intro) && h('section', { class: 'plan' }, h('h2', {}, kit.practice ? 'How will you run the event?' : kit.name),
         kit.practice ? photoFields(plan, update) : businessFields(kit.intro, plan, update).fields,
         help('You’ll approve optional features and staff access separately.')),
+      menuSummary(sampleMenu, () => { sampleMenu = undefined; preferences(); }),
       formSummary(sampleForm, () => { sampleForm = undefined; preferences(); }),
       templateSummary(kit, checklist, () => { checklist = undefined; preferences(); }),
       custom, h('section', { class: 'plan' }, h('h2', {}, 'Where will you use the app?'),
@@ -195,7 +198,7 @@ export const installGuide = ({ state, apps, show, fold, maintenance, ask, poll, 
       row(button('Back', () => { void checkpoint(); connect(); }), primary('Review installation', confirm), later()), savedNote);
   };
   const confirm = () => {
-    const setup = { recued: state.recued.url, plan, network: phones ? state.network : null, start: !!state.by_itself && start, appearance, checklist, sampleForm };
+    const setup = { recued: state.recued.url, plan, network: phones ? state.network : null, start: !!state.by_itself && start, appearance, checklist, sampleMenu, sampleForm };
     const checks = h('section', { class: 'plan', 'aria-label': 'Installation checks', 'aria-live': 'polite' });
     const actions = h('div', { class: 'go row' });
     const run = async () => {
@@ -238,7 +241,7 @@ export const installGuide = ({ state, apps, show, fold, maintenance, ask, poll, 
         help('Connected to your Recued at ', setup.recued)),
       appearance && h('section', { class: 'plan' }, h('h2', {}, 'Appearance to review after installation'),
         lookPreview(kit.design, appearance), help('Your current design stays in place until you choose Apply appearance.')),
-      formSummary(sampleForm), templateSummary(kit, checklist), checks, review(kit, setup), actions, savedNote);
+      menuSummary(sampleMenu), formSummary(sampleForm), templateSummary(kit, checklist), checks, review(kit, setup), actions, savedNote);
     void run();
   };
   if (state.recued.installer?.running || (stage > 1 && !state.recued.checked)) stage = 1;

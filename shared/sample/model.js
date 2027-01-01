@@ -1,5 +1,6 @@
 /** Fictional records only. Each open tab owns a fresh set. There is deliberately
  * no storage adapter, credentials, transport, live identifier or import of owner state. */
+import { priceService, serviceMenu } from './menu.js';
 import { blueprint } from './blueprint.js';
 import { adapt, scenario } from './scenarios.js';
 
@@ -99,11 +100,18 @@ export function makeSample({ calculatePrice, day, move }, now = Date.now) {
     book.offers.unshift(item);
     return item;
   }
+  function menuOffer(id, contact, index, quantity) {
+    const detail = priceService(calculatePrice, preferences[id].menu, index, quantity);
+    check(book.contacts[contact]);
+    const item = { contact, title: detail.name, detail, amount: detail.result.total, state: 'Awaiting reply' };
+    book.offers.unshift(item);
+    return item;
+  }
   function job(contact, title, when, source) {
     check(book.contacts[contact] && when, 'Choose a customer and a day.');
     if (source) check(book.offers.includes(source) && source.contact === contact && source.state === 'Approved' && !source.scheduled);
     const row = { title: clean(source?.title ?? title), contact, date: when, worker: lead(), state: 'Assigned',
-      ...(source && { amount: source.amount }) };
+      ...(source && { amount: source.amount }), ...(source?.detail && { detail: source.detail }) };
     if (source) source.scheduled = true;
     book.jobs.push(row);
     return row;
@@ -112,7 +120,7 @@ export function makeSample({ calculatePrice, day, move }, now = Date.now) {
     const job = book.jobs.indexOf(item);
     check(job >= 0 && item.state === 'Complete' && !book.bills.some(b => b.job === job));
     const bill = { job, contact: item.contact, amount: item.amount ?? price(value), title: item.title,
-      state: 'Unpaid', due: date(7) };
+      ...(item.detail && { detail: item.detail }), state: 'Unpaid', due: date(7) };
     book.bills.push(bill);
     return bill;
   }
@@ -134,9 +142,13 @@ export function makeSample({ calculatePrice, day, move }, now = Date.now) {
     check(item, 'Nobody is waiting.');
     Object.assign(item, { desk, state: 'Called' });
   }
+  function saveMenu(id, data) {
+    check(Object.hasOwn(preferences, id));
+    preferences[id].menu = serviceMenu(data);
+  }
   function settings(id, name, accent, form) {
     check(Object.hasOwn(preferences, id) && /^#[0-9a-f]{6}$/i.test(accent));
-    preferences[id] = { name: clean(name, 60), accent, ...(form && { form: blueprint(form) }) };
+    preferences[id] = { ...(preferences[id].menu && { menu: preferences[id].menu }), name: clean(name, 60), accent, ...(form && { form: blueprint(form) }) };
   }
   function summary() {
     const count = (list, state) => list.filter(r => r.state === state).length;
@@ -151,6 +163,6 @@ export function makeSample({ calculatePrice, day, move }, now = Date.now) {
       'Payments received': 'CA$' + cents / 100n + '.' + String(cents % 100n).padStart(2, '0'),
     };
   }
-  return { reset, personalize, get plan() { return plan; }, get lead() { return lead(); }, settings, date, price, summary, log, offer, job, invoice, addContact, decide, call,
+  return { reset, personalize, get plan() { return plan; }, get lead() { return lead(); }, settings, saveMenu, menuOffer, date, price, summary, log, offer, job, invoice, addContact, decide, call,
     get today() { return today; }, get book() { return book; }, get preferences() { return preferences; } };
 }

@@ -1,3 +1,4 @@
+import { menuProfile } from '../../shared/sample/menu.js';
 /** The setup page's side of the server. The page can do in Recued what its owner can, so it opens only for them: for whoever starts this
  *  program on this computer, who is handed a pass, or, once the app is installed, for someone with a pairing code from its Recued. Recued
  *  is asked for nothing until a button needs it, and is let go of as soon as the page is closed. No key of the owner's is ever written down. */
@@ -523,7 +524,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       if (!apps || !atComputer(one, req) || !kitNow()) throw new OwnerError('here');
       const got = await apps.pricing(body);
       if (open !== one) throw new OwnerError('closed');
-      return got;
+      return got.profiles && settings.current?.sampleMenu ? { ...got, startingMenu: menuProfile(settings.current.sampleMenu) } : got;
     },
     'POST /api/setup/care': async (one, body, _url, req) => {
       if (!apps || !atComputer(one, req) || !kitNow()) throw new OwnerError('here');
@@ -782,7 +783,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       if (kit === undefined) throw new OwnerError('industry');
       const plan = await installSettings(one, kit, setup);
       const seen = one.review;
-      if (review !== undefined || seen || plan.pendingLook || plan.sampleForm || plan.setupChecklist) {
+      if (review !== undefined || seen || plan.pendingLook || plan.sampleMenu || plan.sampleForm || plan.setupChecklist) {
         if (!setup || !seen || seen.review !== review || seen.owner !== one.owner || !one.owner?.open() ||
             seen.until < now() || seen.key !== signature(kit, setup, plan)) reconnect();
         checkStorage();
@@ -793,6 +794,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       if (setup?.start !== false && await canStart()) steps.push('by_itself');
       one.work = { running: true, kit: id, at: 'connect', steps,
         ...(setup && { setup: { plan: plan.startPlan ?? plan.photo_setup, network: setup.network, start: setup.start, recued: one.url,
+          ...(plan.sampleMenu && { sampleMenu: plan.sampleMenu }),
           ...(plan.sampleForm && { sampleForm: plan.sampleForm }),
           ...(plan.setupChecklist && { checklist: plan.setupChecklist }),
           ...(plan.pendingLook && { appearance: plan.pendingLook }) } }) };

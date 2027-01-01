@@ -26,6 +26,13 @@ export function lineInputs(profile, items, render, changed) {
     return stack(row(h('strong', {}, 'Item ' + n), items.length > 1 && button('Remove', () => {
       items.splice(i, 1); render();
     }, { kind: 'quiet', 'aria-label': 'Remove item ' + n })),
+    profile.services && field('Fill from service menu', h('select', { onchange: e => {
+      const selected = profile.services[e.target.value];
+      if (!selected) return;
+      item.name = selected.name; item.price = selected.price; item.category = profile.categories[0].id;
+      changed(); render();
+    } }, h('option', { value: '' }, 'Choose a service'), profile.services.map((s, i) =>
+      h('option', { value: String(i) }, s.name + ' · ' + s.minutes + ' min · CAD ' + s.price)))),
     h('div', { class: 'price-pair' },
       field('Description', input('name', { maxlength: 120, placeholder: 'Item ' + n })),
       field('Category', h('select', { onchange: e => { item.category = e.target.value; changed(); } },

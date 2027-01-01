@@ -1,4 +1,4 @@
-import { customize, requests } from './forms.js';
+import { customize, requests, editMenu } from './forms.js';
 import { sheetPreview } from './sheets.js';
 import { planner } from './scenarios.js';
 import { examples, makeSample } from './model.js';
@@ -11,7 +11,7 @@ const views = { 'customer-desk': service, 'auto-repair': garage, 'event-photos':
 // Only UI primitives and pure calculations enter this module. Returning from
 // the exercise can pass reviewed setup preferences, never a record from the book.
 export function explore(host, { h, tools, pictures, initial, exit, start, together }) {
-  const sample = makeSample(tools), { readTable } = tools;
+  const sample = makeSample(tools), { readTable, calculatePrice: toolsForPrice } = tools;
   let app = byId[initial] ?? examples[0], role = app.roles[0], tab = '', selection = 0;
   let page = initial && byId[initial] ? 'work' : 'choose', generation = 0;
   const text = message => h('p', { class: 'lab-copy' }, message);
@@ -71,7 +71,7 @@ export function explore(host, { h, tools, pictures, initial, exit, start, togeth
     const all = page === 'all';
     return card(title(all ? 'Start over completely?' : 'Reset sample data?'),
       text('This replaces the practice records across all five sample businesses, including linked work. ' +
-        (all ? 'Sample plans, names, colours and forms also return to their defaults.' : 'Keep your sample plans, names, colours and forms.')),
+        (all ? 'Sample plans, names, colours, menus and forms also return to their defaults.' : 'Keep your sample plans, names, colours, menus and forms.')),
       text('Your real business is unaffected.'),
       row(main(all ? 'Restore all defaults' : 'Restore sample records', () => {
         sample.reset(all); switchTo(app.id, 'Manager', '', 0, 'Sample businesses restored. Dates start from today.');
@@ -114,11 +114,12 @@ export function explore(host, { h, tools, pictures, initial, exit, start, togeth
       switchTo(choice.id, 'Manager', choice.tab, choice.selection, choice.hint);
     } }) : page === 'choose' ? choose() : page === 'style' ?
       customize(ui, app, () => show(returnTo, 'Sample appearance updated.'), () => show(returnTo)) :
+      page === 'menu' ? editMenu(ui, app, toolsForPrice, () => show(returnTo)) :
       page === 'requests' ? requests(ui, app.id, style.form, () => show('work')) : page === 'manager' ? owner() :
       page === 'work' ? work() : reset();
     say.classList.remove('error');
     say.textContent = message;
-    const actions = [['Sample manager', 'manager'], ['Customize', 'style'], ['Reset sample data', 'reset'],
+    const actions = [['Sample manager', 'manager'], ['Customize', 'style'], ['Service menu', 'menu'], ['Reset sample data', 'reset'],
       ['Start over completely', 'all']];
     if (together) actions.splice(2, 0, ['Try together', 'together']);
     const tool = key => key === 'together' ? together(app.id, plan?.trade) : show(key);

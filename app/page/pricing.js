@@ -1,6 +1,8 @@
 /** Shared by Manager previews and the server that prices a staff request.
  * Keep financial inputs as decimal text. All calculations use integer ratios
  * and currency minor units, with ties rounded away from zero. */
+import { serviceList } from '../../shared/sample/menu.js';
+
 const check = (ok, message) => { if (!ok) throw new Error(message); };
 const clean = (value, limit = 60) => {
   check(typeof value === 'string' && value.trim() && value.length <= limit && !/[\u0000-\u001f\u007f]/.test(value),
@@ -90,7 +92,12 @@ export function pricingProfile(input) {
   }
   const deposit = rate(input.deposit ?? '0'), retention = rate(input.retention ?? '0');
   check(decimal(deposit, 4) + decimal(retention, 4) <= PERCENT, 'Deposit and retention together exceed 100%.');
-  return { name, currency, mode, rounding, increment, categories, taxes, rules, deposit, retention };
+  const profile = { name, currency, mode, rounding, increment, categories, taxes, rules, deposit, retention };
+  if (input.services !== undefined) {
+    check(currency === 'CAD', 'Remove the CAD menu before changing currency.');
+    profile.services = serviceList(input.services);
+  }
+  return profile;
 }
 
 const sum = (rows, fn = n => n) => rows.reduce((s, row) => s + fn(row), 0n);

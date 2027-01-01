@@ -96,3 +96,28 @@ it('retains only headings and counts and flags skipped fields, duplicate aliases
   assert.deepEqual(matchSheet(structure([['employee id', 'Full name']]), 'roster').problems, []);
   assert.deepEqual(matchSheet(structure([['Name']]), 'lines').problems, ['Needs Code']);
 });
+
+it('holds an approved service price through a rate change, a job and billing, and leaves work out of setup', () => {
+  const sample = makeSample(tools), id = 'customer-desk';
+  const line = { name: 'Care visit', minutes: '45', price: '120' };
+  const menu = { mode: 'included', tax: '20', fee: '5', discount: '10', services: [line] };
+  sample.saveMenu(id, menu);
+  const offer = sample.menuOffer(id, 1, 0, '2');
+  assert.equal(offer.amount, '226.80');
+  assert.equal(offer.detail.minutes, 90);
+  sample.saveMenu(id, { ...menu, mode: 'added' });
+  assert.equal(sample.menuOffer(id, 2, 0, '2').amount, '272.16');
+  offer.state = 'Approved';
+  const job = sample.job(1, '', sample.today, offer);
+  job.state = 'Complete';
+  const bill = sample.invoice(job, '5');
+  assert.equal(bill.amount, '226.80');
+  assert.equal(bill.detail.result.tax, '37.80');
+  sample.reset();
+  const saved = sample.preferences[id];
+  assert.deepEqual(readStyle(planCard({ id, ...saved }), examples), { id, ...saved });
+  assert.throws(() => sample.saveMenu(id, { ...menu, services: [line, line] }));
+  assert.throws(() => preferences({ id }, { sampleMenu: { ...menu, services: [{ ...line, contact: 1 }] } }));
+  sample.reset(true);
+  assert.equal(sample.preferences[id].menu, undefined);
+});

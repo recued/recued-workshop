@@ -1,3 +1,4 @@
+import { serviceMenu } from '../../shared/sample/menu.js';
 /** The local guide can remember preferences, never authority. This file is
  * separate from live settings and the unfinished-contract cleanup journal. */
 import { accessSync, constants, lstatSync, readFileSync, rmSync, statfsSync, statSync } from 'node:fs';
@@ -38,12 +39,17 @@ export const openingList = (kit, value) => {
   return { name: value.name.trim(), tasks, done: [] };
 };
 
+const sampleMenuOf = input => {
+  try { return serviceMenu(input); }
+  catch { throw new OwnerError('said', 'Review the starting services and prices.'); }
+};
 const sampleFormOf = input => {
   try { return blueprint(input); }
   catch { throw new OwnerError('said', 'Review the starting form and price.'); }
 };
 export const preferences = (kit, setup) => ({
   ...(kit.guide ? { photo_setup: photoChoices(setup.plan) } : kit.intro ? { startPlan: choices(kit, setup.plan) } : {}),
+  ...(setup.sampleMenu != null && { sampleMenu: sampleMenuOf(setup.sampleMenu) }),
   ...(setup.sampleForm != null && { sampleForm: sampleFormOf(setup.sampleForm) }),
   ...(setup.checklist != null && { setupChecklist: openingList(kit, setup.checklist) }),
   ...(setup.appearance != null && { pendingLook: appearanceOf(setup.appearance) }),
@@ -58,6 +64,7 @@ export const setupProgress = ({ folder, kits, now }) => {
     if (!kit || typeof input.start !== 'boolean') throw new OwnerError('other');
     const plan = preferences(kit, input);
     return { kit: kit.id, plan: plan.startPlan ?? plan.photo_setup ?? null, start: input.start,
+      ...(plan.sampleMenu && { sampleMenu: plan.sampleMenu }),
       ...(plan.sampleForm && { sampleForm: plan.sampleForm }),
       ...(plan.setupChecklist && { checklist: plan.setupChecklist }),
       ...(plan.pendingLook && { appearance: plan.pendingLook }) };

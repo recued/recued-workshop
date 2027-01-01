@@ -1,6 +1,7 @@
 /** Only the chosen plan reaches the regular connection and review steps. */
 import { button, h } from './ui.js';
 import { sampleBusiness } from './sample-setup.js';
+import { menuDetails } from '../../shared/sample/menu.js';
 import { routes } from '../../shared/sample/blueprint.js';
 import { readStyle } from '../../shared/sample/choices.js';
 import { examples } from '../../shared/sample/model.js';
@@ -35,7 +36,8 @@ export function welcome({ kits, current, render, first, choose }) {
       const preset = kit.intro?.presets.find(item => item.id === plan.preset) ?? kit.intro?.presets[0];
       const offer = style?.id === kit.id && { name: style.name, accent: style.accent, font: 'system', spacing: 'normal', corners: 'soft' };
       const carry = h('input', { type: 'checkbox' }), keep = h('input', { type: 'checkbox' });
-      const form = offer && style.form;
+      const form = offer && style.form, menu = offer && style.menu;
+      const rates = h('input', { type: 'checkbox' });
       details.replaceChildren(h('section', { class: 'plan' },
         h('h2', {}, example(kit)?.goal ?? kit.name),
         kit.intro?.requirement && help(kit.intro.requirement),
@@ -47,10 +49,11 @@ export function welcome({ kits, current, render, first, choose }) {
         style && help('All sample records, accounts and edits stay in practice.'),
         offer && [lookPreview(kit.design, offer), h('label', { class: 'field check' }, carry,
           h('span', {}, 'Keep this name and colour for review after installation'))],
+        menu && [menuSummary(menu), h('label', { class: 'field check' }, rates, h('span', {}, 'Keep this service menu for review'))],
         form && [formSummary(form), h('label', { class: 'field check' }, keep, h('span', {}, 'Keep this form as a starting design'))],
         help('You’ll review the permissions and approve installation separately.')),
       row(button('Back', first), primary('Continue to Recued', () => choose({
-        kit, plan, sampleForm: keep.checked ? form : undefined, appearance: carry.checked ? offer : undefined, express: mode !== 'custom',
+        kit, plan, sampleMenu: rates.checked ? menu : undefined, sampleForm: keep.checked ? form : undefined, appearance: carry.checked ? offer : undefined, express: mode !== 'custom',
         checklist: firstDay(kit, team, bring),
       }))));
     };
@@ -70,7 +73,7 @@ export function welcome({ kits, current, render, first, choose }) {
     file.value = ''; error.textContent = '';
     if (!item) return;
     try {
-      const style = readStyle(item.size <= 4096 ? await item.text() : '', kits);
+      const style = readStyle(item.size <= 8192 ? await item.text() : '', kits);
       if (file.isConnected && id === request) open(style);
     } catch { if (id === request) error.textContent = 'Choose a Workshop style file saved from the demo. Import business records separately after setup.'; }
   } });
@@ -88,3 +91,9 @@ export const formSummary = (form, remove) => form && h('section', { class: 'plan
   help(form.service + ' · Reference price CAD ' + form.price + ' · ' + routes[form.workflow]),
   help('This adds a starting design to Documents. The price and steps are editable instructions. No access, billing or automatic actions are enabled.'),
   remove && button('Remove starting design', remove));
+
+export const menuSummary = (menu, remove) => menu && h('section', { class: 'plan' },
+  h('h3', {}, 'Service menu · CAD'), help(menuDetails(menu)),
+  menu.services.map(s => h('p', {}, s.name + ' · ' + s.minutes + ' min · CAD ' + s.price)),
+  help('A private starting point for Pricing rules. You decide later whether to publish to staff.'),
+  remove && button('Remove service menu', remove));

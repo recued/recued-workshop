@@ -46,7 +46,8 @@ function example(currency, preset) {
 
 function editor(view, submit, back, entry, source) {
   const p = structuredClone(source.profile), access = { roles: [...source.roles], start: source.start || view.today };
-  const items = [newItem(p, 'Sample item', p.mode === 'included' ? '120' : '100')];
+  const first = p.services?.[0];
+  const items = [first ? newItem(p, first.name, first.price) : newItem(p, 'Sample item', p.mode === 'included' ? '120' : '100')];
   const root = stack(), result = stack(), alert = stack(), total = indicator(''), shortTotal = indicator('');
   const expanded = new Set();
   const preview = () => {
@@ -165,6 +166,7 @@ function editor(view, submit, back, entry, source) {
       const upcoming = entry?.pending.map(n => entry.versions[n - 1]).find(v => v.start > access.start);
       const agreed = await sheet('Publish pricing rules?', close => stack(title(profile.name),
         help('Available from ' + access.start + ' in ' + view.zone + ' to the following roles'),
+        profile.services && help('These roles will also see all ' + profile.services.length + ' service names, prices and durations.'),
         roles.map(name => h('p', {}, name)), help('Only new calculations use these rules. Previous amounts stay unchanged.'),
         upcoming && warn('Another version is scheduled for ' + upcoming.start + '. Its prices and staff access will take over then.'),
         help('Check your rates and rounding before publishing. Sample items will be discarded.'),
@@ -181,6 +183,14 @@ function editor(view, submit, back, entry, source) {
       help('Use 12.50 or 12,50 for amounts. Leave out thousands separators.'),
       pair(select('Currency', p, 'currency', choices(Intl.supportedValuesOf('currency'))),
         select('How prices are entered', p, 'mode', choices(['added', 'included'], priceMode))),
+      p.services && stack(title('Service menu'), help('These suggestions fill a line in the first category. Check the category and amount before using it.'),
+        p.services.map(s => stack(text('Service name', s, 'name'), pair(text('CAD price', s, 'price', money), text('Minutes', s, 'minutes')),
+          button('Remove service', () => {
+            p.services.splice(p.services.indexOf(s), 1);
+            if (!p.services.length) delete p.services;
+            render();
+          }, quiet))),
+        p.services.length < 12 && button('Add service', () => { p.services.push({ name: '', price: '', minutes: '60' }); render(); })),
       details('categories', 'Item categories · ' + p.categories.length,
         help('Use categories when only some items qualify for a discount or tax.'),
         p.categories.map(c => row(text('Category name', c, 'name'),
@@ -260,6 +270,9 @@ export function pricingPanel(view, submit) {
   function show() {
     content.replaceChildren(split(h('h2', {}, 'Pricing rules'), button('New profile', () => add('empty'), main)),
       help('Set prices once and share them with selected staff. Publishing leaves existing work and accounting settings unchanged.'),
+      view.startingMenu && panel(title('Your setup menu'), help('Review these CAD services and rules in a new profile. Choose who can use them before publishing.'),
+        view.startingMenu.services.map(s => help(s.name + ' · ' + s.minutes + ' min · CAD ' + s.price)),
+        row(button('Review my service menu', () => open(null, { roles: [], profile: pricingProfile(view.startingMenu), start: view.today })))),
       h('div', { class: 'wm-apps' }, view.profiles.map(card)),
       panel(title('Start with an example'), help('Replace the sample rates with your own. Check the result before publishing.'),
         h('div', { class: 'wm-apps' },
