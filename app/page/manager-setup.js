@@ -302,10 +302,10 @@ export function workshopManager({ ask, asked, reason, refuse, close, setup }) {
     return run('Checking your business…', () => ask('/company', { action: 'read' }), got => company(got, name, id));
   };
   let topic = 0;
-  const load = (connect = false) => {
+  const load = (connect = false, suggestion) => {
     leaveResults?.abort();
     content.replaceChildren(help('Refresh to check the latest reports.'));
-    return run('Checking your apps…', () => (connect ? asked : ask)('/manager', { connect }), got => {
+    return run('Checking your apps…', () => (connect ? asked : ask)('/manager', { connect, suggestion }), got => {
       marketing = got.apps.some(app => ['marketing-desk', 'customer-desk'].includes(app.id) && app.port);
       const controller = new AbortController();
       const send = choice => ask('/documents', choice);
@@ -318,7 +318,7 @@ export function workshopManager({ ask, asked, reason, refuse, close, setup }) {
         () => asked('/marketing-results', { action: 'summary', version }), done);
       show('overview', undefined, ...snapshot(got, open, () => load(true), {
         open, visit, review: () => list('pending'), history: list, check, signal: controller.signal,
-        selected: topic, select: index => { topic = index; },
+        decide: choice => load(false, choice), selected: topic, select: index => { topic = index; },
       }));
       leaveResults = controller;
     });

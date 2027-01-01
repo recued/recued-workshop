@@ -153,6 +153,8 @@ export function makeWorkshop({ kits, file, settings, ports, first, create, log }
   } });
   const exchange = makeExchange(destination, Date.now, inbox, results);
   const access = id => ({
+    // Every local Manager window uses the original installation's review file.
+    reviewScope: () => ({ folder: dirname(file), secret: settings.current.secret }),
     exchange,
     results: (body, owner) => results.manage(body, owner),
     documents: body => serial(() => documents.manage(body)),

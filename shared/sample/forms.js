@@ -70,7 +70,8 @@ export function editMenu(ui, app, calculate, back) {
     const entry = { name: input(s.name, { maxlength: 60 }), price: money(s.price),
       minutes: input(s.minutes, { inputmode: 'numeric', maxlength: 4 }) };
     controls.push(entry);
-    const line = card(field('Service name', entry.name), row(field('Price in CAD', entry.price), field('Minutes', entry.minutes)),
+    const line = h('section', { class: 'lab-card lab-service' },
+      field('Service name', entry.name), field('Price in CAD', entry.price), field('Minutes', entry.minutes),
       button('Remove service', () => {
         if (controls.length === 1) throw new Error('Keep at least one service.');
         controls.splice(controls.indexOf(entry), 1); line.remove(); change();

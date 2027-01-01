@@ -88,10 +88,10 @@ computer. You decide who gets access later. Have a file of existing records? Cho
 **Bring my existing data** for an app that supports it. You can preview the file after setup.
 
 In the standalone demo, **Save demo style** downloads the app choice, name and colour only.
-**Save my setup** also keeps your starting choices and reusable form if you made one.
+**Save my setup** also keeps your starting choices, blank form and service menu if you made them.
 Use **Open demo style** on Workshop’s welcome page for either file. Choose separately
-whether to keep the proposed appearance and form. Review your form in **Documents**
-before publishing it. Sample records and answers never come along.
+whether to keep the proposed appearance, form and menu. Review **Documents** and
+**Pricing rules** before publishing. Sample records and answers never come along.
 
 **After setup**, use **Your first day** in Workshop Manager to pick up your next task.
 **My first week** offers a next step as you begin using the app. It fades away as
@@ -100,6 +100,9 @@ you get going and stops after seven days. Choose **Help me** whenever you need i
 
 In **Workshop Manager → Overview → Weekly review**, compare the last seven full days
 with the week before. Check what still needs a reply, a decision or an invoice.
+Open the suggested task, postpone it until tomorrow or next week, or mark the
+suggestion resolved. These choices stay on this computer. The work itself stays
+in its original app.
 [See an example of the weekly review](app/SETUP.md#weekly-review).
 
 ## Try any app before setup

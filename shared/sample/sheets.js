@@ -20,10 +20,13 @@ const formats = {
       ['email address', 'contact email'], ['filename', 'file name', 'file'], ['dept'], ['location']],
     help: 'Full name fills a missing Name. Keep IDs as text. Photo filenames need separate image files.' },
 };
-const invented = { Name: 'Robin Lee', 'Full name': 'Robin Lee', Email: 'robin@example.com', Company: 'Maple Studio',
+const invented = { Name: 'Robin Lee', FirstName: 'Robin', LastName: 'Lee', 'Full name': 'Robin Lee', Email: 'robin@example.com', Company: 'Maple Studio',
   Customer: 'Robin Lee', Phone: '5550102', Mobile: '5550102', Plate: 'RX 204', Car: 'Blue hatchback', ID: '0042',
   Service: 'Brake inspection', Price: '45.00', Code: 'B', Photo: '0042.jpg', Department: 'Operations', Branch: 'West',
-  Stage: 'Open', isDeleted: '0', Amount: '25.00', Birthday: '1988-08-23', Address: '1 Example Lane' };
+  Notes: 'Prefers afternoon visits', Category: 'Regular', CategoryID: 'cat-2', Fax: '5550104', Work: '5550103', Home: '5550105',
+  NextAction: 'Confirm time', ActivityType: 'Call', BellTime: '2026-12-15T09:00:00-08:00',
+  CreateDate: '2026-06-18', DateUpdate: '2026-12-14', Gender: 'female', Latitude: '49.25', Longitude: '-123.1',
+  Stage: 'Recorded', isDeleted: '0', Amount: '25.00', Birthday: '1988-08-23', Address: '1 Example Lane' };
 
 // Reduce the file to headings and counts before building any view or retaining state.
 export function structure(rows) {
@@ -44,7 +47,7 @@ export function matchSheet({ labels, count, extra }, kind) {
     if (!field) return { label, issue: 'Skipped' };
     if (hits.indexOf(field) !== hits.lastIndexOf(field)) return { label, issue: 'Choose one column for ' + field };
     const example = kind === 'lines' && field === 'Name' ? 'Collections' : kind === 'places' ? 'Counter 2' :
-      f.example?.[f.columns.indexOf(field)] || invented[field] || 'Sample ' + field;
+      f.example?.[f.columns.indexOf(field)] || invented[field] || 'Morning shift';
     return { label, field, example };
   });
   const has = name => columns.some(c => c.field === name);
@@ -67,7 +70,7 @@ export function sheetPreview({ h, stack, title, card, text, hint, field, select,
     const f = formats[kind.value], { columns, problems } = matchSheet(sheet, kind.value);
     const found = columns.filter(c => c.field).length;
     result.replaceChildren(card(title(found + ' of ' + columns.length + ' columns matched'),
-      text(sheet.count + ' data rows · Only headings checked. Values, dates, links and duplicates still need review.'),
+      text(sheet.count + (sheet.count === 1 ? ' data row' : ' data rows') + ' · Only headings checked. Values, dates, links and duplicates still need review.'),
       problems.map(text), hint(f.help), ...columns.map(c => info(c.label, c.issue || c.field + ' · Fictional example · ' + c.example)),
       main('Explore with fictional records', () => switchTo(f.app)), button('Clear preview', clear)));
   }

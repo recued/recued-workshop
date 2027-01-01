@@ -85,7 +85,7 @@ function sales(view, visit, history, check, signal) {
 
 const topics = ['Today’s priorities', 'Approvals', 'Customer commitments', 'Staff workload', 'Sales & marketing', 'Automations & handoffs', 'Weekly review'];
 
-export function overviewPanel(view, { open, visit, review, history, check, selected, select, signal }) {
+export function overviewPanel(view, { open, visit, review, history, check, decide, selected, select, signal }) {
   const { register, handoffs, marketing } = view;
   const tasks = [], approvals = [], commitments = [], work = [], rules = [], transfers = [], backups = [];
   const add = (priority, row) => tasks.push({ priority, row });
@@ -190,7 +190,7 @@ export function overviewPanel(view, { open, visit, review, history, check, selec
       rules.length ? panel(rules) : help('No local rules reported.')),
     section('Unresolved handoffs', handoffs && help('Inbox counts include unexpired requests. The receiving app checks access again before showing details.'),
       transfers.length ? panel(transfers) : help('No handoff lists available.'))),
-    () => weeklyReview(view, { open, review, history, visit }),
+    () => weeklyReview(view, { open, review, history, visit, decide }),
   ];
   const body = h('div', { class: 'wm-stack' });
   let current;

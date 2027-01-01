@@ -88,3 +88,32 @@ for (const size of ['phone', 'desk']) it('separates weekly trends from outstandi
   assert.doesNotMatch(await area.innerText(), /recorded actions|Overdue invoices|Waiting 20 minutes/);
   assert.equal(at.asked, 0);
 });
+
+it('postpones, reopens and resolves a weekly suggestion without changing underlying work', async t => {
+  const register = { pending: 0, waiting: 0, expired: 0, overdue: 2, due: 0, outstanding: 2, revise: 0, bill: 0 };
+  const { page, at, press } = await manager(t, { daysAgo: 20, extra: { register } });
+  await press('Workshop Manager');
+  await press('Weekly review');
+  const area = page.getByRole('region', { name: 'Business health', exact: true });
+  const group = area.getByRole('group', { name: /Documents · Overdue invoices/ });
+  const choose = async name => {
+    await group.getByText('Postpone or resolve').click();
+    await group.getByRole('button', { name }).click();
+  };
+  await choose('Until tomorrow');
+  await area.getByText('Suggestion postponed.').waitFor();
+  await press('Refresh');
+  await area.getByText('Postponed and resolved · 1').click();
+  await group.getByText(/Postponed until/).click();
+  await press('Reopen suggestion');
+  await area.getByText('Suggestion reopened.').waitFor();
+  await choose('Mark resolved');
+  await area.getByText('Marked resolved for this review.').waitFor();
+  assert.equal(register.overdue, 2);
+  register.overdue = 3;
+  await press('Refresh');
+  await group.getByText('Overdue invoices · 3').waitFor();
+  await group.getByText('Postpone or resolve').click();
+  await fits(page, 'Weekly choices on phone');
+  assert.equal(at.asked, 0);
+});

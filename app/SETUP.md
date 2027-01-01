@@ -66,17 +66,36 @@ tasks are reminders. They grant no access.
 **Bring my existing data** lists apps with a file import. It adds a preview to your
 first-day tasks. Choose your actual file in **Bring your data** after installation.
 
+**Explore a sample business → Try my existing data** checks a local CSV, TSV or .xlsx file
+up to 5 MB. Put headings on the first row of the first sheet. A copy with just the headings
+works. Choose the destination list. Compare likely matches, repeated columns and fields that
+will be skipped. Switch lists to compare formats. The preview uses invented values. Only the
+headings, row count and a warning about extra cells are kept while viewing this page.
+Check the real rows with the corresponding importer after installation.
+
 **Explore a sample business** opens temporary fictional records. Choose **Start my business**
 there to continue with the same app, or use **Open demo style** with a small
 `workshop-style.json` from the offline demo. Check the box to keep a proposed display name
 and colour. Choose **Apply appearance** after installation to use them.
 
-If you tried **Try my business** or customized a service, **Save my setup** offers
+If you tried **Try my business**, a custom form or **Service menu**, **Save my setup** offers
 `workshop-plan.json` for the same file picker. Check the starting choices, then
 choose whether to keep a reusable form. Find it in **Documents → Start a design**
 from this app’s local setup. The price in CAD and next step are instructions.
 Review the design before publishing. No practice replies, automatic charges,
-staff permissions or rules transfer.
+staff permissions or automations transfer.
+
+**Service menu** accepts up to 12 services in CAD. Set a duration per unit, tax added or
+included, a discount on the original pre-tax amount and a fee on the discounted pre-tax
+amount. Try a quantity and a sample contact. **Create menu quotation** takes you into
+Customer Desk for a fictional approval, visit and invoice. Once approved, the agreed amount
+stays the same. Return to the original app to keep the menu for setup.
+
+Choose **Keep this service menu for review** separately. In that app’s local Manager, open
+**Pricing rules → Review my service menu**, check the figures and choose roles. Publishing
+makes these service suggestions available to those roles. They fill the first category in
+Prices. Check the category and quantity before using the total. This does not change any
+booking, accounting or scheduling settings.
 
 ### Try together
 
@@ -88,11 +107,27 @@ to try a different outcome.
 
 The temporary page uses unencrypted HTTP on your network. Anyone with the
 unused code can take the guest role. Share only with the person beside you.
-The exercise uses fresh fictional details from the chosen business. Solo edits,
-setup access and real records stay separate. Closing the panel ends the exercise.
+By default the exercise uses fresh fictional details. To practise your own request, first
+customize a blank form or save a menu. Choose **Use my sample business and form**, pick
+one service and review what the other screen will see. Use only non-sensitive names,
+questions and prices. Try the approval, follow-up or immediate workflow. Prior answers,
+other services, setup access and real records stay separate. Closing the panel ends the exercise.
 A room also ends after 15 minutes or if the host stops checking in for 45 seconds.
 If a phone reloads, end practice and make a fresh code. If the devices can't reach
 each other, check your Wi-Fi or use **View as** on one screen.
+
+### Go live
+
+Check **What carries over** before installing. The install button confirms the listed
+permissions. Open **Setup assistant → Go live** on this computer. Run readiness checks and
+review the roles you want to use. Open the device checks and test a paired staff browser.
+This check lasts 15 minutes. A wall display or a customer page alone cannot confirm it.
+
+Choose **Begin first task** to start the guide. Do the work once in the paired app. The guide
+keeps your place on this computer if you close it. **Refresh guide** looks for the relevant
+type of action in the local activity log where available. It cannot tell whose record it was.
+Open the saved work and check approvals before retrying. Confirm the result yourself.
+Progress stays on this installation. Resetting the guide leaves records intact.
 
 ### Find the next step
 
@@ -467,6 +502,19 @@ Review overdue follow-ups, approvals, handovers and work ready to invoice.
 Use **Connect to Recued** for any missing live counts, then **Refresh**.
 You choose the next step in the original app. The review never sends anything
 or changes a record.
+
+**Postpone or resolve** applies only to the suggestion. Choose tomorrow or a week
+from today on the Workshop computer’s calendar. A resolved suggestion is set aside
+for seven days. Open **Postponed and resolved** to bring one back early. Refreshing
+checks the counts again. A changed count, a gap in availability or the end of the
+interval brings the suggestion back if it still applies. Equal counts can cover
+different records, so check the original list for urgent work. Daily priorities,
+approvals and notifications are unaffected.
+
+When both weeks are complete, a change in recorded activity can suggest checking
+coverage or looking for unsaved work. These are prompts for review. They do not
+make staffing decisions. Review choices are local to the installation and are
+excluded from movable backups.
 
 ![Weekly review with activity and open work in an example business](guide/weekly-review.png)
 

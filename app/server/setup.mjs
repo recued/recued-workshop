@@ -3,6 +3,7 @@ import { menuProfile } from '../../shared/sample/menu.js';
  *  program on this computer, who is handed a pass, or, once the app is installed, for someone with a pairing code from its Recued. Recued
  *  is asked for nothing until a button needs it, and is let go of as soon as the page is closed. No key of the owner's is ever written down. */
 import { practiceRoom } from './practice-room.mjs';
+import { improvements } from './improvements.mjs';
 import { launchSteps } from './launch.mjs';
 import { makeFirstDay } from './first-day.mjs';
 import { accountFor } from './company.mjs';
@@ -501,7 +502,8 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       const result = await apps.overview(now(), owner);
       if (open !== one || (owner && (one.owner !== owner || !owner.open() || one.url !== settings.current.recued)))
         throw new OwnerError('closed');
-      return result;
+      const scope = apps.reviewScope?.() ?? { folder, secret: settings.current.secret };
+      return { ...result, suggestions: improvements(scope.folder, scope.secret, result, body.suggestion) };
     },
     'POST /api/setup/marketing-results': async (one, body, _url, req) => {
       if (!apps?.results || !atComputer(one, req) || !kitNow()) throw new OwnerError('here');

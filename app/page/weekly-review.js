@@ -44,50 +44,41 @@ function comparison({ recent, previous, change, activity }) {
   ];
 }
 
-function workNow(view, { open, review, history, visit }) {
-  const tasks = [], missing = [];
-  const add = (rank, name, title, detail, control) => tasks.push({ rank,
-    row: h('div', { class: 'wm-task' }, h('strong', {}, name),
-      h('div', {}, h('strong', {}, title), note(detail)), control) });
-  const docs = view.register;
-  if (!docs) missing.push('Document register');
-  else for (const [key, name, suggestion, rank, action] of [
-    ['overdue', 'Overdue invoices', 'Check for a payment before following up.', 1, 'View overdue invoices'],
-    ['revise', 'Changes requested', 'Review the reply before preparing a revision.', 1, 'Review changes'],
-    ['pending', 'Owner approvals', 'Read each request and decide whether to issue it.', 2, 'Review approvals'],
-    ['bill', 'Approved and ready to invoice', 'Check that the work is ready to bill.', 2, 'View approved work'],
-    ['expired', 'Expired review links', 'Check whether the customer still needs a copy.', 3, 'Review expired links'],
-  ]) if (docs[key]) add(rank, 'Documents', name + ' · ' + number(docs[key]), suggestion,
-    button(action, key === 'pending' ? review : () => history(key)));
-  const inbox = view.handoffs, receiver = view.apps.find(item => item.id === inbox?.app);
-  if (inbox?.open && receiver?.port) add(inbox.expiring ? 1 : 3, receiver.name, 'Pending prospects · ' + number(inbox.open),
-    inbox.expiring ? number(inbox.expiring) + ' expire within two hours. Review those first.' : 'Check who should review each handoff.',
-    staffLink(receiver));
-  else if (view.marketing && !inbox) missing.push('Prospect inbox');
-  for (const app of view.apps) {
-    const { report, name } = app;
-    if (!report) continue;
-    const hand = report.shifts?.handovers;
-    if (report.tracking && !hand) missing.push(name + ' handovers');
-    if (hand?.open) add(hand.escalated ? 1 : 3, name, 'Open handovers · ' + number(hand.open),
-      number(hand.escalated) + ' escalated · ' + number(hand.unassigned) + ' unassigned. Agree who will take the next step.',
-      button('Check handovers', () => open(app, 'dashboard')));
-    for (const list of report.lists) {
-      if (list.issue) { missing.push(name + ' · ' + list.label); continue; }
-      for (const metric of list.metrics) if (metric.count && metric.suggestion)
-        add(metric.priority ?? 4, name, metric.name + ' · ' + number(metric.count), metric.suggestion, staff(report, list, app.port));
-    }
-    if (report.care?.backup) add(5, name, 'Backup needs attention',
-      'Check your last verified copy before making changes.', button('Check backups', () => visit('backups')));
+function workNow(view, { open, review, history, visit, decide }) {
+  const data = view.suggestions;
+  if (!data) return note('Refresh to check suggestions.');
+  const active = [], archived = [];
+  for (const item of data.items) {
+    const app = view.apps.find(a => a.id === item.app);
+    const next = () => {
+      if (item.document) return button(item.action, item.document === 'pending' ? review : () => history(item.document));
+      if (item.staff) return staffLink(app);
+      if (item.list != null) return staff(app.report, app.report.lists[item.list], app.port);
+      return button(item.action, () => item.page === 'backups' ? visit('backups') : open(app, item.page));
+    };
+    const name = app?.name ?? 'Documents';
+    const choose = (label, action) => button(label, () => decide({ id: item.id, evidence: item.evidence,
+      version: item.version ?? '', action }), { kind: 'quiet' });
+    const saved = item.until && (item.resolved ? 'Marked resolved · Check again ' : 'Postponed until ') +
+      written.format(new Date(item.until));
+    const more = !data.unavailable && h('details', { class: 'wm-choice' },
+      h('summary', {}, saved || 'Postpone or resolve'),
+      h('div', { class: 'row' }, saved ? choose('Reopen suggestion', 'reopen') :
+        [choose('Until tomorrow', 'tomorrow'), choose('For one week', 'week'), choose('Mark resolved', 'resolve')]));
+    (saved ? archived : active).push(h('div', { class: 'wm-task', role: 'group', 'aria-label': name + ' · ' + item.title },
+      h('strong', {}, name), h('div', {}, h('strong', {}, item.title), note(item.detail), more), next()));
   }
-  tasks.sort((a, b) => a.rank - b.rank);
   return [
     h('h3', {}, 'What could slip through'),
     note('Open work right now, including earlier weeks. Lists can overlap. Check the original app before acting.'),
-    missing.length > 0 && note('Unavailable in this snapshot · ' + missing.join(', ')),
-    tasks.length ? h('div', { class: 'wm-panel' }, tasks.slice(0, 4).map(t => t.row)) : note('No suggestions from the available counts.'),
-    tasks.length > 4 && h('details', { class: 'wm-more' }, h('summary', {}, 'Show all other suggestions'),
-      h('div', { class: 'wm-panel' }, tasks.slice(4).map(t => t.row))),
+    note('Your choices only affect this review. Changed counts return sooner. A resolved suggestion returns after a week if still relevant.'),
+    data.notice && h('p', { role: 'status' }, data.notice),
+    data.missing.length > 0 && note('Unavailable in this snapshot · ' + data.missing.join(', ')),
+    active.length ? h('div', { class: 'wm-panel' }, active.slice(0, 4)) : note('No remaining suggestions from the available counts.'),
+    active.length > 4 && h('details', { class: 'wm-more' }, h('summary', {}, 'Show all other suggestions'),
+      h('div', { class: 'wm-panel' }, active.slice(4))),
+    archived.length > 0 && h('details', { class: 'wm-more' }, h('summary', {}, 'Postponed and resolved · ' + archived.length),
+      h('div', { class: 'wm-panel' }, archived)),
   ];
 }
 

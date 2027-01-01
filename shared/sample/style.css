@@ -106,3 +106,11 @@ dialog.lab-host { width: min(68rem, 96vw); max-width: 100vw; margin: auto; max-h
 @media (max-height: 36rem) {
   .lab .lab-bar { position: static; }
 }
+
+.lab .lab-service { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: .75rem; }
+.lab-service > :first-child, .lab-service > button { grid-column: 1/-1; }
+.lab-service:only-child > button { display: none; }
+@media (min-width: 48rem) {
+  .lab .lab-service { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, .8fr) auto; }
+  .lab-service > :first-child, .lab-service > button { grid-column: auto; }
+}

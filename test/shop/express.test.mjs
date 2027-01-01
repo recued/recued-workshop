@@ -1,6 +1,7 @@
 import { it } from 'node:test';
 import assert from 'node:assert/strict';
-import { start } from '../helpers/setup.mjs';
+import { KIT, start } from '../helpers/setup.mjs';
+import { makePricing } from '../../app/server/pricing.mjs';
 import { fits, makeDevice } from '../helpers/browser.mjs';
 import { styleCard } from '../../shared/sample/choices.js';
 
@@ -144,4 +145,40 @@ it('shows only progress in Manager, resumes at the first unfinished task and off
   await box.getByText(/Westside Garage/).first().waitFor();
   assert.equal(at.asked, 0);
   assert.deepEqual(at.settings.current.setupChecklist.done, [0, 1]);
+});
+
+it('publishes a reviewed setup menu to one role and uses the selected rate in the price calculator', async t => {
+  const menu = { mode: 'included', tax: '20', discount: '10', fee: '5', services: [
+    { name: 'Standard', minutes: '30', price: '60' }, { name: 'Extended', minutes: '60', price: '120' },
+  ] };
+  let pricing;
+  const at = await start({ config: { industry: KIT.id, people: [], sampleMenu: menu },
+    more: server => {
+      const apps = [{ id: KIT.id, name: KIT.name, current: true, state: 'running', port: 8790 }];
+      pricing = makePricing({ settings: server.settings, kits: [KIT], list: () => apps,
+        save: value => Object.assign(server.settings.current, value), now: () => server.time });
+      return { apps: { pricing: pricing.manage, overview: async time => ({ at: time, zone: 'UTC', apps }) } };
+    } });
+  const device = makeDevice({ size: 'desk' });
+  t.after(async () => { await device.end(); await at.end(); assert.deepEqual(device.problems, []); });
+  const page = await device.open(at.link());
+  page.setDefaultTimeout(8000);
+  const press = name => page.getByRole('button', { name, exact: true }).first().click();
+  await press('Workshop Manager');
+  await press('Pricing rules');
+  await press('Review my service menu');
+  await page.getByLabel('Fill from service menu').selectOption('1');
+  assert.equal(await page.getByLabel('Unit price', { exact: true }).inputValue(), '120.00');
+  await page.getByText('113.40', { exact: true }).waitFor();
+  assert.equal(pricing.staff(KIT.id, KIT.jobs[0].id), false);
+  await page.getByLabel(KIT.jobs[0].name, { exact: true }).first().check();
+  await press('Review and publish');
+  await press('Publish profile');
+  await page.getByText('Live · v1', { exact: true }).waitFor();
+  const [published] = pricing.staff(KIT.id, KIT.jobs[0].id, { action: 'list' }).profiles;
+  assert.equal(published.services[1].minutes, '60');
+  assert.equal(pricing.staff(KIT.id, 'mechanic'), false);
+  const result = pricing.staff(KIT.id, KIT.jobs[0].id, { action: 'calculate', id: published.id, number: 1,
+    items: [{ ...published.services[1], category: 'work', quantity: '1' }] });
+  assert.equal(result.result.total, '113.40');
 });
