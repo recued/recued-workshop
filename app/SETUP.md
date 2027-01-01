@@ -6,20 +6,20 @@
 
 [Download the desktop ZIP for Windows or Mac](https://github.com/recued/recued-workshop/releases/latest)
 to skip the command-line instructions. Choose the download for your computer under **Download Workshop**.
+On Linux, use the [source folder and a terminal](#mac-and-linux).
 
 ### With a desktop ZIP
 
 1. Extract the whole **Recued Workshop** folder to a place where you can keep it. Keep the files together.
+   On Windows, right-click the ZIP in File Explorer and choose **Extract All**.
 2. Open the extracted **Recued Workshop** folder.
    - **Mac** — In Finder, double-click **Open Workshop.command**. Finder may show it as **Open Workshop**.
      A Terminal window opens, then setup opens in your web browser. You don’t need to type anything in Terminal.
      Keep Terminal open while you use Workshop unless setup says you can close it.
-   - **Windows** — Double-click **Open Workshop**. Keep the command window open unless setup says you can close it.
+   - **Windows** — Double-click **Open Workshop.cmd**. File Explorer may show it as **Open Workshop**.
+     A command window opens, then setup opens in your browser. You don’t need to type anything or open PowerShell.
+     Keep the command window open while you use Workshop unless setup says you can close it.
 3. In your browser, follow the [setup steps](#in-the-browser).
-
-**If your browser doesn’t open on Mac**, copy the full link from Terminal into your browser’s address bar
-on this Mac and press Return. Keep the link private. It works once within 10 minutes.
-If it expires, double-click **Open Workshop.command** again for a new link.
 
 The Windows and Mac desktop ZIPs are unsigned previews. They include Node.js 24.x and the files Workshop
 needs to open. You can install Recued from the guide. A source ZIP from GitHub has no **Open Workshop** launcher.
@@ -28,8 +28,16 @@ needs to open. You can install Recued from the guide. A source ZIP from GitHub h
 
 If you have the desktop ZIP, follow [the double-click instructions](#with-a-desktop-zip) instead.
 
-Open **Windows PowerShell 5.1** or **PowerShell 7** in the account that will run Workshop.
-If you have a Workshop folder containing `install.ps1`, open PowerShell in that folder and run `.\install.ps1`.
+**If you downloaded the source ZIP**, choose **Extract All** in File Explorer. Open the extracted folder
+containing `install.ps1`. Click the File Explorer address bar, type `powershell` and press Enter.
+In the PowerShell window, run the following command under the account that will use Workshop.
+
+```powershell
+.\install.ps1
+```
+
+Windows PowerShell 5.1 and PowerShell 7 are supported. If Windows blocks the script, you can use the
+[desktop ZIP](#with-a-desktop-zip) without changing your PowerShell settings.
 
 If you’re getting Workshop directly from GitHub, check that [the project’s main branch](https://github.com/recued/recued-workshop)
 includes `install.ps1`. The following command downloads and runs that installer from `main`.
@@ -38,27 +46,48 @@ includes `install.ps1`. The following command downloads and runs that installer 
 Invoke-RestMethod https://raw.githubusercontent.com/recued/recued-workshop/main/install.ps1 | Invoke-Expression
 ```
 
-The installer puts Workshop in `%LOCALAPPDATA%\Recued Workshop` and opens the setup page.
-It looks for Node.js 24.x with npm. If needed, it downloads and checks a private copy for Workshop
+The installer looks for Node.js 24.x with npm. If needed, it downloads and checks a private copy for Workshop
 on x64 or ARM64. It leaves other programs’ Node.js, your PATH and PowerShell’s execution policy alone.
+It puts Workshop in `%LOCALAPPDATA%\Recued Workshop` and opens the [setup page](#in-the-browser).
+Keep PowerShell open while using Workshop unless setup says you can close it.
+To [open Workshop again](#open-setup-again-start-or-stop), use the installed folder.
 
 ### Mac and Linux
 
 On a Mac with the desktop ZIP, use [Open Workshop.command](#with-a-desktop-zip).
+On Linux, use the following steps on a computer with a web browser.
 
-1. On [Workshop’s GitHub page](https://github.com/recued/recued-workshop), choose **Code → Download ZIP** and extract the folder.
-2. Install [Node.js 24.x](https://nodejs.org/dist/latest-v24.x/) with npm. Workshop needs its own copy even if you have Recued.
-3. Open a terminal in the extracted folder containing `package.json` and run the following two commands.
+1. On [Workshop’s GitHub page](https://github.com/recued/recued-workshop), choose **Code → Download ZIP**.
+   Extract the ZIP to a folder you can keep. Open the folder containing `package.json` and `package-lock.json`.
+2. Open a terminal in that folder. On many Linux desktops you can right-click an empty space in the folder
+   and choose **Open in Terminal**.
+3. Run these commands one at a time. The first should print a version starting with `v24.` and the second
+   should print the npm version. If needed, install [Node.js 24.x](https://nodejs.org/dist/latest-v24.x/) with npm
+   and reopen the terminal in the same folder.
 
-```sh
-npm install
-npm start
-```
+   ```sh
+   node --version
+   npm --version
+   ```
+
+4. Install Workshop’s packages once, then open Workshop. Wait for the first command to finish before entering the second.
+
+   ```sh
+   npm ci --omit=dev
+   npm run manager
+   ```
+
+5. Continue in your [web browser](#in-the-browser). Keep the terminal open while using Workshop unless setup
+   says you can close it. To return later, open a terminal in the same folder and run `npm run manager` again.
+   It opens setup on your first visit and Workshop Manager after you install an app.
 
 ### In the browser
 
-If the page doesn’t open, use the link in the window that started Workshop. It works once on this computer
-for ten minutes. Keep it private. If it expires, [open setup again](#open-setup-again-start-or-stop).
+**If the page doesn’t open**, copy the full link from the command window, PowerShell or terminal.
+Paste it into your browser’s address bar **on the same computer** and press Enter or Return.
+Keep the link private. It works once within 10 minutes. If it expires, double-click **Open Workshop.cmd** on Windows
+or **Open Workshop.command** on Mac again. From source, [open Workshop Manager](#open-setup-again-start-or-stop)
+in a second terminal to get a fresh link.
 
 **Just looking around?** Choose any app and [try its practice session](../README.md#try-any-app-before-setup)
 without connecting to Recued. **Set up my own business** takes you to the connection step. Practice records stay out of your business.
@@ -470,12 +499,13 @@ records that stopped updating, or a change of computer or Wi-Fi. Checks leave yo
 
 ## Open setup again, start or stop
 
-With the desktop ZIP, double-click **Open Workshop.command** on Mac or **Open Workshop** on Windows. After you install your first app,
+With the desktop ZIP, double-click **Open Workshop.command** on Mac or **Open Workshop.cmd** on Windows. After you install your first app,
 this opens [Workshop Manager](#workshop-manager). Select **Manage** under the app you want.
-To take staff and customer pages offline, double-click **Stop Workshop.command** on Mac or **Stop Workshop** on Windows.
+To take staff and customer pages offline, double-click **Stop Workshop.command** on Mac or **Stop Workshop.cmd** on Windows.
 
-For a source installation, use a terminal in the app’s folder. If you used the Windows installer, open PowerShell
-and go to the installed folder first.
+For a source installation, use a terminal in the Workshop folder containing `package.json`.
+If the first terminal is still running Workshop, open a second one for the commands below.
+If you used the Windows PowerShell installer, open PowerShell and go to the installed folder first.
 
 ```powershell
 Set-Location -LiteralPath "$env:LOCALAPPDATA\Recued Workshop"
@@ -1261,7 +1291,7 @@ The switch shows whether the last attempt worked. Keep the computer on while peo
 
 - **Update a Windows installation.** Stop Workshop and run the installer again from outside the installed folder.
   It keeps the old folder beside the new one and tells you where. Your settings stay in your account.
-- **Update from source.** After updating the files, run `npm install` and `npm start`.
+- **Update from source on Linux or Mac.** Stop Workshop, then run `npm ci --omit=dev` and `npm run manager` in the new folder.
 - **Moved Workshop or changed Node.js?** Start the app once from its new location. Turn off automatic startup
   before deleting the folder.
 - Look in `app.log` beside the settings for messages from the background app.

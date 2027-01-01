@@ -67,7 +67,7 @@ for (const [label, option] of [['Open Workshop', '--manager'], ['Stop Workshop',
   await writeFile(join(folder, label + (windows ? '.cmd' : '.command')), script, { mode: 0o755 });
 }
 await writeFile(join(folder, 'Try Workshop.html'), buildDemo());
-const launcher = windows ? 'Open Workshop' : 'Open Workshop.command';
+const launcher = windows ? 'Open Workshop.cmd' : 'Open Workshop.command';
 await writeFile(join(folder, 'Start here.txt'), [
   'Recued Workshop', '',
   'Just exploring? Double-click Try Workshop.html. No account or connection needed.',
@@ -78,10 +78,17 @@ await writeFile(join(folder, 'Start here.txt'), [
   'Save my setup also keeps starting choices, a blank form and your menu. Review them with Open demo style.',
   'To practise together, open ' + launcher + ' and choose Explore a sample business, then Try together on trusted Wi-Fi.',
   'Only share non-sensitive sample settings. The practice connection is unencrypted.', '',
-  '1. Extract the whole folder. Keep it together in a permanent location.',
   ...(windows ? [
-    '2. Double-click Open Workshop. Leave the window open until setup says you can close it.',
+    '1. In File Explorer, right-click the ZIP, choose Extract All and select a folder you can keep.',
+    '   Open the extracted Recued Workshop folder. Keep all the files together.',
+    '2. Double-click Open Workshop.cmd. File Explorer may show the name as Open Workshop.',
+    '   A command window opens, then setup opens in your web browser. No typing is needed.',
+    '   Keep the command window open while using Workshop unless setup says you can close it.',
+    '   If setup doesn’t open, copy the full link from the command window, paste it into your',
+    '   browser’s address bar on this PC and press Enter. Keep the link private. It works once within 10 minutes.',
+    '   If it expires, double-click Open Workshop.cmd again for a new link.',
   ] : [
+    '1. Extract the whole folder. Keep it together in a permanent location.',
     '2. In Finder, open the Recued Workshop folder and double-click Open Workshop.command.',
     '   Finder may show the name as Open Workshop.',
     '   A Terminal window opens, then setup opens in your web browser. No typing is needed.',
@@ -142,7 +149,7 @@ await writeFile(join(folder, 'Start here.txt'), [
   'For employees, open People and choose Staff Directory. You can do this before the first event.',
   'Already have headshots? As organiser, start an event and open People Library.', '',
   'To change settings, double-click ' + launcher + ' again.',
-  'To take staff and guest pages offline, double-click ' + (windows ? 'Stop Workshop' : 'Stop Workshop.command') + '. Recued stays running.', '',
+  'To take staff and guest pages offline, double-click ' + (windows ? 'Stop Workshop.cmd' : 'Stop Workshop.command') + '. Recued stays running.', '',
   'Workshop uses the MIT License. See LICENSE in Workshop files.',
   'Third-party components keep their own licenses. See THIRD-PARTY.md in the same folder.', '',
 ].join(windows ? '\r\n' : '\n'));

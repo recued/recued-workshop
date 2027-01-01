@@ -14,6 +14,7 @@ const choices = (items) => h('ol', { class: 'care-steps' }, items.map((text) => 
 
 const workshopSteps = (review) => {
   const { available, desktop, windows } = review;
+  const extension = windows ? '.cmd' : '.command';
   const text = {
     newer: 'Workshop ' + available.latest + ' is available.',
     same: 'This is the current Workshop release.',
@@ -26,9 +27,9 @@ const workshopSteps = (review) => {
       desktop ? 'Get the ZIP for this computer from Workshop releases. Extract it into a new folder. Keep the previous folder.' :
         windows ? 'Keep a copy of your current program folder. Get the new installer from Workshop releases.' :
           'Keep a copy of the current source folder. Get the new version from the Workshop project.',
-      desktop ? 'Double-click Stop Workshop in the old folder, then Open Workshop in the new one. Use the same computer account.' :
+      desktop ? `Double-click Stop Workshop${extension} in the old folder, then Open Workshop${extension} in the new one. Use the same computer account.` :
         windows ? 'Stop Workshop. Run the installer from outside the existing folder.' :
-          'Stop Workshop. From the new source folder run npm install, then npm start.',
+          'Stop Workshop. In the new source folder run npm ci --omit=dev, then npm run manager.',
       'Reopen setup and check the version and your saved settings. Test a staff device before resuming work.',
       'If the new app will not open, stop it before reopening the previous folder. Check pack versions before using an older app.',
     ]))];
