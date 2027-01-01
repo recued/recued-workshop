@@ -29,3 +29,44 @@ it('runs a round on two devices before connecting to Recued and ends it on both'
   assert.equal(at.asked, 0);
   assert.deepEqual([...desk.problems, ...phone.problems], []);
 });
+
+it('rehearses a custom approval with a correction across two devices after an explicit preview', async t => {
+  const at = await start({ address: async () => '127.0.0.1' });
+  const desk = makeDevice({ size: 'desk' }), phone = makeDevice({ size: 'phone', engine: 'webkit' });
+  t.after(async () => { await desk.end(); await phone.end(); await at.end(); });
+  const page = await desk.open(at.link());
+  page.setDefaultTimeout(6500);
+  const click = (p, name) => p.getByRole('button', { name, exact: true }).first().click();
+  await click(page, 'Explore a sample business');
+  await page.getByRole('button', { name: /Customer Desk/ }).first().click();
+  await click(page, 'Customize');
+  await page.getByLabel('Customize a service and form').check();
+  await page.getByLabel('Question on the form').fill('Any plans for today?');
+  await page.getByLabel('Workflow').selectOption('review');
+  await click(page, 'Apply to sample');
+  await click(page, 'Service menu');
+  await page.getByLabel('Service name').fill('Field maintenance');
+  await click(page, 'Review totals');
+  await click(page, 'Save menu and return');
+  await click(page, 'Try together');
+  const share = page.getByLabel(/Use my sample business/);
+  assert.equal(await share.isChecked(), false);
+  await share.check();
+  await page.getByText('Any plans for today?', { exact: true }).waitFor();
+  await click(page, 'Create practice code');
+  const guest = await phone.open(await page.getByRole('link', { name: 'Open practice link' }).getAttribute('href'));
+  guest.setDefaultTimeout(6500);
+  await guest.getByText(/Field maintenance/).first().waitFor();
+  await click(page, 'Open sample form');
+  for (const decision of ['Ask for a correction', 'Approve request']) {
+    await guest.getByText(/Any plans for today/).first().waitFor();
+    await click(guest, 'I need this service');
+    await click(guest, 'Save request');
+    await click(page, decision);
+  }
+  await guest.getByText(/Request approved/).waitFor();
+  await fits(guest, 'Reviewed service', 'main *');
+  await click(page, 'End practice');
+  assert.equal(at.asked, 0);
+  assert.deepEqual([...desk.problems, ...phone.problems], []);
+});

@@ -574,7 +574,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       if (!atComputer(one, req)) throw new OwnerError('here');
       if (body.action !== 'start') return one.practice?.host(body) ?? { ended: true };
       one.practice?.stop();
-      one.practice = await practiceRoom({ host: await address(), now, id: body.id, trade: body.trade });
+      one.practice = await practiceRoom({ host: await address(), now, id: body.id, trade: body.trade, custom: body.custom });
       if (open !== one) { one.practice?.stop(); throw new OwnerError('closed'); }
       return one.practice?.invitation ?? { ended: true };
     },

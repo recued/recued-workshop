@@ -1,6 +1,9 @@
 import { examples } from './model.js';
 import { trades } from './scenarios.js';
 
+import { rehearsalDetails } from './rehearsal.js';
+import { calculatePrice } from '../../app/page/pricing.js';
+
 // Each step belongs to one device. Only these fixed choices can cross the network.
 const step = (side, text, choices, photo) => ({ side, text, choices, photo });
 const host = (...args) => step('host', ...args);
@@ -68,16 +71,40 @@ const exercises = {
   }),
 };
 
-export function exercise(id, trade) {
+function customGame(input) {
+  const { business, title, summary, question, workflow } = rehearsalDetails(input, calculatePrice);
+  const next = workflow === 'follow' ? 'follow' : workflow === 'review' ? 'review' : 'saved';
+  return { business, title, roles: ['Manager', 'Team member'],
+    start: host(summary, { start: ['Open sample form', 'answer'] }),
+    answer: guest(question + ' Choose a fictional reply.', {
+      visit: ['I need this service', 'service'], call: ['Please call me first', 'call'],
+    }),
+    service: guest('Morgan needs the service. ' + summary, { save: ['Save request', next], edit: ['Change answer', 'answer'] }),
+    call: guest('Morgan wants a call first. ' + summary, { save: ['Save callback request', 'callback'], edit: ['Change answer', 'answer'] }),
+    callback: host('Morgan requested a call. Leave the work open.', { plan: ['Plan a call', 'planned'] }),
+    planned: finish('Practice callback planned. No one was contacted.'),
+    review: host('Morgan requested the service. Review the price before completing. ' + summary, {
+      approve: ['Approve request', 'approved'], revise: ['Ask for a correction', 'answer'],
+    }),
+    follow: host('Morgan requested the service. A follow-up is due tomorrow.', { done: ['Practise tomorrow’s follow-up', 'followed'] }),
+    followed: finish('Practice follow-up complete. No real reminder was set.'),
+    approved: finish('Request approved. ' + summary),
+    saved: finish('Request recorded immediately. ' + summary),
+  };
+}
+
+export function exercise(id, trade, custom) {
   const example = examples.find(item => item.id === id);
   const plan = trades.find(item => item.id === id && item.key === trade);
   if (!example || (trade !== undefined && !plan)) return;
-  const game = exercises[id](trade === 'contacts');
+  let game;
+  try { game = custom === undefined ? exercises[id](trade === 'contacts') : customGame(custom); }
+  catch { return; }
   let key = 'start', revision = 0;
   const view = side => {
     const { text, choices, side: turn, photo } = game[key];
     const active = side === turn;
-    return { business: plan?.name ?? example.name, title: game.title, revision,
+    return { business: game.business ?? plan?.name ?? example.name, title: game.title, revision,
       role: game.roles[side === 'host' ? 0 : 1], text, photo, turn: game.roles[turn === 'host' ? 0 : 1],
       choices: active ? Object.entries(choices).map(([id, [label]]) => ({ id, label })) : [] };
   };

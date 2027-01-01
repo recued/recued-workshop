@@ -1,15 +1,17 @@
-/** Solo edits stay inside the sample. Starting a separate exercise sends
- * only two menu choices to the owner-only practice endpoint. */
+/** Solo edits stay inside the sample. Starting a separate exercise
+ * sends only fixed choices or the explicitly reviewed blank template. */
 import { h, button, sheet } from './ui.js';
 import { readTable } from './blocks/roster.js';
 import { day, move } from './blocks/register-clock.js';
 import { calculatePrice } from './pricing.js';
+import { rehearsalChoice, rehearsalDetails } from '../../shared/sample/rehearsal.js';
 import { explore } from '../../shared/sample/studio.js';
 
 let send;
 export function practiceChannel(call) { send = call; }
 
-async function together(id, trade) {
+async function together(id, trade, style) {
+  let custom;
   let room, cancel, timer, seen, busy = false, finished = false;
   const end = () => {
     finished = true;
@@ -24,7 +26,7 @@ async function together(id, trade) {
     busy = true;
     clearTimeout(timer);
     if (action === 'start') body.replaceChildren(help('Preparing your invitation…'), stop);
-    const data = await send(action === 'start' ? { action, id, trade } : { action, room, revision: seen, choice });
+    const data = await send(action === 'start' ? { action, id, trade, custom } : { action, room, revision: seen, choice });
     busy = false;
     if (data.room) room = data.room;
     if (finished) { if (data.room) end(); return; }
@@ -52,7 +54,24 @@ async function together(id, trade) {
   }
   await sheet('Try together', close => {
     cancel = close;
-    body.append(h('p', {}, 'Practise one handoff together using fresh fictional records. Your solo changes stay here.'),
+    const preview = h('div', { class: 'form' });
+    const use = h('input', { type: 'checkbox' });
+    const service = h('select', { 'aria-label': 'Service to share' },
+      style.menu?.services.map((item, i) => h('option', { value: String(i) }, item.name)),
+      style.form && h('option', { value: 'form' }, 'Form price · ' + style.form.service));
+    const draw = () => {
+      custom = undefined;
+      preview.replaceChildren();
+      if (!use.checked) return;
+      custom = rehearsalChoice(style, id, trade, service.value);
+      const details = rehearsalDetails(custom, calculatePrice);
+      if (style.menu) preview.append(service);
+      preview.append(h('strong', {}, 'Shared with the practice device'), help(details.business), help(details.title),
+        help(details.question), help(details.summary), help('Only use fictional or non-sensitive information. Answers and other services stay here.'));
+    };
+    use.onchange = service.onchange = draw;
+    body.append(h('p', {}, 'Practise a handoff with fictional records. Use the standard exercise or rehearse a service request.'),
+      h('label', { class: 'field check' }, use, h('span', {}, 'Use my sample business and form')), preview,
       help('Use a trusted Wi-Fi network. The code opens an unencrypted practice page for one device for up to 15 minutes. It gives no access to your business. Closing this panel ends practice.'),
       button('Create practice code', () => turn('start'), { kind: 'main' }), button('Cancel', close));
     return body;

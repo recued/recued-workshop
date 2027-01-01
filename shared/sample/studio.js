@@ -122,7 +122,7 @@ export function explore(host, { h, tools, pictures, initial, exit, start, togeth
     const actions = [['Sample manager', 'manager'], ['Customize', 'style'], ['Service menu', 'menu'], ['Reset sample data', 'reset'],
       ['Start over completely', 'all']];
     if (together) actions.splice(2, 0, ['Try together', 'together']);
-    const tool = key => key === 'together' ? together(app.id, plan?.trade) : show(key);
+    const tool = key => key === 'together' ? together(app.id, plan?.trade, style) : show(key);
     const tools = select([['', 'Sample tools'], ...actions.map(([label, key]) => [key, label])], '', key => { tools.value = ''; if (key) tool(key); });
     tools.setAttribute('aria-label', 'Sample tools');
     host.replaceChildren(h('div', { class: 'lab' },

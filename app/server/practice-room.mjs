@@ -15,8 +15,8 @@ const files = new Map([
   ['/room.css', ['practice-room.css', 'text/css']],
   ['/portrait.jpg', ['practice-portrait.jpg', 'image/jpeg']],
 ]);
-export async function practiceRoom({ host, now, id, trade }) {
-  const game = exercise(id, trade);
+export async function practiceRoom({ host, now, id, trade, custom }) {
+  const game = exercise(id, trade, custom);
   if (!game || (!isHome(host) && host !== '127.0.0.1')) return;
   const room = secret(), pass = secret(), issued = now();
   let guest, authority, ended = false, last = issued, clock;

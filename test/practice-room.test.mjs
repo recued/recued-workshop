@@ -78,3 +78,23 @@ it('does not fall back to a wildcard, a public interface or a disconnected netwo
     assert.equal((await owner.ask('/practice-room', { action: 'start', id: 'queue-desk' })).ended, true);
   }
 });
+
+import { rehearsalChoice } from '../shared/sample/rehearsal.js';
+
+it('limits a custom round to one reviewed service, recalculates the price and follows the selected workflow', () => {
+  const id = 'customer-desk';
+  const menu = { services: [{ name: 'Hidden', minutes: '20', price: '2' }, { name: 'Visible', minutes: '60', price: '120' }],
+    mode: 'added', tax: '5', discount: '0', fee: '0' };
+  for (const workflow of ['direct', 'review', 'follow']) {
+    const form = { term: 'Client', name: 'Intake', service: 'Other', price: '1', question: 'How can we help?', workflow };
+    const custom = rehearsalChoice({ name: 'Oak', menu, form, answers: ['Private'] }, id, 'field', '1');
+    assert.doesNotMatch(JSON.stringify(custom), /Hidden|Private|Other/);
+    const game = exercise(id, 'field', custom);
+    assert.match(game.view('guest').text, /Total CA\$126.00/);
+    assert.equal(game.move('guest', 0, 'start'), false);
+    assert.ok(game.move('host', 0, 'start') && game.move('guest', 1, 'visit') && game.move('guest', 2, 'save'));
+    assert.equal(game.view('host').choices[0].id, { direct: 'again', review: 'approve', follow: 'done' }[workflow]);
+    for (const invalid of [{ ...custom, menu }, { ...custom, total: 0 }, { ...custom, form: { ...form, answer: 'Secret' } }])
+      assert.equal(exercise(id, 'field', invalid), undefined);
+  }
+});

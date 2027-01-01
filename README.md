@@ -65,7 +65,12 @@ pick an app, then **Try together → Create practice code**. On a phone, scan th
 on the same trusted Wi-Fi. Try approving a repair, taking a number or completing a
 visit together. **End practice** closes the connection. No Recued sign-in is needed.
 
-The standalone HTML file can only show one device at a time.
+For a custom round, choose **Use my sample business and form** before creating
+the code. Check the name, question, workflow and selected service that the other
+device will see. Try answering, requesting a correction or following up tomorrow.
+Only use non-sensitive details. The temporary connection is unencrypted, accepts
+one guest and ends after 15 minutes or when you close the exercise. It grants no
+business access. The standalone HTML file can only show one device at a time.
 
 ### Ready to use your own details?
 
