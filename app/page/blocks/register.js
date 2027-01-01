@@ -40,7 +40,7 @@ const menu = (d) => sheet('More', (close) => {
       action(join(v.data.name, v.audience === 'office' && 'Shared'), () => d.go(v.data.page)),
       action(d.pin === v.id ? 'Unpin' : 'Pin', () => d.pinView(v.id), { kind: 'quiet' })))),
     !d.field && line(shiftButton(d.ctx, 'office', '', (id) => d.open(id), close, dispatcher(d)), d.ctx.screen.settings && action('Custom fields', () => settings(d)),
-      !d.ctx.preview && d.ctx.app.me.layouts.some((l) => l.id === d.ctx.layoutId && l.automations) && action('Automations', () => d.full(automations)),
+      d.canUseRules() && action('Automations', d.rules),
       action('Import contacts', () => d.import(false)), action('Import activities', () => d.import(true))),
     !d.field && line(
       d.prospects && action('Prospects', d.prospects),
@@ -117,6 +117,8 @@ export function register(ctx) {
   const phone = field && !ctx.preview ? fieldPhone(ctx, prefix, () => d.refresh()) : null;
   d.phone = phone;
   d.migrationPending = (value) => { d.hasMigration = value; if (!stopped && d.db) render(); };
+  d.canUseRules = () => !field && !ctx.preview && app.me?.layouts.some(l => l.id === ctx.layoutId && l.automations);
+  d.rules = () => { if (d.canUseRules()) d.full(automations); };
   const stored = (name) => app.store.get('kept', prefix + name).catch(() => null);
   const store = async (name, value) => {
     if (!app.store.lasting) { note('Storage is unavailable on this device. Keep this page open until you save to Recued.', 'danger'); return false; }

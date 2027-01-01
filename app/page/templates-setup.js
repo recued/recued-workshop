@@ -1,6 +1,7 @@
 /** One editor for the first installation and for an owner reusing a setup.
  * No access controls, records, identities or connections go into the file. */
 import { button, group, h, icon, sheet, working } from './ui.js';
+import { showList, tipSwitch } from './first-steps.js';
 import { appearanceFields, lookPreview } from './appearance.js';
 import { photoFields, photoPlan, photoSummary } from './album-setup.js';
 import { businessFields } from './onboarding.js';
@@ -17,7 +18,7 @@ const describe = (kit, plan) => kit.practice ? photoSummary(plan).join(' · ') :
 const tasks = (kit, list) => h('ol', { class: 'template-tasks' }, list.tasks.map(({ role, text }) =>
   h('li', {}, h('strong', {}, roleName(kit, role)), h('span', {}, text))));
 export const templateSummary = (kit, list, remove) => list && h('section', { class: 'plan' },
-  h('h2', {}, list.name), help('Opening tasks for the team. These do not give anyone access.'),
+  h('h2', {}, list.name), help('These tasks are reminders. You decide separately who gets access.'),
   tasks(kit, list), remove && row(button('Remove task list', remove, { kind: 'quiet' })));
 
 const download = (item) => {
@@ -212,9 +213,14 @@ export const templateTools = ({ state, ask, reason, refuse, load }) => {
     const remove = press('Remove task list', async () => {
       if (confirm('Remove this list and its progress? Your preferences and staff access will stay the same.')) await change('remove', { confirmed: true });
     }, 'quiet');
-    box.append(h('details', { class: 'day-fold', open: opened || undo }, h('summary', {}, name + ' · ' + done.length + ' of ' + tasks.length + ' tasks done'),
+    const list = h('details', { class: 'day-fold', open: opened || undo }, h('summary', {}, name + ' · ' + done.length + ' of ' + tasks.length + ' tasks done'),
       h('div', { class: 'day-help' }, help('Mark these tasks yourself. Run Check readiness separately to test the actual settings and access.'),
-        items, row(remove))));
+        items, row(remove)));
+    const next = tasks.findIndex((_, index) => !done.includes(index));
+    if (next !== -1) box.append(tipSwitch('setup', hide => h('div', { class: 'day-help', role: 'status' },
+      h('strong', {}, 'Up next · ' + roleName(kit, tasks[next].role)), h('p', {}, tasks[next].text),
+      row(button('Open first-day list', () => showList(list)), hide))));
+    box.append(list);
   };
   draw();
   return box;

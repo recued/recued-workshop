@@ -1,5 +1,6 @@
 /** Assemble a portable Workshop folder from this checkout and the lockfile.
  * Run with npm on a Mac or Linux build host. No personal settings or Python environments. */
+import { buildDemo } from './demo.mjs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmod, copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -65,12 +66,16 @@ for (const [label, option] of [['Open Workshop', '--manager'], ['Stop Workshop',
   ].join('\r\n') : `#!/bin/sh\ncd "$(dirname "$0")/Workshop files" || exit 1\nexec ./runtime/node app/server/main.mjs ${option}\n`;
   await writeFile(join(folder, label + (windows ? '.cmd' : '.command')), script, { mode: 0o755 });
 }
+await writeFile(join(folder, 'Try Workshop.html'), buildDemo());
 await writeFile(join(folder, 'Start here.txt'), [
   'Recued Workshop', '',
+  'Just exploring? Double-click Try Workshop.html. No account or connection needed.',
+  'Use made-up details. Reset sample data as often as you like. Closing the tab discards your work.',
+  'To keep only the app, display name and colour, select Start my business and Save demo style.', '',
   '1. Extract the whole folder. Keep it together in a permanent location.',
   '2. Double-click Open Workshop. Leave the window open until setup says you can close it.',
-  '3. Choose an app in the browser and try a practice session. No Recued installation needed.',
-  '4. Select Set up or open Setup templates to choose a starting point for your team.',
+  '3. Select Start my own business, Bring my existing data or Open demo style.',
+  '4. Choose Just me, My team or Customize everything, then Continue to Recued.',
   '   Choose Install and start Recued if offered, then Check Recued.',
   '   If you already have Recued, start it and choose Check Recued.',
   '   For your first device, select Open Recued and enter the address and code shown by Workshop.',
@@ -80,6 +85,7 @@ await writeFile(join(folder, 'Start here.txt'), [
   '6. Select Review installation and follow any suggested fixes. Review the permissions and select Install.',
   '7. In Setup assistant, apply your design if you want it. Select Check readiness and follow your checklist.',
   '   Open Owner dashboard on this computer to review daily activity, outstanding work and suggested next steps.',
+  '   In Workshop Manager, continue your first-day tasks or choose Help me.',
   '   Start in Workshop Manager for approvals, overdue work, unpaid invoices and handovers across your apps.',
   '   Save a Business profile and choose which teams can see your contact details and opening hours.',
   '   In Employees, link existing sign-ins or give each person a role in the apps they need.',

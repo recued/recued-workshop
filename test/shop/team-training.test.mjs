@@ -29,6 +29,11 @@ it('teaches a paired employee while setup is closed, resumes after interruption 
     await see(worker, 'Welcome, Kim · Mechanic');
     assert.ok((await page.ask('/close', {})).ok);
     await fits(worker, 'personal welcome', '.training-welcome *, .top *');
+    await press(worker, 'Later');
+    await press(worker, 'Help me');
+    await see(dialog(worker), 'Try next · Record the inspection');
+    await press(dialog(worker), 'Show my welcome again');
+    await see(worker, 'Welcome, Kim · Mechanic');
     const rows = structuredClone(recued.rows);
     await press(worker, 'My training');
     await see(dialog(worker), 'Record the inspection');
@@ -38,7 +43,15 @@ it('teaches a paired employee while setup is closed, resumes after interruption 
     await dialog(worker).getByLabel('Replace front brake pads').check();
     await press(dialog(worker), 'Save inspection');
     await see(dialog(worker), 'Hand over the finding');
+    // Help is also available while the personal welcome is still loading.
+    const waiting = Promise.withResolvers();
+    await worker.route('**/api/training', async route => { await waiting.promise; await route.continue(); }, { times: 1 });
     await worker.reload();
+    try {
+      await press(worker, 'Help me');
+      await see(dialog(worker), 'What can I do here?');
+      await press(dialog(worker), 'Close');
+    } finally { waiting.resolve(); }
     await see(worker, /Continue practice · 1 of 2 steps done/);
     await worker.locator('.training-welcome').getByText(/Continue practice/).click();
     await fits(worker, 'return to unfinished practice', 'dialog[open] *');

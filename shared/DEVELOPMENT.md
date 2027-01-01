@@ -98,6 +98,7 @@ npm run desktop -- win32-x64 "../Recued Workshop"
 
 Other targets are `win32-arm64`, `darwin-arm64` and `darwin-x64`. The builder verifies the Node.js archive,
 installs the target’s locked production dependencies and creates the double-click launchers.
+It also writes the standalone demo as `Try Workshop.html` next to them.
 Zip the entire folder, preserving executable permissions. For repeat builds, set `WORKSHOP_BUILD_CACHE`
 to the directory containing the unmodified Node.js archives. The optional photo scanner downloads on request.
 

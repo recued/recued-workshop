@@ -4,6 +4,9 @@ Choose a ready-made app and try [Recued](https://recued.com) with a task you alr
 Workshop sets up the screens and staff roles for you. Recued keeps the records and shows who did what.
 You can run several apps together from one Workshop installation.
 
+**Want to try it first?** [Explore five sample businesses](#explore-a-sample-business)
+without an account. Switch roles, change records and reset everything when you’re done.
+
 - **[Auto Repair](industries/auto-repair/README.md)** comes with weekday booking hours and five services.
   Book a car in and send the driver a quote for approval.
 - **[Customer Desk](industries/customer-desk/README.md)** brings in your contacts and call history, [automates follow-ups](industries/customer-desk/README.md#automate-follow-ups) and helps a team handle service visits, even offline.
@@ -23,8 +26,10 @@ You can run several apps together from one Workshop installation.
 
 ## Explore a sample business
 
-**Have the browser demo?** Open its single HTML file in a browser. It works offline
+**Just looking around?** Open **Try Workshop.html** from the desktop bundle in a browser. It works offline
 with no account or installation. [Build the demo from source](shared/DEVELOPMENT.md#browser-demo).
+
+![Five sample businesses and a guided sale across two apps](app/guide/sample-businesses.png)
 
 Choose **Explore a sample business** when you open Workshop or return to Workshop Manager.
 Pick a fictional business, edit its records and use **View as** to try the other side.
@@ -46,6 +51,10 @@ computer. You decide who gets access later. Have a file of existing records? Cho
 In the standalone demo, **Save demo style** downloads the app choice, name and colour only.
 Use **Open demo style** on Workshop’s welcome page. You can leave the name and colour
 unchecked or review them again after installation. Sample records never come along.
+
+**After setup**, use **Your first day** in Workshop Manager to pick up your next task.
+Choose **Help me** for a setting, a practice run or an explanation. Staff can use
+**Help me** (the **?** button on phones) and **My training** for their own role.
 
 ## Try any app before setup
 

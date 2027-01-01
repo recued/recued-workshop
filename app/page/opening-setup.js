@@ -137,7 +137,15 @@ export const openingSetup = ({ state, ask, asked, reason, refuse, reveal, visit,
   box.append(training, task, code, status, check, trouble.section);
   draw();
   schedule();
-  return { box, update: (report) => {
+  const focus = element => {
+    element.tabIndex = -1;
+    element.focus({ preventScroll: true });
+    element.scrollIntoView({ block: 'center' });
+  };
+  return { box, practice: () => focus(training), fix: () => {
+    trouble.section.open = true;
+    focus(trouble.section.querySelector('summary'));
+  }, update: (report) => {
     ({ checks, checking, problem } = report);
     current = report.latest;
     health = report.health;

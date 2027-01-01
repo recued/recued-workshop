@@ -241,7 +241,12 @@ it('⛔ after the computer was off, the phones are still signed in, and the peop
 });
 
 it('⛔ cut off from Recued right after a key was made there, it says that something is still on, and the next press turns that off', async () => {
-  const line = await makeNetwork(Number(new URL(floor.recued).port), { host: '::1', name: '[::1]' }), far = await makeComputer(folder, 'far', floor.bin), one = makeDevice({ size: 'desk' }), named = async () => (await contracts()).filter(({ contract_id }) => !before.has(contract_id)).map((each) => each.display_name).sort(), before = new Set((await contracts()).map((each) => each.contract_id));
+  // A first-run failure can leave Recued unpaired. Read the baseline
+  // before opening a local listener so that rejection cannot strand it.
+  const before = new Set((await contracts()).map(each => each.contract_id));
+  const named = async () => (await contracts()).filter(({ contract_id }) => !before.has(contract_id)).map(each => each.display_name).sort();
+  const far = await makeComputer(folder, 'far', floor.bin);
+  const line = await makeNetwork(Number(new URL(floor.recued).port), { host: '::1', name: '[::1]' }), one = makeDevice({ size: 'desk' });
   const code = () => /Pairing code:\s*(\S+)/.exec(execFileSync(join(floor.bin, 'recued'), ['pair', '--no-url-prefill'], { encoding: 'utf8' }))[1];
   /** What a browser sends over its line is covered with four bytes that go along with it. The name of a call is in the first thing sent of it. */
   const calls = (name) => (bytes) => { for (let at = 0; at + 8 < bytes.length; at += 1) { if (bytes[at] !== 0x81) continue; const size = bytes[at + 1] & 0x7f, from = at + 2 + (size === 126 ? 2 : size === 127 ? 8 : 0), mask = bytes.subarray(from, from + 4); if (Buffer.from(bytes.subarray(from + 4).map((byte, i) => byte ^ mask[i % 4])).toString('latin1').includes(`"${name}"`)) return true; } return false; };

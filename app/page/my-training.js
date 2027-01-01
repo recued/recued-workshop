@@ -12,7 +12,7 @@ const business = card => card && h('details', { class: 'part' },
 
 export function personalTraining(app, refresh, signOut) {
   let current, welcome, hidden, version = 0, loading = false;
-  const reset = () => { version++; current = welcome = hidden = undefined; };
+  const reset = () => { version++; loading = false; current = welcome = hidden = undefined; };
   const load = async (step) => {
     const id = app.me?.id, turn = ++version;
     if (!id || !app.me.training) return;
@@ -64,5 +64,29 @@ export function personalTraining(app, refresh, signOut) {
       button('Later', () => { hidden = true; refresh(); }, { kind: 'quiet' }));
   };
   const greet = () => { if (app.online && app.me?.training && !loading && !welcome) void load(); };
-  return { reset, greet, banner, entry: () => app.me?.training && button('My training', open, { kind: 'quiet' }) };
+  const assist = async () => {
+    const id = app.me?.id;
+    const guide = current === id ? welcome : undefined;
+    const step = guide?.task.step;
+    const screen = app.screens.at(-1)?.ctx.screen.name;
+    const choice = await sheet('Help me', close => h('div', { class: 'form' },
+      screen && h('strong', {}, 'You’re in ' + screen),
+      guide && [h('h3', {}, guide.role), h('p', {}, guide.description),
+        step ? [h('strong', {}, 'Try next · ' + step.title), help(step.detail)] : help('Your training is complete.')],
+      app.online ? button(guide && !step ? 'Review training' : 'Practise my next step', () => close('train'), { kind: 'main' }) :
+        help('Reconnect to Workshop before practising. Keep your work open while you wait.'),
+      hidden && step && button('Show my welcome again', () => close('welcome')),
+      h('details', {}, h('summary', {}, 'What can I do here?'),
+        help('Your role determines the screens and actions available. Ask the owner to check your access if an action is missing.'),
+        help('My training uses examples. Only your progress is saved. Work in the staff app uses real records.')),
+      h('details', {}, h('summary', {}, 'Did my work save?'),
+        help('Check your connection and look for pending changes. Refresh the record and check its history before entering it again.'))));
+    if (!id || app.me?.id !== id || !app.me.training) return;
+    if (choice === 'train') return open();
+    if (choice === 'welcome') { hidden = false; refresh(); }
+  };
+  return { reset, greet, banner, entry: () => app.me?.training && [
+    button('My training', open, { kind: 'quiet' }),
+    button('Help me', assist, { kind: 'quiet staff-help', 'aria-label': 'Help me', title: 'Help me' }),
+  ] };
 }

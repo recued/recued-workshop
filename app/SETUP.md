@@ -71,6 +71,23 @@ there to continue with the same app, or use **Open demo style** with a small
 `workshop-style.json` from the offline demo. Check the box to keep a proposed display name
 and colour. Choose **Apply appearance** after installation to use them.
 
+### Find the next step
+
+Open **Workshop Manager → Your first day** and select **Continue setup** beside the
+app. Check off tasks as you finish them. Your progress is saved in that app.
+Manager sees the counts. Task wording stays in the app’s local setup. **Hide first-day tips**
+hides suggestions in this tab. **Show first-day tips** brings them back. The list closes
+out when everything is checked. You can still open it in **Setup assistant**.
+
+- In Manager, **Help me** suggests relevant steps based on the current overview, such
+  as checking a backup or helping someone finish training.
+- In an app’s setup, **Help me** can point to the next task, open a sample business,
+  check readiness, explain terms or take you to troubleshooting.
+- Staff with training can choose **Help me** (**?** on a phone) for their role and
+  next practice step. Customer Desk can suggest a conversation, a follow-up, a rule
+  or document options in the office. **Hide tip** and **Show tip** control each suggestion
+  while working. Saving, granting access and issuing documents still need their usual steps.
+
 ### Install an app
 
 **Using Marketing Desk?** Start with [Try a morning review](../industries/marketing-desk/README.md#try-a-morning-review).

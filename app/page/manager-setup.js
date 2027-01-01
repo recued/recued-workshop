@@ -8,6 +8,7 @@ import { automationsPanel, backupsPanel } from './care-setup.js';
 import { documentsPanel } from './documents-setup.js';
 import { approvalRequests } from './document-requests.js';
 import { pricingPanel } from './pricing-setup.js';
+import { firstSteps } from './first-steps.js';
 import { sampleBusiness } from './sample-setup.js';
 import { overviewPanel } from './overview-setup.js';
 import { documentHistory } from './document-history.js';
@@ -108,11 +109,12 @@ function snapshot(view, open, connect, actions) {
   const when = new Intl.DateTimeFormat(undefined, { timeZone: zone, timeZoneName: 'short', weekday: 'short', month: 'short',
     day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(at);
   const startup = yours.find(a => a.first);
+  const steps = firstSteps(view, actions);
   return [
     split(h('div', {}, h('h2', {}, 'Overview'), help('Checked ' + when)),
-      row(button('Explore a sample business', () => sampleBusiness()),
+      row(steps.help, button('Explore a sample business', () => sampleBusiness()),
         available.length > 0 && button('Add another app', () => { more.focus(); more.scrollIntoView({ block: 'start' }); }, { icon: 'plus' }))),
-    totals(yours),
+    steps.guide, totals(yours),
     pending.length > 0 && h('div', { class: 'wm-connect wm-split' },
       h('div', {}, h('strong', {}, 'More live counts available'), help('Connect as the Recued owner to check ' +
         pending.map(a => a.name).join(', ') + '.')), button('Connect to Recued', connect)),

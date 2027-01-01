@@ -104,6 +104,48 @@ function locations(d, row, rows) {
       }),
       cards(d, rows.filter((r) => r.data.site === site.id && !r.data.equipment), 'No other work at this location.'))));
 }
+// Suggestions open existing tools. No new reads or writes on render, no
+// stored contact identifiers and no assumptions about an incomplete page.
+function tip(d, key, text, label, run) {
+  const box = h('div', { class: 'rg-tip' });
+  d.hiddenTips ??= new Set();
+  const refresh = () => {
+    const hide = d.hiddenTips.has(key);
+    const toggle = small(hide ? 'Show tip' : 'Hide tip', () => {
+      if (hide) d.hiddenTips.delete(key);
+      else d.hiddenTips.add(key);
+      refresh();
+    });
+    if (hide) box.replaceChildren(toggle);
+    else box.replaceChildren(quiet(text), line(button(label, run), toggle));
+  };
+  refresh();
+  return box;
+}
+function contactTip(d, row, rows) {
+  if (d.field || d.ctx.preview || row.archived || d.stale) return;
+  if (!rows.length && !d.db.window?.total)
+    return tip(d, 'new', 'Keep your first conversation with this contact. Add a short note about what you agreed.',
+      'Record a conversation', () => edit(d, 'log', { person: row }));
+  const jobs = new Set();
+  if (d.canUseRules()) for (const r of rows) {
+    if (r.kind !== 'job' || !r.subject || r.data.series) continue;
+    if (jobs.has(r.subject)) return tip(d, 'repeat', 'Two jobs have the same title. Review your rules if you do this work regularly.',
+      'Explore rules', d.rules);
+    jobs.add(r.subject);
+  }
+}
+function workTip(d, row, person, linked) {
+  if (d.field || d.ctx.preview || row.archived || !person || person.archived || d.stale) return;
+  if (row.kind === 'log' && !row.bell && !row.data.awaiting &&
+      !linked.some(r => r.kind === 'reminder' && !r.archived))
+    return tip(d, 'log', 'Promised to get back to them? Check for an existing reminder first.',
+      'Plan a follow-up', () => edit(d, 'reminder', { person, from: row }));
+  if (row.kind === 'sale' && row.state === 'Won' && d.ctx.app.me?.documents)
+    return tip(d, 'won', 'Ready to bill? Check for an existing invoice. Choose an invoice design if your team has made one available.',
+      'Review document options', () => d.ctx.app.openDocuments({ customer: person.name }));
+}
+
 export function profile(d, row) {
   const data = row.data, rows = d.db.items.filter((r) => !r.archived && r.client === row.id);
   rows.sort((a, b) => new Date(dated(b) || b._record.created_at) - new Date(dated(a) || a._record.created_at));
@@ -116,6 +158,7 @@ export function profile(d, row) {
         ['First name', data.firstName], ['Last name', data.lastName]]), details(d, row), line(options(d, row),
           !row.archived && !d.ctx.preview && d.ctx.app.me?.documents &&
             small('Prepare document', () => d.ctx.app.openDocuments({ customer: row.name })))),
+      contactTip(d, row, rows),
       action && group('Next action', card(d, action, due(action))),
       linkedWork(d, row),
       d.db.window?.total > d.db.window?.size && quiet('Open work and visits below are from this page of the timeline.'),
@@ -161,6 +204,7 @@ export function work(d, row, source) {
       row.data.series && line(quiet(join(row.data.series.frequency, row.data.series.number + ' of ' + row.data.series.count, row.data.series.zone)),
         small('View series', () => d.go({ tab: d.field ? 'My jobs' : 'Activity', filters: { series: row.data.series.id } }))),
       details(d, row), line(options(d, row))),
+      workTip(d, row, person, linked),
       person && group(person.name, reach(person, row), !d.field && line(small('Contact history', () => d.open(person.id, true)),
         small('Log activity', () => edit(d, 'log', { person })))),
       linked.length > 0 && group('Linked work', cards(d, linked))),

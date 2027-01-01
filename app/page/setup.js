@@ -752,6 +752,8 @@ const manage = () => {
     const view = destination;
     destination = null;
     if (view === 'dashboard' && state.dashboard) void assistant.dashboard();
+    if (view === 'first-day') assistant.firstDay();
+    if (view === 'help') assistant.help();
     if (view === 'team' && state.opening) void assistant.team();
     if (view === 'people') reveal('People and screens');
     if (view === 'health') reveal('Business health and backups');

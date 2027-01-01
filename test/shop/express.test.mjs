@@ -71,3 +71,46 @@ it('refuses extra fields and drops the style when changing apps, with personal a
   assert.equal(await page.getByLabel('Customize the name and appearance').isChecked(), false);
   assert.equal(at.settings.current, null);
 });
+
+it('shows only progress in Manager, resumes at the first unfinished task and offers help after completion', async t => {
+  const tasks = ['First private step', 'Second private step'].map(text => ({ role: 'owner', text }));
+  const at = await start({ config: { industry: 'auto-repair', people: [],
+    setupChecklist: { name: 'Private instructions', done: [0], tasks } },
+  more: server => ({ apps: { overview: async time => ({
+    at: time, zone: 'UTC', apps: [{ id: 'auto-repair', name: 'Auto Repair', current: true, port: 8790, state: 'running',
+      report: await server.setup.report(time, null, { manager: true }) }],
+  }) } }) });
+  const device = makeDevice({ engine: 'webkit' });
+  t.after(async () => { await device.end(); await at.end(); assert.deepEqual(device.problems, []); });
+  const page = await device.open(at.link());
+  page.setDefaultTimeout(6500);
+  const press = name => page.getByRole('button', { name, exact: true }).click();
+  const see = text => page.getByText(text).first().waitFor();
+  const reports = [];
+  page.on('response', async r => { if (r.url().endsWith('/api/setup/manager')) reports.push(await r.json()); });
+  await press('Workshop Manager');
+  await see('1 of 2 tasks done');
+  await fits(page, 'First day in Manager');
+  assert.equal(reports.length, 1);
+  assert.deepEqual(reports[0].apps[0].report.opening, { done: 1, total: 2 });
+  assert.doesNotMatch(JSON.stringify(reports), /private step|Private instructions/);
+  await press('Hide first-day tips');
+  await press('Refresh');
+  await press('Show first-day tips');
+  await press('Continue setup · Auto Repair');
+  const current = page.getByRole('checkbox', { name: /Second private step/ });
+  await current.waitFor();
+  assert.ok(await current.evaluate(el => el === document.activeElement));
+  await current.check();
+  await see(/2 of 2 tasks done/);
+  await press('Workshop Manager');
+  await see('Your apps');
+  assert.equal(await page.getByRole('region', { name: 'First day' }).count(), 0);
+  await press('Help me');
+  await press('Find an app setting');
+  await press('Try this app safely');
+  const box = page.getByRole('dialog', { name: 'Sample business' });
+  await box.getByText(/Westside Garage/).first().waitFor();
+  assert.equal(at.asked, 0);
+  assert.deepEqual(at.settings.current.setupChecklist.done, [0, 1]);
+});

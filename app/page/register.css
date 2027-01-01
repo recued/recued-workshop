@@ -7,6 +7,8 @@
 .rg .group { align-content: start; gap: .7rem; }
 .rg .group-name { font-size: 1.04rem; letter-spacing: -.012em; }
 .rg-grow { flex: 1; }
+.rg-tip:has(p) { display: grid; gap: .6rem; padding: var(--gap); background: var(--accent-soft); border-radius: var(--border-radius-md); }
+.rg-tip p { color: var(--accent-text); }
 .rg-tabs { position: sticky; top: 0; z-index: 2; display: flex; justify-content: center; gap: 1rem; border-bottom: 1px solid var(--color-border-secondary); background: var(--color-background-primary); }
 .rg-tabs button { border: none; border-bottom: 3px solid transparent; background: transparent; padding: .9rem 1.25rem; font-size: .96rem; font-weight: 600; color: var(--color-text-secondary); }
 .rg-tabs button[aria-current] { color: var(--accent-text); border-bottom-color: var(--accent); }

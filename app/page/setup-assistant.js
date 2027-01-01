@@ -1,6 +1,7 @@
 /** One place to return to after a change. Status comes from the current
  * setup and the kit's live checks. Completing a form never marks it ready. */
 import { button, h, note, working } from './ui.js';
+import { setupHelp, showList } from './first-steps.js';
 import { lookPreview } from './appearance.js';
 import { openingSetup } from './opening-setup.js';
 import { templateTools } from './templates-setup.js';
@@ -110,7 +111,12 @@ export const setupAssistant = ({ state, ask, asked, reason, refuse, load, reveal
         healthNotes?.length === 0 && help('No current warnings for local storage, backups or background work.'),
       ].filter(Boolean));
   };
-  box.append(h('h2', {}, 'Setup assistant'));
+  const list = () => box.querySelector('.template-tools details.day-fold');
+  const bring = state.kit.transfer && (() => bringData({ state, guided: imports(), reveal }));
+  const helpMe = setupHelp({ state, list, fix: opening?.fix, practice: opening?.practice, bring,
+    readiness: run, people: () => reveal('People and screens'), settings: () => visit('plan'),
+    backup: state.maintenance && (() => reveal(health)) });
+  box.append(row(h('h2', {}, 'Setup assistant'), helpMe));
   const team = () => teamReadiness({ state, ask, asked, reason, refuse, reveal, load });
   const dashboard = () => ownerDashboard({
     ask, asked, reason, refuse, reveal, visit, team, name: state.look?.name || state.kit.name,
@@ -121,7 +127,7 @@ export const setupAssistant = ({ state, ask, asked, reason, refuse, load, reveal
     !pending && button('Customize appearance', () => reveal(design), { kind: 'quiet' }),
     state.kit && action('Business settings', () => businessSettings({ asked, reason, refuse, load, reveal })),
     button('Manage access', () => reveal('People and screens'), { kind: 'quiet' }),
-    state.kit.transfer && button('Bring your data', () => bringData({ state, guided: imports(), reveal })),
+    bring && button('Bring your data', bring),
     state.opening && button('Team readiness', team)));
   if (state.templates) box.append(templateTools({ state, ask, reason, refuse, load }));
   if (state.maintenance) {
@@ -133,7 +139,8 @@ export const setupAssistant = ({ state, ask, asked, reason, refuse, load, reveal
   }
   if (opening) box.append(opening.box);
   draw();
-  return { box, care, dashboard, team, report: (result) => { checks = result; draw(); }, connection: (status) => {
+  return { box, care, dashboard, team, firstDay: () => list() ? showList(list()) : helpMe.click(),
+    help: () => helpMe.click(), report: (result) => { checks = result; draw(); }, connection: (status) => {
     if (status !== goes) { goes = status; latest = { ...latest, goes }; checks = undefined; draw(); }
   } };
 };

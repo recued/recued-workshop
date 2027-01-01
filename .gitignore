@@ -4,3 +4,4 @@ face-packages/
 *.log
 .DS_Store
 /demo/index.html
+/dist/

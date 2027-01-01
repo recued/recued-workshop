@@ -13,7 +13,7 @@ const start = choice => {
   const url = URL.createObjectURL(new Blob([styleCard(choice)], { type: 'application/json' }));
   panel.append(h('div', { class: 'lab lab-card' }, h('h2', {}, 'Start with ' + app.title),
     h('p', {}, 'Your real business starts empty. The practice records stay in this tab.'),
-    h('ol', {}, h('li', {}, 'Download Workshop on a Windows or Mac computer.'),
+    h('ol', {}, h('li', {}, 'If you need Workshop, download it on a Windows or Mac computer.'),
       h('li', {}, 'Extract the ZIP and double-click Open Workshop.'),
       h('li', {}, 'Choose ' + app.title + ' and follow the setup guide. It checks whether you need Recued.')),
     h('a', { class: 'lab-download', href: 'https://github.com/recued/recued-workshop/releases/latest',

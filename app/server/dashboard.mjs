@@ -196,6 +196,10 @@ export async function dashboard({ folder, config, kit, shop, owner, at, connecti
     const { accounts } = team();
     training = { total: accounts.length, unfinished: accounts.filter(a => a.done < a.total).length };
   } catch { /* Missing team information is never a completed checklist. */ }
+  // Opening tasks may include private instructions. Only counts belong on the overview.
+  const list = manager && config.setupChecklist;
+  const opening = Array.isArray(list?.tasks) && Array.isArray(list.done) && list.tasks.length ?
+    { total: list.tasks.length, done: list.tasks.filter((_, i) => list.done.includes(i)).length } : null;
   return { at, date, zone, connection, layout: kit.layout, lists, shifts, care, training,
-    ...(manager && { tracking: !!kit.operations, automation }) };
+    ...(manager && { tracking: !!kit.operations, automation }), ...(opening && { opening }) };
 }
