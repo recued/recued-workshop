@@ -61,37 +61,71 @@ export function matchSheet({ labels, count, extra }, kind) {
   return { columns, problems };
 }
 
-export function sheetPreview({ h, stack, title, card, text, hint, field, select, info, button, main, switchTo }, back, readTable) {
+export function sheetPreview({ h, icon, stack, row, title, card, text, hint, field, select, button, main, switchTo }, back, readTable) {
   let sheet, serial = 0;
-  const result = h('div', { role: 'status' });
+  const status = h('p', { role: 'status', class: 'lab-sheet-status' });
+  const result = h('div', { class: 'lab-sheet-result' });
   const kind = select(Object.entries(formats).map(([id, f]) => [id, f.name]), 'people', draw);
   function draw() {
     if (!sheet) return;
     const f = formats[kind.value], { columns, problems } = matchSheet(sheet, kind.value);
-    const found = columns.filter(c => c.field).length;
-    result.replaceChildren(card(title(found + ' of ' + columns.length + ' columns matched'),
-      text(sheet.count + (sheet.count === 1 ? ' data row' : ' data rows') + ' · Only headings checked. Values, dates, links and duplicates still need review.'),
-      problems.map(text), hint(f.help), ...columns.map(c => info(c.label, c.issue || c.field + ' · Fictional example · ' + c.example)),
-      main('Explore with fictional records', () => switchTo(f.app)), button('Clear preview', clear)));
+    const matched = columns.filter(c => c.field);
+    const review = columns.filter(c => c.issue && c.issue !== 'Skipped');
+    const skipped = columns.filter(c => c.issue === 'Skipped');
+    const attention = [...review, ...skipped];
+    const summary = matched.length + ' of ' + columns.length + ' columns matched';
+    const filters = h('div', { class: 'lab-filters', role: 'group', 'aria-label': 'Show columns' });
+    const mappings = h('ul', { class: 'lab-mappings', 'aria-label': 'Column matches' });
+    function filter(label, list) {
+      const pick = button(label, () => {
+        for (const item of filters.children) item.setAttribute('aria-pressed', String(item === pick));
+        display(list);
+      });
+      pick.setAttribute('aria-pressed', String(!filters.childElementCount));
+      filters.append(pick);
+    }
+    function display(list) {
+      mappings.replaceChildren(...list.map(c => h('li', { class: c.field ? 'matched' : 'unmatched' },
+        h('strong', {}, c.label), icon('next'), h('span', {}, icon(c.field ? 'check' : 'warn'), c.issue || c.field),
+        hint(c.example || (c.issue === 'Skipped' ? 'No matching field' : 'More than one match')))));
+    }
+    const all = [...attention, ...matched];
+    filter('All ' + all.length, all);
+    if (attention.length) filter('Needs attention ' + attention.length, attention);
+    if (matched.length) filter('Matched ' + matched.length, matched);
+    display(all);
+    status.textContent = summary;
+    result.replaceChildren(card(
+      h('div', { class: 'lab-info' }, h('div', {}, title(summary),
+        text(sheet.count + (sheet.count === 1 ? ' data row' : ' data rows') + ' · Only headings checked. Values, dates, links and duplicates still need review.')),
+        button('Clear preview', clear)),
+      (attention.length || problems.length) ? h('section', { class: 'lab-loss' },
+        h('strong', {}, icon('warn'), 'Check before importing'),
+        skipped.length > 0 && h('p', {}, skipped.length === 1 ? 'One column would be skipped.' : skipped.length + ' columns would be skipped.'),
+        review.length > 0 && h('p', {}, 'Several headings match the same field. Choose which column to keep.'),
+        problems.map(issue => h('p', {}, issue))) : null,
+      hint(f.help), filters,
+      h('div', { class: 'lab-map-head', 'aria-hidden': 'true' }, 'Your heading', h('span', {}, 'Workshop field'), h('span', {}, 'Fictional example')),
+      mappings, main('Explore with fictional records', () => switchTo(f.app))));
   }
   function clear() {
-    serial++; sheet = undefined; input.value = ''; result.replaceChildren();
+    serial++; sheet = undefined; input.value = ''; result.replaceChildren(); status.textContent = '';
   }
   async function open(files) {
     const file = files.length === 1 && files[0];
     clear();
     const request = serial;
-    if (!file) { result.textContent = 'Choose one file.'; return; }
-    result.textContent = 'Reading headings on this device…';
+    if (!file) { status.textContent = 'Choose one file.'; return; }
+    status.textContent = 'Reading headings on this device…';
     try {
       const data = structure(await readTable(file));
       if (request !== serial || !result.isConnected) return;
       sheet = data; draw();
-    } catch (e) { if (request === serial) result.textContent = e.message; }
+    } catch (e) { if (request === serial) status.textContent = e.message; }
   }
   const input = h('input', { type: 'file', accept: '.csv,.tsv,.xlsx', onchange: e => open(e.target.files) });
-  return stack(title('Try my existing data'), text('Only the first row is displayed. Use headings, even in an empty template. Your file stays on this device. Nothing is imported.'),
-    h('section', { class: 'lab-plan', ondragover: e => e.preventDefault(), ondrop: e => { e.preventDefault(); open(e.dataTransfer.files); } },
-      field('Type of list', kind), field('Drop a file here or choose one', input), hint('CSV, TSV or Excel (.xlsx) · First sheet · Up to 5 MB')),
-    result, button('Back to examples', back));
+  return stack(title('Try my existing data'), text('Use a file with headings in the first row. We show those headings with fictional examples. Your file stays on this device. Nothing is imported.'),
+    h('section', { class: 'lab-drop', ondragover: e => e.preventDefault(), ondrop: e => { e.preventDefault(); open(e.dataTransfer.files); } },
+      field('Type of list', kind), stack(field('Drop a file here or choose one', input), hint('CSV, TSV or Excel (.xlsx) · First sheet · Up to 5 MB'))),
+    status, result, row(button('Back to examples', back)));
 }

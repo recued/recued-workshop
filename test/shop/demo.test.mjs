@@ -25,11 +25,21 @@ for (const engine of ['chromium', 'webkit']) it('opens the portable demo offline
   await press('Try my existing data');
   const fileInput = page.locator('input[type=file]');
   await fileInput.setInputFiles({ name: 'people.csv', mimeType: 'text/csv', buffer: Buffer.from('Name,Phone,<extra>\nHidden,829,Private') });
-  await page.getByText('2 of 3 columns matched').waitFor();
+  await page.getByRole('heading', { name: '2 of 3 columns matched' }).waitFor();
+  await press('Needs attention 1');
+  await page.getByText('<extra>', { exact: true }).waitFor();
+  assert.doesNotMatch(await page.innerText('main'), /Robin Lee/);
+  await press('Matched 2');
+  assert.doesNotMatch(await page.innerText('main'), /<extra>/);
+  await page.getByLabel('Type of list').selectOption('prices');
+  await page.getByRole('heading', { name: '0 of 3 columns matched' }).waitFor();
+  await page.getByText('Needs Price').waitFor();
+  await page.getByLabel('Type of list').selectOption('people');
+  await fits(page, 'Columns', 'main *');
   assert.doesNotMatch(await page.innerText('main'), /Hidden|829|Private/);
   await fileInput.setInputFiles({ name: 'book.xlsx', mimeType: 'application/octet-stream',
     buffer: await buffer(workbook({ Contacts: [['Full name', 'Email address'], ['Private', 'Secret']], Other: [['Hidden']] })) });
-  await page.getByText('2 of 2 columns matched').waitFor();
+  await page.getByRole('heading', { name: '2 of 2 columns matched' }).waitFor();
   assert.match(await page.innerText('main'), /Robin Lee/);
   assert.doesNotMatch(await page.innerText('main'), /Hidden|Private|Secret|<extra>/);
   await press('Clear preview');

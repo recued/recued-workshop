@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 const root = resolve(import.meta.dirname, '..');
 const files = new Set(['app/page/ui.js', 'app/page/look.js', 'app/page/blocks/register-clock.js', 'app/page/pricing.js',
   'app/page/blocks/roster.js', 'shared/sample/register-columns.js', 'shared/sample/sheets.js', 'shared/sample/menu.js',
-  'shared/sample/forms.js', 'shared/sample/blueprint.js', 'shared/sample/scenarios.js', 'shared/sample/web.js', 'shared/sample/choices.js', 'shared/sample/studio.js', 'shared/sample/model.js', 'shared/sample/service.js', 'shared/sample/industries.js']);
+  'shared/sample/forms.js', 'shared/sample/blueprint.js', 'shared/sample/scenarios.js', 'shared/sample/web.js', 'shared/sample/choices.js', 'shared/sample/welcome.js', 'shared/sample/studio.js', 'shared/sample/model.js', 'shared/sample/service.js', 'shared/sample/industries.js']);
 const hash = content => "'sha256-" + createHash('sha256').update(content).digest('base64') + "'";
 
 // Rewrite relative ES module sources to self-contained data URLs. Browsers

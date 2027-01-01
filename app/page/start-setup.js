@@ -1,5 +1,6 @@
 /** Only the chosen plan reaches the regular connection and review steps. */
 import { button, h } from './ui.js';
+import { storefront } from '../../shared/sample/welcome.js';
 import { sampleBusiness } from './sample-setup.js';
 import { menuDetails } from '../../shared/sample/menu.js';
 import { routes } from '../../shared/sample/blueprint.js';
@@ -77,11 +78,12 @@ export function welcome({ kits, current, render, first, choose }) {
       if (file.isConnected && id === request) open(style);
     } catch { if (id === request) error.textContent = 'Choose a Workshop style file saved from the demo. Import business records separately after setup.'; }
   } });
-  return h('section', { class: 'plan' }, h('h2', {}, 'New to Workshop?'),
-    help('Try a fictional business, switch roles and reset as often as you like. No connection needed.'),
-    row(primary('Explore a sample business', () => sampleBusiness(undefined, open)),
-      button('Start my own business', () => open()),
-      kits.some(kit => kit.transfer) && button('Bring my existing data', () => open(undefined, true))),
+  return h('section', { class: 'plan workshop-welcome' },
+    h('div', { class: 'welcome-intro' }, h('div', { class: 'part' }, h('h2', {}, 'New to Workshop?'),
+      help('Start with a sample business. Try a task, switch roles or reset at any time. No connection needed.'),
+      row(button('Explore a sample business', () => sampleBusiness(undefined, open), { kind: 'main', icon: 'play' }))), storefront()),
+    row(button('Start my own business', () => open(), { icon: 'office' }),
+      kits.some(kit => kit.transfer) && button('Bring my existing data', () => open(undefined, true), { icon: 'table' })),
     h('details', {}, h('summary', {}, 'Open demo style'), h('label', { class: 'field' },
       h('span', {}, 'Preview a saved demo name and colour or setup plan'), file), error));
 }

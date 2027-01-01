@@ -1,3 +1,4 @@
+import { storefront, journey } from './welcome.js';
 import { customize, requests, editMenu } from './forms.js';
 import { sheetPreview } from './sheets.js';
 import { planner } from './scenarios.js';
@@ -56,16 +57,21 @@ export function explore(host, { h, icon, tools, pictures, initial, exit, start, 
   const navigation = names => h('nav', { class: 'lab-tabs', 'aria-label': 'Sample screens' }, names.map(name =>
     h('button', { type: 'button', 'aria-current': name === tab ? 'page' : undefined, onclick: handle(() => go(name)) }, name)));
   function choose() {
-    return stack(h('h1', {}, 'What would you like to try?'), text('Choose a fictional business. Make changes freely, then reset it or switch to another app.'),
-      h('section', { class: 'lab-plan lab-info' }, h('div', {}, h('strong', {}, 'Want an example that fits your day?'),
-        text('Tell us what you do, how many people help and what you want to try.')),
-      row(main('Try my business', () => show('plan')), button('Try my existing data', () => show('sheet')))),
+    const symbols = { 'customer-desk': 'contact', 'auto-repair': 'car', 'event-photos': 'camera', 'queue-desk': 'waiting', 'marketing-desk': 'trend' };
+    const label = (name, glyph) => h('span', { class: 'lab-mark' }, icon(glyph), name);
+    return stack(journey(h, 'Explore'),
+      h('section', { class: 'lab-welcome' }, h('div', { class: 'lab-stack' },
+        h('h1', {}, 'What would you like to try?'),
+        text('New here? Start with three quick choices and we’ll build a fictional workday for your business.'),
+        row(main([icon('play'), 'Try my business'], () => show('plan')),
+          button([icon('table'), 'Try my existing data'], () => show('sheet')))), storefront()),
+      title('Or open a ready-made example'),
       group(examples.map(item => h('button', { class: 'lab-choice', type: 'button', onclick: handle(() => switchTo(item.id)) },
-        h('span', { class: 'lab-mark' }, item.title), h('strong', {}, item.goal), hint(item.name + ' · ' + item.hint))),
+        label(item.title, symbols[item.id]), h('strong', {}, item.goal), hint(item.name + ' · ' + item.hint), icon('next'))),
       h('button', { class: 'lab-choice lab-walk', type: 'button', 'aria-label': 'Start with a prospect',
         onclick: handle(() => switchTo('marketing-desk', 'Reviewer', 'Companies')) },
-      h('span', { class: 'lab-mark' }, 'Across two apps'), h('strong', {}, 'Start with a prospect'),
-      hint('Take a lead from Marketing Desk through a visit and payment in Customer Desk.'))));
+      label('Across two apps', 'workshop'), h('strong', {}, 'Start with a prospect'),
+      hint('Take a lead from Marketing Desk through a visit and payment in Customer Desk.'), icon('next'))));
   }
   function reset() {
     const all = page === 'all';
@@ -146,7 +152,8 @@ export function explore(host, { h, icon, tools, pictures, initial, exit, start, 
       row(inBusiness && button('Switch business', () => show('choose'), 'lab-switch'), inBusiness && tools,
         start && page === 'work' && main('Start my business', handoff),
         exit && button([icon('close'), h('span', {}, 'Exit sample')], exit, 'lab-exit')));
-    const shell = h('div', { class: 'lab' }, bar, h('div', { class: 'lab-content' }, inBusiness && nav, say, content));
+    const shell = h('div', { class: 'lab' }, bar, h('div', { class: 'lab-content' }, inBusiness && nav, say,
+        ['style', 'menu', 'plan'].includes(page) && journey(h, 'Customize'), content));
     shell.onpointerdown = event => { if (!resetMenu.contains(event.target)) resetMenu.open = false; };
     host.replaceChildren(shell);
     host.scrollTop = 0;
