@@ -78,6 +78,10 @@ it('attributes only confirmed, current evidence, keeping older and mismatched re
   assert.deepEqual(report.totals, { accepted: 2, conversation: 0, trial: 1, conversion: 1 });
   assert.equal(report.unknown.accepted, 2);
   assert.equal(report.excluded, 2);
+  const overview = await f.request('summary');
+  assert.deepEqual(overview.outcomes, { totals: report.totals, unknown: report.unknown, excluded: report.excluded });
+  assert.equal(overview.report, undefined);
+  assert.doesNotMatch(JSON.stringify(overview), /groups|campaign|industry|cost|name|Private/);
   assert.equal(report.groups.campaign.length, 2);
   assert.notEqual(report.groups.campaign[0].label, report.groups.campaign[1].label);
   assert.equal(report.groups.industry[0].accepted, 2);
@@ -129,7 +133,7 @@ it('discards a partial report on a dropped page, repeated row, revoked owner or 
       if (issue === 'unavailable') throw new Error('Private activity text');
       return page;
     };
-    await assert.rejects(f.request(), /full Customer Desk register/);
+    await assert.rejects(f.request(issue === 'off' || issue === 'lost' ? 'summary' : 'report'), /full Customer Desk register/);
   }
 });
 

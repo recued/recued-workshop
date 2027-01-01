@@ -396,8 +396,9 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
   };
   const maintain = maintenance({ settings, file, kits, now, ports, begin, attached, ownerOf, installer, get, apps,
     connected: () => ({ status: goes(), automation: shop()?.automationHealth?.() }) });
-  const readDashboard = (at, owner, liveMs) => dashboard({ folder, config: settings.current, kit: installed(), shop: shop(),
-    owner, at, liveMs, connection: goes(), team: teamTraining.view, health: () => maintain(null, { action: 'health' }) });
+  const readDashboard = (at, owner, { manager = false, liveMs } = {}) => dashboard({
+    folder, config: settings.current, kit: installed(), shop: shop(), owner, at, liveMs, manager,
+    connection: goes(), team: teamTraining.view, health: () => maintain(null, { action: 'health', overview: manager }) });
   const signature = (kit, setup, plan) => JSON.stringify([kit.id, setup.recued, setup.network, setup.start, plan]);
   const reconnect = () => { throw new OwnerError('said', 'Reconnect to Recued and review your choices again.'); };
   const checkStorage = () => {
@@ -492,7 +493,8 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       // Manager must never ask for a pairing code in the background.
       const owner = one.owner?.open() ? one.owner : body.connect === true ? await ownerOf(one) : null;
       const result = await apps.overview(now(), owner);
-      if (open !== one) throw new OwnerError('closed');
+      if (open !== one || (owner && (one.owner !== owner || !owner.open() || one.url !== settings.current.recued)))
+        throw new OwnerError('closed');
       return result;
     },
     'POST /api/setup/marketing-results': async (one, body, _url, req) => {

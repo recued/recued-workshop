@@ -476,6 +476,10 @@ it('reports private background activity as counts and checks Recued schedules wi
     publisher_id: 'recued-workshop', mode: 'recurring', cron_expression: '15 8 * * *', enabled: true });
   owner.dishes.find(d => d.dish_id === schedule.dish_id).enabled = false;
   const page = await start();
+  const overview = await page.ask('/manager', {});
+  const { automation } = overview.apps.find(item => item.id === desk).report;
+  assert.deepEqual([automation.paused, automation.review, automation.failed, automation.pending], [true, 1, 1, 1]);
+  assert.doesNotMatch(JSON.stringify(overview), /private customer|unpublished|cron_expression|schedule_id|\.json/);
   const local = reportOf(await careOf(page, 'automations'), app);
   assert.deepEqual([local.state.total, local.state.enabled, local.state.problems], [3, 1, 0]);
   assert.ok(!local.state.stale && !local.schedules[0].state);
@@ -531,7 +535,10 @@ it('keeps document controls local and restores immutable copies with issuing pau
   const order = { id: next.templates[1].id, number: 1, date: '2026-12-31', answers: { customer: 'Anne', work: 'Review' } };
   const { review } = act({ action: 'preview', ...order });
   assert.equal(act({ action: 'submit', ...order, review, confirmed: true }).request.state, 'pending');
-  assert.equal((await page.ask('/manager', {})).pendingReviews, 1);
+  const overview = await page.ask('/manager', {});
+  assert.equal(overview.pendingReviews, 1);
+  assert.equal(overview.register.pending, 1);
+  assert.doesNotMatch(JSON.stringify(overview.register), /Anne|Sam|sample|Review/);
   const invoicing = await page.ask('/documents', { action: 'publish', version: next.version, confirmed: true,
     design: designs.starters.find(d => d.design.kind === 'invoice').design, roles, issuers: roles, recordPayments: true });
   const bill = { id: invoicing.templates[2].id, number: 1, date: '2026-12-31', answers: { customer: 'Anne' },

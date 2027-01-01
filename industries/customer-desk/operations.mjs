@@ -3,12 +3,17 @@ import { finished, prepare, due, stages } from '../../app/page/blocks/register-m
 
 const current = { archived: { op: 'ne', value: true } };
 
+const openJobs = stages.job.filter(state => !finished({ state }));
+const openStates = [...openJobs, 'Open', 'Recorded', 'Enquiry', 'Quoted'];
+
 export const operations = {
   manage: 'set-desk-fields',
   dashboard: [
     { screen: 'office', tab: 'Jobs', label: 'Service jobs', entity: 'entry', group: 'state', filters: { ...current, kind: 'job' },
+      workload: { field: 'kind', filters: { ...current, kind: 'job', state: { op: 'in', value: openJobs } },
+        matches: r => r.kind === 'job' && !r.archived && openJobs.includes(r.state), assigned: r => r.assignee },
       metrics: count => [
-        ['Open jobs', count(...stages.job.filter(state => !finished({ state })))],
+        ['Open jobs', count(...openJobs)],
         ['Pending', count('Pending'), 'Review new jobs and assign the next visit.', 2],
         ['Waiting for parts', count('Waiting for parts'), 'Check availability and update the visit plan.', 3],
         ['Waiting for a reply', count('Waiting for customer', 'Waiting for approval'), 'Follow up with the customer before scheduling more work.', 3],
@@ -16,7 +21,12 @@ export const operations = {
     { screen: 'office', tab: 'Follow-ups', label: 'Reminders', entity: 'entry', group: 'state', filters: { ...current, kind: 'reminder' },
       metrics: count => [['Open reminders', count('Open'), 'Review the due dates and plan the next calls.', 4]] },
     { screen: 'office', tab: 'Sales', label: 'Sales', entity: 'entry', group: 'state', filters: { ...current, kind: 'sale' },
-      metrics: count => [['Open sales', count('Enquiry', 'Quoted')]] },
+      sales: true, metrics: count => [['Open sales', count('Enquiry', 'Quoted')], ['Won', count('Won')], ['Lost', count('Lost')]] },
+  ],
+  managerLists: [
+    { screen: 'office', tab: 'Overdue', label: 'Due work', action: 'Open overdue follow-ups', entity: 'entry', group: 'state',
+      filters: at => ({ ...current, state: { op: 'in', value: openStates }, bell: { op: 'lt', value: new Date(at).toISOString() } }),
+      metrics: count => [['Overdue follow-ups', count(...openStates), 'Check what was promised and agree a new date.', 1]] },
   ],
   sources: { office: {
     read: 'read-customer-desk', label: 'Office', register: true, messages: [{ id: 'visit', name: 'Visit confirmation', text: 'Please confirm the agreed time for {item}. If you need another time, contact our office.' }], fields: [], stages: {},

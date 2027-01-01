@@ -8,6 +8,8 @@ import { automationsPanel, backupsPanel } from './care-setup.js';
 import { documentsPanel } from './documents-setup.js';
 import { approvalRequests } from './document-requests.js';
 import { pricingPanel } from './pricing-setup.js';
+import { overviewPanel } from './overview-setup.js';
+import { documentHistory } from './document-history.js';
 import { resultsPanel } from './results-setup.js';
 
 const help = (...parts) => h('p', { class: 'help' }, parts);
@@ -23,7 +25,7 @@ const quantity = (n, noun) => n.toLocaleString() + ' ' + noun + (n === 1 ? '' : 
 export function managerTotals(apps) {
   const installed = apps.filter(a => !['available', 'resume', 'busy'].includes(a.state));
   const shifts = installed.flatMap(a => a.report?.shifts ? [a.report.shifts] : []);
-  const incomplete = shifts.length < installed.length;
+  const incomplete = shifts.length < installed.filter(a => a.report?.tracking !== false).length;
   const sum = read => shifts.length ? shifts.reduce((total, s) => total + read(s), 0) : null;
   const day = key => ({ value: sum(s => s.counts[key]), minimum: incomplete || shifts.some(s => s.limited[key]) });
   return {
@@ -45,35 +47,6 @@ function totals(items) {
     metric('Open handovers', count(t.open), t.escalated ? t.escalated + ' escalated' : 'Across apps')),
   t.counted < t.installed && help('Activity and handovers available for ' + t.counted + ' of ' + t.installed + ' apps.'),
   t.counted > 0 && (t.today.minimum || t.yesterday.minimum) && help('A + marks a minimum when history is incomplete.'));
-}
-
-function nextSteps(items, open) {
-  const tasks = [];
-  const add = (priority, item, title, hint, label, view) => tasks.push({ priority, item, title, hint, label, view });
-  for (const item of items) {
-    const { report, state } = item;
-    if (!report) {
-      if (state !== 'busy') add(0, item, item.port ? 'Report unavailable' : status[state],
-        item.message || (state === 'resume' ? 'Finish setting up this app.' : 'Check the app settings and try again.'), appAction(state));
-      continue;
-    }
-    if (report.connection !== 'ok') add(0, item, 'Check the connection', 'Live work is unavailable.', 'Check setup');
-    if (!report.shifts) add(0, item, 'Shift history unavailable', 'Check local storage before restarting Workshop.', 'Review health', 'health');
-    const notes = report.shifts?.handovers;
-    if (notes?.open) add(notes.escalated ? 1 : 4, item, quantity(notes.open, 'open handover'),
-      [notes.escalated && notes.escalated + ' escalated', notes.unassigned && notes.unassigned + ' unassigned'].filter(Boolean).join(' · '),
-      'Review handovers', 'dashboard');
-    for (const list of report.lists) {
-      if (list.issue === 'unavailable') add(1, item, 'Could not check ' + list.label, 'Check app access and refresh.', 'Review access', 'people');
-      for (const metric of list.metrics ?? []) if (metric.suggestion)
-        add(metric.priority, item, metric.name + ' · ' + metric.count.toLocaleString(), metric.suggestion, 'View dashboard', 'dashboard');
-    }
-  }
-  if (!tasks.length) return null;
-  return h('section', { class: 'wm-stack' }, h('h2', {}, 'Needs attention'),
-    h('div', { class: 'wm-panel' }, tasks.sort((a, b) => a.priority - b.priority).map(({ item, title, hint, label, view }) =>
-      h('div', { class: 'wm-task' }, h('strong', {}, item.name), h('div', {}, h('strong', {}, title), hint && help(hint)),
-        button(label, () => open(item, view), { 'aria-label': label + ' · ' + item.name + ' · ' + title })))));
 }
 
 function currentWork(lists) {
@@ -113,16 +86,17 @@ function appCard(item, open) {
     split(h('h3', {}, name), h('span', { class: 'chip ' + (state === 'running' ? 'success' : 'warning') }, status[state])),
     item.business && h('p', {}, item.business),
     item.message && help(item.message),
-    item.port && help(countLine || 'Activity unavailable'),
+    item.port && report?.tracking !== false && help(countLine || 'Activity unavailable'),
     currentWork(lists),
     report && reminders(report, go),
     h('div', { class: 'wm-foot' },
       row(state !== 'busy' && button(appAction(state) + ' ' + name, () => open(item), { kind: 'main' }),
         item.port && staffLink(item)),
-      item.port && row(report && go('Dashboard', 'dashboard'), go('People', 'people'), go('Health and backups', 'health'))));
+      item.port && row(report && report.tracking !== false && go('Dashboard', 'dashboard'), go('People', 'people'), go('Health and backups', 'health'))));
 }
 
-function snapshot({ apps, at, zone, pendingReviews }, open, connect, review) {
+function snapshot(view, open, connect, actions) {
+  const { apps, at, zone } = view;
   const yours = apps.filter(a => a.state !== 'available');
   const available = apps.filter(a => a.state === 'available');
   const more = h('section', { class: 'wm-stack', tabindex: '-1' }, h('h2', {}, 'Add another app'),
@@ -137,14 +111,10 @@ function snapshot({ apps, at, zone, pendingReviews }, open, connect, review) {
     split(h('div', {}, h('h2', {}, 'Overview'), help('Checked ' + when)),
       available.length > 0 && button('Add another app', () => { more.focus(); more.scrollIntoView({ block: 'start' }); }, { icon: 'plus' })),
     totals(yours),
-    (pendingReviews > 0 || pendingReviews === null) && h('div', { class: 'wm-connect wm-split' },
-      h('strong', {}, pendingReviews === null ? 'Could not check document requests.' :
-        pendingReviews + (pendingReviews === 1 ? ' document needs your approval' : ' documents need your approval')),
-      button('Review requests', review)),
     pending.length > 0 && h('div', { class: 'wm-connect wm-split' },
       h('div', {}, h('strong', {}, 'More live counts available'), help('Connect as the Recued owner to check ' +
         pending.map(a => a.name).join(', ') + '.')), button('Connect to Recued', connect)),
-    nextSteps(yours, open),
+    overviewPanel(view, actions),
     h('section', { class: 'wm-stack' }, h('h2', {}, 'Your apps'),
       h('div', { class: 'wm-apps' }, yours.map(item => appCard(item, open)))),
     help('Staff links use this browser’s own sign-ins. Switching setup closes the previous setup session and its unused pairing code.'),
@@ -327,14 +297,28 @@ export function workshopManager({ ask, asked, reason, refuse, close, setup }) {
     if (name === 'sharing') return run('Reading sharing settings…', () => ask('/sharing', { action: 'read' }), sharing);
     return run('Checking your business…', () => ask('/company', { action: 'read' }), got => company(got, name, id));
   };
-  const load = (connect = false) => run('Checking your apps…', () => (connect ? asked : ask)('/manager', { connect }),
-    got => {
+  let topic = 0;
+  const load = (connect = false) => {
+    leaveResults?.abort();
+    content.replaceChildren(help('Refresh to check the latest reports.'));
+    return run('Checking your apps…', () => (connect ? asked : ask)('/manager', { connect }), got => {
       marketing = got.apps.some(app => ['marketing-desk', 'customer-desk'].includes(app.id) && app.port);
-      show('overview', undefined, ...snapshot(got, open, () => load(true), async () => {
-        await approvalRequests(choice => ask('/documents', choice), true);
+      const controller = new AbortController();
+      const send = choice => ask('/documents', choice);
+      const list = async status => {
+        if (status === 'pending') await approvalRequests(send, true);
+        else await documentHistory(send, true, undefined, status);
         if (tab === 'overview') load();
+      };
+      const check = (version, done) => run('Checking outcomes…',
+        () => asked('/marketing-results', { action: 'summary', version }), done);
+      show('overview', undefined, ...snapshot(got, open, () => load(true), {
+        open, visit, review: () => list('pending'), history: list, check, signal: controller.signal,
+        selected: topic, select: index => { topic = index; },
       }));
+      leaveResults = controller;
     });
+  };
   queueMicrotask(() => load());
   return home;
 }

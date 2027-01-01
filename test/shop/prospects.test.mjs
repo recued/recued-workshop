@@ -154,6 +154,9 @@ it('authorizes each app separately and records one prospect across samples with 
   await click(sender, 'Send to manager inbox');
   await sender.getByText(/Sent to the manager inbox/).waitFor();
   assert.equal(await sender.getByRole('button', { name: /Open in Customer Desk/ }).count(), 0);
+  const snapshot = await apps.overview(Date.now(), null);
+  assert.deepEqual(snapshot.handoffs, { app: crm.id, open: 1, reserved: 0, expiring: 0, approvals: 0 });
+  assert.doesNotMatch(JSON.stringify(snapshot), /Birch Lane|Taylor|Sample agencies|birchlane\.example/);
   await click(receiver, 'Refresh inbox');
   await receiver.locator('.au-request').getByText(/Birch Lane/).waitFor();
   await click(receiver, 'Review company');
@@ -241,10 +244,24 @@ it('authorizes each app separately and records one prospect across samples with 
   await home.getByLabel('Group by').selectOption('location');
   await group.getByText('Unknown', { exact: true }).waitFor();
   assert.doesNotMatch(await home.locator('main').innerText(), /Uncited place|Birch Lane|birchlane.example|Requirements meeting|Taylor/);
-  await click(home, 'Back to settings');
+  const site = sites.get(crm.id);
+  const register = await apps.documents({ action: 'read' });
+  const published = await apps.documents({ action: 'publish', version: register.version, confirmed: true,
+    design: documentStarters.find(s => s.design.kind === 'order').design, roles, issuers: roles, ownerReview: true });
+  const prepare = body => site.setup.documentFor('manager', body, site.settings.current.people[0]);
+  const input = { id: published.templates.at(-1).id, number: 1, date: register.today,
+    answers: { customer: 'Private recipient', work: 'Private instruction' } };
+  const { review } = prepare({ ...input, action: 'preview' });
+  const request = prepare({ ...input, review, action: 'submit', confirmed: true });
+  assert.equal(request.request?.state, 'pending', request.say);
+  await dailyReview(home, site.app.ports.staff, paired);
+  await click(home, 'Marketing results');
   home.once('dialog', dialog => dialog.accept());
   await click(home, 'Turn off reporting');
   await home.getByText('Reporting off', { exact: true }).waitFor();
+  await click(home, 'Overview');
+  await home.getByText('Reporting is off.', { exact: false }).waitFor();
+  assert.equal(await home.getByRole('button', { name: 'Check outcomes' }).count(), 0);
   await correctPayment(home);
   assert.deepEqual([...mobile.problems, ...office.problems, ...owner.problems], []);
 });
@@ -332,4 +349,65 @@ async function correctPayment(home) {
   await click(active, 'Back to list');
   await active.getByText(/EUR 120.00 outstanding/).waitFor();
   await click(active, 'Close list');
+}
+
+async function dailyReview(home, staffPort, paired) {
+  const overview = home.waitForResponse(r => r.url().endsWith('/api/setup/manager'));
+  await click(home, 'Overview');
+  const view = await (await overview).json();
+  assert.equal(view.register.overdue, 1);
+  assert.equal(view.register.pending, 1);
+  assert.equal(view.handoffs.open, 0);
+  assert.equal(view.apps.find(a => a.id === marketing.id).report.tracking, false);
+  const lists = view.apps.find(a => a.id === crm.id).report.lists;
+  assert.equal(lists[0].workload?.open, 0, JSON.stringify(lists));
+  assert.ok(lists.every(l => l.metrics), JSON.stringify(lists));
+  assert.doesNotMatch(JSON.stringify(view), /Birch Lane|Taylor|Sample agencies|Private ref|Private recipient|Private instruction|Requirements meeting|conversation/);
+  const area = home.getByRole('region', { name: 'Daily review' });
+  const follow = area.getByRole('link', { name: 'Open overdue follow-ups', exact: true });
+  const href = await follow.getAttribute('href');
+  assert.equal(href, 'http://127.0.0.1:' + staffPort + '/#/' + crm.layout + '/office?overview=Overdue');
+  // Only the already paired staff browser gets the list. Opening the
+  // shortcut selects the same filter as the office's Overdue tile.
+  const staff = await paired.context().newPage();
+  try {
+    staff.setDefaultTimeout(9000);
+    await staff.goto(href);
+    await click(staff, 'Filters');
+    assert.ok(await staff.getByLabel('Overdue follow-ups only').isChecked());
+  } finally { await staff.close(); }
+  await click(area, 'View overdue');
+  const issued = home.getByRole('dialog', { name: 'Issued documents' });
+  assert.equal(await issued.getByLabel('Document status').inputValue(), 'overdue');
+  await issued.getByText(/EUR 94.60 outstanding.*Overdue/).waitFor();
+  await click(issued, 'Close list');
+  await click(area, 'Approvals');
+  await click(area, 'Review requests');
+  const requests = home.getByRole('dialog', { name: 'Approval requests' });
+  assert.equal(await requests.getByLabel('Request status').inputValue(), 'pending');
+  await click(requests, 'Open request 1');
+  const copy = home.getByRole('dialog', { name: 'Document request' });
+  await copy.getByText('Private instruction', { exact: true }).first().waitFor();
+  await click(copy, 'Back to requests');
+  await click(requests, 'Close requests');
+  const original = home.viewportSize();
+  await home.setViewportSize({ width: 360, height: 760 });
+  for (const name of ['Approvals', 'Customer commitments', 'Staff workload', 'Automations & handoffs', 'Sales & marketing']) {
+    await click(area, name);
+    await fits(home, name, 'main *');
+  }
+  await area.getByText('EUR', { exact: true }).waitFor();
+  assert.deepEqual(await area.locator('dl').first().locator('dd').allTextContents(), ['0.00', '25.40', '94.60', '94.60']);
+  const read = home.waitForResponse(r => r.url().endsWith('/api/setup/marketing-results'));
+  await click(area, 'Check outcomes');
+  const response = await (await read).json();
+  assert.deepEqual(response.outcomes.totals, { accepted: 1, conversation: 1, trial: 0, conversion: 0 });
+  assert.doesNotMatch(JSON.stringify(response), /Sample agencies|CRM services|Birch Lane|groups|cost/);
+  await area.getByText('Conversations', { exact: true }).waitFor();
+  await fits(home, 'Owner outcomes', 'main *');
+  await home.setViewportSize(original);
+  await fits(home, 'Desktop outcomes', 'main *');
+  await click(area, 'Staff workload');
+  await click(area, 'Sales & marketing');
+  assert.equal(await area.getByText('Conversations', { exact: true }).count(), 0);
 }

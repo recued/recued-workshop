@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
+import { dashboard } from '../../../app/server/dashboard.mjs';
 import { readKits } from '../../../app/server/kits.mjs';
 import { defaults } from '../../../app/page/automation.js';
 import { fits, makeDevice, signIn } from '../../../test/helpers/browser.mjs';
@@ -183,6 +184,12 @@ it('dispatches a won sale after review and posts a note to a worker on another w
     const created = work.find((r) => r.state === 'Pending');
     assert.equal(created.subject, 'Plan first visit for Sam');
     assert.equal(JSON.parse(created.details).from, 's');
+    const overview = await dashboard({ kit, config: shop.config, folder: shop.folder, at: Date.now(), manager: true,
+      owner: { call: floor.owner }, connection: 'ok', health: () => ({ warnings: [] }), team: () => ({ accounts: [] }) });
+    assert.deepEqual(overview.lists[0].workload, { open: 2, unassigned: 0, unknown: 0,
+      roles: [{ name: kit.jobs[2].name, open: 2, active: 1, peak: 2 }] });
+    assert.equal(overview.lists.find(list => list.sales).metrics.find(m => m.name === 'Won').count, 1);
+    assert.ok(!JSON.stringify(overview).includes(assignee));
     const opened = await run(field, 'open-assigned-job', { id: 'j' }, true);
     assert.deepEqual(opened.notes.map((n) => n.message), ['Check parts availability for Fan']);
     assert.deepEqual([desk.problems, phone.problems], [[], []]);

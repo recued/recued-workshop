@@ -768,7 +768,7 @@ it('reads old due dates without a migration on read and uses the selected date f
 });
 
 it('uses the saved currency precision and full invoice total even with a deposit and holdback', t => {
-  const { change, price, staff } = setup(t);
+  const { change, price, staff, reopen, advance } = setup(t);
   const send = body => staff('sales', 'desk', body, alex);
   const profile = { name: 'Works', currency: 'KWD', mode: 'included', categories: [{ id: 'a', name: 'Work' }],
     taxes: [], rules: [], deposit: '20', retention: '10' };
@@ -786,4 +786,45 @@ it('uses the saved currency precision and full invoice total even with a deposit
   const whole = bill();
   assert.equal(send(paymentFor(whole, '0.10')).ok, false);
   assert.equal(send(paymentFor(whole, '3')).account.balance, '7');
+  assert.deepEqual(reopen().overview().sales, [
+    { currency: 'JPY', invoiced: '0', received: '3', balance: '7', late: '0' },
+    { currency: 'KWD', invoiced: '0.000', received: '0.001', balance: '9.999', late: '0.000' },
+  ]);
+  advance(3600000);
+  assert.deepEqual(reopen().overview().sales, [
+    { currency: 'JPY', invoiced: '10', received: '0', balance: '7', late: '0' },
+    { currency: 'KWD', invoiced: '10.000', received: '0.000', balance: '9.999', late: '0.000' },
+  ]);
+});
+
+it('keeps the owner summary and filtered lists in step through replies, ageing, reversal and void', t => {
+  const { send, issue, invoice, form, respond, change, advance, reopen } = documentsForCustomer(t);
+  const check = expected => {
+    const summary = reopen().overview();
+    for (const [status, count] of Object.entries(expected)) {
+      assert.equal(summary[status], count, status);
+      assert.equal(change({ action: 'history', status }).rows.length, count, status);
+    }
+    assert.doesNotMatch(JSON.stringify(summary), /Jamie|Private|Oak Lane|INV-|Parts|deposit/);
+    return summary;
+  };
+  respond(issue(), 'changes');
+  const accepted = respond(issue(), 'accepted');
+  const { entry } = issue();
+  change({ action: 'invite', entry: entry.id, number: entry.number, days: 1 });
+  check({ revise: 1, bill: 1, waiting: 1, expired: 0 });
+  const bill = send(requested(send, { ...form, id: invoice, date: '2026-12-30', answers: { customer: 'Jamie', due: '2026-12-30' } }));
+  const partial = change(paymentFor(bill));
+  const first = check({ outstanding: 1, due: 1, overdue: 0 });
+  assert.equal(first.day, '2026-12-30');
+  assert.deepEqual(first.sales, [{ currency: 'EUR', invoiced: '120.00', received: '20.01', balance: '99.99', late: '0.00' }]);
+  change({ ...paymentFor(partial), action: 'reversePayment', payment: partial.account.payments[0].id, reason: 'Private' });
+  assert.equal(reopen().overview().sales[0].received, '0.00');
+  advance(86400000);
+  const next = check({ outstanding: 1, due: 0, overdue: 1, waiting: 0, expired: 1 });
+  assert.deepEqual(next.sales, [{ currency: 'EUR', invoiced: '0.00', received: '0.00', balance: '120.00', late: '120.00' }]);
+  change({ action: 'void', entry: bill.entry.id, number: bill.entry.number, confirmed: true, reason: 'Private' });
+  assert.deepEqual(check({ overdue: 0, outstanding: 0 }).sales, []);
+  send(requested(send, followForm(send, accepted.follow)));
+  check({ bill: 0, outstanding: 1, revise: 1 });
 });

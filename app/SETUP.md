@@ -375,16 +375,43 @@ Workshop. There is nothing extra to install or pair for the overview.
 - **Overview** compares recorded staff actions today and yesterday, using this computer’s
   time zone. Several actions can belong to the same job. Open handovers are counted separately.
   A **+** means the actual count may be higher. A dash means no history was available.
-- **Needs attention** points out problems and work to follow up on. Select **Current work**
-  under an app for the counts available now. Some lists overlap, so each stays with its app.
-  Select **Connect to Recued** if you want to include live counts that require owner access.
-  **Refresh** checks again. If Recued is offline you can still review local activity.
+- **Today’s priorities** brings urgent work together. For example, **View overdue** opens
+  just the invoices with a balance past the due date. Check the list before acting.
+  Choose **Connect to Recued** for live counts that need the owner’s access. **Refresh**
+  checks again. If a list is unavailable, you can still review local activity and documents.
 - **Your apps** shows each app’s status and flags unfinished training or backup reminders.
   Select **Dashboard** for details, **People** to manage access or **Health and backups**
   to check the app and protect its data. **Manage** opens the full setup for that app.
   If one app failed to start, fix the problem shown and choose **Retry**.
 - **Open staff app** uses the staff sign-in for that app in this browser. It never gives
   someone owner access. Keep your Manager window private and choose **Close Manager** when done.
+
+![Workshop Manager showing an overdue invoice and a follow-up in Customer Desk](guide/workshop-overview.png)
+
+### Review the day
+
+| Choose | What you can check |
+| --- | --- |
+| **Approvals** | Documents waiting for your decision, customer replies still due, expired links and other reviews waiting in the apps. **Review requests** opens the documents. |
+| **Customer commitments** | Invoices due today or overdue, changes customers requested, approved work ready to invoice and current lists in each app. |
+| **Staff workload** | Unassigned work, work left on former accounts and how many items each role has open. “Most on one account” shows the largest individual load in that role. |
+| **Sales & marketing** | Invoices and payments by currency, open and completed sales in Customer Desk and optional marketing outcomes. |
+| **Automations & handoffs** | Failed rules, items waiting for review, paused work, open handovers and pending prospect requests. |
+
+Keep each list separate. A waiting job can also have a follow-up and a handover. Event Photos
+shows shift handovers here. Open an event to check its individual assignments. In Marketing Desk,
+a prospect request can expire or lose access before a manager opens it. Use the receiving staff
+account to check it. Refreshing the overview never claims a request or retries a failed action.
+
+**Invoiced today** uses the invoice date. **Received today** uses the payment date.
+Both use the business time zone in your profile, or this computer’s time zone if unset.
+A partial payment reduces the outstanding balance. Overdue balances are included in that total.
+Voided invoices and reversed payments drop out. Only payments recorded in Workshop appear here.
+
+For **Check outcomes**, enable reporting in **Marketing results** and keep both desks connected.
+Choose it each time you want fresh totals. Conversations, trials and conversions are recorded
+milestones across attributed prospects. They can overlap. A conversion alone adds no payment.
+The figures clear when you leave the section, hide the tab or refresh.
 
 ### Business profile
 

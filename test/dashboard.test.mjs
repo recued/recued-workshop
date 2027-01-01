@@ -119,3 +119,63 @@ it('pairs for aggregate access only on an explicit request and keeps the local s
   assert.equal(at.asked, 1);
   assert.ok(connected.lists.every(l => l.issue === 'unavailable'));
 });
+
+it('counts only live assignments and open notes by role without exposing staff or joining unrelated lists', async () => {
+  const { folder } = await start();
+  const industry = 'queue-desk', job = kit(industry).jobs[0];
+  const config = { industry, people: ['first', 'second'].map(id => ({ contract_id: 'private-' + id, job: job.id, name: 'Sensitive' })) };
+  const details = Object.fromEntries(['first', 'first', 'second', 'gone', '', 'first'].map((v, i) =>
+    ['/' + i, { assigned: v && 'private-' + v, values: { private: 'Sensitive' } }]));
+  await writeFile(shiftFile(folder, config), JSON.stringify({ 'line/': {
+    source: 'line', events: [], details, notes: [
+      { id: 'a', assigned: 'private-first', note: 'Sensitive', at: 10 },
+      { id: 'b', assigned: 'private-first', note: 'Sensitive', at: 11, done: true }],
+  } }));
+  const shop = { readBoard: async () => ({ rows: Array.from({ length: 5 }, (_, i) =>
+    ({ id: String(i), number: 'Sensitive-' + i, stage: 'waiting', since: Date.now() })) }) };
+  const report = await read(industry, { folder, config, shop, manager: true });
+  assert.deepEqual(report.lists[0].workload, { open: 5, unassigned: 1, unknown: 1,
+    roles: [{ name: job.name, open: 3, active: 2, peak: 2 }] });
+  assert.equal(report.shifts.workload.open, 1);
+  assert.doesNotMatch(JSON.stringify(report), /Sensitive|private/);
+  await writeFile(shiftFile(folder, config), '{');
+  const bad = await read(industry, { folder, config, shop, manager: true });
+  assert.equal(bad.lists[0].workload, null);
+  assert.equal(bad.lists[0].metrics[0].count, 5);
+  assert.equal(bad.shifts, null);
+});
+
+it('withholds incomplete or changing job assignments and uses the snapshot time for overdue promises', async () => {
+  const { folder } = await start();
+  const at = Date.parse('2026-12-31T07:00:00Z');
+  const industry = 'customer-desk', job = kit(industry).jobs[0];
+  const config = { industry, people: [{ job: job.id, contract_id: 'private' }] };
+  let complete = true, assigned = 2;
+  const owner = { call: async (_, { filters, group_by, cursor }) => {
+    if (filters.kind === 'job' && filters.state) {
+      assert.equal(filters.kind, 'job');
+      assert.equal(filters.state.value.includes('Completed'), false);
+      const row = { kind: 'job', state: 'Working' };
+      if (cursor) return { records: [{ ...row, id: 'private-id', assignee: null }] };
+      return { group_counts: { complete, group_by, groups: [{ key: 'job', count: assigned + 1 }] },
+        records: Array.from({ length: assigned }, (_, n) => ({ ...row, id: String(n), assignee: 'private' })),
+        next_cursor: 'more' };
+    }
+    if (filters.bell) assert.deepEqual(filters.bell, { op: 'lt', value: new Date(at).toISOString() });
+    return { group_counts: { complete: true, group_by, groups:
+      [{ key: filters.bell ? 'Recorded' : 'Working', count: filters.bell ? 7 : 3 }] } };
+  } };
+  const readLists = async () => (await read(industry, { folder, at, config, owner, manager: true })).lists;
+  const lists = await readLists();
+  assert.equal(lists.at(-1).metrics[0].count, 7);
+  assert.deepEqual(lists[0].workload, { open: 3, unassigned: 1, unknown: 0,
+    roles: [{ name: job.name, open: 2, active: 1, peak: 2 }] });
+  assert.doesNotMatch(JSON.stringify(lists), /private/);
+  complete = false;
+  assert.equal((await readLists())[0].workload, null);
+  complete = true;
+  assigned = 1;
+  const changed = (await readLists())[0];
+  assert.equal(changed.workload, null);
+  assert.equal(changed.metrics[0].count, 3);
+});

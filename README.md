@@ -64,7 +64,9 @@ Need a break? Choose **Save and finish later**. [Resume setup](app/SETUP.md#resu
 After installation, reopen Workshop anytime to [change your choices or check readiness](app/SETUP.md#setup-assistant).
 
 **Running your business?** Double-click **Open Workshop** again. [Workshop Manager](app/SETUP.md#workshop-manager)
-shows today’s activity, open handovers and warnings across your apps. Choose **Manage** to change an app’s settings.
+opens with **Today’s priorities**. See what needs approval, how work is distributed and
+which customers need a follow-up. Open an overdue invoice or the right staff list from there.
+Choose **Sales & marketing** for money received, unpaid balances and optional campaign results.
 
 Set up your [Business profile](app/SETUP.md#business-profile) once, then choose which teams can see
 your contact details and opening hours. In [Employees](app/SETUP.md#employees), give each person

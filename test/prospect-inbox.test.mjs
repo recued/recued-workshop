@@ -36,12 +36,18 @@ function setup(t) {
 }
 
 it('lists one fresh sample for a team, binds personal reviews to the recipient and stops on stale data or expiry', async t => {
-  const { state, source, inbox } = setup(t);
+  const { state, source, inbox, file, reopen } = setup(t);
   const direct = await inbox.send(source, selection, true);
   const personal = direct.link.split('=')[1];
   assert.equal((await inbox.send(source, selection, true)).link, direct.link);
   await inbox.send(source, { ...selection, id: two.id }, false);
   state.reads = 0;
+  const before = readFileSync(file);
+  assert.deepEqual(inbox.summary(), { open: 2, reserved: 0, expiring: 0, approvals: 0 });
+  assert.equal(reopen().summary(direct.until - 1000).expiring, 2);
+  assert.equal(reopen().summary(direct.until).open, 0);
+  assert.equal(state.reads, 0);
+  assert.deepEqual(readFileSync(file), before);
   const rows = await inbox.list(taylor);
   assert.deepEqual(rows.map(x => x.name), [one.name, two.name]);
   assert.equal(state.reads, 1);
@@ -50,6 +56,7 @@ it('lists one fresh sample for a team, binds personal reviews to the recipient a
   const request = rows[1].id;
   const claims = await Promise.all([inbox.claim(request, taylor), inbox.claim(request, other)]);
   assert.equal(claims.filter(Boolean).length, 1);
+  assert.equal(inbox.summary().reserved, 1);
   const winner = claims[0] ? taylor : other;
   assert.ok(inbox.close(request, winner, true).ok);
   assert.equal(claims.find(Boolean).valid(), false);

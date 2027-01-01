@@ -1,5 +1,6 @@
 /** The owner's local setup session is the only reader. Attribution travels
  * with the approved discovery, never in a second list of customers. */
+import { readGroup } from './record-pages.mjs';
 import { OwnerError } from './owner.mjs';
 import { makeSecrets, hashOf } from './secrets.mjs';
 import { logId } from './prospects.mjs';
@@ -90,38 +91,10 @@ function aggregate(rows, costs) {
   return { totals, unknown, groups };
 }
 
-// Check the service's full count and every cursor, including for clients.
-// Only the small projection for possible prospects survives each page.
-async function scan(owner, kit, entity, filters, visit, live) {
-  const [field, wanted] = Object.entries(filters)[0];
-  const cursors = new Set(), ids = new Set();
-  let cursor, total;
-  do {
-    if (!live()) changed();
-    const query = { owner: { publisher: kit.publisher, pack_slug: kit.pack.slug }, entity, filters,
-      sort: 'id', limit: 200, ...(cursor ? { cursor } : { group_by: field }) };
-    const page = await owner.call('records.search', query);
-    if (!Array.isArray(page?.records)) incomplete();
-    if (!cursor) {
-      const count = page.group_counts;
-      if (count?.complete !== true || count.group_by !== field || !Array.isArray(count.groups) ||
-          count.groups.length > 1 || count.groups.some(g => g.key !== wanted || !Number.isSafeInteger(g.count) || g.count < 0))
-        incomplete();
-      total = count.groups[0]?.count ?? 0;
-    }
-    for (const item of page.records) {
-      if (typeof item?.id !== 'string' || !item.id || ids.has(item.id) ||
-          !Object.entries(filters).every(([key, value]) => item[key] === value)) incomplete();
-      ids.add(item.id);
-      visit(item);
-    }
-    cursor = page.next_cursor;
-    if (cursor !== undefined) {
-      if (typeof cursor !== 'string' || !cursor || cursors.has(cursor) || !page.records.length || ids.size >= total) incomplete();
-      cursors.add(cursor);
-    }
-  } while (cursor);
-  if (ids.size !== total || !live()) incomplete();
+function scan(owner, kit, entity, filters, visit, live) {
+  return readGroup({ kit, entity, filters, field: Object.keys(filters)[0], live, visit,
+    read: query => owner.call('records.search', query),
+    matches: item => Object.entries(filters).every(([key, value]) => item[key] === value) });
 }
 
 async function read(owner, kit, secrets, costs, live) {
@@ -175,7 +148,7 @@ export function makeMarketingResults({ settings, save, kit, available }) {
       const state = status();
       if (body.action === 'status') return state;
       if (body.action === 'example') return { ...state, example: true, report: exampleResults() };
-      if (!['set', 'report', 'cost'].includes(body.action) || body.version !== state.version) changed();
+      if (!['set', 'report', 'summary', 'cost'].includes(body.action) || body.version !== state.version) changed();
       const before = settings.current.marketingResults;
       const owner = await connect();
       // Settings writes replace the book. Checking its identity on each
@@ -195,6 +168,10 @@ export function makeMarketingResults({ settings, save, kit, available }) {
       try { report = await read(owner, kit, secrets(), book.costs, live); }
       catch { incomplete(); }
       if (!live()) changed();
+      if (body.action === 'summary') {
+        const { totals, unknown, excluded } = report;
+        return { ...status(), at: Date.now(), outcomes: { totals, unknown, excluded } };
+      }
       if (body.action === 'cost') {
         const row = report.groups.campaign.find(r => r.id === body.campaign);
         if (!row || body.confirmed !== true) changed();

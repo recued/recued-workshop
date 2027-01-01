@@ -341,6 +341,7 @@ export function maintenance(options) {
       if (kit && ['review', 'apply', 'follow', 'close-update'].includes(body.action)) return await updates.run(one, body, config, kit);
       if (body.action === 'health') {
         const warnings = [];
+        let rules;
         const backup = kit && await protection(config, kit);
         const recentBackup = backup?.recent === true;
         if (config && kit) {
@@ -351,9 +352,11 @@ export function maintenance(options) {
           if (config.pictures && !(await stat(config.pictures))?.isDirectory()) warnings.push('Check access to the pictures folder.');
           if (kit.operations?.camera && (attached || config.camera_folder) && !(await stat(attached || config.camera_folder))?.isDirectory())
             warnings.push('Reconnect the attached import folder.');
-          await background(folder, config, kit, at, automation, warnings);
+          rules = await background(folder, config, kit, at, automation, warnings);
         }
-        return { root, backups, recentBackup, backup, workshop, update: kit && updates.status(config), warnings: [...new Set(warnings)] };
+        return { root, backups, recentBackup, backup, workshop,
+          ...(one === null && body.overview && rules && { rules: { ...rules, paused: !!config.automation_paused } }),
+          update: kit && updates.status(config), warnings: [...new Set(warnings)] };
       }
       if (typeof body.password !== 'string' || body.password.length < 12 || body.password.length > 512)
         deny('Choose a passphrase of 12 to 512 characters.');

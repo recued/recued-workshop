@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { documentStarters } from '../../shared/document-starters.mjs';
 import { hashOf } from './secrets.mjs';
 import { OwnerError } from './owner.mjs';
+import { documentOverview, matchesBalance, responseFilter } from './document-overview.mjs';
 import { dueField } from '../page/document-model.js';
 import { accountOf, balanceReader, balances, enablePayments, hasMoney, hasPayments, postPayment } from './document-payments.mjs';
 import { connect, enableFollowups, following, hasFollowups, original, sourceOf } from './document-followups.mjs';
@@ -100,7 +101,7 @@ export function retireReviews(folder, config, at) {
   if (registerFile(config)) open(folder, config, false, true, db => closeRestoredReviews(db, at));
 }
 
-export function makeRegister({ folder, settings, save, now = Date.now, today = () => new Date(now()).toISOString().slice(0, 10), address = () => '', current }) {
+export function makeRegister({ folder, settings, save, now = Date.now, today = (at = now()) => new Date(at).toISOString().slice(0, 10), address = () => '', current }) {
   const saved = () => settings.current.documentRegister;
   const query = (write, task) => open(folder, settings.current, false, write, task);
   function ensure(series = defaults()) {
@@ -158,11 +159,6 @@ export function makeRegister({ folder, settings, save, now = Date.now, today = (
     const run = db => reviewRequests(db, body, viewer, { now, approve: insert, current });
     return saved() ? query(['reviewDecide', 'reviewCancel'].includes(body.action), run) : run();
   }
-  function pendingReviews() {
-    if (!saved()) return 0;
-    return query(false, db => hasReviews(db) ?
-      db.prepare("SELECT count(*) AS waiting FROM requests WHERE state='pending'").get().waiting : 0);
-  }
   function follow(input, viewer, approval) {
     if (!saved() || saved().paused) deny('Review numbering in Workshop Manager first.');
     return query(false, db => original(db, input, scopeFor(viewer), approval, detail));
@@ -188,6 +184,22 @@ export function makeRegister({ folder, settings, save, now = Date.now, today = (
     return entry;
   }
   const from = ' FROM issued i LEFT JOIN voids v ON v.id=i.id ';
+  const fields = "SELECT i.id,i.kind,i.design,i.summary,v.at," +
+    "CASE WHEN i.kind='invoice' AND json_type(i.summary,'$.due') IS NULL THEN i.paper END AS paper" + from;
+  function overview(at = now()) {
+    const day = today(at);
+    if (!saved()) return documentOverview(null, at, day, [], false);
+    return query(false, db => {
+      const read = balanceReader(db, day);
+      function* invoices() {
+        for (const raw of db.prepare(fields + "WHERE i.kind='invoice' AND v.id IS NULL").iterate()) {
+          const row = summary(raw);
+          yield { date: row.date, account: read(row) };
+        }
+      }
+      return documentOverview(db, at, day, invoices(), !!saved().paused);
+    });
+  }
   function detail(db, id, scope) {
     const row = db.prepare('SELECT i.id,i.kind,i.design,i.summary,i.paper,l.image,v.at,v.reason' + from +
       'LEFT JOIN logos l ON l.id=i.logo WHERE i.id=?' + (scope ? ' AND ' + scope.sql : '')).get(id, ...(scope?.args ?? []));
@@ -259,31 +271,15 @@ export function makeRegister({ folder, settings, save, now = Date.now, today = (
       if (body.status === 'issued') where.push('v.id IS NULL');
       if (body.status === 'void') where.push('v.id IS NOT NULL');
       const at = now(), supported = hasReviews(db);
-      if (body.status === 'revise' || body.status === 'bill') {
-        if (!supported) return { rows: [] };
-        where.push('v.id IS NULL', '(SELECT r.state FROM replies r WHERE r.issued_id=i.id ORDER BY r.id DESC LIMIT 1)=?');
-        args.push(body.status === 'revise' ? 'changes' : 'accepted');
-        if (body.status === 'bill') where.push("i.kind='proposal' AND i.price IS NOT NULL AND json_extract(i.summary,'$.customer') <> ''");
-        if (hasFollowups(db)) where.push(`NOT EXISTS (SELECT 1 FROM followups f LEFT JOIN requests r ON r.id=f.request
-          WHERE f.source=i.id AND (f.issued IS NOT NULL OR r.state='pending'))`);
-      }
-      if (['waiting', 'accepted', 'changes', 'declined', 'expired', 'revoked'].includes(body.status)) {
-        if (!supported) return { rows: [] };
-        where.push(`(SELECT CASE WHEN r.state='waiting' AND r.expires<=? THEN 'expired' ELSE r.state END
-          FROM replies r WHERE r.issued_id=i.id ORDER BY r.id DESC LIMIT 1)=?`);
-        args.push(at, body.status);
-      }
-      const rows = [], readBalance = balanceReader(db, today());
+      responseFilter(db, body.status, at, where, args);
+      const day = today(at), rows = [], readBalance = balanceReader(db, day);
       // Filter before pagination, including when the first page is fully paid.
-      const listed = db.prepare("SELECT i.id,i.kind,i.design,i.summary,v.at," +
-        "CASE WHEN i.kind='invoice' AND json_type(i.summary,'$.due') IS NULL THEN i.paper END AS paper" +
-        from + 'WHERE ' + where.join(' AND ') + ' ORDER BY i.id DESC');
+      const listed = db.prepare(fields + 'WHERE ' + where.join(' AND ') + ' ORDER BY i.id DESC');
       for (const raw of listed.iterate(...args)) {
         const row = summary(raw);
         if (raw.kind === 'invoice' && row.voided == null) {
           const account = readBalance(row);
-          if (financial && !(body.status === 'outstanding' ? account.state !== 'settled' :
-            body.status === 'overdue' ? account.overdue : account.state === body.status)) continue;
+          if (financial && !matchesBalance(account, body.status, day)) continue;
           row.account = account;
         }
         rows.push(row);
@@ -300,5 +296,5 @@ export function makeRegister({ folder, settings, save, now = Date.now, today = (
       return { rows: rows.slice(0, 20), more: rows.length > 20 };
     });
   }
-  return { ensure, numbers, configure, issue, history, submit, reviews, pendingReviews, customer, follow };
+  return { ensure, numbers, configure, issue, history, overview, submit, reviews, customer, follow };
 }

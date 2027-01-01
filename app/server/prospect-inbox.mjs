@@ -53,6 +53,18 @@ export function makeInbox({ file, identity, direct, now = Date.now }) {
     return updated;
   };
   return {
+    // Read just the local inbox. Do not wake issuers, claim, prune or
+    // invalidate somebody's live preview while assembling a snapshot.
+    summary(at = now()) {
+      const key = identity();
+      if (!key) return null;
+      const book = opened === key ? state : file && existsSync(file)
+        ? makeSecrets(key).unseal(readFileSync(file, 'utf8')) : { requests: [], approvals: [] };
+      if (!book) return null;
+      const open = book.requests.filter(r => r.until > at);
+      return { open: open.length, reserved: open.filter(r => r.key).length,
+        expiring: open.filter(r => r.until - at <= 2 * 60 * 60_000).length, approvals: book.approvals.length };
+    },
     clear() {
       generation++;
       issuers.clear();

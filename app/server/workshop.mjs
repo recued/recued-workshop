@@ -183,14 +183,22 @@ export function makeWorkshop({ kits, file, settings, ports, first, create, log }
           site.settings.current.industry === item.id && !site.setup.busy();
         if (!ready()) return;
         try {
-          const report = await site.setup.report(at, owner, 6_000);
+          const report = await site.setup.report(at, owner, { manager: true, liveMs: 6_000 });
           if (ready()) item.report = report;
         } catch { /* A single failed report must not hide the other apps. */ }
       }));
-      let pendingReviews;
-      try { pendingReviews = documents.pendingReviews(); }
-      catch { pendingReviews = null; } // Keep the other apps visible if the register is unavailable.
-      return { at, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, apps: items, pendingReviews };
+      let register = null, marketing, handoffs = null;
+      try { register = documents.overview(at); }
+      catch { /* A missing register must not hide the other apps. */ }
+      if (source && siteOf(source.id)?.app) {
+        try {
+          marketing = await results.manage({ action: 'status' });
+          const counts = marketing.ready && inbox.summary(at);
+          if (counts) handoffs = { app: target.id, ...counts };
+        } catch { /* Keep the rest of the local snapshot available. */ }
+      }
+      return { at, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, apps: items,
+        pendingReviews: register?.pending ?? null, register, marketing, handoffs };
     },
     copies: async () => {
       const missing = [], files = [];

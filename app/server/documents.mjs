@@ -48,8 +48,8 @@ const actorOf = (app, job, member) => member?.contract_id && hashOf(JSON.stringi
 
 export function makeDocuments({ settings, save, company, pricing, folder, site = () => settings.current, now = Date.now }) {
   const library = () => settings.current?.documents ?? [];
-  const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: company.profile()?.zone,
-    year: 'numeric', month: '2-digit', day: '2-digit' }).format(now());
+  const today = (at = now()) => new Intl.DateTimeFormat('sv-SE', { timeZone: company.profile()?.zone,
+    year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
   const register = makeRegister({ settings, folder, save, now, today, address: app => site(app)?.customer_url,
     current: (row, info) => {
       const { app, job, version, priceVersion } = info;
@@ -248,5 +248,5 @@ export function makeDocuments({ settings, save, company, pricing, folder, site =
     if (ownerReview) return { ok: true, request: register.submit(data) };
     return { ok: true, ...register.issue(data, owned ? undefined : viewer) };
   }
-  return { manage, staff, customer: register.customer, pendingReviews: register.pendingReviews };
+  return { manage, staff, customer: register.customer, overview: register.overview };
 }

@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { today } from '../page/format.js';
 import { eventLimit, shiftFile } from './operations.mjs';
 import { isId } from './pictures.mjs';
+import { readGroup } from './record-pages.mjs';
 import { workList } from './shift-work.mjs';
 
 function days(at) {
@@ -22,7 +23,7 @@ const check = ok => { if (!ok) throw new Error('Incomplete dashboard data'); };
 
 // Only confirmed actions from the kit's vocabulary count as business activity.
 // Handover and rule history also share the journal, including free text.
-export function shiftSummary(book, kit, at) {
+export function shiftSummary(book, kit, at, observe) {
   const { start, previous } = days(at);
   const categories = new Map(), counts = empty(), limited = { today: false, yesterday: false };
   const handovers = { open: 0, escalated: 0, snoozed: 0, unassigned: 0, sources: [] };
@@ -60,6 +61,7 @@ export function shiftSummary(book, kit, at) {
     if (tasks.length && !handovers.sources.some(s => s.screen === list.source))
       handovers.sources.push({ screen: list.source, action: spec.label });
     for (const task of tasks) {
+      observe?.(task.assigned);
       handovers.open++;
       if (task.escalated) handovers.escalated++;
       if (task.until) handovers.snoozed++;
@@ -70,73 +72,130 @@ export function shiftSummary(book, kit, at) {
     .sort((a, b) => b.today - a.today || b.yesterday - a.yesterday || a.name.localeCompare(b.name)), handovers };
 }
 
-async function history(folder, config, kit, at) {
-  try {
-    const raw = await readFile(shiftFile(folder, config), 'utf8');
-    return shiftSummary(JSON.parse(raw), kit, at);
-  } catch (error) {
-    return error.code === 'ENOENT' ? shiftSummary({}, kit, at) : null;
+// Keep assignment keys inside the report builder. A role can have several
+// active accounts and an assignment can outlive the account that held it.
+function workload(counts, config, kit) {
+  const jobs = new Map(kit.jobs.filter(j => j.id !== 'wall').map(j => [j.id,
+    { name: j.name, open: 0, active: 0, peak: 0 }]));
+  const roles = new Map((config.people ?? []).map(p => [p.contract_id, jobs.get(p.job)]));
+  let open = 0, unassigned = 0, unknown = 0;
+  for (const [id, n] of counts) {
+    check(id == null || typeof id === 'string');
+    open += n;
+    const job = roles.get(id);
+    if (!id) unassigned += n;
+    else if (!job) unknown += n;
+    else if (n) {
+      job.active++;
+      job.open += n;
+      job.peak = Math.max(job.peak, n);
+    }
   }
+  return { open, unassigned, unknown, roles: [...jobs.values()].filter(job => job.active) };
+}
+
+const increment = (map, key) => map.set(key, 1 + (map.get(key) ?? 0));
+async function history(folder, config, kit, at, manager) {
+  try {
+    const raw = await readFile(shiftFile(folder, config), 'utf8').catch(error => {
+      if (error.code === 'ENOENT') return '{}';
+      throw error;
+    });
+    const book = JSON.parse(raw), counts = new Map();
+    const shifts = shiftSummary(book, kit, at, manager ? id => increment(counts, id) : undefined);
+    if (manager) shifts.workload = workload(counts, config, kit);
+    return { shifts, book };
+  } catch { return { shifts: null }; }
 }
 
 // Records counts every matching row before paging. Never infer a total
 // from the first page, or accept missing or truncated grouping information.
-async function groupCounts(owner, kit, source, wait) {
+async function groupCounts(owner, kit, { entity, filters, group }, wait, at) {
   const { group_counts: result } = await owner.call('records.search', {
     owner: { publisher: kit.publisher, pack_slug: kit.pack.slug },
-    entity: source.entity, filters: source.filters ?? {}, group_by: source.group, limit: 1,
+    entity, filters: typeof filters === 'function' ? filters(at) : filters ?? {}, group_by: group, limit: 1,
   }, wait);
-  check(result?.complete === true && result.group_by === source.group && Array.isArray(result.groups));
+  check(result?.complete === true && result.group_by === group && Array.isArray(result.groups));
   const totals = new Map();
   for (const { key, count } of result.groups) {
     check(validCount(count) && !totals.has(key));
     totals.set(key, count);
   }
-  return (...keys) => keys.reduce((n, key) => n + (totals.get(key) ?? 0), 0);
+  return totals;
 }
 
-async function readList(source, { kit, shop, owner, at, connection, deadline }) {
-  const { board, screen = board, label, tab, action } = source;
-  const link = { screen, label, tab, action: action ?? 'Open ' + (tab ?? label) };
-  if (connection !== 'ok') return { ...link, issue: 'offline' };
-  if (!board && !owner) return { ...link, issue: 'connect' };
+// Share one deadline across the live lists and their optional breakdowns.
+async function within(deadline, read) {
+  const left = deadline - performance.now();
+  check(left > 0);
+  if (!Number.isFinite(left)) return read();
   let timer;
   try {
-    // One slow live list must not hold up the local counts or every
-    // other app. Don't start another read once the overview is due.
-    const left = deadline - performance.now();
-    if (left <= 0) return { ...link, issue: 'unavailable' };
-    const spec = board && kit.operations.sources[board];
-    const wait = Number.isFinite(left) ? Math.ceil(left / 1000) : undefined;
-    const reading = board ? shop.readBoard(spec.read) : groupCounts(owner, kit, source, wait);
-    const result = wait ? await Promise.race([reading, new Promise((_, reject) => {
+    return await Promise.race([read(Math.ceil(left / 1000)), new Promise((_, reject) => {
       timer = setTimeout(() => reject(new Error('Live count timed out')), left);
-    })]) : await reading;
-    const data = board ? spec.rows(result, at) : result;
+    })]);
+  } finally { clearTimeout(timer); }
+}
+
+async function readList(source, { kit, shop, owner, at, connection, deadline, manager, config, book }) {
+  const { board, screen = board, label, tab, action } = source;
+  const link = { screen, label, tab, action: action ?? 'Open ' + (tab ?? label) };
+  if (manager && source.sales) link.sales = true;
+  if (manager && (board || source.workload)) link.workload = null;
+  if (connection !== 'ok') return { ...link, issue: 'offline' };
+  if (!board && !owner) return { ...link, issue: 'connect' };
+  try {
+    const spec = board && kit.operations.sources[board];
+    const result = await within(deadline, wait => board ? shop.readBoard(spec.read) : groupCounts(owner, kit, source, wait, at));
+    const data = board ? spec.rows(result, at) : (...keys) => keys.reduce((n, key) => n + (result.get(key) ?? 0), 0);
     const metrics = source.metrics(data).map(([name, count, suggestion, priority]) => {
       check(validCount(count));
       return { name, count, ...(count && suggestion ? { suggestion, priority } : {}) };
     });
+    try {
+      if (manager && board && book) {
+        const counts = new Map(), details = book[board + '/']?.details;
+        for (const row of data) if (row.work && !row.closed) increment(counts, details?.['/' + row.id]?.assigned);
+        link.workload = workload(counts, config, kit);
+      }
+    } catch { /* Preserve the independently confirmed totals. */ }
     return { ...link, metrics };
   } catch { return { ...link, issue: 'unavailable' }; }
-  finally { clearTimeout(timer); }
 }
 
-export async function dashboard({ folder, config, kit, shop, owner, at, connection, team, health, liveMs = Infinity }) {
+export async function dashboard({ folder, config, kit, shop, owner, at, connection, team, health, manager, liveMs = Infinity }) {
   const { date, zone } = days(at);
-  const shifts = await history(folder, config, kit, at);
+  const { shifts, book } = kit.operations ? await history(folder, config, kit, at, manager) : { shifts: null };
   const lists = [], deadline = performance.now() + liveMs;
-  for (const source of kit.operations.dashboard)
-    lists.push(await readList(source, { kit, shop, owner, at, connection, deadline }));
-  let care = null, training = null;
+  const sources = [...(kit.operations?.dashboard ?? []), ...(manager ? kit.operations?.managerLists ?? [] : [])];
+  for (const source of sources)
+    lists.push(await readList(source, { kit, shop, owner, at, connection, deadline, manager, config, book }));
+  // Private assignment fields cannot be grouped by Records. Only after
+  // the headline counts, tally the matching open rows in memory. Discard
+  // the split on a deadline, lost pairing, or any change in the total.
+  if (manager && owner) for (const [i, source] of sources.entries()) {
+    const spec = source.workload, result = lists[i];
+    if (!spec || !result.metrics) continue;
+    const counts = new Map(), expected = result.metrics[0].count;
+    try {
+      if (expected) await readGroup({ kit, entity: source.entity, ...spec,
+        read: query => within(deadline, wait => owner.call('records.search', query, wait)),
+        live: () => !owner.open || owner.open(), visit: row => increment(counts, spec.assigned(row)) });
+      const load = workload(counts, config, kit);
+      if (load.open === expected) result.workload = load;
+    } catch { /* Preserve the independently confirmed totals. */ }
+  }
+  let care = null, training = null, automation = null;
   try {
-    const { warnings, update, backup, recentBackup } = await health();
+    const { warnings, update, backup, recentBackup, rules } = await health();
     care = { warnings, pending: !!update?.pending,
       ...(recentBackup === false && { backup: backup?.changed ? 'changed' : 'due' }) };
+    if (manager && rules) automation = rules;
   } catch { /* The activity and live lists still stand on their own. */ }
   try {
     const { accounts } = team();
     training = { total: accounts.length, unfinished: accounts.filter(a => a.done < a.total).length };
   } catch { /* Missing team information is never a completed checklist. */ }
-  return { at, date, zone, connection, layout: kit.layout, lists, shifts, care, training };
+  return { at, date, zone, connection, layout: kit.layout, lists, shifts, care, training,
+    ...(manager && { tracking: !!kit.operations, automation }) };
 }

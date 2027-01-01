@@ -8,9 +8,10 @@ const stack = (...parts) => h('div', { class: 'owner-stack' }, parts);
 const section = (title, ...parts) => h('section', { class: 'owner-stack' }, h('h3', {}, title), parts);
 const main = { kind: 'main' };
 
-function staff(report, list) {
+export function staff(report, list, port) {
   const path = '/#/' + [report.layout, list.screen].map(encodeURIComponent).join('/');
-  const href = path + '?overview=' + encodeURIComponent(list.tab ?? '');
+  const origin = port ? 'http://127.0.0.1:' + port : '';
+  const href = origin + path + '?overview=' + encodeURIComponent(list.tab ?? '');
   return h('a', { class: 'button plain', href, target: '_blank', rel: 'noopener noreferrer' }, list.action);
 }
 

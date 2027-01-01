@@ -193,6 +193,18 @@ to the directory containing the unmodified Node.js archives. The optional photo 
   `operations.dashboard` and activity labels in `operations.events`. Keep names, notes, record IDs
   and keys out of reports. Only recorded actions and open handovers add up across apps.
   Manager uses the local setup session. Staff links open the app’s own origin without an owner token.
+  Add owner-only lists under `operations.managerLists`. Use `sales: true` for sales stages.
+  Board workloads join current open rows to local assignment details. For a Records workload,
+  the first metric must count the same open work as the kit’s `workload` filter. Use one public
+  equality field to verify the full count and validate each page with `matches`. Read the private
+  assignment in memory with `assigned`. Omit the breakdown on a deadline, count change or unreadable
+  source. Never return assignment keys or assume the same person works in two apps.
+- The [daily review](../app/page/overview-setup.js) is a local setup asset. Keep invoice filters
+  shared with [the register](../app/server/document-overview.mjs) and sum fixed decimals separately
+  for each currency. Inbox counts read local unexpired requests without waking a reviewer.
+  The overview only asks whether outcome reporting is available. The separate `summary` action
+  requires the same opt-in, version, live owner and complete pages as the full report. Return
+  anonymous totals only and discard late replies after leaving the view.
 - The original config owns `company`. Each app stores `workshopId` on explicitly linked
   staff accounts. Keep app membership, photo directory identifiers and Workshop employee IDs
   separate. Manager reads phone roles, extras and training from the kit. New kits need accurate

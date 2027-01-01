@@ -12,7 +12,7 @@ const clean = (text, max) => typeof text === 'string' && text.length <= max &&
 const date = s => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) &&
   Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s;
 export const hasPayments = db => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='payments'").get();
-export const balances = ['outstanding', 'partial', 'overdue', 'settled'];
+export const balances = ['outstanding', 'partial', 'overdue', 'due', 'settled'];
 
 export function enablePayments(db) {
   db.exec(`

@@ -64,7 +64,8 @@
   .wm-foot .row:first-child .button { flex: 1 1 12rem; }
 }
 
-.wm-tabs { margin-top: 1rem; }
+.wm-tabs { margin-top: 1rem; gap: .25rem; }
+.wm-tabs .button { padding-inline: .7rem; font-size: .95rem; flex: 1 1 auto; }
 .wm-details { align-content: start; padding: 1.25rem; }
 .wm-details > .wm-stack > .wm-split { padding-block: .65rem; border-top: 1px solid var(--color-border-secondary); }
 .wm-details :is(.field, input, select, .wm-apps, .wm-stack), .wm-brand > * { min-width: 0; max-width: 100%; }
@@ -75,7 +76,12 @@
 .wm-brand img { max-width: 5rem; max-height: 4rem; object-fit: contain; }
 .wm-details [role=alert]:empty { display: none; }
 @media (max-width: 43rem) {
-  .wm-tabs .button { flex: 1 1 auto; padding-inline: .4rem; font-size: .9rem; }
+  .workshop-home header { padding-block: .75rem; gap: .35rem; }
+  .wm-content { gap: 1rem; padding-top: 1rem; }
+  .wm-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: .65rem; gap: .12rem; }
+  .wm-tabs .button { min-height: 2.75rem; padding: .25rem; font-size: .875rem; }
+  .wm-stack > .wm-totals > div { padding: .65rem .8rem; }
+  .wm-stack > .wm-totals dd { font-size: 1.4rem; }
   .wm-details { padding: 1rem; }
 }
 
@@ -94,7 +100,7 @@
   .wm-directions > .wm-stack { padding: 1rem; }
   .wm-directions > .wm-stack + .wm-stack { border-left: 0; border-top: 1px solid var(--color-border-secondary); }
 }
-@media (max-width: 32rem) {
+@media (max-width: 21rem) {
   .wm-tabs { display: grid; grid-template-columns: 1fr 1fr; }
 }
 
@@ -149,4 +155,24 @@
 }
 @media (max-width: 36rem) {
   .mr-group dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Daily owner review */
+.wm-review { gap: 1rem; }
+.wm-topics { display: flex; flex-wrap: wrap; gap: .25rem; padding: .3rem; border-radius: var(--border-radius-lg);
+  background: var(--color-background-secondary); }
+.wm-topics .button { flex: 1 1 auto; padding-inline: .75rem; font-size: .92rem; }
+.wm-topics .button[aria-pressed=true] { color: var(--accent-text); background: var(--color-background-primary);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 12%); font-weight: 650; }
+.wm-more summary { cursor: pointer; padding: .65rem; font-weight: 600; color: var(--accent-text); }
+.wm-review .wm-task > div { min-width: 0; }
+.wm-review .wm-task > div > .help { margin-top: .2rem; }
+.wm-review .wm-task > .button { justify-self: start; }
+.wm-review .wm-stages { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wm-review .wm-stages > div:nth-child(3) { border-left: 1px solid var(--color-border-secondary); border-top: none; }
+.wm-review .wm-task .wm-stack { gap: .2rem; font-size: .9rem; color: var(--color-text-secondary); }
+.wm-money dd { font-size: clamp(1.15rem, 2vw, 1.55rem); }
+@media (max-width: 43rem) {
+  .wm-topics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wm-topics .button { min-height: 2.75rem; padding: .25rem; font-size: .875rem; }
 }

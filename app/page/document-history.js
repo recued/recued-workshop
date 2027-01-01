@@ -162,7 +162,7 @@ export function issuedCopy(send, initial, owner = false, changed = () => {}) {
   return root;
 }
 
-export function documentHistory(send, owner = false, prospect) {
+export function documentHistory(send, owner = false, prospect, initialStatus = '') {
   return sheet(prospect ? 'Linked documents · ' + prospect : owner ? 'Issued documents' : 'My issued documents', close => {
     const search = h('input', { type: 'search', 'aria-label': 'Search issued documents', maxlength: 120,
       placeholder: 'Number, name, date or reference' });
@@ -170,8 +170,10 @@ export function documentHistory(send, owner = false, prospect) {
       h('option', { value: '' }, 'All statuses'), h('option', { value: 'issued' }, 'Issued'), h('option', { value: 'void' }, 'Void'),
       h('option', { value: 'revise' }, 'Needs revision'), h('option', { value: 'bill' }, 'Ready to invoice'),
       h('option', { value: 'outstanding' }, 'Outstanding invoices'), h('option', { value: 'partial' }, 'Part paid'),
+      h('option', { value: 'due' }, 'Invoices due today'),
       h('option', { value: 'overdue' }, 'Overdue invoices'), h('option', { value: 'settled' }, 'Paid in full'),
       Object.entries(responses).map(([value, label]) => h('option', { value }, label)));
+    status.value = initialStatus;
     const list = stack(), more = row(), alert = h('div');
     let version = 0, criteria;
     const item = entry => {
