@@ -2,7 +2,7 @@
  * no storage adapter, credentials, transport, live identifier or import of owner state. */
 export const examples = [
   { id: 'customer-desk', title: 'Customer Desk', name: 'Maple Home Services', goal: 'Organize calls and service visits',
-    hint: '50 customers · 120 activity notes · 15 jobs', color: '#176456', preset: 'service', roles: ['Manager', 'Office', 'Technician', 'Customer'] },
+    hint: '50 customers · 120 logs · 15 jobs', color: '#176456', preset: 'service', roles: ['Manager', 'Office', 'Technician', 'Customer'] },
   { id: 'auto-repair', title: 'Auto Repair', name: 'Westside Garage', goal: 'Run a repair shop',
     hint: '20 vehicles · Bookings and approvals', color: '#305787', preset: 'full', roles: ['Manager', 'Front desk', 'Mechanic', 'Driver'] },
   { id: 'event-photos', title: 'Event Photos', name: 'Summer Wedding', goal: 'Review photos and share private galleries',
@@ -10,7 +10,7 @@ export const examples = [
   { id: 'queue-desk', title: 'Queue Desk', name: 'Community Service Centre', goal: 'Manage a waiting line',
     hint: '3 counters · A working wall screen', color: '#684893', preset: 'multiple', roles: ['Manager', 'Reception', 'Wall screen', 'Visitor'] },
   { id: 'marketing-desk', title: 'Marketing Desk', name: 'Local Business Growth', goal: 'Find and follow up with prospects',
-    hint: '3 campaigns · 30 companies · Linked to Maple', color: '#875023', preset: 'review', roles: ['Manager', 'Reviewer', 'Reader'] },
+    hint: '3 campaigns · 30 companies', color: '#875023', preset: 'review', roles: ['Manager', 'Reviewer', 'Reader'] },
 ];
 const first = ['Morgan', 'Sam', 'Robin', 'Asha', 'Noah', 'Alexis', 'Blair', 'Riley', 'Lee', 'Casey'];
 const last = ['Chen', 'Roy', 'Kelly', 'Soto', 'Bell'];

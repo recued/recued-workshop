@@ -3,3 +3,4 @@ node_modules/
 face-packages/
 *.log
 .DS_Store
+/demo/index.html

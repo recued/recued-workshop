@@ -53,11 +53,13 @@ export function explore(host, { h, tools, pictures, initial, exit, start }) {
   const navigation = names => h('nav', { class: 'lab-tabs', 'aria-label': 'Sample screens' }, names.map(name =>
     h('button', { type: 'button', 'aria-current': name === tab ? 'page' : undefined, onclick: handle(() => go(name)) }, name)));
   function choose() {
-    return stack(title('What would you like to try?'), text('Choose a fictional business. Make changes freely, then reset it or switch to another app.'),
+    return stack(h('h1', {}, 'What would you like to try?'), text('Choose a fictional business. Make changes freely, then reset it or switch to another app.'),
       group(examples.map(item => h('button', { class: 'lab-choice', type: 'button', onclick: handle(() => switchTo(item.id)) },
-        h('span', { class: 'lab-mark' }, item.title), h('strong', {}, item.goal), hint(item.hint)))),
-      card(info('Try a complete sale', 'Take a lead from Marketing Desk through a visit and payment in Customer Desk.',
-        main('Start with a prospect', () => switchTo('marketing-desk', 'Reviewer', 'Companies')))));
+        h('span', { class: 'lab-mark' }, item.title), h('strong', {}, item.goal), hint(item.name + ' · ' + item.hint))),
+      h('button', { class: 'lab-choice lab-walk', type: 'button', 'aria-label': 'Start with a prospect',
+        onclick: handle(() => switchTo('marketing-desk', 'Reviewer', 'Companies')) },
+      h('span', { class: 'lab-mark' }, 'Across two apps'), h('strong', {}, 'Start with a prospect'),
+      hint('Take a lead from Marketing Desk through a visit and payment in Customer Desk.'))));
   }
   function options() {
     const style = sample.preferences[app.id];
@@ -108,16 +110,20 @@ export function explore(host, { h, tools, pictures, initial, exit, start }) {
       page === 'work' ? work() : reset();
     say.classList.remove('error');
     say.textContent = message;
+    const actions = [['Sample manager', 'manager'], ['Customize', 'style'], ['Reset sample data', 'reset'],
+      ['Start over completely', 'all']];
+    const tools = select([['', 'Sample tools'], ...actions.map(([label, key]) => [key, label])], '', key => key && show(key));
+    tools.setAttribute('aria-label', 'Sample tools');
     host.replaceChildren(h('div', { class: 'lab' },
       h('div', { class: 'lab-bar' }, h('div', {}, h('strong', {}, 'Sample business'), hint('Only in this tab · Nothing sent or saved to your business')),
-        row(page !== 'choose' && button('Switch business', () => show('choose')), exit && button('Exit sample', exit))),
-      h('div', { class: 'lab-content' }, page !== 'choose' && row(
-        button('Sample manager', () => show('manager')), button('Customize', () => show('style')),
-        button('Reset sample data', () => show('reset')), button('Start over completely', () => show('all'))),
-      say, content,
-      start && page === 'work' && h('div', { class: 'lab-foot' }, text('Ready to work with your own information?'),
-        main('Start my business', () => start({ id: app.id, preset: app.preset, ...sample.preferences[app.id] }))))));
+        row(page !== 'choose' && button('Switch business', () => show('choose')),
+          page !== 'choose' && tools,
+          start && page === 'work' && main('Start my business', () => start({ id: app.id, preset: app.preset, ...sample.preferences[app.id] })),
+          exit && button('Exit sample', exit))),
+      h('div', { class: 'lab-content' }, page !== 'choose' && h('div', { class: 'lab-row lab-actions' },
+        actions.map(([label, key]) => button(label, () => show(key)))), say, content)));
     host.scrollTop = 0;
+    if (!host.matches('dialog')) window.scrollTo(0, 0);
     if (message) say.focus({ preventScroll: true });
   }
   draw();

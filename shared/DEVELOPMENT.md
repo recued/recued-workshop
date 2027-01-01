@@ -2,6 +2,19 @@
 
 [Workshop overview](../README.md) · [Installation and setup](../app/SETUP.md) · [Layout format](../app/LAYOUT.md)
 
+## Browser demo
+
+Run `npm run demo` with Node 24 to create `demo/index.html`. Open the file directly or
+serve it as a static HTML page, including under a subdirectory. No build dependencies,
+recurring service, sign-in or connection to Recued are required. Rebuild after changing
+sample modules or practice photos. Add `#customer-desk`, `#marketing-desk`, `#auto-repair`,
+`#queue-desk` or `#event-photos` to the URL to open one example directly.
+
+The builder embeds only approved ES modules and both practice photos. Keep new sample
+code free of storage, live APIs and credentials. A stricter hosting policy needs to allow
+the document’s generated hashes and embedded data modules. Run
+`node --test test/shop/demo.test.mjs` to check Chromium and WebKit offline.
+
 ## Repository map
 
 | Folder | Contents |

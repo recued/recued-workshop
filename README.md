@@ -23,6 +23,9 @@ You can run several apps together from one Workshop installation.
 
 ## Explore a sample business
 
+**Have the browser demo?** Open its single HTML file in a browser. It works offline
+with no account or installation. [Build the demo from source](shared/DEVELOPMENT.md#browser-demo).
+
 Choose **Explore a sample business** when you open Workshop or return to Workshop Manager.
 Pick a fictional business, edit its records and use **View as** to try the other side.
 **Start with a prospect** follows a lead from Marketing Desk through a service visit,
