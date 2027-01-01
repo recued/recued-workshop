@@ -21,6 +21,18 @@ You can run several apps together from one Workshop installation.
 - **[Queue Desk](industries/queue-desk/README.md)** starts with one queue and one counter.
   Give someone a number in **General** and call them to **Counter 1**.
 
+## Explore a sample business
+
+Choose **Explore a sample business** when you open Workshop or return to Workshop Manager.
+Pick a fictional business, edit its records and use **View as** to try the other side.
+**Start with a prospect** follows a lead from Marketing Desk through a service visit,
+customer approval and a sample payment in Customer Desk. **Sample manager** shows the results.
+
+- **Reset sample data** restores records across all five examples and keeps your names and colours.
+- **Start over completely** resets the names and colours too.
+- Closing or reloading discards the session. Use fictional information. No real messages,
+  invoices, public links or payments are created. Nothing touches your own records.
+
 ## Try any app before setup
 
 **You can try every app without installing Recued.** Workshop uses examples. Nothing you do in practice is saved or sent.

@@ -3,6 +3,7 @@
 import { button, group, h, icon, working } from './ui.js';
 import { appearanceFields, lookPreview } from './appearance.js';
 import { connectRecued } from './recued-setup.js';
+import { sampleBusiness } from './sample-setup.js';
 import { practice, rehearse } from './practice.js';
 import { practiceResults } from './results-setup.js';
 import { businessFields } from './onboarding.js';
@@ -134,6 +135,13 @@ export const installGuide = ({ state, apps, show, fold, maintenance, ask, poll, 
         resume.checklist && help('Template · ', resume.checklist.name),
         help('Your choices are saved here. Reconnect to Recued and review access before installing.'),
         row(primary('Resume setup', restore), button('Forget saved choices', discard))),
+      !apps && h('section', { class: 'plan' }, h('h2', {}, 'New to Workshop?'),
+        help('Explore all five apps with fictional records. Switch roles, edit work and reset as often as you like. No connection needed.'),
+        row(primary('Explore a sample business', () => sampleBusiness(undefined, choice => {
+          kit = kits.find(k => k.id === choice.id) ?? kit;
+          plan = planOf(kit, { preset: choice.preset }); appearance = checklist = undefined;
+          phones = false; connect();
+        })))),
       apps ? help(kit.for) : group('Available apps', h('div', { class: 'kits' }, cards)), actions, maintenance());
   };
   const connect = () => connectRecued({ state, name: kit.name, render, first, preferences, ask, poll, codeForm, reason, refuse, fold, checkpoint });

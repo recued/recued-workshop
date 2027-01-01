@@ -1,0 +1,125 @@
+import { examples, makeSample } from './model.js';
+import { service } from './service.js';
+import { reception, garage, photos, marketing } from './industries.js';
+
+const byId = Object.fromEntries(examples.map(e => [e.id, e]));
+const views = { 'customer-desk': service, 'auto-repair': garage, 'event-photos': photos, 'queue-desk': reception, 'marketing-desk': marketing };
+
+// Only UI primitives and pure calculations enter this module. Returning from
+// the exercise can pass one display preference, never a record from the book.
+export function explore(host, { h, tools, pictures, initial, exit, start }) {
+  const sample = makeSample(tools);
+  let app = byId[initial] ?? examples[0], role = app.roles[0], tab = '', selection = 0;
+  let page = initial && byId[initial] ? 'work' : 'choose', generation = 0;
+  const text = message => h('p', { class: 'lab-copy' }, message);
+  const hint = message => h('small', {}, message);
+  const row = (...children) => h('div', { class: 'lab-row' }, children);
+  const stack = (...children) => h('div', { class: 'lab-stack' }, children);
+  const title = name => h('h2', {}, name);
+  const card = (...items) => h('section', { class: 'lab-card' }, items);
+  const group = (...items) => h('div', { class: 'lab-grid' }, items);
+  const badge = name => h('span', { class: 'lab-badge' }, name);
+  const field = (name, input) => h('label', { class: 'lab-field' }, h('span', {}, name), input);
+  const input = (value = '', opts = {}) => h('input', { type: 'text', maxlength: 80, autocomplete: 'off', value, ...opts });
+  const money = (value = '250.00') => input(value, { inputmode: 'decimal', maxlength: 12 });
+  const info = (name, body, ...buttons) => h('div', { class: 'lab-info' }, h('div', {}, h('strong', {}, name), body && text(body)), row(...buttons));
+  const metrics = values => h('dl', { class: 'lab-stats' }, Object.entries(values)
+    .map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v))));
+  const say = h('p', { class: 'lab-say', role: 'status', tabindex: '-1' });
+  const handle = action => {
+    const id = generation;
+    return event => {
+      if (id !== generation || !host.contains(event.currentTarget)) return;
+      try { action(event.target.value); }
+      catch (error) { say.classList.add('error'); say.textContent = error.message; say.focus(); }
+    };
+  };
+  const button = (name, action, kind = '') => h('button', { type: 'button', class: 'lab-btn ' + kind, onclick: handle(action) }, name);
+  const main = (name, action) => button(name, action, 'lab-primary');
+  const select = (items, value, action) => h('select', { onchange: action && handle(action) },
+    items.map(([key, name]) => h('option', { value: key, selected: String(value) === String(key) }, name)));
+  const go = (next, i = 0, message = '') => { tab = next; selection = i; page = 'work'; draw(message); };
+  let returnTo = 'work';
+  const show = (next, message = '') => {
+    if (page === 'work' || page === 'manager') returnTo = page;
+    page = next;
+    draw(message);
+  };
+  const switchTo = (id, nextRole, nextTab, i = 0, message = '') => {
+    app = byId[id];
+    role = app.roles.includes(nextRole) ? nextRole : app.roles[0];
+    go(nextTab ?? '', i, message);
+  };
+  const navigation = names => h('nav', { class: 'lab-tabs', 'aria-label': 'Sample screens' }, names.map(name =>
+    h('button', { type: 'button', 'aria-current': name === tab ? 'page' : undefined, onclick: handle(() => go(name)) }, name)));
+  function choose() {
+    return stack(title('What would you like to try?'), text('Choose a fictional business. Make changes freely, then reset it or switch to another app.'),
+      group(examples.map(item => h('button', { class: 'lab-choice', type: 'button', onclick: handle(() => switchTo(item.id)) },
+        h('span', { class: 'lab-mark' }, item.title), h('strong', {}, item.goal), hint(item.hint)))),
+      card(info('Try a complete sale', 'Take a lead from Marketing Desk through a visit and payment in Customer Desk.',
+        main('Start with a prospect', () => switchTo('marketing-desk', 'Reviewer', 'Companies')))));
+  }
+  function options() {
+    const style = sample.preferences[app.id];
+    const name = input(style.name, { maxlength: 60 }), accent = input(style.accent, { type: 'color' });
+    return card(title('Make the sample yours'), text('Use a fictional name. These changes last until you close this sample or start over.'),
+      field('Business name', name), field('Brand colour', accent),
+      row(main('Apply to sample', () => { sample.settings(app.id, name.value, accent.value); show(returnTo, 'Sample appearance updated.'); }),
+        button('Cancel', () => show(returnTo))));
+  }
+  function reset() {
+    const all = page === 'all';
+    return card(title(all ? 'Start over completely?' : 'Reset sample data?'),
+      text('This replaces the practice records across all five sample businesses, including linked work. ' +
+        (all ? 'Sample names and colours also return to their defaults.' : 'Keep your sample names and colours.')),
+      text('Your real business is unaffected.'),
+      row(main(all ? 'Restore all defaults' : 'Restore sample records', () => {
+        sample.reset(all); switchTo(app.id, 'Manager', '', 0, 'Sample businesses restored. Dates start from today.');
+      }), button('Cancel', () => show(returnTo))));
+  }
+  function owner() {
+    const { jobs, bills, companies } = sample.book;
+    return stack(title('Workshop Manager'), text('All sample businesses · ' + sample.today), metrics(sample.summary()),
+      card(title('Continue your day'),
+        info('Review prospects', companies.filter(c => c.state === 'In inbox').length + ' waiting for the office',
+          main('Open inbox', () => switchTo('customer-desk', 'Manager', 'Inbox'))),
+        info('Service visits', jobs.filter(j => j.state === 'Complete').length + ' completed',
+          button('Review jobs', () => switchTo('customer-desk', 'Manager', 'Jobs'))),
+        info('Payments', bills.filter(b => b.state === 'Unpaid').length + ' open invoices',
+          button('View invoices', () => switchTo('customer-desk', 'Manager', 'Invoices')))),
+      row(button('Back to ' + app.title, () => show('work'))));
+  }
+  function draw(message = '') {
+    generation++;
+    const style = sample.preferences[app.id];
+    const ui = { h, title, text, hint, row, stack, group, card, info, badge, field, input, money, select, main, button, metrics,
+      go, switchTo, pictures, sample, role, selection, book: sample.book, refresh: message => draw(message) };
+    function work() {
+      const { tabs, open, detail } = views[app.id](ui);
+      if (!tabs.includes(tab) && !detail?.(tab)) tab = tabs[0];
+      const mark = h('span', { class: 'lab-dot', 'aria-hidden': 'true' });
+      mark.style.backgroundColor = style.accent;
+      return stack(h('div', { class: 'lab-head' },
+        h('div', {}, hint(app.title), h('h1', {}, mark, style.name)),
+        field('View as', select(app.roles.map(r => [r, r]), role, next => switchTo(app.id, next)))),
+        tabs.length > 1 && navigation(tabs), open(tab));
+    }
+    const content = page === 'choose' ? choose() : page === 'style' ? options() : page === 'manager' ? owner() :
+      page === 'work' ? work() : reset();
+    say.classList.remove('error');
+    say.textContent = message;
+    host.replaceChildren(h('div', { class: 'lab' },
+      h('div', { class: 'lab-bar' }, h('div', {}, h('strong', {}, 'Sample business'), hint('Only in this tab · Nothing sent or saved to your business')),
+        row(page !== 'choose' && button('Switch business', () => show('choose')), exit && button('Exit sample', exit))),
+      h('div', { class: 'lab-content' }, page !== 'choose' && row(
+        button('Sample manager', () => show('manager')), button('Customize', () => show('style')),
+        button('Reset sample data', () => show('reset')), button('Start over completely', () => show('all'))),
+      say, content,
+      start && page === 'work' && h('div', { class: 'lab-foot' }, text('Ready to work with your own information?'),
+        main('Start my business', () => start({ id: app.id, preset: app.preset, ...sample.preferences[app.id] }))))));
+    host.scrollTop = 0;
+    if (message) say.focus({ preventScroll: true });
+  }
+  draw();
+  return () => { generation++; host.replaceChildren(); };
+}

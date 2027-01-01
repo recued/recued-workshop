@@ -8,6 +8,7 @@ import { automationsPanel, backupsPanel } from './care-setup.js';
 import { documentsPanel } from './documents-setup.js';
 import { approvalRequests } from './document-requests.js';
 import { pricingPanel } from './pricing-setup.js';
+import { sampleBusiness } from './sample-setup.js';
 import { overviewPanel } from './overview-setup.js';
 import { documentHistory } from './document-history.js';
 import { resultsPanel } from './results-setup.js';
@@ -109,7 +110,8 @@ function snapshot(view, open, connect, actions) {
   const startup = yours.find(a => a.first);
   return [
     split(h('div', {}, h('h2', {}, 'Overview'), help('Checked ' + when)),
-      available.length > 0 && button('Add another app', () => { more.focus(); more.scrollIntoView({ block: 'start' }); }, { icon: 'plus' })),
+      row(button('Explore a sample business', () => sampleBusiness()),
+        available.length > 0 && button('Add another app', () => { more.focus(); more.scrollIntoView({ block: 'start' }); }, { icon: 'plus' }))),
     totals(yours),
     pending.length > 0 && h('div', { class: 'wm-connect wm-split' },
       h('div', {}, h('strong', {}, 'More live counts available'), help('Connect as the Recued owner to check ' +
