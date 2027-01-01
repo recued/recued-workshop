@@ -117,9 +117,11 @@ in its original app.
    - **Windows** — [Download the desktop ZIP](https://github.com/recued/recued-workshop/releases/latest).
      In File Explorer, right-click it and choose **Extract All**. Open the extracted **Recued Workshop** folder
      and double-click **Open Workshop.cmd**. You may see just **Open Workshop**. A command window opens.
+     [If Windows blocks it](app/SETUP.md#if-your-computer-blocks-it), unblock the ZIP first.
      If you have the source files instead, use the [PowerShell instructions](app/SETUP.md#windows).
    - **Mac** — [Download the desktop ZIP](https://github.com/recued/recued-workshop/releases/latest).
-     Extract it and double-click **Open Workshop.command** in Finder. Terminal opens.
+     Extract it and [allow the folder once](app/SETUP.md#if-your-computer-blocks-it).
+     Double-click **Open Workshop.command** in Finder. Terminal opens.
    - **Linux** — Follow the [Linux setup steps](app/SETUP.md#mac-and-linux) to open Workshop from the source folder.
 
    Setup opens in your browser. [If it doesn’t open](app/SETUP.md#in-the-browser), use the link in the window

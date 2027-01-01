@@ -1,6 +1,7 @@
 /** Assemble a portable Workshop folder from this checkout and the lockfile.
  * Run with npm on a Mac or Linux build host. No personal settings or Python environments. */
 import { buildDemo } from './demo.mjs';
+import { macLauncher } from './launcher.mjs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmod, copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -63,7 +64,7 @@ for (const [label, option] of [['Open Workshop', '--manager'], ['Stop Workshop',
   const script = windows ? [
     '@echo off', 'setlocal DisableDelayedExpansion',
     `"%~dp0Workshop files\\runtime\\node.exe" "%~dp0Workshop files\\app\\server\\main.mjs" ${option}`, 'if errorlevel 1 pause', '',
-  ].join('\r\n') : `#!/bin/sh\ncd "$(dirname "$0")/Workshop files" || exit 1\nexec ./runtime/node app/server/main.mjs ${option}\n`;
+  ].join('\r\n') : macLauncher(option);
   await writeFile(join(folder, label + (windows ? '.cmd' : '.command')), script, { mode: 0o755 });
 }
 await writeFile(join(folder, 'Try Workshop.html'), buildDemo());
@@ -81,6 +82,7 @@ await writeFile(join(folder, 'Start here.txt'), [
   ...(windows ? [
     '1. In File Explorer, right-click the ZIP, choose Extract All and select a folder you can keep.',
     '   Open the extracted Recued Workshop folder. Keep all the files together.',
+    '   If Windows blocks it, right-click the ZIP and choose Properties. Select Unblock, then OK. Extract it again.',
     '2. Double-click Open Workshop.cmd. File Explorer may show the name as Open Workshop.',
     '   A command window opens, then setup opens in your web browser. No typing is needed.',
     '   Keep the command window open while using Workshop unless setup says you can close it.',
@@ -88,7 +90,10 @@ await writeFile(join(folder, 'Start here.txt'), [
     '   browser’s address bar on this PC and press Enter. Keep the link private. It works once within 10 minutes.',
     '   If it expires, double-click Open Workshop.cmd again for a new link.',
   ] : [
-    '1. Extract the whole folder. Keep it together in a permanent location.',
+    '1. Extract the whole folder. Keep it together in a permanent location. Then allow it once.',
+    '   Your Mac stops a download that isn’t registered with Apple, and this preview isn’t.',
+    '   Open Terminal (Applications > Utilities). Type  xattr -dr com.apple.quarantine  and a space.',
+    '   Drag the Recued Workshop folder into the Terminal window and press Return. No answer means it worked.',
     '2. In Finder, open the Recued Workshop folder and double-click Open Workshop.command.',
     '   Finder may show the name as Open Workshop.',
     '   A Terminal window opens, then setup opens in your web browser. No typing is needed.',

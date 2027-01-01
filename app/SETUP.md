@@ -12,6 +12,7 @@ On Linux, use the [source folder and a terminal](#mac-and-linux).
 
 1. Extract the whole **Recued Workshop** folder to a place where you can keep it. Keep the files together.
    On Windows, right-click the ZIP in File Explorer and choose **Extract All**.
+   On a Mac, [allow the folder once](#if-your-computer-blocks-it) before you open anything in it.
 2. Open the extracted **Recued Workshop** folder.
    - **Mac** — In Finder, double-click **Open Workshop.command**. Finder may show it as **Open Workshop**.
      A Terminal window opens, then setup opens in your web browser. You don’t need to type anything in Terminal.
@@ -23,6 +24,27 @@ On Linux, use the [source folder and a terminal](#mac-and-linux).
 
 The Windows and Mac desktop ZIPs are unsigned previews. They include Node.js 24.x and the files Workshop
 needs to open. You can install Recued from the guide. A source ZIP from GitHub has no **Open Workshop** launcher.
+
+#### If your computer blocks it
+
+The preview isn’t registered with Apple or Microsoft, so your computer can stop a copy that came from a browser.
+Only allow a ZIP from [Workshop’s own releases](https://github.com/recued/recued-workshop/releases/latest).
+
+**On a Mac**, do this once for each new folder. Otherwise your Mac says it could not verify **Open Workshop.command**.
+
+1. If that message is open, choose **Done**.
+2. Open **Terminal**. You find it in **Applications → Utilities**.
+3. Type `xattr -dr com.apple.quarantine` and a space. Drag the **Recued Workshop** folder from Finder
+   into the Terminal window and press Return. No answer means it worked.
+4. Double-click **Open Workshop.command**.
+
+This takes the download mark off that one folder. Nothing else on your Mac changes.
+
+**On Windows**, start with the ZIP itself.
+
+1. Right-click the ZIP and choose **Properties**.
+2. On the **General** tab, select **Unblock**, then **Apply** and **OK**.
+3. Choose **Extract All** again and double-click **Open Workshop.cmd** in the new folder.
 
 ### Windows
 

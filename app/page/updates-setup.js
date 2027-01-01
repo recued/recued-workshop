@@ -24,7 +24,7 @@ const workshopSteps = (review) => {
   return [help(text[available.status]),
     h('details', {}, h('summary', {}, 'How to update Workshop safely', icon('next')), choices([
       'Sync each device and pause imports. Make a fresh Workshop backup and a separate Recued backup.',
-      desktop ? 'Get the ZIP for this computer from Workshop releases. Extract it into a new folder. Keep the previous folder.' :
+      desktop ? 'Get the ZIP for this computer from Workshop releases. Extract it into a new folder. Keep the previous folder.' + (windows ? '' : ' Allow the new folder once. Its Start here.txt has the steps.') :
         windows ? 'Keep a copy of your current program folder. Get the new installer from Workshop releases.' :
           'Keep a copy of the current source folder. Get the new version from the Workshop project.',
       desktop ? `Double-click Stop Workshop${extension} in the old folder, then Open Workshop${extension} in the new one. Use the same computer account.` :
