@@ -17,6 +17,13 @@ export const h = (tag, props = {}, ...children) => {
 };
 
 const PATHS = {
+  workshop: 'M3 7l9-5 9 5-9 5-9-5zm0 5 9 5 9-5M3 17l9 5 9-5',
+  sliders: 'M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z',
+  office: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  devices: 'M11 17H3V4h17v4m-13 9v3m-2 0h6m3-9h7v10h-7zM17 18h1',
+  refresh: 'M4 11a8 8 0 111 5M4 5v6h6',
+  list: 'M3 6h.5M3 12h.5M3 18h.5M8 6h13M8 12h13M8 18h13',
+  table: 'M3 4h18v16H3zM3 9h18M3 14h18M10 9v11',
   folder: 'M3 6a1 1 0 011-1h6l2 2h8a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1z',
   scan: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 10v1m6-1v1M9 14q3 3 6 0',
   back: 'M15 5l-7 7 7 7', close: 'M6 6l12 12M18 6L6 18', check: 'M5 12.5l4.5 4.5L19 7.5', plus: 'M12 5v14M5 12h14', more: 'M5 12h.01M12 12h.01M19 12h.01', next: 'M9 5l7 7-7 7',

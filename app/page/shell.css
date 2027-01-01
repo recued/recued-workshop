@@ -9,11 +9,20 @@ html[data-theme="dark"] { color-scheme: dark; }
 body { margin: 0; background: var(--color-background-secondary); color: var(--color-text-primary); font: 400 1rem/1.45 var(--font-sans); --gap: calc(1rem * var(--space, 1)); }
 h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
+h1, h2 { letter-spacing: -.022em; text-wrap: balance; }
 h1 { font-size: 1.15rem; font-weight: 650; line-height: 1.2; }
 h2 { font-size: .95rem; font-weight: 650; }
 h3 { font-size: .85rem; font-weight: 600; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
+button, summary, .button { touch-action: manipulation; }
+:where(.setup, .pane, .sheet-body) { scroll-padding-block: 1rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .button, .tabs a { transition: background-color .14s ease, border-color .14s ease, box-shadow .14s ease; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+}
 img, video { display: block; max-width: 100%; }
 :focus-visible { outline: 3px solid var(--color-ring-primary); outline-offset: 2px; }
 .icon { width: 1.35em; height: 1.35em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -51,7 +60,7 @@ img, video { display: block; max-width: 100%; }
 /* ── Buttons, chips and fields ── */
 .button { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 2.75rem; padding: .5rem 1rem; border: 1px solid var(--color-border-primary); border-radius: var(--border-radius-sm); background: var(--color-background-primary); font-weight: 600; text-decoration: none; color: var(--color-text-primary); }
 .button:hover { background: var(--color-background-tertiary); }
-.button.main { background: var(--accent); border-color: var(--accent); color: var(--accent-on); }
+.button.main { box-shadow: 0 2px 3px #142f3914; background: var(--accent); border-color: var(--accent); color: var(--accent-on); }
 .button.main:hover { filter: brightness(1.08); }
 .button.quiet { border-color: transparent; background: transparent; color: var(--accent-text); }
 .button.large { min-height: 3.25rem; padding-inline: 1.25rem; font-size: 1.05rem; }

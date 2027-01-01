@@ -9,7 +9,10 @@ async function open(t) {
   t.after(async () => { await device.end(); await server.end(); });
   const page = await device.open(leavePass(server.folder, server.port).link);
   page.setDefaultTimeout(5000);
-  const press = name => page.getByRole('button', { name, exact: true }).first().click();
+  const press = async name => {
+    if (['Reset sample data', 'Start over completely'].includes(name)) await box.getByText('Reset options').click();
+    await page.getByRole('button', { name, exact: true }).first().click();
+  };
   await press('Explore a sample business');
   const requests = [];
   page.on('request', req => { if (req.method() !== 'GET' || !req.url().includes('/practice-')) requests.push(req.url()); });
@@ -51,6 +54,10 @@ it('rehearses a linked sale, role changes, both resets and exit without touching
   await see('Red Pine');
   await press('Sample manager');
   await see('CA$0.00');
+  await box.getByText('Reset options').click();
+  await page.keyboard.press('Escape');
+  assert.ok(await box.isVisible());
+  assert.equal(await box.getByRole('button', { name: 'Start over completely' }).count(), 0);
   await press('Start over completely');
   await press('Restore all defaults');
   await see('Maple Home Services');

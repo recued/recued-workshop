@@ -53,7 +53,8 @@ customer approval and a sample payment in Customer Desk. **Sample manager** show
   and opt in to keep the menu. After setup, use **Pricing rules → Review my service menu**.
   Check rates, currency and roles before publishing. Staff can fill a line from the published
   menu and adjust the details. Durations are for planning and do not reserve time.
-- **Reset sample data** restores records across all five examples and keeps your choices.
+- Open **Reset options** on a computer or **Sample tools** on a phone.
+  **Reset sample data** restores records across all five examples and keeps your choices.
 - **Start over completely** resets those choices too.
 - Closing or reloading discards the session. Use fictional information. No real messages,
   invoices, public links or payments are created. Nothing touches your own records.

@@ -10,7 +10,7 @@ const views = { 'customer-desk': service, 'auto-repair': garage, 'event-photos':
 
 // Only UI primitives and pure calculations enter this module. Returning from
 // the exercise can pass reviewed setup preferences, never a record from the book.
-export function explore(host, { h, tools, pictures, initial, exit, start, together }) {
+export function explore(host, { h, icon, tools, pictures, initial, exit, start, together }) {
   const sample = makeSample(tools), { readTable, calculatePrice: toolsForPrice } = tools;
   let app = byId[initial] ?? examples[0], role = app.roles[0], tab = '', selection = 0;
   let page = initial && byId[initial] ? 'work' : 'choose', generation = 0;
@@ -92,7 +92,7 @@ export function explore(host, { h, tools, pictures, initial, exit, start, togeth
   function draw(message = '') {
     generation++;
     const style = sample.preferences[app.id];
-    const ui = { h, title, text, hint, row, stack, group, card, info, badge, field, input, money, select, main, button, metrics,
+    const ui = { h, icon, title, text, hint, row, stack, group, card, info, badge, field, input, money, select, main, button, metrics,
       go, switchTo, pictures, sample, role, selection, book: sample.book, refresh: message => draw(message) };
     const plan = sample.plan?.id === app.id && sample.plan;
     function work() {
@@ -119,23 +119,45 @@ export function explore(host, { h, tools, pictures, initial, exit, start, togeth
       page === 'work' ? work() : reset();
     say.classList.remove('error');
     say.textContent = message;
-    const actions = [['Sample manager', 'manager'], ['Customize', 'style'], ['Service menu', 'menu'], ['Reset sample data', 'reset'],
-      ['Start over completely', 'all']];
-    if (together) actions.splice(2, 0, ['Try together', 'together']);
+    const inBusiness = page === 'work' || page === 'manager';
+    const actions = [['Sample manager', 'manager', 'office'], ['Customize', 'style', 'sliders'], ['Service menu', 'menu', 'list']];
+    if (together) actions.push(['Try together', 'together', 'devices']);
+    const resets = [['Reset sample data', 'reset'], ['Start over completely', 'all']];
     const tool = key => key === 'together' ? together(app.id, plan?.trade, style) : show(key);
-    const tools = select([['', 'Sample tools'], ...actions.map(([label, key]) => [key, label])], '', key => { tools.value = ''; if (key) tool(key); });
+    const tools = select([['', 'Sample tools'], ['choose', 'Switch business'],
+      ...actions.concat(resets).map(([label, key]) => [key, label])], '', key => { tools.value = ''; if (key) tool(key); });
     tools.setAttribute('aria-label', 'Sample tools');
-    host.replaceChildren(h('div', { class: 'lab' },
-      h('div', { class: 'lab-bar' }, h('div', {}, h('strong', {}, 'Sample business'), hint('Only in this tab · Nothing sent or saved to your business')),
-        row(page !== 'choose' && button('Switch business', () => show('choose')),
-          !['choose', 'plan', 'sheet'].includes(page) && tools,
-          start && page === 'work' && main('Start my business', () => start({ id: app.id, preset: plan?.preset ?? app.preset, team: plan?.team, trade: plan?.trade, goal: plan?.goal, ...sample.preferences[app.id] })),
-          exit && button('Exit sample', exit))),
-      h('div', { class: 'lab-content' }, !['choose', 'plan', 'sheet'].includes(page) && h('div', { class: 'lab-row lab-actions' },
-        actions.map(([label, key]) => button(label, () => tool(key)))), say, content)));
+    const resetMenu = h('details', { class: 'lab-resets' },
+      h('summary', {}, icon('refresh'), 'Reset options'), stack(resets.map(([label, key]) => button(label, () => tool(key)))));
+    resetMenu.onkeydown = e => {
+      if (e.key === 'Escape' && resetMenu.open) {
+        e.preventDefault();
+        resetMenu.open = false;
+        resetMenu.firstChild.focus();
+      }
+    };
+    resetMenu.onfocusout = e => { if (!resetMenu.contains(e.relatedTarget) && e.relatedTarget) resetMenu.open = false; };
+    const nav = h('nav', { class: 'lab-actions', 'aria-label': 'Sample tools' },
+      actions.map(([label, key, glyph]) => button([icon(glyph), label], () => tool(key), page === key ? 'lab-selected' : '')), resetMenu);
+    const handoff = () => start({ id: app.id, preset: plan?.preset ?? app.preset, team: plan?.team,
+      trade: plan?.trade, goal: plan?.goal, ...sample.preferences[app.id] });
+    const bar = h('div', { class: 'lab-bar' },
+      h('div', { class: 'lab-safety' }, h('strong', {}, 'Sample business'), hint('Only in this tab · Nothing saved to your business')),
+      row(inBusiness && button('Switch business', () => show('choose'), 'lab-switch'), inBusiness && tools,
+        start && page === 'work' && main('Start my business', handoff),
+        exit && button([icon('close'), h('span', {}, 'Exit sample')], exit, 'lab-exit')));
+    const shell = h('div', { class: 'lab' }, bar, h('div', { class: 'lab-content' }, inBusiness && nav, say, content));
+    shell.onpointerdown = event => { if (!resetMenu.contains(event.target)) resetMenu.open = false; };
+    host.replaceChildren(shell);
     host.scrollTop = 0;
     if (!host.matches('dialog')) window.scrollTo(0, 0);
-    if (message) say.focus({ preventScroll: true });
+    if (generation > 1) {
+      const target = message ? say : content.querySelector('h1, h2, button');
+      if (target) {
+        if (target.matches('h1,h2')) target.tabIndex = -1;
+        target.focus({ preventScroll: true });
+      }
+    }
   }
   draw();
   return () => { generation++; host.replaceChildren(); };
