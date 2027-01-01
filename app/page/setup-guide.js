@@ -4,6 +4,7 @@ import { button, group, h, icon, working } from './ui.js';
 import { appearanceFields, lookPreview } from './appearance.js';
 import { connectRecued } from './recued-setup.js';
 import { practice, rehearse } from './practice.js';
+import { practiceResults } from './results-setup.js';
 import { businessFields } from './onboarding.js';
 import { photoFields, photoPlan, photoSummary } from './album-setup.js';
 import { chooseTemplate, templateSummary } from './templates-setup.js';
@@ -103,6 +104,7 @@ export const installGuide = ({ state, apps, show, fold, maintenance, ask, poll, 
       };
       actions.replaceChildren(kit.intro?.requirement ? help(kit.intro.requirement) : '', row(primary(`Set up ${kit.name}`, connect),
         (demo || kit.practice) && button(demo?.label ?? 'Try a practice event', tryNow, { icon: demo ? 'play' : 'camera' }),
+        kit.exampleResults && button('Try marketing results', () => practiceResults(kit.exampleResults)),
         state.maintenance && (demo || kit.practice) && button('Setup templates', browse)),
       (demo || kit.practice) ? help('Practice uses sample data. You can try it without Recued, and nothing is saved or sent.') : '');
     };

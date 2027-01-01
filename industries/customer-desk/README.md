@@ -63,6 +63,12 @@ must reopen Audience explorer. Ask for a fresh handoff if access changed or the 
 expired. Turning the option off cancels outstanding handoffs. Existing records and requests
 already submitted for approval in Recued remain there.
 
+**Compare campaign outcomes.** The owner can turn on [Marketing results](../marketing-desk/README.md#compare-marketing-results)
+on the Workshop computer. New discoveries then include an encrypted campaign reference.
+The report counts each confirmed milestone independently. A pending approval, reminder or
+comment adds no outcome. Returning companies keep their original discovery. Staff access
+to the register is unchanged.
+
 ## Prepare a document for a contact
 
 In [Workshop Manager → Documents](../../app/SETUP.md#document-designer), publish a design with

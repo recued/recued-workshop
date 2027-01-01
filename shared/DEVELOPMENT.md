@@ -52,7 +52,7 @@ exercise the public review and the v6 company recipes through MCP with a fiction
 The test withdraws sharing during approval, checks a fresh decision and hands off one company
 to a separately paired Customer Desk manager. It checks the state after each approval.
 
-- `node --test test/shortlist.test.mjs test/prospects.test.mjs test/prospect-inbox.test.mjs "industries/marketing-desk/test/*.test.mjs"`
+- `node --test test/shortlist.test.mjs test/prospects.test.mjs test/prospect-inbox.test.mjs test/marketing-results.test.mjs "industries/marketing-desk/test/*.test.mjs"`
   covers the Workshop boundary, offline practice and paired staff screens in local browsers.
 - `node --test test/shop/prospects.test.mjs` runs separate staff browsers in one Workshop.
   It uses a fictional sample service and real Customer Desk recipes on a disposable Recued.
@@ -132,6 +132,17 @@ to the directory containing the unmodified Node.js archives. The optional photo 
   activity’s ordinary `assignee`, `bell` and `details.action`. Callback times are UTC instants.
   An optional trial end date is a civil day. The same attention rules run in the manager
   board and the register, including server-side results on paged registers.
+- [Marketing results](../app/server/marketing-results.mjs) is an optional owner report.
+  A handoff offered while enabled can carry the campaign and only the cited audience
+  fields through the same reviewed discovery write. The encrypted tag is tied to the
+  original Workshop secret, the discovery ID and the first event time. No campaign
+  inputs, customer lists or stored staff keys are needed for subsequent reports.
+  The local setup route requires a current Recued owner connection for live reads and
+  changes. It follows `records.search` cursors, checks complete group totals and filters
+  out inactive contacts and invalid activities. It sends independent group totals to
+  Manager. The original settings hold version-checked spend by opaque campaign reference.
+  Restoring those settings leaves reporting off. The staff and public surfaces expose
+  no report route. Run the two-app test and `test/shop/remote.test.mjs` after changing it.
 - For register migrations, follow [Customer Desk](../industries/customer-desk/migration.mjs).
   Keep source headings, record links, stable IDs and loss reasons in the kit. Use `profiles`
   and `convert` to describe each source. For [vendor exports](../industries/customer-desk/vendor-profiles.mjs),

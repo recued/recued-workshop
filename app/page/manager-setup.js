@@ -8,6 +8,7 @@ import { automationsPanel, backupsPanel } from './care-setup.js';
 import { documentsPanel } from './documents-setup.js';
 import { approvalRequests } from './document-requests.js';
 import { pricingPanel } from './pricing-setup.js';
+import { resultsPanel } from './results-setup.js';
 
 const help = (...parts) => h('p', { class: 'help' }, parts);
 const row = (...parts) => h('div', { class: 'row' }, parts);
@@ -155,16 +156,19 @@ function snapshot({ apps, at, zone, pendingReviews }, open, connect, review) {
 export function workshopManager({ ask, asked, reason, refuse, close, setup }) {
   const content = h('div', { class: 'wm-content' }), message = h('p', { class: 'help', role: 'status' });
   let tab = 'overview', selected;
+  let marketing = false, leaveResults;
   const refresh = button('Refresh', () => visit(tab, selected)), leave = button('Close Manager', close, { kind: 'quiet' });
   const menu = h('nav', { class: 'row wm-tabs', 'aria-label': 'Workshop Manager' });
   const home = h('main', { class: 'workshop-home' }, h('div', { class: 'wm-shell' },
     h('header', { class: 'wm-split' }, row(h('img', { src: '/icon.svg', alt: '', width: 40, height: 40 }),
       h('h1', {}, 'Workshop Manager')), row(refresh, leave)), menu, message, content));
   const show = (name, id, ...items) => {
+    leaveResults?.abort();
     tab = name;
     selected = id;
     menu.replaceChildren(...[['overview', 'Overview'], ['profile', 'Business profile'], ['employees', 'Employees'],
-      ['sharing', 'Sharing'], ['pricing', 'Pricing rules'], ['documents', 'Documents'], ['automations', 'Automations'], ['backups', 'Backups']].map(([key, label]) =>
+      ['sharing', 'Sharing'], ...(marketing ? [['results', 'Marketing results']] : []),
+      ['pricing', 'Pricing rules'], ['documents', 'Documents'], ['automations', 'Automations'], ['backups', 'Backups']].map(([key, label]) =>
       button(label, () => visit(key), { kind: tab === key ? 'main' : 'quiet', 'aria-current': tab === key ? 'page' : undefined })));
     content.replaceChildren(...items);
     home.scrollTop = 0;
@@ -290,8 +294,33 @@ export function workshopManager({ ask, asked, reason, refuse, close, setup }) {
     });
     show('pricing', undefined, pricingPanel(view, submit));
   };
+  const results = (choice = { action: 'status' }, state = {}) => {
+    const local = ['status', 'example'].includes(choice.action);
+    const reload = () => show('results', undefined, help('Refresh to check Marketing results again.'));
+    // Drop the previous report before any new read, even if pairing or
+    // refreshing fails. Never keep a local copy in a tab or browser store.
+    reload();
+    return run(local ? 'Opening Marketing results…' : 'Checking with Recued…',
+      () => (local ? ask : asked)('/marketing-results', choice), view => {
+        if (view.report && !local && document.hidden) return;
+        const next = action => results({ ...action, version: view.version }, action.action === 'cost' ? state : {});
+        const again = view.example ? { action: 'example' } : view.report ? { action: 'report', version: view.version } : undefined;
+        show('results', again, resultsPanel(view, next, state));
+        if (view.report && !local) {
+          const controller = leaveResults = new AbortController();
+          document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+              document.querySelector('dialog .mr-cost')?.closest('dialog').close();
+              reload();
+            }
+          }, { signal: controller.signal });
+        }
+        if (choice.action === 'cost') message.textContent = choice.clear ? 'Campaign spend cleared.' : 'Campaign spend saved.';
+      });
+  };
   const visit = (name, id) => {
     if (name === 'overview') return load();
+    if (name === 'results') return results(id);
     if (name === 'documents') return run('Reading designs…', () => ask('/documents', { action: 'read' }), documents);
     if (name === 'pricing') return run('Reading pricing rules…', () => ask('/pricing', { action: 'read' }), pricing);
     if (name === 'automations' || name === 'backups') return care(name);
@@ -299,10 +328,13 @@ export function workshopManager({ ask, asked, reason, refuse, close, setup }) {
     return run('Checking your business…', () => ask('/company', { action: 'read' }), got => company(got, name, id));
   };
   const load = (connect = false) => run('Checking your apps…', () => (connect ? asked : ask)('/manager', { connect }),
-    got => show('overview', undefined, ...snapshot(got, open, () => load(true), async () => {
-      await approvalRequests(choice => ask('/documents', choice), true);
-      if (tab === 'overview') load();
-    })));
+    got => {
+      marketing = got.apps.some(app => ['marketing-desk', 'customer-desk'].includes(app.id) && app.port);
+      show('overview', undefined, ...snapshot(got, open, () => load(true), async () => {
+        await approvalRequests(choice => ask('/documents', choice), true);
+        if (tab === 'overview') load();
+      }));
+    });
   queueMicrotask(() => load());
   return home;
 }

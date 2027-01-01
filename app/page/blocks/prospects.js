@@ -139,6 +139,7 @@ export function prospects(send, demo = false, openId, handoff, signal) {
         h('strong', {}, customer ? 'Link to ' + customer.name + '?' : 'Create a company named ' + company.name + '?'),
         customer && help(identity(customer)),
         help('Saves the company name, domain, sample date, fit and available source link in a discovery activity. Office staff can read it. No email, trial or sale.'),
+        result.reporting && help('Also saves an encrypted reference for the owner’s campaign, industry, location and team size totals.'),
         row(button('Back', () => preview(search)), button('Confirm handoff', () =>
           request({ action: 'accept', code, confirm: true, ...(customer ? { client: customer.id, seen: customer.seen } : { create: true }) },
             answer => {

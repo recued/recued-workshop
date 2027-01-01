@@ -135,10 +135,59 @@ Keeping a company, generating a code and opening the preview all leave Customer 
 Once accepted, the activity stays in Customer Desk even if the owner later stops sharing the sample.
 Neither app sends a message or creates a sale.
 
+## Compare marketing results
+
+**Try the example.** Before installing, select **Marketing Desk → Try marketing results**.
+After installation, open **Workshop Manager → Marketing results → See example** on the Workshop
+computer. Two fictional campaigns have 24 prospects. Partner agencies has four recorded
+conversions from 14 prospects. With CAD 480 in spend, that works out to CAD 120 per
+conversion. The other campaign has no spend entered. Switch **Group by** to **Team size** to
+compare the types of companies that converted. The example uses no customer data.
+
+![Example of campaign results and acquisition costs in Workshop Manager](../../app/guide/marketing-results.png)
+
+**Use your own results**
+
+1. Set up both apps and [enable handoffs](#hand-off-one-company). In **Workshop Manager →
+   Marketing results**, choose **Turn on reporting** and connect as the Recued owner if asked.
+   This is optional and starts off.
+2. Refresh **Audience explorer**. For each new handoff, the encrypted reference includes
+   the campaign and any cited industry, location and team size group. The manager reviews
+   the handoff. It counts only after the discovery activity is saved in Customer Desk.
+3. In Customer Desk, [record each outcome](../customer-desk/README.md#track-a-prospect)
+   when it happens. In Workshop Manager choose **View results** or **Refresh** for the latest
+   counts. Corrections and withdrawals apply the next time you read the report.
+4. Choose **Group by** to compare campaigns, industries, locations or team sizes. **Compare
+   rates for** changes the bars and the suggestions for your next search. A rate is the
+   share of accepted prospects in that group with that outcome. A conversion does not
+   imply a conversation or a trial.
+5. For a campaign, choose **Add spend**. Enter the total cost of acquiring the tracked
+   prospects in that campaign and choose the currency. **Edit spend** replaces the total.
+   Enter zero for known free acquisition. **Clear spend** marks the cost unknown.
+
+The report covers active prospects over the whole tracking period. Compare like periods
+when you enter spend. If you archive a prospect, check whether to adjust the total.
+Campaigns keep separate totals and currencies. A dash means no recorded outcome to divide by.
+Treat suggestions as ideas to test. Partial coverage, small groups and newer campaigns with
+less time to convert can all change the comparison. No search, message or sale is triggered.
+
+Each company counts once under its first accepted campaign, even if another campaign
+finds it again. Earlier handoffs and unreadable references appear separately under
+**Without attribution**. Workshop never guesses a campaign from contact details.
+**Unknown** means a group label is missing, unsuitable for display or lacks evidence.
+
+**Privacy.** Only the owner can open this report on the Workshop computer. Campaign totals
+and spending stay out of both staff apps. The owner sees group counts without a customer
+list. Small groups can still be recognizable. Turning reporting off stops new references
+and closes access to the report. Previously approved activities keep their encrypted
+references. Spend stays in the original Workshop settings. Restore the original Workshop
+backup along with the Recued records to read that history on a new computer, then turn
+reporting on again.
+
 ## What stays in Recued
 
 Public review shows complete groups of eligible finds. Company review shows separately shared facts and evidence. Private links, campaign instructions,
-contact details, notes, drafts, conversation history, previously processed finds and owner reports
+contact details, notes, drafts, conversation history, previously processed finds and Recued’s private campaign reports
 stay in Recued. Leave discovery, schedules and campaign settings there too. Reading a group
 makes no new search or AI call. Marketing Desk has no customer page or wall screen.
 

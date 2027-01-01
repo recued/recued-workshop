@@ -78,6 +78,15 @@ it('compares the cited sample, previews even hidden selections and rehearses dec
   await page.locator('.pick-kit').filter({ hasText: 'Marketing Desk' }).click();
   const calls = [];
   page.on('request', r => calls.push(r.url()));
+  await click('Try marketing results');
+  const example = page.getByRole('dialog', { name: 'Marketing results · Example' });
+  await example.getByLabel('Compare rates for').selectOption('trial');
+  await example.getByText('42.9%', { exact: true }).waitFor();
+  await example.getByLabel('Group by').selectOption('location');
+  assert.equal(await example.locator('.mr-group').count(), 2);
+  assert.equal(await example.getByRole('button', { name: /spend|reporting/i }).count(), 0);
+  await fits(page, 'Marketing results before installation', 'dialog *');
+  await click('Finish practice');
   await click('Try a morning review');
   await click('Audience explorer');
   await page.getByLabel('Group by').selectOption('employees');

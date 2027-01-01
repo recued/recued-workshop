@@ -5,6 +5,7 @@ import { discovery, recordEvent, validTrack, maxEvents, planAction } from '../pa
 import { record, valuesOf } from '../page/blocks/register-model.js';
 import { OPENED, TAP } from './door.mjs';
 import { publicLink } from './shortlist.mjs';
+import { segment } from '../page/blocks/audience-model.js';
 
 const fail = message => ({ ok: false, message });
 const unavailable = fail('This code is unavailable. Check access and ask for a fresh code.');
@@ -12,10 +13,10 @@ const changed = fail('The company or its history changed. Review the latest reco
 const unknown = fail('Save not confirmed. Check the register and approvals in Recued before trying again.');
 const canonical = domain => domain.toLowerCase().replace(/^www\./, '');
 const hash = domain => createHash('sha256').update(canonical(domain)).digest('hex').slice(0, 40);
-const logId = domain => 'prospect-' + hash(domain);
+export const logId = domain => 'prospect-' + hash(domain);
 const contactId = domain => 'company-' + hash(domain);
 
-export function makeExchange(destination, now = Date.now, inbox) {
+export function makeExchange(destination, now = Date.now, inbox, results) {
   const offers = new Map();
   let generation = 0;
   const remove = code => {
@@ -23,7 +24,7 @@ export function makeExchange(destination, now = Date.now, inbox) {
     offers.delete(code);
   };
   return {
-    inbox,
+    inbox, results,
     ready: () => !!destination(),
     clear() { generation++; for (const code of offers.keys()) remove(code); inbox?.clear(); },
     async offer(check) {
@@ -80,13 +81,17 @@ export function prospectRole(kit, config, job, person) {
 
 // A share is about one kept row and revision. Never accept a name, domain,
 // outcome or source URL from the offering browser.
-export function offeredCompany(sample, { id, campaign, revision }) {
+export function offeredCompany(sample, { id, campaign, revision, reporting }) {
   if (!sample.ok || sample.campaign !== campaign || sample.revision !== revision || sample.access !== 'decide') return;
   const company = sample.companies.find(r => r.id === id && r.decision === 'keep');
   if (!company) return;
   const { name, domain, fit } = company;
   const source = company.evidence.find(e => e.url && e.field === 'identity') ?? company.evidence.find(e => e.url);
-  return { name, domain: canonical(domain), fit, at: sample.at, url: source?.url };
+  // Only the cited fields projected by companyScope may cross with this
+  // handoff. The original sample and individual signals stay in Marketing.
+  const audience = reporting && { campaign, name: sample.name, industry: company.industry,
+    location: company.location, size: segment(company, 'employees') };
+  return { name, domain: canonical(domain), fit, at: sample.at, url: source?.url, ...(audience && { audience }) };
 }
 
 const active = row => row && !row.archived && !row.merged_into;
@@ -102,8 +107,11 @@ function customer(row) {
 }
 
 function activity(row, clients) {
-  const track = row.data.prospect, client = clients.get(row.client);
-  if (row.kind !== 'log' || !active(row) || !active(client) || !validTrack(track) || row.id !== logId(track.domain)) return;
+  const stored = row.data.prospect, client = clients.get(row.client);
+  if (row.kind !== 'log' || !active(row) || !active(client) || !validTrack(stored) || row.id !== logId(stored.domain)) return;
+  // The board has no use for the owner's sealed reference. Edits always
+  // start from the full activity in the register, preserving the reference.
+  const { attribution, ...track } = stored;
   const { assignee, bell } = row;
   return { id: row.id, seen: row._record.revision, customer: customer(client), track,
     plan: { assignee, bell, action: row.data.action, awaiting: row.data.awaiting === true } };
@@ -196,7 +204,8 @@ export function makeProspects(door, exchange, notify, now = Date.now) {
       const offer = await exchange.claim(code, key, actor);
       if (!offer || !authorized()) return code?.length === 32 ?
         fail('This handoff is unavailable. Refresh the inbox and check the reviewer’s access and saved sample.') : unavailable;
-      const { company } = offer;
+      // Never disclose campaign details or segment membership to the receiver.
+      const { audience, ...company } = offer.company;
       const existing = entries.find(r => r.id === logId(company.domain));
       if (existing) {
         const found = activity(existing, clients);
@@ -209,7 +218,7 @@ export function makeProspects(door, exchange, notify, now = Date.now) {
         const other = term ? all.filter(c => active(c) && !matches.includes(c) &&
           [c.name, c.data.company].some(v => lower(v).includes(term))).slice(0, 20) : [];
         offer.preview(matches, other);
-        return { ok: true, company, matches: matches.map(customer), other: other.map(customer) };
+        return { ok: true, company, reporting: !!audience, matches: matches.map(customer), other: other.map(customer) };
       }
       if (body.confirm !== true || !offer.confirmed(body)) return unavailable;
       let client = clients.get(body.client);
@@ -226,6 +235,12 @@ export function makeProspects(door, exchange, notify, now = Date.now) {
       } else if (!active(client) || body.seen !== client._record.revision) return changed;
       if (!offer.valid()) return unavailable;
       const track = discovery(company, by, now());
+      if (audience) {
+        const tag = exchange.results?.seal(track, audience);
+        if (!tag) return changed;
+        // One approved write. A rejected or unfinished discovery cannot count.
+        track.attribution = tag;
+      }
       const row = { kind: 'log', state: 'Recorded', subject: 'Prospect discovery · ' + company.name,
         client: client.id, when_at: new Date(company.at).toISOString(),
         data: { channel: 'Prospect', prospect: track, notes: company.domain } };

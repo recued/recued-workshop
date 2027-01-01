@@ -9,6 +9,7 @@ import { makeDocuments } from './documents.mjs';
 import { makePricing } from './pricing.mjs';
 import { makeExchange } from './prospects.mjs';
 import { makeInbox } from './prospect-inbox.mjs';
+import { makeMarketingResults } from './marketing-results.mjs';
 import { hashOf } from './secrets.mjs';
 import { makeSharing } from './sharing.mjs';
 import { makeCompany } from './company.mjs';
@@ -140,13 +141,20 @@ export function makeWorkshop({ kits, file, settings, ports, first, create, log }
       const config = siteOf(target.id)?.settings.current;
       return config?.secret && hashOf(JSON.stringify(['prospect-inbox', settings.current.secret, config.secret, config.recued]));
     } });
-  const exchange = makeExchange(() => {
+  const destination = () => {
     const site = target && siteOf(target.id), config = site?.settings.current;
     return site?.app && config?.industry === target.id && config.recued === settings.current?.recued &&
       config.extras?.includes(target.prospects.permission) ? site.app : null;
-  }, Date.now, inbox);
+  };
+  const results = makeMarketingResults({ settings, save: saver(settings, file), kit: target, available: () => {
+    const marketing = source && siteOf(source.id);
+    return !!(destination() && marketing?.app && marketing.settings.current?.industry === source.id &&
+      marketing.settings.current.recued === settings.current.recued);
+  } });
+  const exchange = makeExchange(destination, Date.now, inbox, results);
   const access = id => ({
     exchange,
+    results: (body, owner) => results.manage(body, owner),
     documents: body => serial(() => documents.manage(body)),
     documentFor: (job, body, member) => documents.staff(id ?? original(), job, body, member),
     documentReview: body => documents.customer(id ?? original(), body),

@@ -82,6 +82,7 @@ function explore(sample, practice, preview, offer) {
   draw();
   return box('explore', row(h('strong', {}, date(sample.at) + ' · ' + rows.length + ' in this sample'),
     tagAccess(decide)), hint('These are the shared results only, not the whole market. Signals can justify a closer look. They do not prove buying intent.'),
+    sample.reporting && hint('For new handoffs, the owner can compare results by campaign, industry, location and team size.'),
     box('filters', field('Group by', dimension), field('Search sample', search)), chart, tools, list,
     h('h3', {}, 'Compare evidence'), hint('Compare up to three companies. Your comparison stays in view when filters change. Missing or disputed facts appear as Unknown.'), cards);
 }
@@ -155,7 +156,8 @@ export function audience(send, practice = false) {
         const at = clear();
         refresh.disabled = true;
         tell('Checking the company and sharing permissions…');
-        const reply = await send({ action: 'offer', id: company.id, campaign, revision: sample.revision, confirm: true, mode });
+        const reply = await send({ action: 'offer', id: company.id, campaign, revision: sample.revision, confirm: true, mode,
+          ...(sample.reporting && { reporting: true }) });
         if (turn !== at) return;
         if (!reply.ok) return start(reply.message || 'Cannot confirm this handoff. Check the saved sample and both accounts.');
         tell('');

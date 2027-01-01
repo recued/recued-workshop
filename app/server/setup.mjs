@@ -4,6 +4,7 @@
 import { makeFirstDay } from './first-day.mjs';
 import { accountFor } from './company.mjs';
 import { dashboard } from './dashboard.mjs';
+import { exampleResults } from './marketing-results.mjs';
 import { keepTraining, makeTeamTraining } from './team-training.mjs';
 import { makeTemplates } from './setup-templates.mjs';
 import { makeRemote } from './remote.mjs';
@@ -242,6 +243,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
   const planOf = (kit) => ({ id: kit.id, name: kit.name, for: kit.for, packs: [kit.pack, ...kit.brings].filter(p => !p.missing).map(({ name }) => name), mails: mayDo(kit, 'mail_send'), notifies: mayDo(kit, 'notification_send'),
     design: { ...kit.pack.layout.look, name: kit.pack.layout.name, screens: kit.pack.layout.screens.slice(0, 3).map((screen) => screen.name) },
     ...(kit.shortlist && { sharing: kit.shortlist.setup }),
+    ...(kit.shortlist?.companies && { exampleResults: exampleResults() }),
     ...(kit.transfer && { transfer: { ...kit.transfer, layout: kit.layout } }),
     ...(kit.intro && { intro: kit.intro }), ...(kit.guide && { practice: true }), screens: kit.keys.screens.map(kit.nameOf), starts: kit.starts, customers: kit.keys.customers.map(kit.nameOf),
     ...(Object.values(kit.operations?.sources || {}).some((s) => s.tools?.waiting) && { waiting: true }), jobs: kit.jobs.map(({ id, name, says, as, recipes, also = [] }) =>
@@ -492,6 +494,16 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       const result = await apps.overview(now(), owner);
       if (open !== one) throw new OwnerError('closed');
       return result;
+    },
+    'POST /api/setup/marketing-results': async (one, body, _url, req) => {
+      if (!apps?.results || !atComputer(one, req) || !kitNow()) throw new OwnerError('here');
+      const got = await apps.results(body, async () => {
+        const line = await managerOwner(one);
+        return { call: (method, args) => line.call(method, args),
+          open: () => open === one && one.owner === line && one.url === settings.current.recued && line.open() };
+      });
+      if (open !== one) throw new OwnerError('closed');
+      return got;
     },
     'POST /api/setup/documents': async (one, body, _url, req) => {
       if (!apps || !atComputer(one, req) || !kitNow()) throw new OwnerError('here');

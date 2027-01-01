@@ -15,6 +15,7 @@ import { makeWorkshop } from '../../app/server/workshop.mjs';
 import { startApp } from '../../app/server/main.mjs';
 import { makeDoor } from '../../app/server/door.mjs';
 import { DEFAULTS, writeConfig } from '../../app/server/config.mjs';
+import { leavePass } from '../../app/server/pass.mjs';
 
 const marketing = kits.find(k => k.id === 'marketing-desk'), crm = kits.find(k => k.id === 'customer-desk');
 const company = marketing.shortlist.companies;
@@ -37,7 +38,9 @@ const sample = () => {
       if (args.campaign === 'list') return { ok: true, answer: { campaigns: [{ id: 'default', name: 'Sample agencies', access: book.access }] } };
       return { ok: true, answer: { campaign: 'default', access: book.access, name: 'Sample agencies', at, revision: book.revision,
         companies: [{ id: book.id, decision: book.decision, name: 'Birch Lane', domain: 'birchlane.example', fit: 'unknown',
-          reasons: ['Headcount unknown'], evidence: [{ field: 'identity', value: 'Birch Lane', observed: at, url: 'https://birchlane.example/' }] }] } };
+          industry: 'CRM services', location: 'Uncited place', reasons: ['Headcount unknown'], evidence: [
+            { field: 'identity', value: 'Birch Lane', observed: at, url: 'https://birchlane.example/' },
+            { field: 'industry', value: 'CRM services', observed: at, url: 'https://birchlane.example/about' }] }] } };
     },
   } };
 };
@@ -55,20 +58,23 @@ it('authorizes each app separately and records one prospect across samples with 
   const manager = floor.people.Manager;
   writeConfig({ ...config, industry: crm.id, board_key: floor.people.Board.key,
     people: [person('Taylor', 'manager', manager.contract_id)] }, join(root, 'apps', crm.id, 'config.json'));
-  const office = makeDevice({ size: 'desk' }), mobile = makeDevice();
+  const office = makeDevice({ size: 'desk' }), mobile = makeDevice(), owner = makeDevice({ size: 'desk' });
   const workshop = makeWorkshop({ kits: [marketing, crm], file, settings: { current }, ports: { staff: 0, customer: 0 },
     log: m => assert.fail(m), create(options) {
       const { settings, file } = options, id = settings.current.industry, folder = dirname(file);
       const standIns = makeStandIns();
-      const setup = makeSetup({ ...options, standIns, pictures: join(folder, 'pictures'), shop: () => site.app?.shop });
+      const setup = makeSetup({ ...options, standIns, pictures: join(folder, 'pictures'), shop: () => site.app?.shop,
+        local: 'fixture', askCode: async () => ({ code: 'fixture', url: floor.recued }),
+        pair: async () => ({ id: 'fixture', call: floor.owner, open: () => true, leave: async () => true }) });
       const site = { settings, file, setup, standIns,
+        get ports() { return site.app?.ports ?? options.ports; },
         async start() { site.app = await startApp(settings.current, { folder, setup, standIns, ...(id === marketing.id && { door }) }); },
         async stop() { await setup.stop(); await site.app?.stop(); } };
       sites.set(id, site);
       return site;
     } });
   t.after(async () => {
-    await mobile.end(); await office.end(); await workshop.stop(); await floor.stop();
+    await mobile.end(); await office.end(); await owner.end(); await workshop.stop(); await floor.stop();
     rmSync(root, { recursive: true, force: true });
   });
   await floor.allowAhead('Board');
@@ -88,6 +94,18 @@ it('authorizes each app separately and records one prospect across samples with 
   assert.equal(await sender.getByRole('button', { name: /Hand off/ }).count(), 0);
   const enable = on => sites.get(crm.id).setup.changeExtra(null, crm.extras.find(e => e.recipe === crm.prospects.permission), on);
   await enable(true);
+  const home = await owner.open(leavePass(root, sites.get(marketing.id).app.ports.staff, true).link);
+  home.setDefaultTimeout(10000);
+  await click(home, 'Marketing results');
+  await click(home, 'See example');
+  await home.getByText('Partner agencies', { exact: true }).waitFor();
+  await home.getByLabel('Group by').selectOption('size');
+  await home.locator('.mr-group').getByText('10–50', { exact: true }).waitFor();
+  await fits(home, 'Example results', 'main *');
+  await click(home, 'Back to settings');
+  home.once('dialog', dialog => dialog.accept());
+  await click(home, 'Turn on reporting');
+  await home.getByText('Reporting on', { exact: true }).waitFor();
   book.access = 'read';
   await click(sender, 'Refresh');
   await sender.locator('.au-explore').getByText('Read only').waitFor();
@@ -170,7 +188,9 @@ it('authorizes each app separately and records one prospect across samples with 
   assert.equal(answer.items[0].assignee, manager.contract_id);
   assert.match(answer.items[0].bell, /^2025-01-1[45]T/);
   assert.equal(JSON.parse(answer.items[0].details).action, 'Review trial requirements');
-  const { events } = JSON.parse(answer.items[0].details).prospect;
+  const { events, attribution } = JSON.parse(answer.items[0].details).prospect;
+  assert.equal(typeof attribution, 'string');
+  assert.doesNotMatch(answer.items[0].details, /Sample agencies|CRM services|Uncited place/);
   assert.deepEqual(events.map(e => e.stage), ['discovery', 'conversation', 'conversation']);
   assert.equal(events[2].reason, 'In person');
   // The owner links these two particular accounts. The switch opens a
@@ -186,5 +206,33 @@ it('authorizes each app separately and records one prospect across samples with 
   assert.equal(new URL(paired.url()).port, String(sites.get(crm.id).app.ports.staff));
   assert.doesNotMatch(paired.url(), /prospect=/);
   await paired.getByText('Requirements meeting', { exact: true }).first().waitFor();
-  assert.deepEqual([...mobile.problems, ...office.problems], []);
+  // Neither the office member nor the marketing reviewer can open owner totals.
+  for (const page of [sender, paired]) assert.equal(await page.evaluate(async () => (await (await fetch('/api/setup/marketing-results',
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"action":"report"}' })).json()).ok), false);
+  const readResults = home.waitForResponse(response => response.url().endsWith('/api/setup/marketing-results'));
+  await click(home, 'View results');
+  const response = await (await readResults).json();
+  assert.equal(response.ok, true, response.say ?? response.why);
+  assert.doesNotMatch(JSON.stringify(response), /Birch Lane|birchlane\.example|Requirements meeting|Taylor|Uncited place/);
+  assert.equal(response.report.totals.accepted, 1);
+  const group = home.locator('.mr-group');
+  await group.getByText('Sample agencies', { exact: true }).waitFor();
+  assert.deepEqual(await group.locator('dd').allTextContents(), ['1', '1', '0', '0']);
+  await click(home, 'Add spend');
+  await home.getByRole('dialog', { name: 'Campaign spend' }).waitFor();
+  await home.getByRole('combobox', { name: 'Currency', exact: true }).selectOption('CAD');
+  await home.getByLabel('Total spend').fill('90.00');
+  await click(home, 'Save total');
+  await group.getByText(/Per conversation.*CAD.*90/).waitFor();
+  await fits(home, 'Owner campaign results', 'main *');
+  await home.getByLabel('Group by').selectOption('industry');
+  await group.getByText('CRM services', { exact: true }).waitFor();
+  await home.getByLabel('Group by').selectOption('location');
+  await group.getByText('Unknown', { exact: true }).waitFor();
+  assert.doesNotMatch(await home.locator('main').innerText(), /Uncited place|Birch Lane|birchlane.example|Requirements meeting|Taylor/);
+  await click(home, 'Back to settings');
+  home.once('dialog', dialog => dialog.accept());
+  await click(home, 'Turn off reporting');
+  await home.getByText('Reporting off', { exact: true }).waitFor();
+  assert.deepEqual([...mobile.problems, ...office.problems, ...owner.problems], []);
 });

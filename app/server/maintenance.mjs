@@ -12,6 +12,7 @@ import { DEFAULTS, writePrivately } from './config.mjs';
 import { documentBook } from './documents.mjs';
 import { registerFile, retireReviews, verifyRegister } from './document-register.mjs';
 import { pricingBook } from './pricing.mjs';
+import { resultsBook } from './marketing-results.mjs';
 import { companyOf } from './company.mjs';
 import { workshop, makeUpdates } from './updates.mjs';
 import { openingList } from './setup-progress.mjs';
@@ -98,7 +99,7 @@ const permitted = (name, allowed) => allowed.includes(name) ||
 const names = (config, kit) => [...journals(config, kit), 'logo.svg', 'logo.jpg', 'logo.png', 'waiting.json', 'left.json', 'pictures.txt',
   ...(config.documentRegister ? [registerFile(config)] : [])];
 const pick = (config) => Object.fromEntries(['secret', 'industry', 'recued', 'board_key', 'page_key', 'contracts', 'people', 'team',
-  'startPlan', 'photo_setup', 'setupChecklist', 'extras', 'halfway', 'company', 'pricing', 'documents', 'documentRegister'].filter((key) => Object.hasOwn(config, key)).map((key) => [key, config[key]]));
+  'startPlan', 'photo_setup', 'setupChecklist', 'extras', 'halfway', 'company', 'pricing', 'documents', 'documentRegister', 'marketingResults'].filter((key) => Object.hasOwn(config, key)).map((key) => [key, config[key]]));
 const cipher = (key, iv, name, tag) => {
   const stream = (tag ? createDecipheriv : createCipheriv)('aes-256-gcm', key, iv, { authTagLength: 16 });
   stream.setAAD(Buffer.from('workshop-1/' + name));
@@ -187,6 +188,7 @@ async function inspect(root, name, password, kits, target, expected) {
     if (config.setupChecklist) config.setupChecklist = openingList(kit, config.setupChecklist);
     if (config.documents !== undefined) config.documents = documentBook(config.documents);
     if (config.pricing !== undefined) config.pricing = pricingBook(config.pricing);
+    if (config.marketingResults !== undefined) config.marketingResults = resultsBook(config.marketingResults);
     if (config.company !== undefined) config.company = companyOf(config.company);
     const before = await stamp(dir, files.length);
     const allowed = names(config, kit), seen = new Set();
@@ -220,6 +222,7 @@ async function restore({ file, folder, settings, root, kits, ports, begin, now =
   const target = await mkdtemp(join(folder, 'restored-')), created = [];
   try {
     const { config, files } = await inspect(root, body.file, body.password, kits, target, preview.fingerprint);
+    if (config.marketingResults) config.marketingResults.enabled = false;
     // Numbers might have been issued on the original computer after this copy.
     if (config.documentRegister) {
       config.documentRegister.paused = true;

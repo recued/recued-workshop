@@ -327,6 +327,9 @@ records that stopped updating, or a change of computer or Wi-Fi. Checks leave yo
   for a Customer Desk manager to review. Turn on **Prospects from Marketing Desk** in Customer Desk
   setup and reopen both staff apps. The manager opens **Today → Prospect inbox** to accept
   companies and [assign follow-ups](../industries/customer-desk/README.md#track-a-prospect).
+  On this computer, open **Workshop Manager → Marketing results → See example** to
+  [compare campaigns and acquisition costs](../industries/marketing-desk/README.md#compare-marketing-results).
+  Owner reporting starts off. Turn it on before making the handoffs you want to compare.
 - **[Queue Desk](../industries/queue-desk/README.md)** starts with **General** and **Counter 1**.
   Choose **Single counter**, **Multiple counters** or **Multiple services** and select **Check my setup**.
   Give someone a number and call it. You can [add more lines and counters](../industries/queue-desk/README.md#open-your-desk) later.

@@ -73,9 +73,10 @@ export function makeInbox({ file, identity, direct, now = Date.now }) {
       const recipient = target?.contract;
       if (!review?.ok || !review.company(selection) || !load() || epoch !== generation ||
           (personal && direct(member, remote)?.contract !== recipient)) return unavailable;
+      const reporting = selection.reporting === true;
       const same = state.requests.find(r => r.issuer === issuer && r.campaign === campaign &&
-        r.row === row && r.revision === revision && r.recipient === recipient);
-      const at = now(), item = same ?? { issuer, campaign, revision, row, recipient,
+        r.row === row && r.revision === revision && r.recipient === recipient && !!r.reporting === reporting);
+      const at = now(), item = same ?? { issuer, campaign, revision, row, recipient, reporting,
         id: randomBytes(16).toString('hex'), at, until: at + lifetime };
       if (!same) {
         if (state.requests.length >= 100) return fail('The handoff inbox is full. Ask a manager to review it first.');

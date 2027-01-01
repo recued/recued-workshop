@@ -65,7 +65,8 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
     return { ok: true, company(selection) {
       const member = namedMember(session, remote)?.member;
       if (!member || (selection.recipient && setup.exchange.inbox.direct(member, remote)?.contract !== selection.recipient)) return;
-      return offeredCompany(sample, { campaign, revision: selection.revision, id: selection.row ?? selection.id });
+      const reporting = selection.reporting === true && setup.exchange.results?.enabled();
+      return offeredCompany(sample, { campaign, revision: selection.revision, id: selection.row ?? selection.id, reporting });
     } };
   };
   const reviews = handle => async (req, res) => {
@@ -85,7 +86,8 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
     if (inbox) inbox.connect(source.issuer, source.read);
     if (handle === companies && body?.action === 'offer') {
       if (!source || body.confirm !== true) throw new Refused(403, { why: 'role' });
-      const selection = { campaign: body.campaign, id: body.id, revision: body.revision };
+      const selection = { campaign: body.campaign, id: body.id, revision: body.revision,
+        reporting: body.reporting === true && !!setup.exchange.results?.enabled() };
       if (body.mode !== undefined) {
         if (!inbox || !['inbox', 'direct'].includes(body.mode)) throw new Refused(403, { why: 'role' });
         return reply(res, await inbox.send(source, selection, body.mode === 'direct'));
@@ -95,6 +97,7 @@ export const makeStaff = ({ migrations, operations, backgroundImport, automation
     const result = await handle(kit, job, me.person, body);
     if (source && result.ok && result.access === 'decide' && setup.exchange.ready()) {
       result.handoff = true;
+      if (setup.exchange.results?.enabled()) result.reporting = true;
       result.inbox = !!inbox;
       result.direct = !!inbox?.direct(who.member, remote);
     }

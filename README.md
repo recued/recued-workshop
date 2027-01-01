@@ -14,8 +14,10 @@ You can run several apps together from one Workshop installation.
   [Compare companies](industries/marketing-desk/README.md#compare-companies) and review a selection together.
   [Send a kept company to the manager inbox](industries/marketing-desk/README.md#hand-off-one-company).
   In [Customer Desk](industries/customer-desk/README.md#track-a-prospect), assign a callback
-  and see conversations, trials and conversions on the prospect board.
-  Try it in practice. Live public questions need Marketing & Audience Growth v5 and company samples need v6. Recued 26.12.28 lacks both.
+  and see conversations, trials and conversions on the prospect board. Owners can
+  [compare campaigns and costs](industries/marketing-desk/README.md#compare-marketing-results) in Workshop Manager.
+  Select **Try marketing results** before installation to see the example. Live public questions
+  need Marketing & Audience Growth v5 and company samples need v6. Recued 26.12.28 lacks both.
 - **[Queue Desk](industries/queue-desk/README.md)** starts with one queue and one counter.
   Give someone a number in **General** and call them to **Counter 1**.
 

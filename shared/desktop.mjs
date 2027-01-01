@@ -108,6 +108,7 @@ await writeFile(join(folder, 'Start here.txt'), [
   'Auto Repair and Queue Desk can import spreadsheets. Open Staff to review access.',
   'In Marketing Desk, choose Try a morning review to practise offline.',
   'In Audience explorer, hand off a kept company and choose Add practice examples to try the prospect board.',
+  'In Workshop Manager, choose Marketing results, then See example. Turn on reporting before handing off companies to compare.',
   'Live questions need Marketing & Audience Growth v5 or later. Company samples need v6. In Recued, share each review with your named staff account.',
   'For Event Photos, answer the three questions.',
   'Install local matching before the event to use headshots, selfies or face groups.',

@@ -192,14 +192,25 @@ it('keeps public and company grants separate through MCP and rechecks sharing be
     const tools = prospectRole(crm, { extras: [spec.permission] }, crm.jobs[0], person);
     expect(tools).toBeDefined();
     const inbox = makeInbox({ identity: () => 'disposable' });
-    const exchange = makeExchange(() => true, Date.now, inbox);
+    const { makeMarketingResults } = await import(root + '/app/server/marketing-results.mjs');
+    const results = makeMarketingResults({ kit: crm, available: () => true,
+      settings: { current: { secret: 'disposable-owner', marketingResults: { enabled: true, costs: [] } } } });
+    const report = async () => {
+      const { version } = await results.manage({ action: 'status' });
+      const owner = { open: () => true, call(method: string, args: Parameters<NonNullable<typeof storage.recordsStore>['ownerSearch']>[0]) {
+        expect(method).toBe('records.search');
+        return storage.recordsStore!.ownerSearch(args);
+      } };
+      return (await results.manage({ action: 'report', version }, () => owner)).report;
+    };
+    const exchange = makeExchange(() => true, Date.now, inbox, results);
     const accept = makeProspects(door, exchange, () => {});
     const offer = () => exchange.offer(async () => offeredCompany(await author.run(read), { ...company, revision: after.revision }));
     const source = { issuer: 'fixture', read: async () => {
       const review = await author.run(read);
       return { ok: review.ok, company: (s: { row?: string; id: string }) => offeredCompany(review, { ...s, id: s.row ?? s.id }) };
     } };
-    expect((await inbox.send(source, { ...company, revision: after.revision }, false)).ok).toBe(true);
+    expect((await inbox.send(source, { ...company, revision: after.revision, reporting: true }, false)).ok).toBe(true);
     const manager = { tools, person, by: 'Office', contract: contract_id, authorized: () => true };
     const initial = await accept(manager, list);
     expect(initial.activities).toEqual([]);
@@ -213,21 +224,28 @@ it('keeps public and company grants separate through MCP and rechecks sharing be
     const interrupted = await receive(list);
     expect(interrupted.activities).toEqual([]);
     expect(interrupted.unfinished).toMatchObject([{ domain: 'birchlane.example' }]);
+    expect((await report()).totals.accepted).toBe(0);
     expect(interrupted.requests[0].reserved).toBe(true);
     const { matches } = await receive({ action: 'preview' });
     expect(matches).toHaveLength(1);
     expect((await receive({ action: 'accept', client: matches[0].id, seen: matches[0].seen, confirm: true })).asked).toBe(true);
+    expect((await report()).totals.accepted).toBe(0);
     await answer(asks()[0]!, 'run_always');
     expect((await receive(status)).ok).toBe(true);
     const { activities, requests, unfinished } = await receive(list);
     expect([requests, unfinished]).toEqual([[], []]);
     expect(activities).toHaveLength(1);
+    expect(activities[0].track.attribution).toBeUndefined();
     expect(activities[0].track.events.map((e: { stage: string }) => e.stage)).toEqual(['discovery']);
     expect((await receive({ action: 'preview', code: (await offer()).code })).existing.id).toBe(activities[0].id);
     const stale = await offer();
     await saveSample();
     expect((await receive({ action: 'preview', code: stale.code })).ok).toBe(false);
     expect((await receive(list)).activities).toHaveLength(1);
+    const ownerView = await report();
+    expect(ownerView.totals).toEqual({ accepted: 1, conversation: 0, trial: 0, conversion: 0 });
+    expect(ownerView.groups.size).toMatchObject([{ label: '10–50', accepted: 1 }]);
+    expect(JSON.stringify(ownerView)).not.toMatch(/Birch Lane|birchlane\.example|private account|Private rota/i);
     exchange.clear();
     expect((await author.run(list)).campaigns).toEqual([]);
     expect((await viewer.run(read)).ok).toBe(false);

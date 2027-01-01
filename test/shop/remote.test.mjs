@@ -287,14 +287,16 @@ it('pairs a named employee’s phones, uses the same staff app after restart and
       (await fetch('./sharing-setup.js')).status,
       (await fetch('./care-setup.js')).status,
       (await fetch('./pricing-setup.js')).status,
+      (await fetch('./results-setup.js')).status,
       (await fetch('./documents-setup.js')).status,
       (await fetch('./api/setup/documents', { method: 'POST', body: '{}' })).status,
       (await fetch('./api/setup/pricing', { method: 'POST', body: '{}' })).status,
+      (await fetch('./api/setup/marketing-results', { method: 'POST', body: '{"action":"report"}' })).status,
       (await fetch('./api/setup/care', { method: 'POST', body: '{}' })).status,
       (await fetch('./api/setup/sharing', { method: 'POST', body: '{}' })).status,
       (await fetch('./api/setup/company', { method: 'POST', body: '{}' })).status,
       (await fetch('./api/setup/manager', { method: 'POST', body: '{}' })).status,
-    ]), Array(13).fill(404));
+    ]), Array(15).fill(404));
     assert.equal((await phone.evaluate(() => fetch('./setup-guide.js').then((r) => r.status))), 404);
     assert.equal((await phone.evaluate(() => fetch('./recued').then((r) => r.status))), 404);
     assert.equal(await phone.evaluate(() => document.cookie), '');
