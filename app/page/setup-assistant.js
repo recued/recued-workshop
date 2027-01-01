@@ -1,6 +1,6 @@
 /** One place to return to after a change. Status comes from the current
  * setup and the kit's live checks. Completing a form never marks it ready. */
-import { button, h, note, working } from './ui.js';
+import { button, h, icon, note, working } from './ui.js';
 import { setupHelp, showList } from './first-steps.js';
 import { lookPreview } from './appearance.js';
 import { openingSetup } from './opening-setup.js';
@@ -21,7 +21,7 @@ const health = 'Business health and backups';
 
 export const setupAssistant = ({ state, ask, asked, reason, refuse, load, reveal, visit, inspect, onStatus, imports }) => {
   const box = h('section', { class: 'plan setup-assistant', tabindex: '-1', 'aria-label': 'Setup assistant' });
-  const results = h('div', { class: 'slot', 'aria-live': 'polite' });
+  const results = h('div', { class: 'slot readiness-summary', 'aria-live': 'polite' });
   const reminder = h('div', { class: 'row', 'aria-live': 'polite' });
   let careSeen = false;
   const care = (local) => {
@@ -96,16 +96,28 @@ export const setupAssistant = ({ state, ask, asked, reason, refuse, load, reveal
       if (!item.ready && !item.waiting && goes === 'ok') add(item.name, item.help, 'Show next step', item.show ?? (() => reveal(item.fix)));
     }
     const items = checks?.items ?? [], ready = items.filter((item) => item.ready).length;
-    const next = attention[0];
+    const next = attention[0], pending = items.some(item => item.waiting && !item.ready);
+    const busy = checking || checks?.busy;
+    const failed = problem || checks?.problem;
+    results.dataset.state = busy ? 'busy' : failed || next ? 'need' :
+      items.length && ready === items.length ? 'ok' : 'waiting';
     const heading = checking ? 'Checking your setup…' : problem || checks?.problem ? 'Check incomplete'
-      : next ? next.name : checks?.busy ? 'Checking your settings…' : items.length ? 'Your selected settings passed' : 'Check your saved settings';
+      : next ? next.name : checks?.busy || pending ? 'Checking your settings…' : items.length ? 'Your selected settings passed' : 'Check your saved settings';
     const detail = checking ? 'Reviewing access and saved choices.' : problem ?? checks?.problem ?? next?.detail ??
       (items.length ? 'Test your devices and any connected services before opening.' : 'Get a list of what’s ready and what needs attention for the way you work.');
     const completed = !checking && !checks?.busy && items.length > 0 && !checks?.dirty && !problem && !checks?.problem;
-    results.replaceChildren(h('h3', {}, heading), h('p', {}, detail),
+    const fixes = !busy && !failed && attention.length > 1 && h('details', { class: 'readiness-more' },
+      h('summary', {}, 'More to review · ' + (attention.length - 1)),
+      attention.slice(1).map(item => h('div', { class: 'plan-line need' }, icon('warn'),
+        h('div', {}, h('strong', {}, item.name), help(item.detail)),
+        row(action(item.label, item.next)))));
+    if (fixes) fixes.open = !!results.querySelector('.readiness-more[open]');
+    results.replaceChildren(h('h3', {}, icon({ ok: 'check', need: 'warn', busy: 'waiting', waiting: 'list' }[results.dataset.state]), heading),
+      h('p', {}, detail),
       ...[completed && row(h('progress', { max: items.length, value: ready, 'aria-label': 'Checks passed' }), help(ready + ' of ' + items.length + ' settings checked and ready')),
         !checking && row(next && !problem && !checks?.problem && action(next.label, next.next, 'main'),
           action('Check readiness', run, next ? 'plain' : 'main')),
+        fixes,
         healthNotes?.length && h('details', {}, h('summary', {}, 'Computer and backup reminders (' + healthNotes.length + ')'),
           ...healthNotes.map((text) => help(text)), button('Review business health', () => reveal(health))),
         healthNotes?.length === 0 && help('No current warnings for local storage, backups or background work.'),
@@ -116,7 +128,7 @@ export const setupAssistant = ({ state, ask, asked, reason, refuse, load, reveal
   const helpMe = setupHelp({ state, list, fix: opening?.fix, practice: opening?.practice, bring,
     readiness: run, people: () => reveal('People and screens'), settings: () => visit('plan'),
     backup: state.maintenance && (() => reveal(health)) });
-  box.append(row(h('h2', {}, 'Setup assistant'), helpMe));
+  box.append(h('div', { class: 'row assistant-head' }, h('h2', {}, 'Setup assistant'), helpMe));
   const team = () => teamReadiness({ state, ask, asked, reason, refuse, reveal, load });
   const dashboard = () => ownerDashboard({
     ask, asked, reason, refuse, reveal, visit, team, name: state.look?.name || state.kit.name,

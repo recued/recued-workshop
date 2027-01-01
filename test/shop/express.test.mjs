@@ -79,6 +79,10 @@ it('makes the sample handoff optional, checks access and installs the team plan 
   assert.equal(at.asked, 0);
   for (const name of ['Continue to Recued', 'Check Recued', 'Review installation']) await press(name);
   await see('Installation checks passed');
+  await see('Private service menu');
+  await see('Starting form');
+  await see('Stays in practice');
+  await page.getByRole('region', { name: 'Installation checks' }).getByText('Access choices checked').waitFor();
   assert.deepEqual(at.names(), []);
   await press('Install Customer Desk');
   await see(/First day with my team · 0 of 4/);

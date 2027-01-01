@@ -117,11 +117,13 @@ it('diagnoses a disabled permission and inactive key without creating replacemen
 it('checks device proof, reports only relevant activity and leaves confirmation to the owner', async () => {
   const at = await start({ shop: live }), { page } = await at.installed();
   const act = (action, version = '') => page.ask('/launch', { action, version, confirmed: true });
+  assert.equal((await act('read')).progress.staffChecked, false);
   assert.equal((await act('begin')).ok, false);
   const { day } = await page.ask('/opening', { action: 'invite', kind: 'local' });
   const me = { as: 'phone', contract_id: at.settings.current.people[0].contract_id,
     person: { id: 'staff', tools: new Set(KIT.jobs[0].recipes) } };
   assert.ok(at.setup.firstDay.staff(me, null, invitation(day), 'browser').ok);
+  assert.equal((await act('read')).progress.staffChecked, true);
   const { progress } = await act('begin');
   assert.equal(progress.stage, 'verify');
   assert.equal(progress.signal, 'none');
@@ -141,5 +143,9 @@ it('checks device proof, reports only relevant activity and leaves confirmation 
   assert.equal(done.stage, 'done');
   assert.equal((await act('reset', done.version)).progress.stage, 'prepare');
   assert.equal((await act('finish', progress.version)).ok, false);
+  at.time += 10 * MINUTE;
+  assert.equal((await act('read')).progress.staffChecked, true);
+  at.time += 6 * MINUTE;
+  assert.equal((await act('read')).progress.staffChecked, false);
   assert.equal(readFileSync(file, 'utf8'), '{invalid');
 });

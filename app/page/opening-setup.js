@@ -40,10 +40,12 @@ export const openingSetup = ({ state, ask, asked, reason, refuse, reveal, visit,
     }
     if (body) status.textContent = '';
     const changed = JSON.stringify(day) !== JSON.stringify(got.day);
+    const devicesChanged = changed && JSON.stringify(day.results) !== JSON.stringify(got.day.results);
     const was = day.invite, previous = day.results.at(-1), index = day.task?.index;
     day = got.day;
     if (changed) {
       draw();
+      if (devicesChanged) launch?.refresh();
       if (body?.action === 'invite') code.scrollIntoView({ block: 'nearest' });
       if (body?.action === 'start' || body?.action === 'advance') task.scrollIntoView({ block: 'nearest' });
       if (was && !day.invite && !body) status.textContent = (was.handoff ? day.task?.index > index : day.results.at(-1)?.at > (previous?.at ?? 0))
@@ -65,9 +67,14 @@ export const openingSetup = ({ state, ask, asked, reason, refuse, reveal, visit,
   const invite = (kind, handoff = false) => action(handoff ? (kind === 'remote' ? 'Hand off remotely' : 'Hand off to staff')
     : kind === 'customer' ? 'Test customer link' : kind === 'remote' ? 'Test remote access' : 'Test staff device',
   { action: 'invite', kind, handoff, id: day.task?.id, index: day.task?.index });
-  const line = (title, info, ready, control) => h('div', { class: 'plan-line ' + (ready ? 'ok' : 'need') },
-    icon(ready ? 'check' : 'waiting'), h('div', {}, h('strong', {}, title), help(info)), control && row(control));
   const drawList = () => {
+    let done = 0, total = 0;
+    const line = (title, info, ready, control) => {
+      total++;
+      if (ready) done++;
+      return h('div', { class: 'plan-line ' + (ready ? 'ok' : 'need') },
+        icon(ready ? 'check' : 'waiting'), h('div', {}, h('strong', {}, title), help(info)), control && row(control));
+    };
     const items = checks?.items ?? [], count = items.filter((item) => item.ready).length;
     const checked = !checking && !problem && current.goes === 'ok' && !checks?.problem && !checks?.dirty && !checks?.busy && items.length > 0;
     const settings = checked ? count + ' of ' + items.length + ' settings ready' :
@@ -85,7 +92,7 @@ export const openingSetup = ({ state, ask, asked, reason, refuse, reveal, visit,
       return line(route[kind], [!checked && message, ...summary].filter(Boolean).join('\n'), checked,
         !day.invite && (!recent ? invite(kind) : action('Retest ' + route[kind].toLowerCase(), { action: 'invite', kind })));
     };
-    list.replaceChildren(...[
+    const rows = [
       line('Business settings', settings, checked && count === items.length,
         checking ? null : checks?.dirty ? button('Review preferences', () => visit('plan')) : button('Run readiness checks', run)),
       current.people.length > 0 && line('Staff permissions', 'Accounts confirmed on a device · ' + day.verified + ' of ' + current.people.length,
@@ -97,7 +104,9 @@ export const openingSetup = ({ state, ask, asked, reason, refuse, reveal, visit,
         health === null ? 'Could not check backups.' : health ? 'A verified local copy is within your reminder interval.' : 'Make a new backup or preview an existing one.',
         !!health, button('Review backups', () => reveal('Business health and backups'))),
       help('Check results apply to this setup session. Device results last 15 minutes. A new browser or Home Screen app needs its own pairing.'),
-    ].filter(Boolean));
+    ].filter(Boolean);
+    list.replaceChildren(h('div', { class: 'opening-progress' }, h('strong', {}, done + ' of ' + total + ' checks confirmed'),
+      h('progress', { max: total, value: done, 'aria-label': 'Opening checks confirmed' })), ...rows);
   };
   const showInvite = (offer) => {
     const local = offer.kind === 'local' && localOnly();
@@ -136,8 +145,8 @@ export const openingSetup = ({ state, ask, asked, reason, refuse, reveal, visit,
     else code.scrollIntoView({ block: 'nearest' });
   } });
   const launch = launchSetup({ state, ask, reason, refuse, accounts: () => reveal('People and screens'),
-    review: () => { check.open = true; check.scrollIntoView({ block: 'center' }); } });
-  if (launch) box.append(launch);
+    review: () => { check.open = true; focus(check.querySelector('summary')); } });
+  if (launch) box.append(launch.box);
   box.append(training, task, code, status, check, trouble.section);
   draw();
   schedule();
@@ -151,6 +160,7 @@ export const openingSetup = ({ state, ask, asked, reason, refuse, reveal, visit,
     focus(trouble.section.querySelector('summary'));
   }, update: (report) => {
     ({ checks, checking, problem } = report);
+    if (current.goes !== report.latest.goes) launch?.refresh();
     current = report.latest;
     health = report.health;
     drawList();

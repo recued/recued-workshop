@@ -38,6 +38,9 @@ it('hands an inspection to a paired browser and checks the customer door without
     await press(owner, 'Receive the car');
     await owner.reload();
     await owner.getByText('Record the inspection').waitFor();
+    await owner.getByText(/Go live · Your first/).click();
+    await owner.getByText('Test a paired staff device', { exact: true }).waitFor();
+    assert.equal(await owner.getByRole('button', { name: 'Begin first task' }).count(), 0);
     await press(owner, 'Hand off to staff');
     const check = await link(owner);
     await trainee.goto(check);
@@ -59,7 +62,8 @@ it('hands an inspection to a paired browser and checks the customer door without
     await owner.getByText('Training complete').waitFor();
     await owner.getByText('Opening checklist', { exact: true }).click();
     await owner.locator('.opening-list').getByText(/Service tablet · Kim · Mechanic/).waitFor();
-    await owner.getByText(/Go live · Your first/).click();
+    await owner.getByText('Paired staff device tested').waitFor();
+    await fits(owner, 'Go live', '.launch-guide *');
     await owner.getByLabel(/I checked readiness/).check();
     await press(owner, 'Begin first task');
     await owner.getByRole('link', { name: 'Open staff app' }).waitFor();

@@ -900,3 +900,43 @@ input[type="color"] { width: 5rem; height: 2.75rem; padding: .2rem; border: 1px 
 .practice-invite { text-align: center; display: grid; justify-items: center; gap: .6rem; border: 1px solid var(--color-border-secondary); }
 .practice-invite img { padding: .4rem; border-radius: .5rem; background: white; width: min(100%, 17.5rem, 42vh); }
 .practice-invite a { color: var(--accent-text); padding: .6rem; }
+
+/* Installation and first work share the owner's selected palette. */
+.setup-steps { border-radius: var(--border-radius-lg); background: var(--color-background-primary);
+  padding: 1rem .5rem; border: 1px solid var(--color-border-secondary); }
+.setup-steps li[aria-current] span { box-shadow: 0 0 0 .28rem var(--accent-soft); }
+.setup-steps .done span { color: var(--color-text-success); background: var(--color-background-success); }
+.install-checks h2, .install-ticks li, .readiness-summary h3, .launch-checks li, .launch-done {
+  display: flex; gap: .5rem; align-items: center; }
+.install-ticks, .launch-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,14rem),1fr)); gap: .6rem; }
+.install-ticks li, .launch-checks li, .launch-done { font-size: .92rem; font-weight: 590; }
+.install-ticks .icon, .launch-checks .ok .icon, .install-checks[data-state=ready] h2, .launch-done { color: var(--color-text-success); }
+.install-checks[data-state=blocked] h2, .launch-checks .need .icon { color: var(--color-text-warning); }
+.install-keep { display: grid; gap: .2rem; border-top: 1px solid var(--color-border-secondary); padding-top: .7rem; }
+.assistant-head { justify-content: space-between; }
+.setup-assistant .readiness-summary { padding: 1rem; background: var(--color-background-secondary);
+  border-radius: var(--border-radius-md); border-left: .25rem solid var(--accent); }
+.readiness-summary h3 { font-size: 1.08rem; overflow-wrap: anywhere; }
+.readiness-summary[data-state=need] { border-left-color: var(--color-text-warning); }
+.readiness-summary[data-state=need] h3 .icon { color: var(--color-text-warning); }
+.readiness-summary[data-state=ok] { border-left-color: var(--color-text-success); }
+.readiness-summary[data-state=ok] h3 .icon { color: var(--color-text-success); }
+.readiness-summary summary, .launch-guide .day-help summary { cursor: pointer; color: var(--accent-text); padding: .65rem 0; font-weight: 610; }
+.launch-guide > [role=status]:empty { display: none; }
+.launch-guide > [role=status]:not(:empty) { margin-block: .5rem; }
+.launch-number { width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center;
+  background: var(--accent); color: var(--accent-on); font-variant-numeric: tabular-nums; font-weight: 700; }
+.launch-name { font-size: 1.1rem; }
+.launch-step { display: grid; grid-template-columns: 2rem minmax(0,1fr); gap: .8rem;
+  border-top: 1px solid var(--color-border-secondary); padding-top: .85rem; }
+.launch-step h3 { line-height: 2rem; font-size: 1.04rem; }
+.launch-step .form, .opening-progress, .launch-done { padding: .9rem; background: var(--color-background-secondary);
+  border-radius: var(--border-radius-md); }
+.opening-progress { display: grid; gap: .45rem; margin-block: .6rem; }
+@media (max-width: 30rem) {
+  .setup-steps { padding-inline: .15rem; }
+  .launch-step { gap: .55rem; }
+  .launch-step > .part { display: contents; }
+  .launch-step > .part > :not(h3) { grid-column: 1/-1; }
+  .launch-guide .row .button, .readiness-summary > .row .button { flex: 1 1 auto; }
+}

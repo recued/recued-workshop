@@ -124,7 +124,8 @@ each other, check your Wi-Fi or use **View as** on one screen.
 Check **What carries over** before installing. The install button confirms the listed
 permissions. Open **Setup assistant → Go live** on this computer. Run readiness checks and
 review the roles you want to use. Open the device checks and test a paired staff browser.
-This check lasts 15 minutes. A wall display or a customer page alone cannot confirm it.
+Once **Paired staff device tested** appears, confirm your review. This check lasts
+15 minutes. A wall display or a customer page alone cannot confirm it.
 
 Choose **Begin first task** to start the guide. Do the work once in the paired app. The guide
 keeps your place on this computer if you close it. **Refresh guide** looks for the relevant
@@ -241,7 +242,8 @@ After installation, [reopen setup](#open-setup-again-start-or-stop) whenever you
   everyone using that layout in Recued. **Edit design** lets you make adjustments or add a logo.
   **Keep current design** discards the suggestion. You can [customize it later](#make-it-yours).
 - Select **Check readiness** to check your saved choices and access. On the setup computer, it also checks
-  for storage and backup warnings. Follow the suggested step and check again after making a change.
+  for storage and backup warnings. Follow the suggested step or open **More to review**
+  for the other items. Check again after making a change.
   If the copy of Recued that Workshop installed has stopped, you can select **Start Recued**.
 - Open **Your preferences** to change how you work or **Manage access** to review staff and devices.
   Check your [first task](#your-first-task) and try each device and connected service before opening for business.

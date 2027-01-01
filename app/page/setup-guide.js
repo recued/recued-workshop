@@ -199,10 +199,11 @@ export const installGuide = ({ state, apps, show, fold, maintenance, ask, poll, 
   };
   const confirm = () => {
     const setup = { recued: state.recued.url, plan, network: phones ? state.network : null, start: !!state.by_itself && start, appearance, checklist, sampleMenu, sampleForm };
-    const checks = h('section', { class: 'plan', 'aria-label': 'Installation checks', 'aria-live': 'polite' });
+    const checks = h('section', { class: 'plan install-checks', 'aria-label': 'Installation checks', 'aria-live': 'polite' });
     const actions = h('div', { class: 'go row' });
     const run = async () => {
-      checks.replaceChildren(h('h2', {}, 'Checking before installation…'), help('Checking this computer, access and the required packs in Recued. No keys are being created.'));
+      checks.dataset.state = 'busy';
+      checks.replaceChildren(h('h2', {}, icon('waiting'), 'Checking before installation…'), help('Checking this computer, access and the required packs in Recued. No keys are being created.'));
       actions.replaceChildren(button('Back', preferences));
       await saving;
       if (!checks.isConnected) return;
@@ -217,7 +218,8 @@ export const installGuide = ({ state, apps, show, fold, maintenance, ask, poll, 
         }
         const explain = got.blocked === 'connection' ? 'Reconnect to Recued before you continue.'
           : got.blocked === 'packs' && why.why === 'pack' ? 'Recued could not check the required packs. Check your internet connection and try again.' : reason(why);
-        checks.replaceChildren(h('h2', {}, 'One thing needs attention'),
+        checks.dataset.state = 'blocked';
+        checks.replaceChildren(h('h2', {}, icon('warn'), 'One thing needs attention'),
           h('p', { class: 'banner warning', role: 'alert' }, icon('warn'), h('span', {}, explain)),
           row(got.blocked === 'connection' ? primary('Reconnect to Recued', connect) : primary('Run checks again', run),
             got.blocked === 'network' && button('Use this computer only', () => { phones = false; confirm(); }),
@@ -226,7 +228,10 @@ export const installGuide = ({ state, apps, show, fold, maintenance, ask, poll, 
         actions.append(later());
         return;
       }
-      checks.replaceChildren(h('h2', {}, 'Installation checks passed'), help('Connected to Recued. Storage, access choices and all required packs checked.'),
+      checks.dataset.state = 'ready';
+      checks.replaceChildren(h('h2', {}, icon('check'), 'Installation checks passed'),
+        h('ul', { class: 'install-ticks' }, ['Recued connected', 'Storage checked', 'Access choices checked', 'Required packs checked']
+          .map(label => h('li', {}, icon('check'), label))),
         row(button('Run checks again', run, { kind: 'quiet' })));
       const go = primary(`Install ${kit.name}`, async () => {
         await saving;
@@ -240,10 +245,13 @@ export const installGuide = ({ state, apps, show, fold, maintenance, ask, poll, 
           state.by_itself && (setup.start ? ' · Starts at sign-in' : ' · Start manually')),
         help('Connected to your Recued at ', setup.recued)),
       h('section', { class: 'plan' }, h('h2', {}, 'What carries over'),
-        help('Starting preferences', checklist && ' · First-day checklist', appearance && ' · Appearance for review',
-          sampleForm && ' · Starting form', sampleMenu && ' · Private service menu'),
-        help('Sample people, work, file previews, answers and practice codes stay behind. Existing Recued records stay in place.'),
-        help('Review the allowed actions below. Installing confirms those permissions. Extra staff, remote access and publishing designs or prices are separate choices.'),
+        h('ul', { class: 'install-ticks' }, ['Starting preferences', checklist && 'First-day checklist',
+          appearance && 'Appearance for review', sampleForm && 'Starting form', sampleMenu && 'Private service menu']
+          .filter(Boolean).map(label => h('li', {}, icon('check'), label))),
+        h('div', { class: 'install-keep' }, h('strong', {}, 'Stays in practice'),
+          help('Sample people, work, file previews, answers and practice codes stay behind. Existing Recued records stay in place.')),
+        h('div', { class: 'install-keep' }, h('strong', {}, 'Your approval'),
+          help('Review the allowed actions below. Installing confirms those permissions. Extra staff, remote access and publishing designs or prices are separate choices.')),
         help('After installation, use Go live in Setup assistant to test a device and guide your first real task.')),
       appearance && h('section', { class: 'plan' }, h('h2', {}, 'Appearance to review after installation'),
         lookPreview(kit.design, appearance), help('Your current design stays in place until you choose Apply appearance.')),

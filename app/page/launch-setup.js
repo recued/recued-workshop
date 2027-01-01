@@ -1,4 +1,5 @@
-import { button, h } from './ui.js';
+import { journey } from '../../shared/sample/welcome.js';
+import { button, h, icon } from './ui.js';
 import { launchGuide } from '../../shared/sample/launch.js';
 
 const help = text => h('p', { class: 'help' }, text);
@@ -15,7 +16,7 @@ export function launchSetup({ state, ask, reason, refuse, review, accounts }) {
   const guide = launchGuide(state.kit.id);
   if (!guide || !state.firstAction) return;
   const title = h('summary'), body = h('div', { class: 'day-help' }), status = h('p', { role: 'status' });
-  const box = h('details', { class: 'day-fold' }, title, body, status);
+  const box = h('details', { class: 'day-fold launch-guide' }, title, body, status);
   const update = stage => { title.textContent = 'Go live · ' + (stage === 'done' ? 'First task confirmed' :
     stage === 'verify' ? 'Check your first result' : 'Your first real task'); };
   update(state.firstAction);
@@ -46,29 +47,40 @@ export function launchSetup({ state, ask, reason, refuse, review, accounts }) {
     draw();
   }
   function draw() {
-    const { stage, signal, connected, completed } = snapshot;
+    const { stage, signal, connected, completed, staffChecked } = snapshot;
     update(stage);
     const restart = h('details', {}, h('summary', {}, 'Start the guide again'),
       confirm('Reset guidance only. All real work stays in the app.', 'Reset guide', 'reset'));
-    const page = h('strong', {}, state.kit.name + ' · ' + guide.title);
-    const disconnected = !connected && help('Reconnect to Recued and refresh the guide before continuing.');
+    const intro = [journey(h, 'Go live'), h('strong', { class: 'launch-name' }, state.kit.name + ' · ' + guide.title)];
+    const disconnected = !connected && h('p', { class: 'banner warning' }, icon('warn'),
+      'Reconnect to Recued and refresh the guide before continuing.');
+    const step = (number, heading, ...items) => h('section', { class: 'launch-step' },
+      h('span', { class: 'launch-number' }, number), h('div', { class: 'part' }, h('h3', {}, heading), items));
     if (stage === 'prepare') {
-      body.replaceChildren(page, h('h3', {}, '1 · Check the setup'),
-        help('Run readiness checks, fix any issues and test a paired staff device. Check other devices and customer links you plan to use.'),
-        help('Review roles under People and screens. Confirm your device can do this work. This guide never changes access.'),
-        row(button('Open device checks', review), button('Review people and roles', accounts)), disconnected || confirm(
-          'I checked readiness, permissions and the devices I need.', 'Begin first task', 'begin'), refresh());
+      const checks = h('ul', { class: 'launch-checks' },
+        [[connected, connected ? 'Recued connected' : 'Check the Recued connection'],
+          [staffChecked, staffChecked ? 'Paired staff device tested' : 'Test a paired staff device']].map(([ok, label]) =>
+          h('li', { class: ok ? 'ok' : 'need' }, icon(ok ? 'check' : 'waiting'), label)));
+      body.replaceChildren(...intro, step('1', 'Check the setup', checks,
+        help('Run readiness checks and test a paired staff browser. Results last 15 minutes. Check other devices and customer links you plan to use.'),
+        row(button('Open device checks', review, { kind: staffChecked ? 'plain' : 'main', icon: 'devices' }),
+          button('Review people and roles', accounts)),
+        help('Confirm you have access to do this work. This guide never changes permissions.'),
+        disconnected || (staffChecked && confirm('I checked readiness, permissions and the devices I need.', 'Begin first task', 'begin'))),
+        row(refresh(), help('Next, complete one real task and check the result.')));
     } else if (stage === 'verify') {
-      body.replaceChildren(page, h('h3', {}, '2 · Work in your staff app'),
-        help('This is real work. Use your paired device. Save once and check any pending approvals.'), h('p', {}, guide.work),
-        connected && h('a', { href: state.staff_url, rel: 'noopener noreferrer', target: '_blank', class: 'button plain' }, 'Open staff app'),
-        h('h3', {}, '3 · Check the result'), help(signals[signal]), h('p', {}, guide.verify),
-        row(refresh()), disconnected || confirm('I checked the result in the app.', 'Confirm first result', 'finish'), restart);
+      body.replaceChildren(...intro,
+        step('2', 'Work in your staff app', h('p', { class: 'banner warning' }, icon('warn'),
+          'This is real work. Use your paired device. Save once and check any pending approvals.'), h('p', {}, guide.work),
+          connected && row(h('a', { href: state.staff_url, rel: 'noopener noreferrer', target: '_blank', class: 'button main' }, 'Open staff app'))),
+        step('3', 'Check the result', h('p', {}, guide.verify), help(signals[signal]), row(refresh()),
+          disconnected || confirm('I checked the result in the app.', 'Confirm first result', 'finish')), restart);
     } else {
-      body.replaceChildren(page, help('Confirmed by you on ' + new Date(completed).toLocaleString() + '.'),
+      body.replaceChildren(...intro, h('p', { class: 'launch-done' }, icon('check'),
+        'Confirmed by you on ' + new Date(completed).toLocaleString() + '.'),
         help('You can check devices again any time. Workshop Manager shows activity in the weekly review.'), restart);
     }
   }
   box.ontoggle = () => { if (box.open) void read(); };
-  return box;
+  return { box, refresh: () => { if (box.open && snapshot?.stage === 'prepare') void read(); } };
 }

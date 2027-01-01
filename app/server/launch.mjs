@@ -49,6 +49,7 @@ export function launchSteps({ folder, settings, kitNow, firstDay, goes, save, no
     }
     const signal = step.stage === 'verify' ? await activity(folder, config, kit, step.started, now()) : undefined;
     if (config !== settings.current || current().version !== step.version) stale();
-    return { progress: { ...step, signal, connected: goes() === 'ok' } };
+    return { progress: { ...step, signal, connected: goes() === 'ok',
+      ...(step.stage === 'prepare' && { staffChecked: !!firstDay.checkedStaff(one) }) } };
   };
 }

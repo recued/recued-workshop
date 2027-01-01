@@ -769,6 +769,9 @@ const manage = () => {
   void (async () => { for (let goes = state.goes; goes !== 'ok' && title.isConnected;) { await wait(3000); const next = title.isConnected ? await ask('?by_itself') : {}; if (next.ok && next.goes !== goes) { goes = next.goes; tell(goes); } if (next.why === 'closed') return; } })();
 };
 
+// The local owner screens have a common starting palette. An installed
+// business keeps its own fonts, colours, spacing and corner choices.
+const workshopLook = { accent: '#07685a', colors: { light: { text: '#17343e' }, dark: { accent: '#76dbc6' } } };
 const inManager = () => location.pathname === '/manager';
 let destination = new URLSearchParams(location.search).get('view');
 function showManager() {
@@ -776,7 +779,7 @@ function showManager() {
   // sign-in and never receives the owner's token.
   history.replaceState(null, '', '/manager');
   document.title = 'Workshop Manager';
-  wear({}, plain);
+  wear(workshopLook, plain);
   state = null;
   root.replaceChildren(workshopManager({ ask, asked, reason, refuse, close: () => finishSetup(),
     setup: view => {
@@ -793,6 +796,7 @@ const load = async () => {
   if (inManager()) return showManager();
   const got = await ask(''); if (!got.ok) { if (got.why === 'closed') closed(state === null ? got : { ...got, said: WHY.closed }); else show(h('h1', {}, 'The app’s setup'), h('p', { class: 'lead' }, reason(got)), h('div', { class: 'row' }, button('Try again', () => void load(), { kind: 'main' }))); return; }
   state = got;
+  wear(state.installed ? look : workshopLook, say);
   if (state.work?.running) return void watch();
   if (state.installed) { forgetGuide(); manage(); } else if (state.work?.failed) await watch(); else choose();
 };
