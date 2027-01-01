@@ -2,7 +2,7 @@
  * and commands. An existing program or database belongs to its owner. */
 import { execFile } from 'node:child_process';
 import { lstatSync, realpathSync } from 'node:fs';
-import { mkdir, mkdtemp, rename, rm, statfs, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, statfs, symlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -15,6 +15,21 @@ import { stageRelease } from './recued-release.mjs';
 const runFile = promisify(execFile);
 const port = Number(new URL(DEFAULTS.recued).port);
 const entry = (path) => lstatSync(path, { throwIfNoEntry: false });
+const versionOf = value => typeof value === 'string' && /^\d{1,5}(?:\.\d{1,5}){2,3}$/.test(value) ? value : undefined;
+const portOf = value => Number.isInteger(value) && value > 0 && value <= 65535 ? value : undefined;
+
+// Recued records its running version and actual port next to the database.
+// A leftover file on its own is no evidence that the server is running.
+const instance = async file => {
+  try {
+    const info = entry(file);
+    if (!info?.isFile() || info.size > 8192) return;
+    const { pid, bind_port, boot_at, version } = JSON.parse(await readFile(file, 'utf8'));
+    if (!Number.isSafeInteger(pid) || pid <= 0 || !portOf(bind_port) || !Number.isFinite(boot_at)) return;
+    process.kill(pid, 0); // Check existence without sending a signal.
+    return { pid, port: bind_port, boot: boot_at, version: versionOf(version) };
+  } catch { return undefined; }
+};
 const fail = (reason) => { throw new Error(reason); };
 const issues = new Set(['existing', 'space', 'integrity', 'download', 'port', 'test', 'start']);
 
@@ -52,6 +67,29 @@ export const makeRecuedInstaller = ({
   const status = () => {
     const ours = managed(), available = ours || empty();
     return { ...state, cancellable: !!cancel && !cancel.signal.aborted, managed: ours, available, existing: supported && !available };
+  };
+  // No "pair" (replaces a code) or "status" (can look up a public IP).
+  // Only return the display fields, never paths or command output.
+  const inspect = async () => {
+    const command = find();
+    const database = env.DB_PATH || (platform === 'linux' && uid === 0 ? '/var/lib/recued/recued-server.db' : db);
+    const lock = join(dirname(database), 'recued-server.lock');
+    const local = isAbsolute(database) && await instance(lock);
+    const usual = portOf(Number(env.PORT || env.RECUED_BOOTSTRAP_BIND_PORT)) ?? port;
+    const address = 'http://127.0.0.1:' + (local?.port ?? usual);
+    const installedVersion = async () => {
+      if (!command || !isAbsolute(command)) return;
+      try {
+        const { stdout } = await run(command, ['--version'], { env, windowsHide: true, timeout: 3500, maxBuffer: 4096 });
+        return versionOf(stdout.trim());
+      } catch { return undefined; }
+    };
+    const known = isAbsolute(database) && entry(database)?.isFile();
+    const [installed, ok] = await Promise.all([installedVersion(), (local || known) && ready(address)]);
+    const current = local && await instance(lock);
+    const same = current && current.pid === local.pid && current.boot === local.boot && current.port === local.port;
+    const condition = same ? (ok ? 'running' : 'unreachable') : local ? 'changed' : known && !ok ? 'inactive' : 'unknown';
+    return { state: condition, address, installed, version: condition === 'running' ? current.version : undefined };
   };
   const fresh = async () => {
     if (!await free(port)) fail('port');
@@ -123,5 +161,5 @@ export const makeRecuedInstaller = ({
     return true;
   };
   const stop = async () => { cancel?.abort(); await job; };
-  return { start, status, managed, ensureRunning, stop, cancel: () => cancel?.abort() };
+  return { start, status, inspect, managed, ensureRunning, stop, cancel: () => cancel?.abort() };
 };

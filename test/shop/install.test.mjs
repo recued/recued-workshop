@@ -27,7 +27,7 @@ const makeComputer = async (folder, name, bin) => {
   const home = join(folder, name), file = join(home, 'settings', 'config.json'), port = await freePair(), running = new Set(); mkdirSync(home);
   let all = '';
   const start = (...args) => {
-    const child = spawn(process.execPath, ['app/server/main.mjs', ...args], { cwd: APP, env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, WORKSHOP_CONFIG: file, WORKSHOP_ADDRESS: '127.0.0.1', WORKSHOP_PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, ['app/server/main.mjs', ...args], { cwd: APP, env: { HOME: home, DB_PATH: join(bin, '..', 'shop.db'), PATH: `${bin}:/usr/bin:/bin`, WORKSHOP_CONFIG: file, WORKSHOP_ADDRESS: '127.0.0.1', WORKSHOP_PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
     let said = ''; running.add(child); const over = new Promise((done) => { child.once('exit', (code) => { running.delete(child); done(code); }); });
     for (const one of [child.stdout, child.stderr]) { one.setEncoding('utf8'); one.on('data', (text) => { said += text; all += text; }); }
     const until = async (pattern) => { const end = Date.now() + 30_000; for (;;) { const found = pattern.exec(said); if (found) return found[0]; if (Date.now() > end || child.exitCode !== null) throw new Error(`it never said ${pattern}, but: ${said}`); await new Promise((done) => { setTimeout(done, 30); }); } };
@@ -87,7 +87,11 @@ const fits = (what, on = page) => fitsIn(on, what);
 it('⛔ a Recued that nobody has opened yet is told what to do first, and nothing is left there', async () => {
   await page.waitForSelector('.kits'); await fits('the choice'); assert.deepEqual(await page.locator('.pick-kit strong').allTextContents(), kits.map(kit => kit.name));
   assert.deepEqual(await page.evaluate(() => [location.origin, location.hash, document.cookie]), [shop.base, '', ''], 'the pass has left the address, and there is no cookie');
-  await page.click('text=Set up Auto Repair'); await page.click('text=Check Recued'); await says(page, 'Keep the 24 words', '.plan'); await fits('the first pairing code'); assert.ok(!existsSync(shop.file), 'no settings');
+  await page.click('text=Set up Auto Repair');
+  await says(page, floor.recued, '.local-recued');
+  await says(page, 'Running version', '.local-recued');
+  await fits('a running local Recued');
+  await page.click('text=Use existing Recued'); await says(page, 'Keep the 24 words', '.plan'); await fits('the first pairing code'); assert.ok(!existsSync(shop.file), 'no settings');
   const code = await page.textContent('.pair-code');
   assert.ok(code && !await page.evaluate((value) => JSON.stringify([sessionStorage, localStorage, location.href]).includes(value), code));
   const status = await page.evaluate(async () => (await fetch('/api/setup', { headers: { 'x-setup': sessionStorage.getItem('setup') } })).json());
@@ -464,7 +468,7 @@ it('installs Customer Desk with private visit access only and opens the chosen s
     const at = office.start(), on = await device.open(await at.link());
     await on.click('.pick-kit >> text=Customer Desk');
     await on.getByRole('button', { name: 'Set up Customer Desk' }).click();
-    await on.getByRole('button', { name: 'Check Recued', exact: true }).click();
+    await on.getByRole('button', { name: 'Use existing Recued', exact: true }).click();
     await on.getByLabel('Customize the name and appearance').check();
     await on.fill('#look-name', 'Robin’s office');
     await on.fill('#look-accent', '#742757');

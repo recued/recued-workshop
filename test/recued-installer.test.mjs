@@ -163,6 +163,44 @@ it('cleans up a failed native test and retries startup without reinstalling a ve
 });
 
 afterEach(endAll);
+it('previews the live port and version separately from a newer binary without a code or an install', async t => {
+  const home = root(t), command = join(home, 'recued.exe'), data = join(home, 'recued');
+  mkdirSync(data);
+  const db = join(data, 'recued-server.db'), lock = join(data, 'recued-server.lock');
+  writeFileSync(db, 'untouched');
+  const address = 'http://127.0.0.1:25555', calls = [], probes = [];
+  let report = '27.1.1\r\n', healthy = true;
+  const { installer } = setup(home, { find: () => command,
+    run: async (path, args) => { calls.push([path, args]); return { stdout: report }; },
+    ready: async url => { probes.push(url); return healthy; } });
+  const at = await start({ local: command, more: { installer } }), page = await at.open();
+  const path = '/recued-local?by_itself';
+  assert.equal((await at.page().ask(path)).why, 'closed');
+  assert.equal((await page.ask(path, undefined, { 'x-forwarded-for': '127.0.0.1' })).why, 'here');
+  assert.deepEqual(calls, []);
+  const save = extra => writeFileSync(lock, JSON.stringify({ pid: process.pid, version, boot_at: 123, bind_port: 25555, ...extra }));
+  save();
+  const got = await page.ask(path);
+  assert.deepEqual(got.local, { state: 'running', address, installed: '27.1.1', version });
+  assert.deepEqual(probes, [address]);
+  assert.equal(got.installer.available, false);
+  assert.ok(!JSON.stringify(got).includes(home));
+  healthy = false;
+  assert.equal((await page.ask(path)).local.state, 'unreachable');
+  report = '27.1.1\nprivate output';
+  save({ pid: -1, version: 'private output' });
+  assert.deepEqual((await page.ask(path)).local, { state: 'inactive', address: 'http://127.0.0.1:7717' });
+  rmSync(lock);
+  healthy = true; // An unrelated service on the usual port is insufficient.
+  assert.equal((await page.ask(path)).local.state, 'unknown');
+  assert.ok(calls.every(([file, args]) => file === command && args.length === 1 && args[0] === '--version'));
+  assert.equal(at.asked, 0);
+  assert.equal((await page.ask('/check-recued', { expected: address })).why, 'recued_address');
+  assert.deepEqual(at.paired, []);
+  assert.equal(readFileSync(db, 'utf8'), 'untouched');
+  assert.deepEqual(at.logged, []);
+});
+
 it('requires the local setup pass and consent, serializes with app setup and cancels without pairing or leaving files', async (t) => {
   const home = root(t), started = Promise.withResolvers();
   const { installer } = setup(home, { stage: async (dir, target, { signal }) => {

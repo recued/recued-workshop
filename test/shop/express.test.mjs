@@ -77,7 +77,7 @@ it('makes the sample handoff optional, checks access and installs the team plan 
   assert.ok(await page.getByLabel('My team').isChecked());
   await style.check();
   assert.equal(at.asked, 0);
-  for (const name of ['Continue to Recued', 'Check Recued', 'Review installation']) await press(name);
+  for (const name of ['Continue to Recued', 'Use existing Recued', 'Review installation']) await press(name);
   await see('Installation checks passed');
   await see('Private service menu');
   await see('Starting form');
@@ -122,7 +122,7 @@ it('refuses extra fields and drops the style when changing apps, with personal a
   await fits(page, 'personal setup');
   assert.equal(at.asked, 0);
   await press('Continue to Recued');
-  await press('Check Recued');
+  await press('Use existing Recued');
   await see('Personal Contact Log');
   await see(/Preview a small file/);
   await press('Change preferences');

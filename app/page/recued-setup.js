@@ -28,6 +28,18 @@ const action = (title, task, kind = 'main') => {
 const warning = (text) => h('p', { class: 'banner danger', role: 'alert' }, icon('warn'), h('span', {}, text));
 const mb = (n) => (n / 1048576).toFixed(1) + ' MB';
 
+function localDetails({ state, address, installed, version } = {}) {
+  const status = { running: 'Running', unreachable: 'Not responding', inactive: 'No running server detected',
+    changed: 'Server changed during the check' }[state] ?? 'Couldn’t verify';
+  const detail = (title, value) => h('div', {}, h('dt', {}, title), h('dd', {}, value));
+  const live = state === 'running';
+  return h('dl', { class: 'local-recued' },
+    detail('Status', h('span', { class: live ? 'online' : '' }, live && icon('check'), status)),
+    state !== 'changed' && detail(live ? 'Local address' : 'Address to check', address ?? 'Not available'),
+    live && detail('Running version', version ?? 'Not reported'),
+    (!live || installed && version !== installed) && detail('Installed version', installed ?? 'Not reported'));
+}
+
 export const connectRecued = ({ state, name, render, first, preferences, ask, poll, codeForm, reason, refuse, fold, checkpoint }) => {
   const message = h('div', { class: 'slot' });
   const failed = (got) => {
@@ -40,10 +52,10 @@ export const connectRecued = ({ state, name, render, first, preferences, ask, po
     Object.assign(state, got);
     preferences();
   };
-  const check = async () => {
+  const check = async (expected) => {
     message.replaceChildren(h('p', { role: 'status' }, 'Checking Recued…'));
     await checkpoint();
-    const got = await ask('/check-recued', {});
+    const got = await ask('/check-recued', { expected });
     if (got.ok) checked(got); else failed(got);
   };
   const pair = ({ code, url }) => {
@@ -108,17 +120,69 @@ export const connectRecued = ({ state, name, render, first, preferences, ask, po
     const got = await ask('/recued-install', { confirmed: true });
     if (got.ok) watch(got.installer); else failed(got);
   };
+  const lookAgain = async () => {
+    const got = await ask('');
+    if (!got.ok) { failed(got); return; }
+    state.recued = got.recued;
+    if (got.recued.here || got.recued.installer?.existing || got.recued.installer?.managed) connect();
+    else failed({ why: 'missing' });
+  };
+  const existing = (other) => {
+    const detail = h('div', { role: 'status', 'aria-live': 'polite' });
+    const back = button('Back', first), buttons = row(back);
+    const title = h('h2', {}, 'Recued on this computer');
+    const refresh = async () => {
+      message.replaceChildren();
+      detail.replaceChildren(help('Checking this computer…'));
+      buttons.replaceChildren(back);
+      const got = state.recued.installer ? await poll('/recued-local?by_itself') : { ok: true, here: state.recued.here };
+      if (!detail.isConnected) return;
+      if (!got.ok) {
+        detail.replaceChildren();
+        failed(got);
+        buttons.append(action('Refresh status', refresh));
+        return;
+      }
+      const { local, here, installer } = got;
+      const live = local?.state === 'running';
+      const changed = local?.state === 'changed';
+      const start = installer?.managed && !live && !changed;
+      const canUse = here && !changed && !start && !['inactive', 'unreachable'].includes(local?.state);
+      title.textContent = here ? 'Recued found on this computer' : installer?.existing ? 'Existing Recued files found' : 'Recued on this computer';
+      const hint = changed ? 'Refresh the status before connecting.'
+        : !here ? 'Workshop couldn’t find the Recued command. Use a pairing code from your existing server below.'
+        : live ? 'Workshop will use this server and leave your existing installation in place.'
+        : start ? 'Workshop can start the copy it installed on this computer.'
+        : 'If Recued is stopped, start it as usual and refresh the status. If you use another address, you can enter a pairing code below.';
+      detail.replaceChildren(localDetails(local ?? {}), h('p', {}, hint));
+      if (start) buttons.append(action('Start Recued', download));
+      if (canUse) buttons.append(action('Use existing Recued', () => check(live ? local.address : undefined)));
+      if (installer) buttons.append(action('Refresh status', refresh, start || canUse ? 'quiet' : 'main'));
+    };
+    render(1, 'Connect to Recued', name + ' keeps your business records in your own Recued.',
+      h('section', { class: 'plan' }, title, detail,
+        state.recued.installer?.issue && warning(problem[state.recued.installer.issue]),
+        help('Using Recued connects Workshop temporarily as the owner. You’ll review permissions before installing ' + name + '.'),
+        buttons), other, message);
+    void refresh();
+  };
   const connect = () => {
     const { here, connected, url, installer } = state.recued;
     if (installer?.running) { watch(installer); return; }
     message.replaceChildren();
     const shared = state.apps?.additional;
-    const other = fold(shared ? 'Use a pairing code' : 'Recued runs on another computer',
-      shared ? 'Get a code from your existing Recued.' : 'Or use a pairing code from this computer.',
+    const managed = installer?.managed, ready = managed && installer?.step === 'ready';
+    const found = !connected && !shared && !url && !ready && (here || installer?.existing || managed);
+    const other = fold(shared || found ? 'Use a pairing code' : 'Recued runs on another computer',
+      shared ? 'Get a code from your existing Recued.' : found ? 'Use this if Recued runs on another computer or has a custom address.'
+        : 'Or use a pairing code from this computer.',
       () => codeForm('Connect', '/check-recued', checked, { where: !shared, failed, request: ask }));
     const reconnect = url && !connected && !url.startsWith('http://127.0.0.1:');
     if (reconnect) other.open = true;
-    const managed = installer?.managed, ready = managed && installer?.step === 'ready';
+    if (found) {
+      existing(other);
+      return;
+    }
     const offer = installer?.available && !ready && (!here || managed);
     const start = managed ? 'Start Recued' : 'Install and start Recued';
     const manual = link('https://recued.com', 'recued.com');
@@ -128,15 +192,14 @@ export const connectRecued = ({ state, name, render, first, preferences, ask, po
           : ready ? 'Recued is running' : here ? 'Recued found on this computer' : 'Get Recued for this computer'),
         installer?.issue && warning(problem[installer.issue]),
         installer?.step === 'cancelled' && help('Download cancelled. Nothing was installed.'),
-        connected || reconnect || shared ? h('p', {}, url) : !here && installer?.existing
-          ? h('p', {}, 'Recued files or settings already exist here. Workshop left them in place. Start your existing Recued or use its pairing code below.')
-          : offer && !managed
+        connected || reconnect || shared ? h('p', {}, url) : offer && !managed
           ? h('p', {}, 'Workshop will download the signed release from Recued, verify it and install it for your computer account. Allow 512 MB of free space.')
           : !here ? h('p', {}, 'Open ', manual, ', install Recued, then return to this tab. Workshop will look again when you’re ready.') : null,
         offer && help('Recued keeps running when Workshop closes. Workshop can start this copy again when you open your installed app.'),
         !connected && !reconnect && !offer && !ready && help('Start Recued 26.12.26 or newer. If this is your first time, you’ll pair your own device first.'),
         (!offer || managed) && help('Checking connects Workshop temporarily as the owner. You’ll review the app and its permissions before installing.'),
-        row(button('Back', first), offer && action(start, download), !reconnect && action(connected ? 'Continue' : here ? 'Check Recued' : 'Check again', check, offer ? 'plain' : 'main')),
+        row(button('Back', first), offer && action(start, download), !reconnect && action(connected ? 'Continue' : here ? 'Check Recued' : 'Check again',
+          !connected && !here && !shared && !url ? lookAgain : check, offer ? 'plain' : 'main')),
         offer && !managed && help('Prefer to install it yourself? Visit ', manual, ', then choose Check again.')),
       other, message);
   };

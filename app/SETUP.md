@@ -167,10 +167,10 @@ Recued 26.12.28 lacks both. Install the compatible pack in Recued first.
 
 1. **App** — Choose your app and select **Set up** or try a [setup template](#setup-templates). To restore a backup instead, use
    [Move from another computer](#back-up-or-move-workshop).
-2. **Recued** — Select **Install and start Recued** for a new copy on this computer. Already use
-   [Recued](https://recued.com) 26.12.26 or newer? Start it, or [connect to another computer](#recued-on-another-computer).
-   Select **Check Recued**. [Pair your first device](#pair-your-first-device) if prompted.
-   Checking connects Workshop temporarily as the owner. Leave Recued running while your team works.
+2. **Recued** — Already use [Recued](https://recued.com) 26.12.26 or newer? Select
+   [**Use existing Recued**](#use-existing-recued) or [connect to another computer](#recued-on-another-computer).
+   For a new copy, select **Install and start Recued**, then **Check Recued**.
+   [Pair your first device](#pair-your-first-device) if prompted. Leave Recued running while your team works.
 3. **Preferences** — Pick a starting point for your business. Select **Customize the name and appearance**
    to try your own name, colour, text style, spacing and corners. Try **Dark preview** to see both themes.
    Leave **This computer only** selected or enable
@@ -203,11 +203,27 @@ after installation or a successful restore, or when you reopen setup after it ex
 If setup stops halfway, follow the message and try again. Workshop turns off the keys it just made, as soon
 as Recued answers. Setup lists any that are still active. Installed packs and starting settings stay in place.
 
+### Use existing Recued
+
+Start Recued as usual. On the **Recued** step, look for **Running** and check the local address.
+If you started Recued after opening this page, select **Refresh status** or **Check again**.
+When two versions appear, **Running version** is the one serving your business today.
+**Installed version** is the copy on disk. Refreshing these details leaves pairing codes alone.
+
+![Workshop showing the status, address and version of a local Recued](guide/existing-recued.png)
+
+Select **Use existing Recued** to connect temporarily as the owner. Workshop leaves Recued in place.
+You’ll review the app and its permissions before installation.
+
+If Workshop can’t confirm the server, **Address to check** is a suggestion. A custom installation
+may use another address. To pick a specific server, use the [pairing code option](#recued-on-another-computer),
+even for a server on this computer.
+
 ### Pair your first device
 
 1. Select **Open Recued**. Leave Workshop open in the first tab.
 2. In Recued, fill in **Server details**. Use **Copy address** and **Copy code** in Workshop, one at a time.
-   Only the newest code works. If it expires, go back and select **Check Recued** again.
+   Only the newest code works. If it expires, go back and select **Use existing Recued** or **Check Recued** again.
 3. For a new business, select **Create a recovery key**, then **Generate a new recovery key**.
    Write the 24 words down in order and keep them private. Confirm them in Recued and select **Pair this browser**.
    If you’re restoring existing business records, use Recued’s restore option and your original key.
@@ -1244,7 +1260,8 @@ The switch shows whether the last attempt worked. Keep the computer on while peo
 
 ## Recued on another computer
 
-At the Recued step, open **Recued runs on another computer**. Run `recued pair` on that computer, then enter the address
+At the Recued step, open **Use a pairing code** or **Recued runs on another computer**.
+Run `recued pair` on that computer, then enter the address
 and pairing code in Workshop. Use the HTTPS address. With plain HTTP, people on the network between
 the computers could read the traffic, including access keys.
 

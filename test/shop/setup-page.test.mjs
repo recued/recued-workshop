@@ -29,7 +29,7 @@ it('saves customization, rechecks access on resume and guides the owner to an un
   const { at, page } = await opened();
   const click = (name) => page.getByRole('button', { name, exact: true }).click();
   await click('Set up Auto Repair');
-  await click('Check Recued');
+  await click('Use existing Recued');
   await page.getByLabel('Full-service workshop').check();
   await page.getByLabel('Staff phones on this network').check();
   await page.getByLabel('Customize the name and appearance').check();
@@ -46,7 +46,7 @@ it('saves customization, rechecks access on resume and guides the owner to an un
   await click('Resume setup');
   await says(page, 'Connect to Recued', 'h1');
   assert.equal(at.asked, 1);
-  await click('Check Recued');
+  await click('Use existing Recued');
   assert.ok(await page.getByLabel('Full-service workshop').isChecked());
   assert.ok(await page.getByLabel('This computer only').isChecked());
   assert.equal(await page.inputValue('#look-name'), 'West End');
@@ -80,7 +80,7 @@ it('reconnects after a lost review and offers manual startup if automatic startu
   const computer = makeComputer(), { at, page } = await opened({ more: { starter: computer.starter } });
   const click = (name) => page.getByRole('button', { name, exact: true }).click();
   await click('Set up Auto Repair');
-  await click('Check Recued');
+  await click('Use existing Recued');
   await page.getByLabel('Full-service workshop').check();
   at.owner.failOn(1, { gone: true });
   await click('Review installation');
@@ -102,7 +102,7 @@ it('reconnects after a lost review and offers manual startup if automatic startu
 
 it('blocks installation until the packs are available and recovers without issuing another owner code', async () => {
   const owner = makeOwner(), { at, page } = await opened({ owner });
-  await press(page, 'Set up Auto Repair'); await press(page, 'Check Recued');
+  await press(page, 'Set up Auto Repair'); await press(page, 'Use existing Recued');
   await press(page, 'Review installation');
   await says(page, 'Shop App', '.banner');
   assert.equal(await page.getByRole('button', { name: 'Install Auto Repair', exact: true }).count(), 0);
@@ -112,6 +112,52 @@ it('blocks installation until the packs are available and recovers without issui
   await page.getByRole('button', { name: 'Install Auto Repair', exact: true }).waitFor();
   assert.equal(at.asked, 1);
   assert.deepEqual(owner.packs, {});
+});
+
+it('refreshes an existing server before connecting and never pairs or downloads on discovery', async () => {
+  const address = 'http://127.0.0.1:23127';
+  let live = false;
+  const installer = { status: () => ({ existing: true, available: false }), stop: () => {},
+    inspect: async () => live ? { state: 'running', address, installed: '27.1.2', version: '26.12.28' }
+      : { state: 'inactive', address: HERE, installed: '27.1.2' } };
+  const { page, at } = await opened({ url: address, more: { installer } });
+  await press(page, 'Set up Auto Repair');
+  await says(page, 'No running server detected', '.local-recued');
+  await none(page, 'Install and start Recued');
+  await none(page, 'Start Recued');
+  await none(page, 'Use existing Recued');
+  live = true;
+  await press(page, 'Refresh status');
+  await says(page, address, '.local-recued');
+  await says(page, '26.12.28', '.local-recued');
+  await says(page, '27.1.2', '.local-recued');
+  await fits(page, 'existing installation and new version');
+  assert.equal(at.asked, 0);
+  assert.deepEqual(at.paired, []);
+  assert.doesNotMatch(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage])), /23127/);
+  await press(page, 'Use existing Recued');
+  await says(page, 'Choose how you work', 'h1');
+  assert.equal(at.asked, 1);
+  assert.deepEqual(at.paired.map(p => p.url), [address]);
+  assert.equal(at.settings.current, null);
+  assert.deepEqual(at.names(), []);
+});
+
+it('leaves a files-only installation in place and offers manual pairing when the local command is missing', async () => {
+  const installer = { status: () => ({ existing: true, available: false }), stop: () => {},
+    inspect: async () => ({ state: 'unknown', address: HERE }) };
+  const { page, at } = await opened({ local: null, more: { installer } });
+  await press(page, 'Set up Auto Repair');
+  await says(page, 'Existing Recued files found', 'h2');
+  await none(page, 'Install and start Recued');
+  await none(page, 'Use existing Recued');
+  await fold(page, 'Use a pairing code');
+  await page.fill('#recued-url', HERE);
+  await page.fill('#recued-code', 'from-owner');
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await says(page, 'Choose how you work', 'h1');
+  assert.equal(at.asked, 0);
+  assert.deepEqual(at.paired, [{ url: HERE, code: 'from-owner' }]);
 });
 
 it('lets the owner cancel, retry and reload a Recued download without requesting a pairing code', async () => {
@@ -161,6 +207,9 @@ it('finds Recued after a manual install, resumes at review and keeps the chosen 
   assert.equal(at.asked, 0);
   available = true;
   await press(page, 'Check again');
+  await says(page, 'Recued found on this computer', 'h2');
+  assert.equal(at.asked, 0);
+  await press(page, 'Use existing Recued');
   await select('Full-service workshop').check();
   await select('Send quotations by email').check();
   await select('Start Workshop when I sign in').uncheck();

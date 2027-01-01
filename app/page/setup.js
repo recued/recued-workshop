@@ -39,6 +39,7 @@ const WHY = {
   silent: 'Recued did not answer. Start it, then try again.',
   missing: 'Workshop could not find Recued yet. Finish installing it on this computer, then select Check again. You can also connect with a pairing code.',
   recued_changed: 'Workshop could not start the installation. Reload this page to check for an existing Recued.',
+  recued_address: 'Recued gave a different address. Workshop did not connect. Refresh the status or use a pairing code for the server you want.',
   command: 'Recued is on this computer, but it gave no pairing code. Run “recued status” in a terminal to see what it needs, then try again.',
   stranger: (port) => `At port ${port} on this computer, where Recued should be, a program of another account answers. So nothing was sent there. Close that program and start Recued. If it is your Recued, and runs in another account or as administrator, use its https address.`,
   unknown: (port) => `This computer does not say whose program answers at port ${port}, where Recued should be. So nothing was sent there. Use Recued’s https address: its certificate says who answers.`,

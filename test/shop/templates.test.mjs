@@ -52,7 +52,7 @@ it('edits a starter, downloads a portable copy, rejects a mismatched file and in
     await visible(dialog, 'Check bay signs');
     assert.equal(at.asked, 0);
     await click(dialog, 'Use template');
-    await click(page, 'Check Recued');
+    await click(page, 'Use existing Recued');
     await visible(page, 'Check bay signs');
     assert.ok(await page.getByLabel('Full-service workshop').isChecked());
     assert.ok(await page.getByLabel('This computer only', { exact: true }).isChecked());

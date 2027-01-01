@@ -134,7 +134,7 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
   // The owner may have installed Recued since opening the guide.
   const command = () => typeof local === 'function' ? local() : local;
   /** Recued as its owner. On this computer its own command gives the code; from another one, somebody has to type it. */
-  const ownerOf = async (one, missing = 'code', firstPair = null) => {
+  const ownerOf = async (one, missing = 'code', firstPair = null, expected) => {
     if (one.owner?.open()) return one.owner;
     const wanted = settings.current?.recued ?? one.url;
     // The app, or this page, works with a Recued at another address. The one here is not even asked then: Recued keeps one code at a time, so
@@ -143,6 +143,9 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
     const path = command();
     if (path === null) throw new OwnerError(missing);
     const { code, url, first } = await askCode(path, { first: !!firstPair });
+    // The address displayed by the preview can veto a changed destination.
+    // It must never select where a code is sent.
+    if (expected !== undefined && expected !== url) throw new OwnerError('recued_address');
     if (first) {
       if (!firstPair) throw new OwnerError('new');
       if (!await answering(url)) throw new OwnerError('silent');
@@ -743,13 +746,20 @@ export const makeSetup = ({ kits, file = configFile(), settings, begin, installe
       if (one.url || !installer.start()) throw new OwnerError('recued_changed');
       return { installer: installer.status() };
     },
+    'GET /api/setup/recued-local': async (one, _body, _url, req) => {
+      if (!atComputer(one, req) || settings.current !== null || one.url || apps?.id || !installer?.inspect) throw new OwnerError('here');
+      const here = command() !== null, current = installer.status();
+      const local = here || current.existing || current.managed ? await installer.inspect() : null;
+      if (open !== one) throw new OwnerError('closed');
+      return { here, local, installer: current };
+    },
     // Only a deliberate press may request an owner code. Looking for the local
     // command, including after a manual install, never pairs a practice session.
-    'POST /api/setup/check-recued': async (one, { code, url }, _address, req) => {
+    'POST /api/setup/check-recued': async (one, { code, url, expected }, _address, req) => {
       if (settings.current !== null) throw new OwnerError('already');
       let firstPair;
       const receive = !one.url && atComputer(one, req) ? (pairing) => { firstPair = pairing; } : null;
-      const owner = code === undefined ? await ownerOf(one, 'missing', receive)
+      const owner = code === undefined ? await ownerOf(one, 'missing', receive, expected)
         : await attach(one, await typedCode('page', code, String(url ?? '').trim() || DEFAULTS.recued));
       if (firstPair) return { firstPair };
       one.checked = false;

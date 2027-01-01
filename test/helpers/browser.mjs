@@ -123,7 +123,7 @@ export const signIn = async (device, base, key, { as = device.size, name } = {})
 export const reviewInstall = async (page, { connected = false, preset, phones = true } = {}) => {
   if (!connected) {
     await page.getByRole('button', { name: /^Set up / }).click();
-    await page.getByRole('button', { name: 'Check Recued', exact: true }).click();
+    await page.getByRole('button', { name: /^(Use existing Recued|Check Recued)$/ }).click();
   }
   await page.getByRole('heading', { name: 'Choose how you work' }).waitFor();
   if (preset) await page.getByLabel(preset, { exact: true }).check();

@@ -136,8 +136,9 @@ in its original app.
 
 1. [Open Workshop](app/SETUP.md#open-workshop-for-the-first-time), choose your app and select **Set up**.
    For a head start, choose **[Setup templates](app/SETUP.md#setup-templates)** and preview one that fits your team.
-2. Select **Install and start Recued** if it’s offered, then **Check Recued**. Already have [Recued](https://recued.com)?
-   Start it and go straight to **Check Recued**. For your first device, [pair in Recued](app/SETUP.md#pair-your-first-device)
+2. Already have [Recued](https://recued.com)? Start it, [check the address and version](app/SETUP.md#use-existing-recued)
+   and select **Use existing Recued**. For a new copy, select **Install and start Recued**, then **Check Recued**.
+   For your first device, [pair in Recued](app/SETUP.md#pair-your-first-device)
    and save the 24 recovery words there. Return to Workshop and select **I’ve finished pairing**.
 3. Choose how you work. You can preview your business name and colours here.
    Start on **This computer only** or allow phones on a
